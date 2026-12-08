@@ -3,7 +3,7 @@
 import type { Diagnostic } from "./diagnostics.ts";
 import { functionRule } from "./rules/functions.ts";
 import { libraryRule, missingReturnRule } from "./rules/libraries.ts";
-import { printStatementRule, unreachableCodeRule } from "./rules/standards.ts";
+import { complexityRule, printStatementRule, stringConcatInLoopRule, unreachableCodeRule } from "./rules/standards.ts";
 import { libraryLayoutRule } from "./rules/layout.ts";
 import { metadataRule, syntaxRule } from "./rules/syntax.ts";
 import { undefinedVariableRule, unusedVariableRule } from "./rules/variables.ts";
@@ -23,6 +23,8 @@ const RULES: readonly Rule[] = [
   missingReturnRule,
   unreachableCodeRule,
   printStatementRule,
+  stringConcatInLoopRule,
+  complexityRule,
 ];
 
 export function diagnose(input: ScriptContextInput): Diagnostic[] {

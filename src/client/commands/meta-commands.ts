@@ -1,11 +1,13 @@
 // Commands that create or change a script's `-meta.json`: generate, quick fixes, form, and on-save sync.
 
 import { randomBytes } from "node:crypto";
+import { join } from "node:path";
 import * as vscode from "vscode";
+import type { ProcessAttributesFile } from "../../shared/attributes.ts";
 import { addAttributeToMetaText, addLibraryToMetaText, addParameterToMetaText, buildMetadata, syncMetaText } from "../../shared/meta-actions.ts";
-import type { AttributeList } from "../../shared/meta-actions.ts";
+import type { AttributeList, KnownCommerceAttributes } from "../../shared/meta-actions.ts";
 import { parseMeta, serializeMeta } from "../../shared/meta.ts";
-import { classifyScriptFile } from "../../shared/pathing.ts";
+import { classifyScriptFile, environmentRoot } from "../../shared/pathing.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { fileExists, log, metaPathOf, readTextFile, replaceTextFile, writeTextFile } from "../files.ts";
 import { metadataFormHtml } from "../webviews/metadata-html.ts";
@@ -93,11 +95,30 @@ async function openMetadataForm(context: vscode.ExtensionContext, output: vscode
   );
 }
 
+async function loadKnownCommerceAttributes(bmlPath: string, processVarName: string | null): Promise<KnownCommerceAttributes | undefined> {
+  if (processVarName === null) return undefined;
+  const root = environmentRoot(bmlPath, new Set());
+  const raw = await readTextFile(join(root, "metadata", processVarName, "attributes.json"));
+  if (raw === null) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as Partial<ProcessAttributesFile>;
+    if (!Array.isArray(parsed.transaction) || !Array.isArray(parsed.transactionLine)) return undefined;
+    return {
+      mainDoc: new Set(parsed.transaction.map((a) => a.variableName)),
+      subDoc: new Set(parsed.transactionLine.map((a) => a.variableName)),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 async function syncOnSave(document: vscode.TextDocument, output: vscode.OutputChannel): Promise<void> {
   if (!document.uri.fsPath.endsWith(".bml")) return;
   if (!vscode.workspace.getConfiguration("argano.bml").get<boolean>("syncMetadataOnSave", true)) return;
-  if (classifyScriptFile(document.uri.fsPath) === null) return;
-  await editMeta(document.uri.fsPath, (text) => syncMetaText(text, document.getText()) ?? text, output);
+  const classified = classifyScriptFile(document.uri.fsPath);
+  if (classified === null) return;
+  const knownAttributes = await loadKnownCommerceAttributes(document.uri.fsPath, classified.location.process);
+  await editMeta(document.uri.fsPath, (text) => syncMetaText(text, document.getText(), knownAttributes) ?? text, output);
 }
 
 export function registerMetaCommands(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {

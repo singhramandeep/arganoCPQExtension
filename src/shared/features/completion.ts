@@ -1,7 +1,6 @@
 import { assignedNames } from "../analysis.ts";
 import { KEYWORDS, LITERALS } from "../keywords.ts";
-import { libraryMarkdown } from "./docs.ts";
-import { functionMarkdown } from "./docs.ts";
+import { attributeMarkdown, functionMarkdown, libraryMarkdown } from "./docs.ts";
 import type { ScriptKind } from "../pathing.ts";
 import type { ScriptContext } from "../script-context.ts";
 
@@ -65,18 +64,39 @@ function variableEntries(ctx: ScriptContext): CompletionEntry[] {
   return [...names].map((name) => ({ label: name, kind: "variable" as const, detail: types.has(name) ? `parameter ${types.get(name)}` : "variable" }));
 }
 
+function commerceAttributeEntries(ctx: ScriptContext, existingNames: ReadonlySet<string>): CompletionEntry[] {
+  if (ctx.kind !== "commerce") return [];
+  return ctx.index
+    .commerceAttributes(ctx.path)
+    .filter((e) => !existingNames.has(e.attribute.variableName))
+    .map((e) => {
+      const scopeLabel = e.scope === "mainDocAttributes" ? "Header" : "Line";
+      const typeLabel = e.attribute.type ?? "attribute";
+      const labelSuffix = e.attribute.label !== "" ? ` — ${e.attribute.label}` : "";
+      return {
+        label: e.attribute.variableName,
+        kind: "variable" as const,
+        detail: `${scopeLabel} (${typeLabel})${labelSuffix}`,
+        documentation: attributeMarkdown(e),
+      };
+    });
+}
+
 export function completionsAt(ctx: ScriptContext, offset: number): CompletionEntry[] {
   if (insideStringOrComment(ctx, offset)) return [];
   const before = ctx.source.slice(0, offset);
   const prefix = LIBRARY_PREFIX.exec(before);
   if (prefix !== null) return libraryEntries(ctx, prefix[1].toLowerCase() as ScriptKind);
   if (/\.\s*[A-Za-z0-9_]*$/.test(before) && !/\d\.\d*$/.test(before)) return [];
+  const variables = variableEntries(ctx);
+  const existingNames = new Set(variables.map((v) => v.label));
   return [
     ...KEYWORDS.map((label) => ({ label, kind: "keyword" as const })),
     ...LITERALS.map((label) => ({ label, kind: "constant" as const })),
     { label: "util", kind: "library" as const, detail: "Call a util library script" },
     { label: "commerce", kind: "library" as const, detail: "Call a commerce library script" },
     ...builtinEntries(ctx),
-    ...variableEntries(ctx),
+    ...variables,
+    ...commerceAttributeEntries(ctx, existingNames),
   ];
 }

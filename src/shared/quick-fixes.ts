@@ -13,6 +13,8 @@ export const COMMANDS = {
   addLibraryToMeta: "argano.bml.addLibraryToMeta",
   addAttributeToMeta: "argano.bml.addAttributeToMeta",
   addParameterToMeta: "argano.bml.addParameterToMeta",
+  commentPrintStatement: "argano.bml.commentPrintStatement",
+  convertToStringBuilder: "argano.bml.convertToStringBuilder",
 } as const;
 
 /** Without a meta file there is nothing to add a parameter to; generating one picks the undefined names up as parameters. */
@@ -30,12 +32,23 @@ export function quickFixesFor(diagnostic: Diagnostic, path: string): QuickFix[] 
     case "undeclared-library":
       return [{ title: `Add '${data.library}' to libraryFunctions`, command: COMMANDS.addLibraryToMeta, args: [path, data.library] }];
     case "undefined-attribute":
+      if (data.attrList === "mainDocAttributes" || data.attrList === "subDocAttributes") {
+        return [{ title: `Add '${data.name}' to ${data.attrList}`, command: COMMANDS.addAttributeToMeta, args: [path, data.name, data.attrList] }];
+      }
       return [
         { title: `Add '${data.name}' to mainDocAttributes`, command: COMMANDS.addAttributeToMeta, args: [path, data.name, "mainDocAttributes"] },
         { title: `Add '${data.name}' to subDocAttributes`, command: COMMANDS.addAttributeToMeta, args: [path, data.name, "subDocAttributes"] },
       ];
     case "undefined-variable":
       return undefinedVariableFixes(path, data);
+    case "print-statement":
+      return data.start !== undefined && data.end !== undefined
+        ? [{ title: "Comment out print statement", command: COMMANDS.commentPrintStatement, args: [path, data.start, data.end] }]
+        : [];
+    case "string-concat-in-loop":
+      return data.start !== undefined && data.end !== undefined
+        ? [{ title: `Convert '${data.target ?? "string"}' concatenation to stringbuilder()`, command: COMMANDS.convertToStringBuilder, args: [path, data.start, data.end] }]
+        : [];
     default:
       return [];
   }

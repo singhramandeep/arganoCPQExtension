@@ -8,7 +8,8 @@ import type { Environment } from "../../shared/environments.ts";
 import { extractZip } from "../../shared/zip.ts";
 import { downloadAdminMeta } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { log, writeTextFile } from "../files.ts";
+import { log, metaPathOf, writeTextFile } from "../files.ts";
+import type { ValidationTracker } from "../validation-tracker.ts";
 
 export interface SelectedEnvironment {
   customer: string;
@@ -58,14 +59,31 @@ export async function resolvePassword(service: EnvironmentService, selected: Sel
   return entered;
 }
 
-async function writeExtractedFiles(root: string, zipBytes: Uint8Array, selected: SelectedEnvironment): Promise<number> {
+async function writeExtractedFiles(
+  root: string,
+  zipBytes: Uint8Array,
+  selected: SelectedEnvironment,
+  tracker?: ValidationTracker,
+): Promise<number> {
   const entries = extractZip(zipBytes);
+  const decoder = new TextDecoder();
+  const byPath = new Map<string, string>();
   for (const entry of entries) {
-    const uri = vscode.Uri.file(join(root, ...entry.path.split("/")));
+    const filePath = join(root, ...entry.path.split("/"));
+    const uri = vscode.Uri.file(filePath);
     await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(uri, ".."));
     await vscode.workspace.fs.writeFile(uri, entry.data);
+    if (filePath.endsWith(".bml") || filePath.endsWith("-meta.json")) {
+      byPath.set(filePath, decoder.decode(entry.data));
+    }
   }
   await writeTextFile(join(root, ENV_MARKER), `${JSON.stringify(markerFor(selected.customer, selected.environment), null, 2)}\n`);
+  if (tracker !== undefined) {
+    const batch = [...byPath.entries()]
+      .filter(([path]) => path.endsWith(".bml"))
+      .map(([bmlPath, bmlText]) => ({ bmlPath, bmlText, metaText: byPath.get(metaPathOf(bmlPath)) ?? null }));
+    await tracker.recordDownloadedBatch(batch, selected.environment.name);
+  }
   return entries.length;
 }
 
@@ -73,6 +91,7 @@ export async function downloadEnvironmentCode(
   service: EnvironmentService,
   output: vscode.OutputChannel,
   preselected?: SelectedEnvironment,
+  tracker?: ValidationTracker,
 ): Promise<void> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
@@ -98,7 +117,7 @@ export async function downloadEnvironmentCode(
         progress.report({ message: "Fetching adminMeta zip..." });
         const zipBytes = await downloadAdminMeta(selected.environment, password, controller.signal);
         progress.report({ message: "Extracting files..." });
-        return writeExtractedFiles(root, zipBytes, selected);
+        return writeExtractedFiles(root, zipBytes, selected, tracker);
       },
     );
     log(output, `Downloaded ${count} files from ${label} into ${root}`);

@@ -3,6 +3,44 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.13 (2026-12-09)
+
+- **Batch Validation (`BML: Validate All Modified Files`)**: validates every modified (`●`) or previously failed (`✗`) `.bml` file tracked in the workspace against its CPQ server in one pass, updating diagnostics, badges, and CodeLens.
+- **Pre-Publish Checklist (`BML: Pre-Publish Check`)**: audits modified `.bml` scripts (or the active editor) for validation status, `//VERIFY_VARIABLE` tags, undeclared libraries, `print` statements, loop string concatenations, `bmql()` inside loops, and cyclomatic complexity.
+- **Loop String Concatenation → `stringbuilder()` Quick Fix**: warns on `x = x + ...` inside `for`/`while` loops (`string-concat-in-loop`) and offers an automated quick fix converting it to `stringbuilder()`, `sbappend()`, and `sbtostring()`.
+- **Bulk `print` Commenter (`BML: Comment All print Statements`) & Quick Fix**: adds a one-click **Comment out print statement** quick fix and a bulk command to comment out all `print` statements in the current file or entire workspace.
+- **Cyclomatic Complexity & Size Warnings**: calculates cyclomatic complexity (warns > 15), block nesting depth (> 4), script size (> 300 lines), and `bmql()` calls inside loops (N+1 query warning).
+
+## 0.1.12 (2026-12-09)
+
+- **Commerce attribute intelligence (`attributes.json` wired into the LSP)**:
+  - **Commerce attribute autocomplete**: typing inside a commerce `.bml` script now autocompletes header (`_t`) and line (`_l`) attributes from `metadata/<process>/attributes.json` with their scope, type, label, default value, and description.
+  - **Attribute hover tooltips**: hovering any known commerce attribute shows its CPQ label, scope (`header` / `line`), data type, usage type, default value, description, and whether it is declared in `-meta.json`.
+  - **Smarter undefined-attribute checks & quick fixes**: flags unknown names as possible typos when `attributes.json` is present, and offers a single exact quick fix (`Add '<name>' to mainDocAttributes` or `subDocAttributes`) for valid CPQ attributes missing from `-meta.json`.
+  - **Auto-meta sync on save**: saving a commerce `.bml` file automatically adds used CPQ header and line attributes found in `attributes.json` to `mainDocAttributes` / `subDocAttributes` in `-meta.json` (when `argano.bml.syncMetadataOnSave` is enabled).
+
+## 0.1.11 (2026-12-09)
+
+- **Clean/Dirty/Failed file indicators & last-verified timestamp**:
+  - Downloading code from CPQ (`BML: Download Environment Code`) marks every fetched `.bml` file as **clean** (`✓` green badge in Explorer & editor tabs).
+  - Editing either the `.bml` file or its sibling `-meta.json` hashes both together and marks the file **dirty** (`●` yellow badge) until re-validated—or automatically **clean** again if edits are reverted.
+  - Running **BML: Validate on CPQ Server** marks the file **clean** (`✓` green) on pass or **failed** (`✗` red) on failure, with the full timestamp in the hover tooltip.
+  - Displays a clickable **CodeLens** banner at line 1 of every CPQ `.bml` file showing the status and last-verified timestamp (e.g. `✓ Verified on DEV · 2026-12-09 01:00`).
+  - Persisted in VS Code's `workspaceState` so no extra files are written to the workspace.
+
+## 0.1.10 (2026-12-09)
+
+- **Validate on CPQ Server toolbar icon & shortcut**: changed the editor title bar icon for **BML: Validate on CPQ Server** from `$(cloud-upload)` to `$(verified)` and added the keyboard shortcut `Ctrl+Alt+V` (`Cmd+Alt+V` on macOS) when editing `.bml` files.
+
+## 0.1.9 (2026-12-09)
+
+- **Improved CPQ Server Validation UX (`BML: Validate on CPQ Server`)**:
+  - Shows a clickable status bar badge on pass (`$(check) BML Validated (<env>)`, auto-clearing after 10s or on edit) and on failure (`$(error) BML Validation Failed (<env>)`, clearing on edit).
+  - Success toast includes a **Show Log** button without hijacking the bottom panel; failure focuses the **Problems** panel when line-numbered errors exist (or **Output** otherwise) and offers **Show Problems** / **Show Output** buttons.
+  - Reads the live editor buffer (for both `.bml` and `-meta.json`) so unsaved edits can be validated immediately.
+  - Automatically clears stale `CPQ Server Validate` diagnostics when the `.bml` file is edited.
+  - Ignores zero-error summary lines (`0 errors`, `no errors`) in `parseValidationLog` to prevent false-positive failures.
+
 ## 0.1.8 (2026-12-08)
 
 - **Validate on CPQ Server (`BML: Validate on CPQ Server`)**: zips the selected `.bml` file (using the current editor buffer, including unsaved edits) and its sibling `-meta.json` in their CPQ folder layout, posts to `POST <url>/rest/v19/adminMeta/actions/validate` via `multipart/form-data` with Basic Auth, unzips the server's validation log, displays pass/fail notifications, logs the full output to **Argano BML**, and surfaces line-numbered errors in the **Problems** panel. Available via Explorer right-click, editor right-click, editor title bar icon, and Command Palette.

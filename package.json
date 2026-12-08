@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.8",
+  "version": "0.1.13",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -151,7 +151,22 @@
         "command": "argano.bml.validateOnServer",
         "title": "Validate on CPQ Server",
         "category": "BML",
-        "icon": "$(cloud-upload)"
+        "icon": "$(verified)"
+      },
+      {
+        "command": "argano.bml.validateAllDirty",
+        "title": "Validate All Modified Files",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.prePublishCheck",
+        "title": "Pre-Publish Check",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.commentAllPrints",
+        "title": "Comment All print Statements",
+        "category": "BML"
       },
       {
         "command": "argano.bml.openUserGuide",
@@ -196,6 +211,14 @@
         }
       ]
     },
+    "keybindings": [
+      {
+        "command": "argano.bml.validateOnServer",
+        "key": "ctrl+alt+v",
+        "mac": "cmd+alt+v",
+        "when": "editorLangId == bml"
+      }
+    ],
     "configurationDefaults": {
       "[bml]": {
         "editor.insertSpaces": false,

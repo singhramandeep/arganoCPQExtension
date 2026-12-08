@@ -27,6 +27,7 @@ export function cpqRelativePath(filePath: string): string | null {
 }
 
 const ERROR_LINE = /\b(error|failed|exception|invalid)\b/i;
+const ZERO_ERROR_SUMMARY = /\b(0|no)\s+error(\(s\)|s)?\b/i;
 const LINE_NUMBER = /\bline\s+(\d+)\b/i;
 
 /** Parses the text from CPQ's validation log file(s) into pass/fail and line-numbered error entries. */
@@ -34,7 +35,7 @@ export function parseValidationLog(logText: string): ValidationResult {
   const errors: ValidationErrorItem[] = [];
   for (const rawLine of logText.split(/\r?\n/)) {
     const line = rawLine.trim();
-    if (line === "" || !ERROR_LINE.test(line)) continue;
+    if (line === "" || !ERROR_LINE.test(line) || ZERO_ERROR_SUMMARY.test(line)) continue;
     const match = LINE_NUMBER.exec(line);
     errors.push({
       line: match !== null ? Number.parseInt(match[1], 10) : null,

@@ -1,4 +1,6 @@
 import { walk } from "../analysis.ts";
+import { findLoopStringConcats } from "../code-transforms.ts";
+import { calculateComplexity, MAX_CYCLOMATIC_COMPLEXITY, MAX_LINE_COUNT, MAX_NESTING_DEPTH } from "../complexity.ts";
 import type { Diagnostic } from "../diagnostics.ts";
 import type { ScriptContext } from "../script-context.ts";
 import type { Statement } from "../ast.ts";
@@ -25,7 +27,70 @@ export function printStatementRule(ctx: ScriptContext): Diagnostic[] {
   if (!ctx.options.standards.printStatement) return [];
   const result: Diagnostic[] = [];
   walk(ctx.program, (node) => {
-    if (node.kind === "Print") result.push({ code: "print-statement", severity: "hint", message: "print is meant for debugging; remove it before publishing", start: node.start, end: node.end });
+    if (node.kind === "Print") {
+      result.push({
+        code: "print-statement",
+        severity: "hint",
+        message: "print is meant for debugging; remove it before publishing",
+        start: node.start,
+        end: node.end,
+        data: { start: String(node.start), end: String(node.end) },
+      });
+    }
   });
+  return result;
+}
+
+export function stringConcatInLoopRule(ctx: ScriptContext): Diagnostic[] {
+  return findLoopStringConcats(ctx.program).map((c) => ({
+    code: "string-concat-in-loop",
+    severity: "warning",
+    message: `String concatenation on '${c.target}' inside a loop; use stringbuilder() for better CPQ performance`,
+    start: c.start,
+    end: c.end,
+    data: { target: c.target, start: String(c.start), end: String(c.end) },
+  }));
+}
+
+export function complexityRule(ctx: ScriptContext): Diagnostic[] {
+  const metrics = calculateComplexity(ctx.program, ctx.source);
+  const result: Diagnostic[] = [];
+  const firstEnd = Math.min(ctx.source.length, Math.max(1, ctx.source.indexOf("\n")));
+  if (metrics.cyclomaticComplexity > MAX_CYCLOMATIC_COMPLEXITY) {
+    result.push({
+      code: "high-complexity",
+      severity: "warning",
+      message: `High cyclomatic complexity (${metrics.cyclomaticComplexity}; recommended ≤ ${MAX_CYCLOMATIC_COMPLEXITY}). Consider extracting helper util/commerce libraries.`,
+      start: 0,
+      end: firstEnd,
+    });
+  }
+  if (metrics.maxNestingDepth > MAX_NESTING_DEPTH) {
+    result.push({
+      code: "deep-nesting",
+      severity: "hint",
+      message: `Deep block nesting (depth ${metrics.maxNestingDepth}; recommended ≤ ${MAX_NESTING_DEPTH}).`,
+      start: 0,
+      end: firstEnd,
+    });
+  }
+  if (metrics.lineCount > MAX_LINE_COUNT) {
+    result.push({
+      code: "large-script",
+      severity: "hint",
+      message: `Large script (${metrics.lineCount} lines; recommended ≤ ${MAX_LINE_COUNT}).`,
+      start: 0,
+      end: firstEnd,
+    });
+  }
+  for (const span of metrics.bmqlInLoopOffsets) {
+    result.push({
+      code: "bmql-in-loop",
+      severity: "warning",
+      message: "bmql() called inside a loop (N+1 query risk); consider querying once before the loop and indexing into a dict.",
+      start: span.start,
+      end: span.end,
+    });
+  }
   return result;
 }

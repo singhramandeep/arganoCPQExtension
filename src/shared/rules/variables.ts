@@ -50,8 +50,19 @@ export function checkScope(ctx: ScriptContext): CheckScope | null {
 
 /** `metadata` and `layout` let quick fixes know whether adding to a meta file is possible. */
 function undefinedDiagnostic(id: Identifier, scope: CheckScope, ctx: ScriptContext): Diagnostic {
-  const data = { name: id.name, metadata: ctx.meta === null ? "missing" : "present", layout: ctx.kind ?? "outside" };
-  return { code: scope.code, severity: scope.severity, message: scope.message(id.name), start: id.start, end: id.end, data };
+  const data: Record<string, string> = { name: id.name, metadata: ctx.meta === null ? "missing" : "present", layout: ctx.kind ?? "outside" };
+  let message = scope.message(id.name);
+  if (scope.code === "undefined-attribute") {
+    const known = ctx.index.lookupCommerceAttribute(ctx.path, id.name);
+    if (known !== undefined) {
+      data.attrList = known.scope;
+      const labelNote = known.attribute.label !== "" ? ` (${known.attribute.label})` : "";
+      message = `'${id.name}'${labelNote} is a valid CPQ attribute but not declared in this script's ${known.scope}`;
+    } else if (ctx.index.commerceAttributes(ctx.path).length > 0) {
+      message = `'${id.name}' is not in this script's attribute lists or attributes.json (possible typo)`;
+    }
+  }
+  return { code: scope.code, severity: scope.severity, message, start: id.start, end: id.end, data };
 }
 
 /**

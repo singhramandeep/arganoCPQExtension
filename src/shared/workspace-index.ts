@@ -3,12 +3,33 @@
 
 import { libraryCalls } from "./analysis.ts";
 import type { LibraryCall } from "./analysis.ts";
+import type { ParsedAttribute, ProcessAttributesFile } from "./attributes.ts";
 import { parseMeta } from "./meta.ts";
 import type { ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
 import type { ParseResult } from "./parser.ts";
 import { classifyScriptFile, environmentRoot, normalizePath } from "./pathing.ts";
 import type { ScriptKind, ScriptLocation } from "./pathing.ts";
+
+export interface CommerceAttributeEntry {
+  attribute: ParsedAttribute;
+  scope: "mainDocAttributes" | "subDocAttributes";
+  processVarName: string;
+}
+
+const ATTRIBUTES_FILE_RE = /^(.+)\/metadata\/([^/]+)\/attributes\.json$/i;
+
+function parseProcessAttributesJson(text: string): ProcessAttributesFile | null {
+  try {
+    const parsed = JSON.parse(text) as Partial<ProcessAttributesFile>;
+    if (typeof parsed.processVarName !== "string" || !Array.isArray(parsed.transaction) || !Array.isArray(parsed.transactionLine)) {
+      return null;
+    }
+    return parsed as ProcessAttributesFile;
+  } catch {
+    return null;
+  }
+}
 
 export interface ScriptEntry {
   location: ScriptLocation;
@@ -31,6 +52,7 @@ interface Document {
 export class WorkspaceIndex {
   private readonly documents = new Map<string, Document>();
   private readonly scripts = new Map<string, ScriptEntry>();
+  private readonly attributesFiles = new Map<string, { root: string; file: ProcessAttributesFile }>();
   private markerDirs = new Set<string>();
 
   setMarkerDirs(dirs: Iterable<string>): void {
@@ -43,6 +65,12 @@ export class WorkspaceIndex {
 
   upsertFile(rawPath: string, text: string): void {
     const path = normalizePath(rawPath);
+    const attrMatch = ATTRIBUTES_FILE_RE.exec(path);
+    if (attrMatch !== null) {
+      const parsed = parseProcessAttributesJson(text);
+      if (parsed !== null) this.attributesFiles.set(path, { root: normalizePath(attrMatch[1]), file: parsed });
+      return;
+    }
     if (path.endsWith(".bml")) this.documents.set(path, { text, parsed: undefined });
     const classified = classifyScriptFile(path);
     if (classified === null) return;
@@ -58,6 +86,7 @@ export class WorkspaceIndex {
 
   removeFile(rawPath: string): void {
     const path = normalizePath(rawPath);
+    this.attributesFiles.delete(path);
     this.documents.delete(path);
     const classified = classifyScriptFile(path);
     if (classified === null) return;
@@ -130,6 +159,25 @@ export class WorkspaceIndex {
       candidates.find((e) => e.location.varName === name) ??
       candidates.find((e) => e.location.varName.toLowerCase() === name.toLowerCase())
     );
+  }
+
+  /** All commerce attributes from `metadata/<process>/attributes.json` in `fromPath`'s environment. */
+  commerceAttributes(fromPath: string): CommerceAttributeEntry[] {
+    const root = this.rootOf(fromPath);
+    const process = classifyScriptFile(fromPath)?.location.process ?? null;
+    const result: CommerceAttributeEntry[] = [];
+    for (const { root: attrRoot, file } of this.attributesFiles.values()) {
+      if (attrRoot !== root) continue;
+      if (process !== null && file.processVarName.toLowerCase() !== process.toLowerCase()) continue;
+      for (const attribute of file.transaction) result.push({ attribute, scope: "mainDocAttributes", processVarName: file.processVarName });
+      for (const attribute of file.transactionLine) result.push({ attribute, scope: "subDocAttributes", processVarName: file.processVarName });
+    }
+    return result;
+  }
+
+  lookupCommerceAttribute(fromPath: string, name: string): CommerceAttributeEntry | undefined {
+    const list = this.commerceAttributes(fromPath);
+    return list.find((e) => e.attribute.variableName === name) ?? list.find((e) => e.attribute.variableName.toLowerCase() === name.toLowerCase());
   }
 
   /** All call sites of `target` in its own environment. */

@@ -25,3 +25,11 @@ test("parseValidationLog detects passing logs and extracts errors with line numb
   assert.equal(fail.errors[0].line, 12);
   assert.match(fail.errors[0].message, /Undefined variable foo/);
 });
+
+test("parseValidationLog ignores zero-error summary lines", () => {
+  const summary = parseValidationLog(
+    "Info : Validation completed with 0 errors.\nInfo : No errors found.\nInfo : 0 error(s) detected.",
+  );
+  assert.equal(summary.valid, true);
+  assert.equal(summary.errors.length, 0);
+});
