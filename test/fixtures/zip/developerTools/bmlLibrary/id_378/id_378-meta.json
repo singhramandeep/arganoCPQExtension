@@ -1,0 +1,46 @@
+{
+  "name": "str_283",
+  "variableName": "id_378",
+  "description": "",
+  "libraryFunctions": [],
+  "returnType": "String",
+  "parameters": [
+    {
+      "name": "id_384",
+      "type": "String"
+    },
+    {
+      "name": "id_349",
+      "type": "String"
+    },
+    {
+      "name": "id_347",
+      "type": "Integer"
+    },
+    {
+      "name": "id_345",
+      "type": "String"
+    },
+    {
+      "name": "id_392",
+      "type": "String"
+    },
+    {
+      "name": "id_389",
+      "type": "String"
+    },
+    {
+      "name": "id_391",
+      "type": "String"
+    },
+    {
+      "name": "id_097",
+      "type": "String"
+    },
+    {
+      "name": "id_098",
+      "type": "String"
+    }
+  ],
+  "attributes": []
+}

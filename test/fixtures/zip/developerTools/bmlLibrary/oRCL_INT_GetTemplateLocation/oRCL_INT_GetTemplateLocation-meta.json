@@ -1,0 +1,18 @@
+{
+  "name": "Get Template Location",
+  "variableName": "oRCL_INT_GetTemplateLocation",
+  "description": "SAMPLE INTEGRATION Script used to query the INT_SYS_DETAILS data table to obtain the username, password, and SOAP endpoint used to run the integration.",
+  "libraryFunctions": [],
+  "returnType": "String",
+  "parameters": [
+    {
+      "name": "system",
+      "type": "String"
+    },
+    {
+      "name": "operation",
+      "type": "String"
+    }
+  ],
+  "attributes": []
+}

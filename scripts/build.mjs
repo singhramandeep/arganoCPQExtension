@@ -1,0 +1,23 @@
+// Bundles the extension client and the language server into dist/. Run: node scripts/build.mjs [--watch] [--sourcemap]
+import { build, context } from "esbuild";
+
+const common = {
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  target: "node20",
+  sourcemap: process.argv.includes("--watch") || process.argv.includes("--sourcemap"),
+  logLevel: "info",
+  external: ["vscode"],
+};
+
+const targets = [
+  { ...common, entryPoints: ["src/client/extension.ts"], outfile: "dist/client.cjs" },
+  { ...common, entryPoints: ["src/server/server.ts"], outfile: "dist/server.cjs" },
+];
+
+if (process.argv.includes("--watch")) {
+  for (const target of targets) await (await context(target)).watch();
+} else {
+  await Promise.all(targets.map((target) => build(target)));
+}

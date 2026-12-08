@@ -1,0 +1,108 @@
+id_008 = "";
+id_444 = "";
+id_445 = "";
+id_446 = "";
+id_447 = "";
+id_448 = "";
+id_449 = "";
+id_247 = json(id_367);
+id_341 = "~";
+id_403 = "#";
+
+id_368		= jsonget(id_247, "str_270");
+id_272			= jsonget(id_247, "str_271");
+id_369		= jsonget(id_247, "str_272");
+id_243 		= jsonget(id_247, "str_119");
+
+/* redacted*/
+/*
+redacted
+redacted
+redacted
+redacted
+
+redacted
+redacted
+redacted
+redacted
+
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	
+	redacted
+		redacted
+	redacted
+	redacted
+		redacted
+	redacted
+	redacted
+		redacted
+	redacted
+redacted
+*/
+
+/* redacted*/
+id_450 = bmql("str_323");
+
+for id_451 in id_450{
+	id_445 = id_445 + get(id_451, "str_316") + id_341;
+	id_446 = id_446 + get(id_451, "str_324")  + id_341;
+	id_452 = get(id_451, "str_325");
+	id_453 = get(id_451, "str_326");
+	id_454 = get(id_451, "str_327");
+	id_447 = id_447 + id_452 + id_341;
+	id_448 = id_448 + id_453 + id_341;
+	id_449 = id_449 + id_454 + id_341;
+	
+	if(id_452 <> "" AND NOT(isNULL(id_452)) AND id_452 <> "null" AND id_452 <> "Null" AND id_452 <> "NULL"){
+		id_444 = "str_328" + id_341;
+	}
+	if(id_453 <> "" AND NOT(isNULL(id_453)) AND id_453 <> "null" AND id_453 <> "Null" AND id_453 <> "NULL"){
+		id_444 = id_444 + "str_329" + id_341;
+	}
+	if(id_454 <> "" AND NOT(isNULL(id_454)) AND id_454 <> "null" AND id_454 <> "Null" AND id_454 <> "NULL"){
+		id_444 = id_444 + "str_330" + id_341;
+	}
+}
+/* redacted*/
+
+if(endswith(id_445, id_341)){
+	id_445 = substring(id_445, 0,len(id_445)-1);
+}
+if(endswith(id_446, id_341)){
+	id_446 = substring(id_446, 0,len(id_446)-1);
+}
+if(endswith(id_447, id_341)){
+	id_447 = substring(id_447, 0,len(id_447)-1);
+}
+if(endswith(id_448, id_341)){
+	id_448 = substring(id_448, 0,len(id_448)-1);
+}
+if(endswith(id_449, id_341)){
+	id_449 = substring(id_449, 0,len(id_449)-1);
+}
+if(endswith(id_444, id_341)){
+	id_444 = substring(id_444, 0,len(id_444)-1);
+}
+
+id_008 = id_444 + id_403 + id_445 + id_403 + id_446 + id_403 + id_447 + id_403 + id_448 + id_403 + id_449;
+
+if(find(id_008, "null") <> -1){
+	id_008 = replace(id_008, "null","");
+}
+
+return id_008;

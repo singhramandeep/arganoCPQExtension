@@ -1,0 +1,113 @@
+// Commands that create or change a script's `-meta.json`: generate, quick fixes, form, and on-save sync.
+
+import { randomBytes } from "node:crypto";
+import * as vscode from "vscode";
+import { addAttributeToMetaText, addLibraryToMetaText, addParameterToMetaText, buildMetadata, syncMetaText } from "../../shared/meta-actions.ts";
+import type { AttributeList } from "../../shared/meta-actions.ts";
+import { parseMeta, serializeMeta } from "../../shared/meta.ts";
+import { classifyScriptFile } from "../../shared/pathing.ts";
+import { COMMANDS } from "../../shared/quick-fixes.ts";
+import { fileExists, log, metaPathOf, readTextFile, replaceTextFile, writeTextFile } from "../files.ts";
+import { metadataFormHtml } from "../webviews/metadata-html.ts";
+
+type Transform = (text: string) => string | null;
+
+function activeScriptPath(): string | undefined {
+  const document = vscode.window.activeTextEditor?.document;
+  if (document === undefined) return undefined;
+  const path = document.uri.fsPath;
+  return path.endsWith("-meta.json") ? path.replace(/-meta\.json$/, ".bml") : path;
+}
+
+async function editMeta(codePath: string, transform: Transform, output: vscode.OutputChannel): Promise<void> {
+  const metaPath = metaPathOf(codePath);
+  try {
+    const text = await readTextFile(metaPath);
+    if (text === null) {
+      void vscode.window.showErrorMessage("This script has no metadata file yet. Use 'Generate metadata file' first.");
+      return;
+    }
+    const updated = transform(text);
+    if (updated === null) {
+      void vscode.window.showErrorMessage("The metadata file is not valid JSON in the expected format; fix it first.");
+      return;
+    }
+    if (updated !== text) await replaceTextFile(metaPath, updated);
+  } catch (error) {
+    log(output, `Could not update ${metaPath}`, error);
+    void vscode.window.showErrorMessage(`Could not update the metadata file: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function generateMetadata(path: string | undefined, output: vscode.OutputChannel): Promise<void> {
+  const codePath = path ?? activeScriptPath();
+  const classified = codePath === undefined ? null : classifyScriptFile(codePath);
+  if (codePath === undefined || classified === null) {
+    void vscode.window.showErrorMessage("Open a script inside developerTools/bmlLibrary/<name>/ or a commerce libraries/<name>/ folder first.");
+    return;
+  }
+  const metaPath = metaPathOf(codePath);
+  if (await fileExists(vscode.Uri.file(metaPath))) {
+    void vscode.window.showInformationMessage("This script already has a metadata file.");
+    return;
+  }
+  try {
+    const source = (await vscode.workspace.openTextDocument(vscode.Uri.file(codePath))).getText();
+    const meta = buildMetadata({ kind: classified.location.kind, variableName: classified.location.varName, source });
+    await writeTextFile(metaPath, serializeMeta(meta));
+    void vscode.window.showInformationMessage("Metadata generated. Check the parameters and return type with 'BML: Edit Metadata'.");
+  } catch (error) {
+    log(output, `Could not generate ${metaPath}`, error);
+    void vscode.window.showErrorMessage(`Could not generate the metadata file: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function openMetadataForm(context: vscode.ExtensionContext, output: vscode.OutputChannel): Promise<void> {
+  const codePath = activeScriptPath();
+  const classified = codePath === undefined ? null : classifyScriptFile(codePath);
+  const text = codePath === undefined ? null : await readTextFile(metaPathOf(codePath));
+  if (codePath === undefined || classified === null || text === null) {
+    void vscode.window.showErrorMessage("Open a script that has a metadata file (use 'Generate metadata file' if it has none).");
+    return;
+  }
+  const { meta, errors } = parseMeta(text);
+  if (meta === null) {
+    void vscode.window.showErrorMessage(`The metadata file is invalid: ${errors[0]}`);
+    return;
+  }
+  const panel = vscode.window.createWebviewPanel("argano.bml.metadata", `Metadata: ${meta.variableName}`, vscode.ViewColumn.Beside, { enableScripts: true });
+  panel.webview.html = metadataFormHtml({ meta, kind: classified.location.kind, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
+  panel.webview.onDidReceiveMessage(
+    async (message: { type?: string; meta?: unknown }) => {
+      if (message.type !== "save") return;
+      const checked = parseMeta(JSON.stringify(message.meta));
+      if (checked.meta === null) {
+        void vscode.window.showErrorMessage(`Not saved: ${checked.errors[0]}`);
+        return;
+      }
+      await replaceTextFile(metaPathOf(codePath), serializeMeta(checked.meta));
+      void vscode.window.showInformationMessage("Metadata saved.");
+    },
+    undefined,
+    context.subscriptions,
+  );
+}
+
+async function syncOnSave(document: vscode.TextDocument, output: vscode.OutputChannel): Promise<void> {
+  if (!document.uri.fsPath.endsWith(".bml")) return;
+  if (!vscode.workspace.getConfiguration("argano.bml").get<boolean>("syncMetadataOnSave", true)) return;
+  if (classifyScriptFile(document.uri.fsPath) === null) return;
+  await editMeta(document.uri.fsPath, (text) => syncMetaText(text, document.getText()) ?? text, output);
+}
+
+export function registerMetaCommands(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
+  const register = (id: string, run: (...args: never[]) => unknown): void => {
+    context.subscriptions.push(vscode.commands.registerCommand(id, run));
+  };
+  register(COMMANDS.generateMetadata, (path?: string) => generateMetadata(path, output));
+  register(COMMANDS.addLibraryToMeta, (path: string, library: string) => editMeta(path, (t) => addLibraryToMetaText(t, library), output));
+  register(COMMANDS.addAttributeToMeta, (path: string, name: string, list: AttributeList) => editMeta(path, (t) => addAttributeToMetaText(t, name, list), output));
+  register(COMMANDS.addParameterToMeta, (path: string, name: string) => editMeta(path, (t) => addParameterToMetaText(t, name), output));
+  register("argano.bml.editMetadata", () => openMetadataForm(context, output));
+  context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((document) => void syncOnSave(document, output)));
+}

@@ -1,0 +1,9 @@
+**
+!dist/**
+!resources/**
+!language-configuration.json
+!package.json
+!README.md
+!LICENSE
+**/*.map
+

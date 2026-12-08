@@ -1,0 +1,92 @@
+id_008 = "";
+id_424 = "";
+id_425 = "";
+print("str_304");
+print(id_367);
+id_247 = json(id_367);
+id_341 = "~";
+id_403 = "#";
+id_427 = "";
+
+/* redacted*/
+/*
+		redacted
+
+		redacted
+		redacted
+		redacted
+		redacted
+		redacted
+
+		redacted
+			redacted
+		redacted
+		redacted
+			redacted
+		redacted
+		redacted
+		redacted
+		redacted
+
+		redacted
+		redacted
+		redacted
+		redacted
+
+		redacted
+		redacted
+		redacted
+		redacted
+		redacted
+		redacted
+			redacted
+			redacted
+			redacted
+			redacted
+		redacted
+*/
+
+/* redacted*/
+id_428 = recordset();
+id_368		=	jsonget(id_247, "str_270");
+id_272			=	jsonget(id_247, "str_271");
+id_369	=	jsonget(id_247, "str_272");
+id_243		=	jsonget(id_247, "str_119");
+id_429	=	jsonget(id_247, "str_159");
+id_430 = "";
+
+if(id_429 == "str_305"){
+	id_428 = bmql("str_306");
+}
+else{
+	id_428 = bmql("str_307");
+}
+
+for id_431 in id_428{
+	id_424 = id_424 + get(id_431, "str_308")  + id_341;
+	id_425 = id_425 + get(id_431, "str_309") + id_341;
+	id_427 = id_427 + get(id_431, "str_310") + id_341;
+	id_430 = id_430 + get(id_431, "str_311") + id_341;
+}
+/* redacted*/
+
+if(endswith(id_424, id_341)){
+	id_424 = substring(id_424, 0,len(id_424)-1);
+}
+if(endswith(id_425, id_341)){
+	id_425 = substring(id_425, 0,len(id_425)-1);
+}
+if(endswith(id_427, id_341)){
+	id_427 = substring(id_427, 0,len(id_427)-1);
+}
+if(endswith(id_430, id_341)){
+	id_430 = substring(id_430, 0,len(id_430)-1);
+}
+// redacted
+/*redacted
+	redacted
+redacted*/
+
+id_008 = id_424 + id_403 + id_425 + id_403 + id_427 + id_403 + id_430;
+
+return id_008;

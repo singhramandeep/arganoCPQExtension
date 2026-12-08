@@ -1,0 +1,32 @@
+id_008 = "";
+id_009 = dict("string");
+id_010 = dict("string");
+for id_011 in transactionLine{
+	put(id_009, id_011._document_number, id_011._parent_doc_number);
+	put(id_010, id_011._document_number, id_011.id_012);
+}
+id_013 = range(20);
+for id_014 in transactionLine{
+	if(id_014.id_015 == ""){
+		id_016 = id_014._document_number;
+		id_017 = "";
+		id_018 = id_016;
+		for id_019 in id_013{
+			id_020 = get(id_009, id_018);
+			if(id_020 == ""){
+				break;
+			}
+			else{
+				id_018 = id_020;
+				id_017 = id_017 + "-" + get(id_010, id_018);
+			}
+		}
+		id_017 = get(id_010, id_016) + id_017;
+		id_021 = split(id_017, "-");
+		id_021 = reverse(id_021);
+		id_017 = join(id_021, "-");
+		id_008 = id_008 + id_016 + "str_024" + id_017+ "|";
+	}
+}
+id_008 = id_008 + "1"+ "str_025"+ "|";	
+return id_008;

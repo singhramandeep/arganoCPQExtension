@@ -1,0 +1,170 @@
+/**redacted
+redacted
+redacted
+redacted
+*redacted*/
+
+id_456 = "";
+id_457 = "";
+id_458 = "";
+id_273 = "";
+id_459 = string[];
+id_267 = "";
+id_191 = "~";
+id_192 = "#";
+id_268 = recordSet();
+id_269 = "str_180";
+id_270 = lower(_company_name);
+id_271 = "";
+id_272 = "";
+id_273 = "";
+id_274 = dict("string");
+
+
+id_287 = "2957";
+id_178 = "str_165";
+id_460 = "str_332";
+id_291 = "";
+id_292 = "";
+id_293 = "0";
+id_461 = "";
+
+
+id_159 = json("str_333");
+
+// redacted
+
+// redacted
+
+// redacted
+id_462 = jsonpathgetmultiple(id_159, "str_334");
+id_463 = jsonpathgetmultiple(id_159, "str_334", true);
+// redacted
+// redacted
+id_464 = jsonarraytostr(id_462);
+// redacted
+id_465 =  jsonarraytostr(id_463);
+// redacted
+id_466 = replace(substring(id_465,1 , len(id_465) -1 ), "\"", "");
+print id_466;
+// redacted
+id_467 = substring(id_464, 1, len(id_464) - 1);
+// redacted
+// redacted
+
+// redacted
+// redacted
+id_468 = json(id_467);
+// redacted
+
+jsonput(id_468, "str_048", 600);
+// redacted
+
+id_469 = jsonpathset(id_159,id_466,id_468);
+print id_469;
+
+print id_159;
+
+id_268 = bmql("str_335");
+
+id_215 = jsonpathgetmultiple(id_159, "str_138");
+id_134 = jsonarraytostr(id_215);
+id_134 = replace(replace(replace(id_134, "\"", ""), "[", ""), "]", "");
+id_216 = split(id_134, ",");
+// redacted
+
+id_217 = jsonpathgetmultiple(id_159, "str_139");
+id_218 = jsonarraytostr(id_217);
+id_218 = replace(replace(replace(id_218, "\"", ""), "[", ""), "]", "");
+id_219 = split(id_218, ",");
+// redacted
+
+id_294 = jsonpathgetmultiple(id_159, "str_186");
+id_295 = jsonarraytostr(id_294);
+id_295 = replace(replace(replace(id_295, "\"", ""), "[", ""), "]", "");
+id_296 = split(id_295, ",");
+// redacted
+
+
+id_152 = 0;
+for id_019 in id_219{
+	if(id_019 == "str_191"){
+		id_152 = id_152 + 1;
+		continue;
+	}
+	else{
+		id_291 = id_216[id_152];
+		id_292 = id_019;
+		id_293 = id_296[id_152];
+		// redacted
+		// redacted
+		id_470 = "str_275" + lower(_company_name) + "str_336" + lower(_company_name) + "str_337";
+		id_471 = urldatabyget(id_470, "", "str_338");
+		id_471 = replace(id_471, "str_339", id_287);
+		id_471 = replace(id_471, "str_340", id_178);
+		id_471 = replace(id_471, "str_341", id_460);
+		id_471 = replace(id_471, "str_342", id_291);
+		id_471 = replace(id_471, "str_343", id_292);
+		id_471 = replace(id_471, "str_344", id_293);
+		id_461 = id_461 + id_471;
+		id_152 = id_152 + 1;
+	}
+}
+
+// redacted
+// redacted
+
+for id_472 in id_268
+{
+	id_271 = get(id_472, "str_292");
+	id_272 = get(id_472, "str_345");
+	id_273 = get(id_472, "str_297");
+}
+
+id_473 = datetostr(getDate(), "str_346", "str_347");
+// redacted
+
+id_458 = "str_275" + lower(_company_name) + "str_336" + lower(_company_name) + "str_348";
+
+id_456 = urldatabyget(id_458, "", "str_349");
+
+id_456 = replace(id_456, "str_350", id_271);
+id_456 = replace(id_456, "str_351", id_272);
+id_456 = replace(id_456, "str_352", id_473);
+id_456 = replace(id_456, "str_353", id_461);
+
+// redacted
+// redacted
+
+put(id_274, "Content-Type", "str_354");
+id_457 = urldatabypost(id_273, id_456, "str_355", id_274, true);
+
+// redacted
+// redacted
+
+append(id_459, "str_356");
+append(id_459, "str_357");
+
+
+id_474 = readxmlmultiple(id_457, id_459);
+// redacted
+// redacted
+
+// redacted
+id_475 = get(id_474, "str_357");
+// redacted
+
+// redacted
+id_476 =  get(id_474, "str_356");
+// redacted
+
+if(sizeofarray(id_475) > 0 AND sizeofarray(id_476) > 0 AND sizeofarray(id_475) == sizeofarray(id_476)){
+	id_284 = join(id_475, id_191);
+	id_285 = join(id_476, id_191);
+	id_267 = id_284 + id_192 + id_285;
+}
+
+// redacted
+// redacted
+
+return id_267;

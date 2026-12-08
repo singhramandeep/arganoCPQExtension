@@ -1,0 +1,171 @@
+// Customers and their CPQ environments (setting `argano.bml.customers`). Passwords are never part of this model.
+
+import { normalizePath } from "./pathing.ts";
+
+/** File that marks a folder as the root of one customer environment. */
+export const ENV_MARKER = ".bmlenv.json";
+
+export type EnvironmentType = "non-prod" | "prod";
+
+export interface CommerceProcessConfig {
+  processVarName: string;
+  transactionVarName: string;
+  transactionLineVarName: string;
+}
+
+export const DEFAULT_COMMERCE_PROCESS: CommerceProcessConfig = {
+  processVarName: "oraclecpqo",
+  transactionVarName: "transaction",
+  transactionLineVarName: "transactionLine",
+};
+
+export function nextCommerceProcessDefault(existingCount: number): CommerceProcessConfig {
+  return {
+    processVarName: existingCount === 0 ? "oraclecpqo" : `oraclecpqo_bmClone_${existingCount}`,
+    transactionVarName: "transaction",
+    transactionLineVarName: "transactionLine",
+  };
+}
+
+export interface Environment {
+  name: string;
+  type: EnvironmentType;
+  url: string;
+  username: string;
+  commerceProcesses?: CommerceProcessConfig[];
+}
+
+export function commerceProcessesOf(env: Environment): CommerceProcessConfig[] {
+  return env.commerceProcesses !== undefined && env.commerceProcesses.length > 0
+    ? env.commerceProcesses
+    : [DEFAULT_COMMERCE_PROCESS];
+}
+
+export interface Customer {
+  name: string;
+  environments: Environment[];
+}
+
+export interface ParsedCustomers {
+  customers: Customer[];
+  errors: string[];
+}
+
+export interface EnvironmentMarker {
+  customer: string;
+  environment: string;
+}
+
+export interface DetectedEnvironment {
+  customer: Customer;
+  environment: Environment;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function validateEnvironment(env: Partial<Record<keyof Environment, unknown>>): string[] {
+  const errors: string[] = [];
+  if (typeof env.name !== "string" || env.name.trim() === "") errors.push("Environment name is required (for example DEV or TEST1).");
+  if (env.type !== "non-prod" && env.type !== "prod") errors.push('Environment type must be "non-prod" or "prod".');
+  if (typeof env.username !== "string" || env.username.trim() === "") errors.push("User name is required.");
+  errors.push(...validateUrl(env.url));
+  return errors;
+}
+
+function validateUrl(url: unknown): string[] {
+  if (typeof url !== "string") return ["URL is required."];
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? [] : ["URL must start with https:// or http://."];
+  } catch {
+    return ["URL is not valid."];
+  }
+}
+
+function readCommerceProcesses(raw: unknown): CommerceProcessConfig[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const list: CommerceProcessConfig[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const processVarName = typeof item.processVarName === "string" ? item.processVarName.trim() : "";
+    const transactionVarName = typeof item.transactionVarName === "string" ? item.transactionVarName.trim() : "";
+    const transactionLineVarName = typeof item.transactionLineVarName === "string" ? item.transactionLineVarName.trim() : "";
+    if (processVarName !== "" && transactionVarName !== "" && transactionLineVarName !== "") {
+      list.push({ processVarName, transactionVarName, transactionLineVarName });
+    }
+  }
+  return list.length > 0 ? list : undefined;
+}
+
+function readEnvironment(raw: unknown, customer: string, errors: string[]): Environment | null {
+  if (!isRecord(raw)) {
+    errors.push(`Customer "${customer}": environment entry is not an object.`);
+    return null;
+  }
+  const problems = validateEnvironment(raw);
+  if (problems.length > 0) {
+    errors.push(`Customer "${customer}", environment "${String(raw.name ?? "")}": ${problems.join(" ")}`);
+    return null;
+  }
+  const commerceProcesses = readCommerceProcesses(raw.commerceProcesses);
+  const env: Environment = { name: String(raw.name).trim(), type: raw.type as EnvironmentType, url: String(raw.url), username: String(raw.username) };
+  if (commerceProcesses !== undefined) env.commerceProcesses = commerceProcesses;
+  return env;
+}
+
+/** Reads the setting value, dropping entries that are unusable and describing why. */
+export function parseCustomers(raw: unknown): ParsedCustomers {
+  if (raw === undefined) return { customers: [], errors: [] };
+  if (!Array.isArray(raw)) return { customers: [], errors: ["argano.bml.customers must be a list."] };
+  const customers: Customer[] = [];
+  const errors: string[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry) || typeof entry.name !== "string" || entry.name.trim() === "") {
+      errors.push("A customer entry needs a name.");
+      continue;
+    }
+    const name = entry.name.trim();
+    const list = Array.isArray(entry.environments) ? entry.environments : [];
+    const environments = list.map((e) => readEnvironment(e, name, errors)).filter((e): e is Environment => e !== null);
+    customers.push({ name, environments });
+  }
+  return { customers, errors };
+}
+
+/** Customer and environment names become folder names; characters that file systems reject are replaced. */
+export function environmentFolderName(name: string): string {
+  return name.trim().replace(/[\\/:*?"<>|]/g, "-");
+}
+
+export function environmentKey(customer: string, environment: string): string {
+  return `${customer}/${environment}`;
+}
+
+/** The environment a file belongs to, going by the `<workspace>/<customer>/<environment>/` folder convention. */
+export function detectEnvironment(path: string, workspaceFolders: readonly string[], customers: readonly Customer[]): DetectedEnvironment | null {
+  const normalized = normalizePath(path);
+  for (const folder of workspaceFolders.map(normalizePath)) {
+    if (!normalized.startsWith(`${folder}/`)) continue;
+    const [customerDir, environmentDir] = normalized.slice(folder.length + 1).split("/");
+    const customer = customers.find((c) => environmentFolderName(c.name).toLowerCase() === customerDir?.toLowerCase());
+    const environment = customer?.environments.find((e) => environmentFolderName(e.name).toLowerCase() === environmentDir?.toLowerCase());
+    if (customer !== undefined && environment !== undefined) return { customer, environment };
+  }
+  return null;
+}
+
+export function markerFor(customer: string, environment: Environment): { customer: string; environment: string; type: EnvironmentType } {
+  return { customer, environment: environment.name, type: environment.type };
+}
+
+export function parseMarker(text: string): EnvironmentMarker | null {
+  try {
+    const raw: unknown = JSON.parse(text);
+    if (isRecord(raw) && typeof raw.customer === "string" && typeof raw.environment === "string") return { customer: raw.customer, environment: raw.environment };
+  } catch {
+    return null;
+  }
+  return null;
+}

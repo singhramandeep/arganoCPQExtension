@@ -1,0 +1,78 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { DEFAULT_OPTIONS, readDiagnosticOptions } from "../../src/shared/options.ts";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const readJson = (relative: string): any => JSON.parse(readFileSync(new URL(`../../${relative}`, import.meta.url), "utf8"));
+const manifest = readJson("package.json");
+
+test("the manifest has the confirmed identity", () => {
+  assert.equal(manifest.name, "argano-oracle-cpq-bml");
+  assert.equal(manifest.displayName, "Argano Oracle CPQ BML Extension");
+  assert.equal(manifest.publisher, "argano");
+  assert.equal(manifest.license, "UNLICENSED");
+  assert.equal(manifest.author.name, "Ramandeep Singh");
+});
+
+test("every file the manifest points at exists", () => {
+  const { contributes } = manifest;
+  const paths = [
+    contributes.languages[0].configuration,
+    ...contributes.grammars.map((g: { path: string }) => g.path),
+    ...contributes.snippets.map((s: { path: string }) => s.path),
+  ];
+  for (const path of paths) assert.ok(existsSync(`${root}${path}`), `${path} is missing`);
+});
+
+test("settings in the manifest match the options the server reads", () => {
+  const props = manifest.contributes.configuration.properties;
+  const raw = {
+    commerceUndefinedAttributes: props["argano.bml.diagnostics.commerceUndefinedAttributes"].default,
+    undefinedVariablesWithoutMetadata: props["argano.bml.diagnostics.undefinedVariablesWithoutMetadata"].default,
+    undocumentedSyntax: props["argano.bml.diagnostics.undocumentedSyntax"].default,
+    undocumentedSyntaxSeverity: props["argano.bml.diagnostics.undocumentedSyntaxSeverity"].default,
+    standards: {
+      unusedVariable: props["argano.bml.diagnostics.standards.unusedVariable"].default,
+      unreachableCode: props["argano.bml.diagnostics.standards.unreachableCode"].default,
+      deprecatedFunction: props["argano.bml.diagnostics.standards.deprecatedFunction"].default,
+      printStatement: props["argano.bml.diagnostics.standards.printStatement"].default,
+    },
+  };
+  assert.deepEqual(readDiagnosticOptions(raw), DEFAULT_OPTIONS);
+  assert.equal(props["argano.bml.customers"].scope, "application");
+});
+
+test("every contributed command has the BML category and is implemented", () => {
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "shared/quick-fixes.ts"];
+  const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
+  for (const command of manifest.contributes.commands) {
+    assert.equal(command.category, "BML");
+    assert.ok(source.includes(`"${command.command}"`), `${command.command} is not registered`);
+  }
+});
+
+test("the TextMate grammar and snippets are valid, and every grammar regex compiles", () => {
+  const grammar = readJson("resources/bml.tmLanguage.json");
+  const patterns: string[] = [];
+  const collect = (node: unknown): void => {
+    if (Array.isArray(node)) node.forEach(collect);
+    else if (typeof node === "object" && node !== null) {
+      for (const [key, value] of Object.entries(node)) {
+        if ((key === "match" || key === "begin" || key === "end") && typeof value === "string") patterns.push(value);
+        else collect(value);
+      }
+    }
+  };
+  collect(grammar);
+  assert.ok(patterns.length > 10);
+  for (const pattern of patterns) assert.doesNotThrow(() => new RegExp(pattern.replace(/^\(\?i\)/, "")), pattern);
+  assert.equal(typeof readJson("resources/bml.snippets.json"), "object");
+});
+
+test("the number pattern accepts .01 and rejects digits inside identifiers", () => {
+  const grammar = readJson("resources/bml.tmLanguage.json");
+  const regex = new RegExp(grammar.repository.numbers.match, "g");
+  assert.deepEqual("x = .01 + 2.5 + a1 + 7".match(regex), [".01", "2.5", "7"]);
+});

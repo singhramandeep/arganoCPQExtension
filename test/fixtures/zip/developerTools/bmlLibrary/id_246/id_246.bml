@@ -1,0 +1,56 @@
+id_233 = "";
+id_234 = "";
+
+id_235 = false;
+					
+id_235 = util.id_236(id_237, "", "", "");
+if(jsonget(json(id_237), "str_158", "integer") < 2 AND jsonget(json(id_241), "str_159", "string") == "str_160"){
+	id_235 = false;
+}
+
+if(id_235 == true){
+	
+	id_239 = util.id_022(id_240, id_241, "", "", "");
+	
+	id_233 = util.id_184(id_239, id_241, id_238, "", "", "", "", ""); 
+
+}
+else{
+	if(isnull(json(id_238)) OR id_238 == "{}"){
+		id_234 = id_240;
+	}
+	else{
+		id_234 = id_238;
+	}
+	id_233 = id_234;
+	id_247 = json(id_241);
+	id_248 = jsonget(id_247, "str_117", "string");
+	id_249 = json(id_233);
+	id_250 = jsonget(id_249, "str_161", "json");
+	jsonput(id_250, "str_162", "Y");
+	jsonput(id_249, "str_048", "0.0");
+	if(jsonget(json(id_237), "str_158", "integer") < 2 AND jsonget(json(id_241), "str_159", "string") == "str_160" AND id_248 <> "" AND NOT(ISNULL(id_248))){
+		id_251 = 0.0;
+		id_252 = jsonget(id_247, "str_163", "string");
+		id_253 = jsonget(id_247, "str_118", "string");
+		id_254 = bmql("str_164");
+		for id_255 in id_254{
+			id_114 = 0.0;
+			if(id_253 == "str_165"){
+				id_114 = atof(get(id_255, "str_166"));
+			}else{
+				id_114 = atof(get(id_255, "str_167"));
+			}
+			if(id_114 > 0){
+				id_251 = id_114;
+			}
+			break;
+		}
+		id_256 = jsonget(id_249, "str_041", "jsonarray");
+		id_257 = jsonarrayget(id_256, 0, "json");
+		jsonput(id_257, "str_048", id_251);
+	}
+	id_233 = jsontostr(id_249);
+}
+
+return id_233;

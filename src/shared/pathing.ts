@@ -1,0 +1,84 @@
+// Path helpers for the library-script layout produced by the CPQ pull tool. Pure string logic (no `fs`, no `vscode`).
+
+export type ScriptKind = "util" | "commerce";
+
+export interface ScriptLocation {
+  kind: ScriptKind;
+  varName: string;
+  /** Commerce process folder (e.g. "oraclecpqo"); null for util scripts. */
+  process: string | null;
+  /** Commerce level folder (e.g. "transaction"); null for util scripts. */
+  level: string | null;
+  /** Folder that holds `<varName>.bml` and `<varName>-meta.json`. */
+  dir: string;
+}
+
+export interface ClassifiedFile {
+  file: "code" | "meta";
+  location: ScriptLocation;
+}
+
+const UTIL_SEGMENT = "bmlLibrary";
+const COMMERCE_SEGMENT = "processDefinition";
+const LAYOUT_ROOT_SEGMENTS = new Set(["developerTools", "commerceAndDocuments"]);
+
+export function normalizePath(path: string): string {
+  const slashed = path.replace(/\\/g, "/");
+  const drive = /^([A-Za-z]):/.exec(slashed);
+  const prefix = drive === null ? "" : `${drive[1].toLowerCase()}:`;
+  const rest = drive === null ? slashed : slashed.slice(2);
+  const absolute = rest.startsWith("/");
+  const stack: string[] = [];
+  for (const part of rest.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") stack.pop();
+    else stack.push(part);
+  }
+  return `${prefix}${absolute ? "/" : ""}${stack.join("/")}`;
+}
+
+function parentDir(path: string): string {
+  const index = path.lastIndexOf("/");
+  return index <= 0 ? "" : path.slice(0, index);
+}
+
+export function classifyScriptFile(rawPath: string): ClassifiedFile | null {
+  const path = normalizePath(rawPath);
+  const segments = path.split("/");
+  const fileName = segments[segments.length - 1];
+  const folderName = segments[segments.length - 2];
+  const isMeta = fileName.endsWith("-meta.json");
+  const isCode = fileName.endsWith(".bml");
+  if (folderName === undefined || (!isMeta && !isCode)) return null;
+  const stem = isMeta ? fileName.slice(0, -"-meta.json".length) : fileName.slice(0, -".bml".length);
+  if (stem !== folderName) return null;
+
+  const dir = parentDir(path);
+  const folders = segments.slice(0, -2);
+  const file = isMeta ? "meta" : "code";
+  if (folders.includes(UTIL_SEGMENT)) {
+    return { file, location: { kind: "util", varName: stem, process: null, level: null, dir } };
+  }
+  const processIndex = folders.indexOf(COMMERCE_SEGMENT);
+  if (processIndex !== -1 && folders[processIndex + 1] !== undefined) {
+    const process = folders[processIndex + 1];
+    const level = folders[processIndex + 2] ?? null;
+    return { file, location: { kind: "commerce", varName: stem, process, level, dir } };
+  }
+  return null;
+}
+
+/**
+ * The environment (index root) a file belongs to: the nearest marker directory (`.bmlenv.json`),
+ * otherwise the folder above `developerTools` / `commerceAndDocuments`, otherwise the file's own folder.
+ * References never resolve across different roots.
+ */
+export function environmentRoot(rawPath: string, markerDirs: ReadonlySet<string>): string {
+  const path = normalizePath(rawPath);
+  const markers = [...markerDirs].map(normalizePath).filter((m) => path.startsWith(`${m}/`));
+  if (markers.length > 0) return markers.sort((a, b) => b.length - a.length)[0];
+  const segments = path.split("/");
+  const layoutIndex = segments.findIndex((s) => LAYOUT_ROOT_SEGMENTS.has(s));
+  if (layoutIndex > 0) return segments.slice(0, layoutIndex).join("/");
+  return parentDir(path);
+}

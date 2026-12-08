@@ -1,0 +1,129 @@
+// The "Manage Environments" page. Messages posted back: saveEnvironment, deleteEnvironment, addCustomer, deleteCustomer, createFolder, downloadEnvironment, fetchAttributes.
+
+import { commerceProcessesOf, DEFAULT_COMMERCE_PROCESS, environmentKey } from "../../shared/environments.ts";
+import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
+import { escapeHtml, page } from "./html.ts";
+
+export interface EnvironmentsPageInput {
+  customers: readonly Customer[];
+  /** Keys (`customer/environment`) that have a password in secret storage. */
+  passwordsSet: ReadonlySet<string>;
+  nonce: string;
+  cspSource: string;
+}
+
+function typeOptions(selected: string): string {
+  return ["non-prod", "prod"].map((t) => `<option value="${t}"${t === selected ? " selected" : ""}>${t}</option>`).join("");
+}
+
+function processRow(proc: CommerceProcessConfig): string {
+  return `<div class="row" data-process-row>
+<div><label>Commerce process</label><input data-proc="processVarName" value="${escapeHtml(proc.processVarName)}" placeholder="oraclecpqo"></div>
+<div><label>Transaction</label><input data-proc="transactionVarName" value="${escapeHtml(proc.transactionVarName)}" placeholder="transaction"></div>
+<div><label>Transaction line</label><input data-proc="transactionLineVarName" value="${escapeHtml(proc.transactionLineVarName)}" placeholder="transactionLine"></div>
+<div><label>&nbsp;</label><button type="button" class="secondary" data-action="removeProcess">Remove</button></div></div>`;
+}
+
+function environmentFields(env: Environment | null, hasPassword: boolean): string {
+  const e = env ?? { name: "", type: "non-prod", url: "", username: "" };
+  const processes = env === null ? [DEFAULT_COMMERCE_PROCESS] : commerceProcessesOf(env);
+  const passwordNote = env === null ? "" : `<span class="hint">${hasPassword ? "Password stored" : "No password stored"}</span>`;
+  return `<div class="row">
+<div><label>Name</label><input data-field="name" value="${escapeHtml(e.name)}" placeholder="DEV, TEST1, PROD"${env === null ? "" : " readonly"}></div>
+<div><label>Type</label><select data-field="type">${typeOptions(e.type)}</select></div></div>
+<label>URL</label><input data-field="url" value="${escapeHtml(e.url)}" placeholder="https://yourcompany.bigmachines.com">
+<div class="row"><div><label>User name</label><input data-field="username" value="${escapeHtml(e.username)}"></div>
+<div><label>Password</label><input data-field="password" type="password" autocomplete="off" placeholder="${env === null ? "" : "leave empty to keep"}"></div></div>
+${passwordNote}
+<div data-processes>${processes.map(processRow).join("")}</div>
+<button type="button" class="secondary" data-action="addProcess">+ Add commerce process</button>`;
+}
+
+function environmentBlock(customer: Customer, env: Environment, hasPassword: boolean): string {
+  const badge = env.type === "prod" ? `<span class="badge prod">PROD</span>` : `<span class="badge">non-prod</span>`;
+  return `<div class="env ${env.type}" data-customer="${escapeHtml(customer.name)}">
+<strong>${escapeHtml(env.name)}</strong> ${badge}
+${environmentFields(env, hasPassword)}
+<div style="margin-top:8px">
+<button type="button" data-action="saveEnvironment">Save</button>
+<button type="button" class="secondary" data-action="downloadEnvironment">Download code</button>
+<button type="button" class="secondary" data-action="fetchAttributes">Fetch attributes</button>
+<button type="button" class="secondary" data-action="analyzeCode">Analyze code</button>
+<button type="button" class="secondary" data-action="createFolder">Create workspace folder</button>
+<button type="button" class="danger" data-action="deleteEnvironment">Delete</button></div></div>`;
+}
+
+function customerBlock(customer: Customer, passwordsSet: ReadonlySet<string>): string {
+  const envs = customer.environments.map((e) => environmentBlock(customer, e, passwordsSet.has(environmentKey(customer.name, e.name)))).join("");
+  return `<section><h2>${escapeHtml(customer.name)}</h2>${envs}
+<details><summary>Add environment</summary><div class="env non-prod" data-customer="${escapeHtml(customer.name)}">
+${environmentFields(null, false)}<div style="margin-top:8px"><button type="button" data-action="saveEnvironment">Add environment</button></div></div></details>
+<button type="button" class="danger" data-action="deleteCustomer" data-customer="${escapeHtml(customer.name)}">Delete customer</button></section>`;
+}
+
+const SCRIPT = `
+const vscode = acquireVsCodeApi();
+function readProcesses(block) {
+  const rows = block ? Array.from(block.querySelectorAll('[data-process-row]')) : [];
+  return rows.map((row) => ({
+    processVarName: (row.querySelector('[data-proc="processVarName"]')?.value || '').trim(),
+    transactionVarName: (row.querySelector('[data-proc="transactionVarName"]')?.value || '').trim(),
+    transactionLineVarName: (row.querySelector('[data-proc="transactionLineVarName"]')?.value || '').trim(),
+  })).filter((p) => p.processVarName && p.transactionVarName && p.transactionLineVarName);
+}
+document.addEventListener('click', (e) => {
+  const action = e.target.dataset && e.target.dataset.action;
+  if (!action) return;
+  if (action === 'addProcess') {
+    const block = e.target.closest('.env');
+    const container = block && block.querySelector('[data-processes]');
+    if (!container) return;
+    const count = container.querySelectorAll('[data-process-row]').length;
+    const defProc = count === 0 ? 'oraclecpqo' : 'oraclecpqo_bmClone_' + count;
+    const div = document.createElement('div');
+    div.className = 'row';
+    div.setAttribute('data-process-row', '');
+    div.innerHTML = '<div><label>Commerce process</label><input data-proc="processVarName" value="' + defProc + '"></div>'
+      + '<div><label>Transaction</label><input data-proc="transactionVarName" value="transaction"></div>'
+      + '<div><label>Transaction line</label><input data-proc="transactionLineVarName" value="transactionLine"></div>'
+      + '<div><label>&nbsp;</label><button type="button" class="secondary" data-action="removeProcess">Remove</button></div>';
+    container.appendChild(div);
+    return;
+  }
+  if (action === 'removeProcess') {
+    const row = e.target.closest('[data-process-row]');
+    if (row) row.remove();
+    return;
+  }
+  const block = e.target.closest('[data-customer]');
+  const customer = block ? block.dataset.customer : '';
+  const value = (field) => { const el = block && block.querySelector('[data-field="' + field + '"]'); return el ? el.value : ''; };
+  if (action === 'addCustomer') {
+    vscode.postMessage({ type: 'addCustomer', name: document.getElementById('new-customer').value.trim() });
+  } else if (action === 'deleteCustomer') {
+    vscode.postMessage({ type: 'deleteCustomer', customer });
+  } else {
+    vscode.postMessage({
+      type: action,
+      customer,
+      environment: {
+        name: value('name').trim(),
+        type: value('type'),
+        url: value('url').trim(),
+        username: value('username').trim(),
+        commerceProcesses: readProcesses(block),
+      },
+      password: value('password'),
+    });
+  }
+});
+`;
+
+export function environmentsHtml(input: EnvironmentsPageInput): string {
+  const body = `<h1>Customer environments</h1>
+<p class="hint">URLs, user names and commerce processes are saved in your user settings (argano.bml.customers). Passwords are kept in the operating system's secure storage and are never written to settings or files.</p>
+${input.customers.map((c) => customerBlock(c, input.passwordsSet)).join("")}
+<h2>Add customer</h2>
+<div class="row"><input id="new-customer" placeholder="Customer name"><button type="button" data-action="addCustomer">Add customer</button></div>`;
+  return page({ title: "Customer environments", body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
+}

@@ -1,0 +1,426 @@
+/**redacted
+redacted
+redacted
+redacted
+*redacted*/
+
+id_267 = "";
+id_305 = "";
+id_191 = "~";
+id_192 = "#";
+id_268 = recordSet();
+id_269 = "str_180";
+id_270 = lower(_company_name);
+print "str_213" + id_270;
+id_247 = json(id_098);
+
+/** redacted*/
+/*redacted
+redacted
+redacted*/
+
+id_271		= jsonget(id_247, "str_214");
+id_272			= jsonget(id_247, "str_215");
+id_273		= jsonget(id_247, "str_216");
+
+id_274 = dict("string");
+id_275 = "";
+id_276 = "str_184";
+id_277 = "";
+id_278 = "";
+id_279 = "]}}}";
+id_280 = "";
+id_281 = "";
+id_282 = "";
+id_283 = dict("string");
+id_284 = "";
+id_285 = "";
+id_306="";
+id_286 = "";
+
+// redacted
+id_307 = "";
+id_308 = "";
+
+id_309 = "";
+id_310 = "";
+id_311="";
+id_312 = "";
+id_287 = id_177;  // redacted
+id_288 = id_178; // redacted
+id_289 = "";
+id_313 = id_179;
+id_290 = "";
+id_216 = string[];
+id_219 = string[];
+id_296 = string[];
+id_314 = string[];
+id_315 = string[];
+id_316=0.0;
+
+/*redacted
+	redacted
+redacted
+redacted
+	redacted
+redacted*/
+
+// redacted
+// redacted
+
+id_291 = "";
+id_292 = "";
+id_293 = "0";
+
+// redacted
+// redacted
+// redacted
+
+if(id_287 <> "" AND NOT(isNULL(id_287)) AND id_287 <> "0000"){   // redacted
+	id_159 = json(id_190);
+	id_317 = json(id_097);
+	// redacted
+
+	// redacted
+	// redacted
+	// redacted
+	print "str_217";
+	print id_159 ;
+	print "str_218";
+	print id_317 ;
+	print "&&";
+	id_318 = jsonpathgetmultiple(id_159, "str_027");
+	id_319 = jsonpathgetmultiple(id_159, "str_027", true);
+	id_320 = range(jsonarraysize(id_318));
+	// redacted
+	// redacted
+	
+	id_152 = 0;
+	for id_321 in id_320{
+		id_211 = "";
+		id_322 = "";
+		id_211 = jsonarrayget(id_319, id_321);
+		
+		id_216[id_152] = jsonarrayget(id_318, id_321);
+		id_322 = replace(id_211, "str_219", "str_220");
+		id_296[id_152] = jsonpathgetsingle(id_159, id_322);
+		id_322 = replace(id_322, "str_220", "str_221");
+		id_219[id_152] = jsonpathgetsingle(id_159, id_322);
+		id_322 = replace(id_322, "str_221", "str_222");
+		id_314[id_152] = jsonpathgetsingle(id_159, id_322);
+		
+		if(find(id_211, "str_223") <> -1){
+			// redacted
+			// redacted
+			if(find(UPPER(id_313), "str_224") <> -1 OR ( (endswith(id_313, "str_225") OR endswith(id_313, "str_226") OR id_313 == "str_227" ) AND id_313 <> "str_228" AND id_313 <> "str_229") OR id_313 == "str_230" OR find(id_313, "str_231") <> -1){
+				if(find(id_211, "str_232") <> -1){
+					id_323 = substring(id_211, 0, 31) + "str_219";
+					
+				      
+					if(find(id_211,"str_233") <> -1){					
+					id_323 = substring(id_211, 0, 32) + "str_219";
+					}
+					
+					if(id_323 == id_211){
+						id_323 = substring(id_211, 0, 16) + "str_219";
+					}
+					
+					
+					/*redacted
+					redacted
+					redacted
+					redacted*/
+					
+					
+					id_315[id_152] = jsonpathgetsingle(id_159, id_323);
+				}
+				else{
+					id_323 = substring(id_211, 0, 16) + "str_219";
+					id_315[id_152] = jsonpathgetsingle(id_159, id_323);
+				}
+			}
+			else{
+				id_323 = substring(id_211, 0, 16) + "str_219";
+				id_315[id_152] = jsonpathgetsingle(id_159, id_323);
+			}
+		}
+		else{
+			id_315[id_152] = "";
+		}
+		
+		id_152 = id_152 + 1;
+	}
+	
+	/*redacted
+	redacted
+	redacted
+	redacted
+	redacted*/
+	
+	id_277 = id_277 + "str_188" + id_287 + "str_189" + id_288 + "\",";  // redacted
+
+	id_152 = 0;
+	for id_019 in id_219{
+		if(id_019 == "str_140"){
+			id_152 = id_152 + 1;
+			continue;
+		}
+		else{
+			
+			// redacted
+			id_324 = "str_133" + id_216[id_152]  + "str_134" + id_314[id_152] + "')]";
+			id_325 = jsonpathgetmultiple(id_317, id_324);
+			id_326 = jsonpathgetmultiple(id_317, id_324, true);
+			if(jsonarraysize(id_325) > 0 AND jsonarraysize(id_326) > 0 AND jsonarraysize(id_325) == jsonarraysize(id_326)){
+				id_327 = range(jsonarraysize(id_325));
+				for id_328 in id_327{
+					id_329 = jsonarrayget(id_325, id_328);
+					id_330 = json(id_329);
+					id_309 =  id_309 + jsonpathgetsingle(id_330, "str_145") + id_191;
+					id_310 =  id_310 + jsonpathgetsingle(id_330, "str_234") + id_191;
+					id_311 = id_311 + jsonpathgetsingle(id_330, "str_235") + id_191;// redacted
+					id_312 =  id_312 + jsonpathgetsingle(id_330, "str_236") + id_191;
+					id_152 = id_152 + 1;
+					continue;
+				}
+			}			
+			else{
+				id_291 = id_216[id_152];
+				if(id_019 == "str_191"){
+					id_292 = "str_192";
+				}
+				elif(id_019 == "str_193"){
+					id_292 = "str_194";
+				}
+				elif(id_019 == "str_195"){
+					id_292 = "str_196";
+				}
+				else{
+					id_292 = id_019;
+				}
+				id_293 = id_296[id_152];
+				id_280 = id_314[id_152];
+				id_289 = id_315[id_152];
+				
+				id_278 = id_278 + id_277 + "str_237" + id_289 + "str_238" + id_291 +"str_198" + id_292 + "str_199" + id_280 + "\"},";
+				
+				id_152 = id_152 + 1;
+			}
+		}
+	}
+
+	if(endswith(id_278, ","))
+	{
+		id_278 = substring(id_278, 0,len(id_278)-1); 
+	}
+		// redacted
+		// redacted
+		// redacted
+	if(id_278 <> "" AND NOT(isNULL(id_278))){
+		// redacted
+		// redacted
+		
+		id_275 = id_276 + id_278 + id_279;
+		print "str_200";
+		print id_275;
+		id_308 = id_275;
+		/*redacted
+		redacted
+			redacted
+			redacted
+			redacted
+		redacted*/
+
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+
+		id_281 = id_271+":"+id_272;
+		// redacted
+		// redacted
+		id_282 = "Basic " + encodebase64(id_281);
+
+		put(id_283, "Content-Type", "application/json");
+		put(id_283, "Authorization", id_282);
+
+		// redacted
+		// redacted
+		// redacted
+
+		id_331 = getcurrenttimeinmillis();
+		print("str_239");
+		print id_273;
+		print("str_240");
+		print id_275;
+		print("str_241");
+		print id_283;
+		id_300 = urldatabypost(id_273, id_275, "str_201", id_283, true);
+		id_332 = getcurrenttimeinmillis();
+		id_333 = id_332 - id_331;
+		print "str_242";
+		print id_333;
+		print "str_202";
+		print "str_243";
+		print id_300 ;
+		print "str_244";
+		if(find(id_300, "str_203") <> -1 OR find(id_300, "str_245") <> -1 or find(id_300, "str_246") <> -1  OR find(id_300, "str_247") <> -1 ){
+			print "str_248";
+			if(find(id_300, "str_246") <> -1){
+				id_334 = split(id_300,"str_249");
+				
+				id_290 = "str_204" + id_334[0];		
+			}
+			elif(find(id_300, "str_247") <> -1){
+				id_290 = "str_204" + "str_250";
+			}
+			else{
+				id_290 = "str_204" + id_300;
+			}
+			id_267 = id_267 + id_192 + id_192 + id_192 + id_290+"@@@@"+ string(id_316)+"&&&";
+		}
+		else{
+			id_301 = json(id_300);
+			print "str_251";
+			id_207 = jsonpathgetmultiple(id_301, "str_205");
+			id_302 = jsonpathgetmultiple(id_301, "str_206");
+			id_335=jsonpathgetmultiple(id_301, "str_252");// redacted
+			id_303 = jsonpathgetmultiple(id_301, "str_207");
+			id_290 = jsonpathgetsingle(id_301,"str_208");
+			
+			// redacted
+			id_336 = jsonpathgetmultiple(id_301, "str_253");
+            id_337 = jsonpathgetmultiple(id_301, "str_254");
+			
+			if(jsonarraysize(id_207) > 0 AND jsonarraysize(id_302) > 0 AND jsonarraysize(id_207) == jsonarraysize(id_302) AND jsonarraysize(id_207) == jsonarraysize(id_303) AND jsonarraysize(id_335) > 0){
+				id_209 = range(jsonarraysize(id_207));
+				for id_304 in id_209{
+					id_284 = id_284 + jsonarrayget(id_207, id_304) + id_191;
+					id_285 = id_285 + jsonarrayget(id_302, id_304) + id_191;
+					id_286 = id_286 + jsonarrayget(id_303, id_304) + id_191;
+					id_306 = id_306 + jsonarrayget(id_335, id_304) + id_191;
+					id_316=id_316 + atof(jsonarrayget(id_335, id_304) );// redacted
+					
+					// redacted
+					if (jsonarrayget(id_336, id_304, "string") == "str_255") {
+			                        id_307 = id_307 + jsonarrayget(id_337, id_304) + id_191;
+			                    }
+					
+					
+				}
+				
+				if(endswith(id_284, id_191))
+				{
+					id_284 = substring(id_284, 0,len(id_284)-1); 
+				}
+				
+				if(endswith(id_285, id_191))
+				{
+					id_285 = substring(id_285, 0,len(id_285)-1); 
+				}
+				
+				if(endswith(id_286, id_191))
+				{
+					id_286 = substring(id_286, 0,len(id_286)-1); 
+				}
+				if(endswith(id_306 , id_191))
+				{
+					id_306 = substring(id_306 , 0,len(id_306 )-1); 
+				}
+				
+				if(id_309 <> "" AND NOT(isNULL(id_309))){
+					if(endswith(id_309, id_191))
+					{
+						id_309 = substring(id_309, 0,len(id_309)-1);
+						id_284 = id_309 + id_191 + id_284;
+					}
+				
+					if(endswith(id_310, id_191))
+					{
+						id_310 = substring(id_310, 0,len(id_310)-1); 
+						id_285 = id_310 + id_191 + id_285;
+					}
+					if(endswith(id_311 , id_191))
+					{
+						id_311 = substring(id_311 , 0,len(id_311 )-1); 
+						id_306 = id_311 + id_191 + id_306 ;
+					}
+					
+					if(endswith(id_312, id_191))
+					{
+						id_312 = substring(id_312, 0,len(id_312)-1);
+						id_286 = id_312 + id_191 + id_286;					
+					}
+				}
+				
+				id_267 = id_284 + id_192 + id_285 + id_192 + id_286 +  id_192 + id_306 ;
+			}
+			
+			// redacted
+			if(id_307 <> ""){
+			
+				id_267 = id_267 + id_192 + id_290 +id_192 + id_307 + "****" + id_308 ;// redacted
+			}else{
+				id_267 = id_267 + id_192 + id_290;// redacted
+			}
+
+			// redacted
+			// redacted
+		}
+		print "str_256";
+	}
+	else{
+		print "str_257";
+		id_290 = "str_258";
+		if(id_309 <> "" AND NOT(isNULL(id_309))){
+			if(endswith(id_309, id_191))
+			{
+				id_309 = substring(id_309, 0,len(id_309)-1);
+				id_284 = id_309;
+			}
+		
+			if(endswith(id_310, id_191))
+			{
+				id_310 = substring(id_310, 0,len(id_310)-1); 
+				id_285 = id_310;
+			}
+			if(endswith(id_311 , id_191))
+			{
+				id_311 = substring(id_311 , 0,len(id_311 )-1); 
+				id_306 = id_311 ;
+			}
+			if(endswith(id_312, id_191))
+			{
+				id_312 = substring(id_312, 0,len(id_312)-1);
+				id_286 = id_312;					
+			}
+			id_290 = "str_259";
+			print "str_260";
+			
+			id_267 = id_284 + id_192 + id_285 + id_192 + id_286 + id_192 + id_306 + id_192 ;
+			
+			print id_267;
+		}
+		else{
+			id_267 = id_267 + id_192 + id_192 + id_192 +id_192+ id_290;
+		}
+	}
+}
+else{
+	if(id_287 == "0000"){
+		id_290 = "str_209";
+	}
+	elif(id_287 == "" OR isNULL(id_287)){
+		id_290 = "str_210";
+	}
+	
+	id_267 = id_267 + id_192 + id_192 + id_192 + id_192 + id_290;
+}
+print "str_261";
+print id_290;
+// redacted
+print "str_262";
+print id_267;
+print("str_263");
+print(id_267);
+return id_267;

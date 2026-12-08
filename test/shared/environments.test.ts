@@ -1,0 +1,68 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { Environment } from "../../src/shared/environments.ts";
+import {
+  detectEnvironment,
+  environmentFolderName,
+  environmentKey,
+  markerFor,
+  parseCustomers,
+  parseMarker,
+  validateEnvironment,
+} from "../../src/shared/environments.ts";
+
+const dev: Environment = { name: "DEV", type: "non-prod", url: "https://acme-dev.example.com", username: "ramandeep" };
+const prod: Environment = { name: "PROD", type: "prod", url: "https://acme.example.com", username: "ramandeep" };
+
+test("parseCustomers keeps valid customers and reports invalid entries", () => {
+  const { customers, errors } = parseCustomers([
+    { name: "Acme", environments: [dev, prod] },
+    { name: "", environments: [] },
+    { name: "Globex", environments: [{ name: "DEV", type: "weird", url: "x", username: "u" }, dev] },
+    "nonsense",
+  ]);
+  assert.deepEqual(customers.map((c) => c.name), ["Acme", "Globex"]);
+  assert.equal(customers[0].environments.length, 2);
+  assert.equal(customers[1].environments.length, 1, "the environment with an unknown type is dropped");
+  assert.equal(errors.length, 3);
+});
+
+test("parseCustomers tolerates non-array input", () => {
+  assert.deepEqual(parseCustomers(undefined), { customers: [], errors: [] });
+  assert.equal(parseCustomers({}).errors.length, 1);
+});
+
+test("validateEnvironment checks name, type, url and username", () => {
+  assert.deepEqual(validateEnvironment(dev), []);
+  assert.ok(validateEnvironment({ ...dev, name: " " }).length > 0);
+  assert.ok(validateEnvironment({ ...dev, url: "not a url" }).length > 0);
+  assert.ok(validateEnvironment({ ...dev, url: "ftp://x.example.com" }).length > 0);
+  assert.ok(validateEnvironment({ ...dev, type: "staging" }).length > 0);
+  assert.ok(validateEnvironment({ ...dev, username: "" }).length > 0);
+});
+
+test("folder names are safe for the file system", () => {
+  assert.equal(environmentFolderName("Acme / North: Corp"), "Acme - North- Corp");
+  assert.equal(environmentFolderName("  TEST1 "), "TEST1");
+});
+
+test("environmentKey identifies a customer environment (used for the stored password)", () => {
+  assert.equal(environmentKey("Acme", "DEV"), "Acme/DEV");
+});
+
+test("detectEnvironment reads <workspace>/<customer>/<environment>/ from a file path", () => {
+  const customers = [{ name: "Acme", environments: [dev, prod] }];
+  const hit = detectEnvironment("/ws/Acme/PROD/developerTools/bmlLibrary/a/a.bml", ["/ws"], customers);
+  assert.equal(hit?.customer.name, "Acme");
+  assert.equal(hit?.environment.type, "prod");
+  assert.equal(detectEnvironment("/ws/acme/dev/x.bml", ["/ws"], customers)?.environment.name, "DEV", "folder names match case-insensitively");
+  assert.equal(detectEnvironment("/ws/Other/DEV/x.bml", ["/ws"], customers), null);
+  assert.equal(detectEnvironment("/elsewhere/Acme/DEV/x.bml", ["/ws"], customers), null);
+});
+
+test("markers round-trip and reject garbage", () => {
+  const marker = markerFor("Acme", dev);
+  assert.deepEqual(parseMarker(JSON.stringify(marker)), { customer: "Acme", environment: "DEV" });
+  assert.equal(parseMarker("{ nope"), null);
+  assert.equal(parseMarker("{}"), null);
+});

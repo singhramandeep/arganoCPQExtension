@@ -1,0 +1,32 @@
+// Runs every diagnostic rule over one script. Rules live in ./rules and are independent of each other.
+
+import type { Diagnostic } from "./diagnostics.ts";
+import { functionRule } from "./rules/functions.ts";
+import { libraryRule, missingReturnRule } from "./rules/libraries.ts";
+import { printStatementRule, unreachableCodeRule } from "./rules/standards.ts";
+import { libraryLayoutRule } from "./rules/layout.ts";
+import { metadataRule, syntaxRule } from "./rules/syntax.ts";
+import { undefinedVariableRule, unusedVariableRule } from "./rules/variables.ts";
+import { createScriptContext } from "./script-context.ts";
+import type { ScriptContext, ScriptContextInput } from "./script-context.ts";
+
+type Rule = (ctx: ScriptContext) => Diagnostic[];
+
+const RULES: readonly Rule[] = [
+  syntaxRule,
+  metadataRule,
+  libraryLayoutRule,
+  functionRule,
+  undefinedVariableRule,
+  unusedVariableRule,
+  libraryRule,
+  missingReturnRule,
+  unreachableCodeRule,
+  printStatementRule,
+];
+
+export function diagnose(input: ScriptContextInput): Diagnostic[] {
+  const ctx = createScriptContext(input);
+  if (ctx === undefined) return [];
+  return RULES.flatMap((rule) => rule(ctx)).sort((a, b) => a.start - b.start || a.end - b.end);
+}

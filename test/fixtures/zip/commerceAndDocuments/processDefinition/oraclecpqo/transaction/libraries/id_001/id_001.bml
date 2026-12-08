@@ -1,0 +1,28 @@
+id_002 = jsonarray(); // redacted
+
+id_003 = json(); // redacted
+jsonput(id_003 , "str_001", "str_002");
+jsonput(id_003 , "str_003", "str_004");
+jsonput(id_003 , "str_005", "str_006");
+jsonput(id_003 , "str_007", 1);
+
+id_004 = json();
+jsonput(id_004 , "str_008", "str_009");
+jsonput(id_004 , "str_010", "str_011");
+jsonput(id_004 , "str_012", "str_013");
+jsonput(id_004 , "str_014", "str_015");
+jsonput(id_004 , "str_016", "str_017");
+jsonput(id_004 , "str_018", "str_009");
+jsonput(id_004 , "str_019", "str_009");
+
+jsonput(id_003 , "str_020", id_004);
+
+
+id_005 = jsonarray(); // redacted
+jsonarrayappend(id_005 , id_003 );
+print id_005;
+id_002 = addtotransaction(id_005, "str_021");
+
+print(id_002);
+
+return "";

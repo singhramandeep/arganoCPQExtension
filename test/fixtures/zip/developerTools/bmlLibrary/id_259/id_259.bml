@@ -1,0 +1,16 @@
+id_234 = true;
+id_023 = json(id_024);
+id_260 = jsonget(id_023, "str_172", "boolean");
+
+id_261 = jsonget(id_023, "str_173", "string");
+
+if(isnull(json(id_261)) OR id_261 == "{}"){
+    id_234 = true;
+}
+else{
+	if(id_260 == false){
+		id_234 = false;
+	}
+}
+
+return id_234;

@@ -1,0 +1,68 @@
+id_340 = "";
+id_341 = "~";
+id_342 = "#";
+id_343 = "|^|";
+id_344 = string[];
+id_345 = id_097;
+
+id_346 = id_347;
+
+id_348 = split(id_349, id_342);
+id_350 = id_348[0];
+id_351 = id_348[1];
+id_352 = id_348[2];
+id_353 = id_348[3];
+id_354 = id_348[4];
+id_355 = id_348[5];
+id_356 = id_348[6];
+
+if(id_357 <> "" AND NOT(isNULL(id_357 ))){
+	id_358 = split(id_350, id_341);
+	id_359 = split(id_351, id_341);
+	id_360 = split(id_357 , id_341);
+	id_152 = 0;
+	for id_205 in id_358{
+		if(findinarray(id_360, id_359[id_152]) > -1){
+			id_340 = id_340 + id_205 + id_343;
+		}
+		id_152 = id_152 + 1;
+	}
+	
+	if(id_340 == "" OR isNULL(id_340)){
+		id_340 = id_343;
+	}
+}
+else{
+	id_358 = split(id_350, id_341);
+	id_361 = split(id_354, id_341);
+	id_362 = split(id_352, id_341);
+	id_220 = 0;
+	id_363 = 1;
+	// redacted
+	// redacted
+	for id_364 in id_358{
+		if(id_345 == "str_265" AND id_361[id_220] == "str_266" AND id_362[id_220] == id_345){
+			// redacted
+			if(id_363 <= id_346 AND id_363 <= atoi(id_355)){
+				id_363 = id_363 +1;
+				id_340 = id_340 + id_358[id_220] + id_343;
+			}
+		}
+		elif(id_345 == "str_267" AND id_361[id_220] == "str_266" AND id_362[id_220] == id_345){
+			// redacted
+			if(id_363 <= id_346 AND id_363 <= atoi(id_356)){
+				id_363 = id_363 +1;
+				id_340 = id_340 + id_358[id_220] + id_343;
+			}
+		}
+		id_220 = id_220 + 1;
+	}
+	// redacted
+}
+
+if(isnull(id_357) OR id_357 == ""){
+	id_340 = id_340 + id_098+ id_343;
+}
+
+
+return id_340;

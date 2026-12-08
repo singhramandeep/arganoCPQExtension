@@ -1,0 +1,572 @@
+{
+ "adddays": {
+  "min": 2,
+  "max": 2,
+  "count": 28
+ },
+ "addpartstotransaction": {
+  "min": 2,
+  "max": 4,
+  "count": 3
+ },
+ "addtotransaction": {
+  "min": 2,
+  "max": 3,
+  "count": 2
+ },
+ "append": {
+  "min": 2,
+  "max": 2,
+  "count": 1236
+ },
+ "applybom": {
+  "min": 3,
+  "max": 3,
+  "count": 2
+ },
+ "applytemplate": {
+  "min": 1,
+  "max": 3,
+  "count": 35
+ },
+ "atof": {
+  "min": 1,
+  "max": 1,
+  "count": 686
+ },
+ "atoi": {
+  "min": 1,
+  "max": 1,
+  "count": 452
+ },
+ "bmql": {
+  "min": 1,
+  "max": 3,
+  "count": 755
+ },
+ "calculateconfiguration": {
+  "min": 2,
+  "max": 2,
+  "count": 3
+ },
+ "calculatedeltabom": {
+  "min": 4,
+  "max": 4,
+  "count": 2
+ },
+ "ceil": {
+  "min": 1,
+  "max": 1,
+  "count": 183
+ },
+ "comparedates": {
+  "min": 2,
+  "max": 2,
+  "count": 72
+ },
+ "containskey": {
+  "min": 2,
+  "max": 2,
+  "count": 517
+ },
+ "convertbomtohier": {
+  "min": 1,
+  "max": 1,
+  "count": 3
+ },
+ "datetostr": {
+  "min": 1,
+  "max": 3,
+  "count": 142
+ },
+ "decodebase64": {
+  "min": 1,
+  "max": 1,
+  "count": 5
+ },
+ "dict": {
+  "min": 1,
+  "max": 1,
+  "count": 1156
+ },
+ "encodebase64": {
+  "min": 1,
+  "max": 1,
+  "count": 124
+ },
+ "endswith": {
+  "min": 2,
+  "max": 2,
+  "count": 120
+ },
+ "fabs": {
+  "min": 1,
+  "max": 1,
+  "count": 3
+ },
+ "find": {
+  "min": 2,
+  "max": 4,
+  "count": 515
+ },
+ "findinarray": {
+  "min": 2,
+  "max": 2,
+  "count": 235
+ },
+ "fmod": {
+  "min": 2,
+  "max": 2,
+  "count": 5
+ },
+ "formatascurrency": {
+  "min": 1,
+  "max": 2,
+  "count": 101
+ },
+ "generatehmacmessage": {
+  "min": 2,
+  "max": 2,
+  "count": 3
+ },
+ "get": {
+  "min": 2,
+  "max": 3,
+  "count": 6795
+ },
+ "getattachmentdata": {
+  "min": 1,
+  "max": 2,
+  "count": 11
+ },
+ "getbom": {
+  "min": 2,
+  "max": 6,
+  "count": 4
+ },
+ "getconfigattrvalue": {
+  "min": 2,
+  "max": 2,
+  "count": 459
+ },
+ "getconfigbom": {
+  "min": 2,
+  "max": 2,
+  "count": 3
+ },
+ "getcurrencyvalue": {
+  "min": 1,
+  "max": 2,
+  "count": 4
+ },
+ "getcurrenttimeinmillis": {
+  "min": 0,
+  "max": 0,
+  "count": 204
+ },
+ "getdate": {
+  "min": 0,
+  "max": 1,
+  "count": 82
+ },
+ "getdiffindays": {
+  "min": 2,
+  "max": 2,
+  "count": 1
+ },
+ "getfloat": {
+  "min": 2,
+  "max": 2,
+  "count": 285
+ },
+ "getint": {
+  "min": 2,
+  "max": 2,
+  "count": 50
+ },
+ "getmessage": {
+  "min": 1,
+  "max": 1,
+  "count": 1
+ },
+ "getoldvalue": {
+  "min": 1,
+  "max": 2,
+  "count": 15
+ },
+ "getstrdate": {
+  "min": 0,
+  "max": 0,
+  "count": 22
+ },
+ "gettransaction": {
+  "min": 2,
+  "max": 2,
+  "count": 4
+ },
+ "getuuid": {
+  "min": 1,
+  "max": 1,
+  "count": 22
+ },
+ "globaldictget": {
+  "min": 1,
+  "max": 1,
+  "count": 6
+ },
+ "globaldictremove": {
+  "min": 1,
+  "max": 1,
+  "count": 1
+ },
+ "globaldictset": {
+  "min": 2,
+  "max": 2,
+  "count": 5
+ },
+ "haserror": {
+  "min": 1,
+  "max": 1,
+  "count": 2
+ },
+ "integer": {
+  "min": 1,
+  "max": 1,
+  "count": 32
+ },
+ "isempty": {
+  "min": 1,
+  "max": 1,
+  "count": 27
+ },
+ "isnull": {
+  "min": 1,
+  "max": 1,
+  "count": 1343
+ },
+ "isnumber": {
+  "min": 1,
+  "max": 1,
+  "count": 328
+ },
+ "isweekend": {
+  "min": 1,
+  "max": 1,
+  "count": 13
+ },
+ "join": {
+  "min": 2,
+  "max": 2,
+  "count": 216
+ },
+ "json": {
+  "min": 0,
+  "max": 1,
+  "count": 2039
+ },
+ "jsonarray": {
+  "min": 0,
+  "max": 1,
+  "count": 570
+ },
+ "jsonarrayappend": {
+  "min": 2,
+  "max": 2,
+  "count": 663
+ },
+ "jsonarrayget": {
+  "min": 2,
+  "max": 3,
+  "count": 531
+ },
+ "jsonarrayrefid": {
+  "min": 1,
+  "max": 1,
+  "count": 13
+ },
+ "jsonarrayremove": {
+  "min": 2,
+  "max": 2,
+  "count": 24
+ },
+ "jsonarraysize": {
+  "min": 1,
+  "max": 1,
+  "count": 423
+ },
+ "jsonarraytostr": {
+  "min": 1,
+  "max": 1,
+  "count": 165
+ },
+ "jsoncopy": {
+  "min": 1,
+  "max": 1,
+  "count": 6
+ },
+ "jsonget": {
+  "min": 2,
+  "max": 4,
+  "count": 3409
+ },
+ "jsonkeys": {
+  "min": 1,
+  "max": 2,
+  "count": 98
+ },
+ "jsonnull": {
+  "min": 0,
+  "max": 0,
+  "count": 4
+ },
+ "jsonpathcheck": {
+  "min": 2,
+  "max": 2,
+  "count": 197
+ },
+ "jsonpathgetmultiple": {
+  "min": 2,
+  "max": 3,
+  "count": 109
+ },
+ "jsonpathgetsingle": {
+  "min": 2,
+  "max": 4,
+  "count": 207
+ },
+ "jsonpathremove": {
+  "min": 2,
+  "max": 2,
+  "count": 6
+ },
+ "jsonpathset": {
+  "min": 3,
+  "max": 3,
+  "count": 23
+ },
+ "jsonput": {
+  "min": 3,
+  "max": 3,
+  "count": 7272
+ },
+ "jsonremove": {
+  "min": 2,
+  "max": 2,
+  "count": 47
+ },
+ "jsontostr": {
+  "min": 1,
+  "max": 1,
+  "count": 353
+ },
+ "keys": {
+  "min": 1,
+  "max": 1,
+  "count": 143
+ },
+ "len": {
+  "min": 1,
+  "max": 1,
+  "count": 316
+ },
+ "logtime": {
+  "min": 2,
+  "max": 2,
+  "count": 10
+ },
+ "lower": {
+  "min": 1,
+  "max": 1,
+  "count": 245
+ },
+ "min": {
+  "min": 1,
+  "max": 1,
+  "count": 11
+ },
+ "minusdays": {
+  "min": 2,
+  "max": 2,
+  "count": 4
+ },
+ "pow": {
+  "min": 2,
+  "max": 2,
+  "count": 14
+ },
+ "put": {
+  "min": 3,
+  "max": 3,
+  "count": 2860
+ },
+ "range": {
+  "min": 1,
+  "max": 1,
+  "count": 344
+ },
+ "readxmlmultiple": {
+  "min": 2,
+  "max": 2,
+  "count": 22
+ },
+ "readxmlsingle": {
+  "min": 2,
+  "max": 2,
+  "count": 49
+ },
+ "recordset": {
+  "min": 0,
+  "max": 0,
+  "count": 47
+ },
+ "remove": {
+  "min": 2,
+  "max": 2,
+  "count": 20
+ },
+ "replace": {
+  "min": 3,
+  "max": 3,
+  "count": 570
+ },
+ "reverse": {
+  "min": 1,
+  "max": 1,
+  "count": 3
+ },
+ "round": {
+  "min": 2,
+  "max": 2,
+  "count": 419
+ },
+ "savebom": {
+  "min": 3,
+  "max": 3,
+  "count": 2
+ },
+ "saveconfigbom": {
+  "min": 3,
+  "max": 3,
+  "count": 1
+ },
+ "sbappend": {
+  "min": 2,
+  "max": 23,
+  "count": 3133
+ },
+ "sbtostring": {
+  "min": 1,
+  "max": 1,
+  "count": 265
+ },
+ "setattributevalue": {
+  "min": 2,
+  "max": 2,
+  "count": 1
+ },
+ "sizeofarray": {
+  "min": 1,
+  "max": 1,
+  "count": 318
+ },
+ "sort": {
+  "min": 1,
+  "max": 2,
+  "count": 7
+ },
+ "split": {
+  "min": 2,
+  "max": 2,
+  "count": 716
+ },
+ "sqrt": {
+  "min": 1,
+  "max": 1,
+  "count": 1
+ },
+ "startswith": {
+  "min": 2,
+  "max": 2,
+  "count": 134
+ },
+ "string": {
+  "min": 1,
+  "max": 1,
+  "count": 2084
+ },
+ "stringbuilder": {
+  "min": 0,
+  "max": 9,
+  "count": 294
+ },
+ "strtodate": {
+  "min": 2,
+  "max": 3,
+  "count": 20
+ },
+ "strtojavadate": {
+  "min": 2,
+  "max": 3,
+  "count": 123
+ },
+ "substring": {
+  "min": 2,
+  "max": 3,
+  "count": 358
+ },
+ "throwerror": {
+  "min": 1,
+  "max": 2,
+  "count": 157
+ },
+ "transformxml": {
+  "min": 3,
+  "max": 3,
+  "count": 1
+ },
+ "trim": {
+  "min": 1,
+  "max": 1,
+  "count": 107
+ },
+ "upper": {
+  "min": 1,
+  "max": 1,
+  "count": 185
+ },
+ "urldata": {
+  "min": 2,
+  "max": 5,
+  "count": 226
+ },
+ "urldatabyget": {
+  "min": 3,
+  "max": 5,
+  "count": 23
+ },
+ "urldatabypost": {
+  "min": 3,
+  "max": 6,
+  "count": 131
+ },
+ "usersessionget": {
+  "min": 1,
+  "max": 2,
+  "count": 22
+ },
+ "usersessionremove": {
+  "min": 1,
+  "max": 1,
+  "count": 15
+ },
+ "usersessionset": {
+  "min": 2,
+  "max": 2,
+  "count": 23
+ },
+ "values": {
+  "min": 1,
+  "max": 1,
+  "count": 41
+ }
+}

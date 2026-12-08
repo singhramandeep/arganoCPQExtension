@@ -1,0 +1,114 @@
+id_008 = "";
+id_394 = "";
+id_395 = "";
+id_396 = "";
+id_397 = "";
+id_398 = "";
+id_399 = "";
+id_400 = "";
+id_401 = 0;
+id_402 = 0;
+id_152 = 0;
+id_220 = 0;
+id_363 = 0 ;
+id_247 = json(id_367);
+id_341 = "~";
+id_403 = "#";
+
+id_368		= jsonget(id_247, "str_270");
+id_272			= jsonget(id_247, "str_271");
+id_369		= jsonget(id_247, "str_272");
+id_243 		= jsonget(id_247, "str_119");
+
+/* redacted*/
+/*
+		redacted
+		redacted
+		redacted
+		redacted
+
+		redacted
+		redacted
+		redacted
+		redacted
+
+		redacted
+		redacted
+		redacted
+		redacted
+		redacted
+
+		redacted
+			redacted
+			redacted
+			redacted
+			redacted
+			redacted
+			redacted
+			
+			redacted
+				redacted
+				redacted
+			redacted
+			redacted
+				redacted
+				redacted
+			redacted
+			redacted
+		redacted
+*/
+
+/* redacted*/
+id_404 = bmql("str_284");
+
+for id_405 in id_404{
+	id_394 = id_394 + get(id_405, "str_193") + id_341;
+	id_396 = id_396 + get(id_405, "str_285") + id_341;
+	id_397 = id_397 + get(id_405, "str_286") + id_341;
+	id_395 = id_395 + get(id_405, "str_287") + id_341;
+	id_398 = id_398 + get(id_405, "str_288") + id_341;
+	id_400= id_400+ get(id_405, "str_289") + id_341;
+	
+	if(get(id_405, "str_286") == "str_265" AND get(id_405, "str_288") == "str_266"){
+		id_401 =  id_220 + 1;
+		id_220 = id_220 + 1;
+	}
+	elif(get(id_405, "str_286") == "str_267" AND get(id_405, "str_288") == "str_266"){
+		id_402 =  id_363 + 1;
+		id_363 = id_363 + 1;
+	}
+	id_152 = id_152 + 1;
+}
+/* redacted*/
+
+if(endswith(id_394, id_341)){
+	id_394 = substring(id_394, 0,len(id_394)-1);
+}
+if(endswith(id_396, id_341)){
+	id_396 = substring(id_396, 0,len(id_396)-1);
+}
+if(endswith(id_397, id_341)){
+	id_397 = substring(id_397, 0,len(id_397)-1);
+}
+if(endswith(id_395, id_341)){
+	id_395 = substring(id_395, 0,len(id_395)-1);
+}
+if(endswith(id_398, id_341)){
+	id_398 = substring(id_398, 0,len(id_398)-1);
+}
+if(endswith(id_400, id_341)){
+	id_400= substring(id_400, 0,len(id_400)-1);
+}
+
+// redacted
+/*redacted
+	redacted
+redacted*/
+
+id_008 = id_394 + id_403 + id_396 + id_403 + id_397 + id_403 + id_395 + id_403 + id_398 + id_403 + string(id_401) + id_403 + string(id_402)+ id_403 + id_400;
+
+if(find(id_008, "null") <> -1){
+	id_008 = replace(id_008, "null","");
+}
+
+return id_008;

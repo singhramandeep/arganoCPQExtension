@@ -1,0 +1,42 @@
+// Runs the extension inside a real VS Code (downloaded on first use). Run: node --use-system-ca scripts/e2e.mjs
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { runTests } from "@vscode/test-electron";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const workspace = mkdtempSync(join(tmpdir(), "bml-e2e-"));
+
+function write(relative, text) {
+  const full = join(workspace, relative);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, text);
+}
+
+function seedWorkspace() {
+  const lib = "acme/dev/developerTools/bmlLibrary";
+  const meta = (name, parameters = []) => JSON.stringify({ name, variableName: name, description: "Formats.", libraryFunctions: [], returnType: "String", parameters });
+  write(`${lib}/helper/helper.bml`, "return p;\n");
+  write(`${lib}/helper/helper-meta.json`, meta("helper", [{ name: "p", type: "String" }]));
+  write(`${lib}/caller/caller.bml`, 'x = util.helper("a");\nreturn x + util.missing(1);\n');
+  write(`${lib}/caller/caller-meta.json`, meta("caller"));
+  write(`${lib}/messy/messy.bml`, "x=1;y=2;\n");
+  write(`${lib}/nometa/nometa.bml`, "return price * 2;\n");
+}
+
+try {
+  seedWorkspace();
+  await build({ entryPoints: [join(root, "test/e2e/suite.ts")], outfile: join(root, "dist-test/suite.cjs"), bundle: true, platform: "node", format: "cjs", external: ["vscode"], logLevel: "error" });
+  execFileSync(process.execPath, [join(root, "scripts/build.mjs")], { cwd: root, stdio: "inherit" });
+  await runTests({
+    extensionDevelopmentPath: root,
+    extensionTestsPath: join(root, "dist-test/suite.cjs"),
+    launchArgs: [workspace, "--disable-extensions", "--disable-workspace-trust"],
+  });
+} finally {
+  rmSync(workspace, { recursive: true, force: true });
+  rmSync(join(root, "dist-test"), { recursive: true, force: true });
+}

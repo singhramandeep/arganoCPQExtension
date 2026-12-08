@@ -1,0 +1,70 @@
+{
+  "name": "str_362",
+  "variableName": "id_477",
+  "description": "",
+  "libraryFunctions": [],
+  "returnType": "Boolean",
+  "parameters": [
+    {
+      "name": "id_478",
+      "type": "String"
+    },
+    {
+      "name": "id_429",
+      "type": "String"
+    },
+    {
+      "name": "id_480",
+      "type": "String"
+    },
+    {
+      "name": "id_377",
+      "type": "String"
+    },
+    {
+      "name": "id_483",
+      "type": "String"
+    },
+    {
+      "name": "id_484",
+      "type": "String"
+    },
+    {
+      "name": "id_486",
+      "type": "String"
+    },
+    {
+      "name": "id_487",
+      "type": "String"
+    },
+    {
+      "name": "id_485",
+      "type": "String"
+    },
+    {
+      "name": "id_345",
+      "type": "String"
+    },
+    {
+      "name": "id_098",
+      "type": "String"
+    },
+    {
+      "name": "id_099",
+      "type": "String"
+    },
+    {
+      "name": "id_180",
+      "type": "String"
+    },
+    {
+      "name": "id_181",
+      "type": "String"
+    },
+    {
+      "name": "id_182",
+      "type": "String"
+    }
+  ],
+  "attributes": []
+}

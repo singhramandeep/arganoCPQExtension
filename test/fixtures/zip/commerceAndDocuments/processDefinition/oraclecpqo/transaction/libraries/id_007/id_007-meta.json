@@ -1,0 +1,16 @@
+{
+  "name": "str_026",
+  "variableName": "id_007",
+  "description": "",
+  "libraryFunctions": [],
+  "returnType": "String",
+  "parameters": [],
+  "subDocAttributes": [
+    "_document_number",
+    "_parent_doc_number",
+    "id_012",
+    "id_015"
+  ],
+  "mainDocAttributes": [],
+  "systemAttributes": []
+}

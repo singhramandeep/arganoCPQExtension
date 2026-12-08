@@ -1,0 +1,91 @@
+// "BML: Analyze Code" - scans downloaded BML scripts against attributes.json and writes common-variables.md.
+
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import * as vscode from "vscode";
+import { analyzeEnvironmentVariables, renderCommonVariablesMarkdown } from "../../shared/analyze-code.ts";
+import type { ScriptInput } from "../../shared/analyze-code.ts";
+import type { ProcessAttributesFile } from "../../shared/attributes.ts";
+import { commerceProcessesOf, environmentFolderName } from "../../shared/environments.ts";
+import type { EnvironmentService } from "../environment-service.ts";
+import { log, writeTextFile } from "../files.ts";
+import { pickEnvironment } from "./download.ts";
+import type { SelectedEnvironment } from "./download.ts";
+
+const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
+
+function collectScripts(dir: string, byStem: Map<string, ScriptInput>): void {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!SKIP_DIRS.has(entry.name)) collectScripts(full, byStem);
+      continue;
+    }
+    if (entry.name.endsWith(".bml")) {
+      const key = full.slice(0, -".bml".length);
+      const item = byStem.get(key) ?? {};
+      item.bml = readFileSync(full, "utf8");
+      byStem.set(key, item);
+    } else if (entry.name.endsWith("-meta.json")) {
+      const key = full.slice(0, -"-meta.json".length);
+      const item = byStem.get(key) ?? {};
+      item.meta = readFileSync(full, "utf8");
+      byStem.set(key, item);
+    }
+  }
+}
+
+export async function analyzeCodeCommand(
+  service: EnvironmentService,
+  output: vscode.OutputChannel,
+  preselected?: SelectedEnvironment,
+): Promise<void> {
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (workspace === undefined) {
+    void vscode.window.showErrorMessage("Open a workspace folder first.");
+    return;
+  }
+  const selected = preselected ?? (await pickEnvironment(service));
+  if (selected === null) return;
+
+  const label = `${selected.customer} / ${selected.environment.name}`;
+  const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
+  if (!existsSync(envRoot)) {
+    void vscode.window.showWarningMessage(`Folder ${envRoot} does not exist. Run 'BML: Download Environment Code' first.`);
+    return;
+  }
+
+  try {
+    const byStem = new Map<string, ScriptInput>();
+    collectScripts(envRoot, byStem);
+    const scripts = [...byStem.values()];
+    const processes = commerceProcessesOf(selected.environment);
+    const summaries: string[] = [];
+
+    for (const proc of processes) {
+      const metaDir = join(envRoot, "metadata", environmentFolderName(proc.processVarName));
+      const attrsPath = join(metaDir, "attributes.json");
+      if (!existsSync(attrsPath)) {
+        log(output, `Skipping ${proc.processVarName}: ${attrsPath} not found. Run 'BML: Fetch Commerce Attributes' first.`);
+        continue;
+      }
+      const processAttrs = JSON.parse(readFileSync(attrsPath, "utf8")) as ProcessAttributesFile;
+      const mdPath = join(metaDir, "common-variables.md");
+      const existing = existsSync(mdPath) ? readFileSync(mdPath, "utf8") : null;
+      const result = analyzeEnvironmentVariables(scripts, processAttrs, existing);
+      await writeTextFile(mdPath, renderCommonVariablesMarkdown(result));
+      summaries.push(`${proc.processVarName} (${result.header.length} header, ${result.line.length} line)`);
+    }
+
+    if (summaries.length === 0) {
+      void vscode.window.showWarningMessage(`No attributes.json found for ${label}. Run 'BML: Fetch Commerce Attributes' first.`);
+      return;
+    }
+    log(output, `Analyzed ${scripts.length} scripts in ${label}: ${summaries.join(", ")}`);
+    void vscode.window.showInformationMessage(`Analyzed ${scripts.length} scripts in ${label}: ${summaries.join(", ")}.`);
+  } catch (error) {
+    log(output, `Analyze code for ${label} failed`, error);
+    void vscode.window.showErrorMessage(`Analyze code failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}

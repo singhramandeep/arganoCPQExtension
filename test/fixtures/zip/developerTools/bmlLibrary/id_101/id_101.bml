@@ -1,0 +1,118 @@
+id_023 = json(id_024);
+id_025 = json(id_026);
+
+id_027 = jsonpathgetmultiple(id_025, "str_027");
+id_028 = jsonarraytostr(id_027);
+id_028 = replace(replace(replace(id_028, "\"", ""), "[", ""), "]", "");
+id_029 = split(id_028, ","); 
+id_030 = bmql("str_028");
+id_031 = dict("string");
+for id_032 in id_030{
+	put(id_031, get(id_032, "str_029") + "str_030", get(id_032, "str_031"));
+	put(id_031, get(id_032, "str_029") + "str_032", get(id_032, "str_032"));
+}
+
+id_033 = json();
+// redacted
+id_034 = string(atoi(jsonget(id_023, "str_033", "string")) + 1);
+id_020 = "";
+jsonput(id_033, "str_034", id_034);
+jsonput(id_033, "str_036", id_020);
+jsonput(id_033, "str_037", id_034);
+jsonput(id_033, "str_031", "");
+jsonput(id_033, "str_038", "");
+jsonput(id_033, "str_039", "");
+jsonput(id_025, "str_040", util.id_035(id_033));
+
+id_036 = jsonget(id_025, "str_041", "jsonarray");
+id_037 = jsonarraysize(id_036);
+id_038 = range(id_037);
+
+for id_039 in id_038{
+	id_040 = jsonarrayget(id_036, id_039, "json");
+	id_041 = jsonget(id_040, "str_042");
+	id_042 = id_034 + ".1";
+	id_043 = get(id_031, id_041 + "str_030");
+	id_044 = get(id_031, id_041 + "str_032");
+	id_045 = id_043;
+	id_046 = json();
+	jsonput(id_046, "str_034", id_042);
+	jsonput(id_046, "str_036", id_034);
+	jsonput(id_046, "str_037", id_034);
+	jsonput(id_046, "str_031", id_043);
+	jsonput(id_046, "str_038", id_044);
+	jsonput(id_046, "str_039", id_045);
+	
+	id_047 = jsonget(id_040, "str_041", "jsonarray");
+	id_048 = jsonarraysize(id_047);
+	id_049 = range(id_048);
+	id_050 = 1;
+	for id_051 in id_049{
+		id_052 = jsonarrayget(id_047, id_051, "json");
+		id_053 = jsonget(id_052, "str_042");
+		id_054 = id_042 + "." + string(id_050);
+		id_055 = get(id_031, id_053 + "str_030");
+		id_056 = get(id_031, id_053 + "str_032");
+		id_057 = id_043 + "-" + id_055;
+		id_058 = json();
+		jsonput(id_058, "str_034", id_054);
+		jsonput(id_058, "str_036", id_042);
+		jsonput(id_058, "str_037", id_034);
+		jsonput(id_058, "str_031", id_055);
+		jsonput(id_058, "str_038", id_056);
+		jsonput(id_058, "str_039", id_057);
+		id_050 = id_050 + 1;
+		
+		id_059 = jsonget(id_052, "str_041", "jsonarray");
+		id_060 = jsonarraysize(id_059);
+		id_061 = range(id_060);
+		id_062 = 1;
+		for id_063 in id_061{
+			id_064 = jsonarrayget(id_059, id_063, "json");
+			id_065 = jsonget(id_064, "str_042");
+			id_066 = id_054 + "." + string(id_062);
+			id_067 = get(id_031, id_065 + "str_030");
+			id_068 = get(id_031, id_065 + "str_032");
+			id_069 = id_043 + "-" + id_055 + "-" + id_067;
+			id_070 = json();
+			jsonput(id_070, "str_034", id_066);
+			jsonput(id_070, "str_036", id_054);
+			jsonput(id_070, "str_037", id_034);
+			jsonput(id_070, "str_031", id_067);
+			jsonput(id_070, "str_038", id_068);
+			jsonput(id_070, "str_039", id_069);
+			id_062 = id_062 + 1;
+			
+			id_071 = jsonget(id_064, "str_041", "jsonarray");
+			id_072 = jsonarraysize(id_071);
+			id_073 = range(id_072);
+			id_074 = 1;
+			for id_075 in id_073{
+				id_076 = jsonarrayget(id_071, id_075, "json");
+				id_077 = jsonget(id_076, "str_042");
+				id_078 = id_066 + "." + string(id_074);
+				id_079 = get(id_031, id_077 + "str_030");
+				id_080 = get(id_031, id_077 + "str_032");
+				id_081 = id_043 + "-" + id_055 + "-" + id_067 + "-" + id_079;
+				id_082 = json();
+				jsonput(id_082, "str_034", id_078);
+				jsonput(id_082, "str_036", id_066);
+				jsonput(id_082, "str_037", id_034);
+				jsonput(id_082, "str_031", id_079);
+				jsonput(id_082, "str_038", id_080);
+				jsonput(id_082, "str_039", id_081);
+				id_074 = id_074 + 1;
+				jsonput(id_076, "str_040", util.id_035(id_082));
+			}
+			jsonput(id_064, "str_041", id_071);
+			jsonput(id_064, "str_040", util.id_035(id_070));
+		}
+		jsonput(id_052, "str_041", id_059);
+		jsonput(id_052, "str_040", util.id_035(id_058));
+	}
+	jsonput(id_040, "str_041", id_047);
+	jsonput(id_040, "str_040", util.id_035(id_046));
+	break;
+}
+jsonput(id_025, "str_041", id_036);
+return jsontostr(id_025);

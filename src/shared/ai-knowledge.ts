@@ -1,0 +1,95 @@
+// Pure helpers for bundled AI knowledge: IDE detection, user-level rule/skill generation, and offline doc lookup.
+
+import type { Catalog } from "./catalog.ts";
+
+export type IdeKind = "vscode" | "cursor" | "antigravity" | "unknown";
+
+export interface TopicFile {
+  name: string;
+  content: string;
+}
+
+export function detectIde(appName: string): IdeKind {
+  const lower = appName.toLowerCase();
+  if (lower.includes("antigravity")) return "antigravity";
+  if (lower.includes("cursor")) return "cursor";
+  if (lower.includes("visual studio code") || lower.includes("vs code")) return "vscode";
+  return "unknown";
+}
+
+function forwardSlash(path: string): string {
+  return path.replace(/\\/g, "/").replace(/\/+$/, "");
+}
+
+function stripFrontmatter(markdown: string): string {
+  return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "").trim();
+}
+
+export function composeAiRules(baseRules: string, promptRules: string, includePromptComment: boolean): string {
+  const base = stripFrontmatter(baseRules);
+  if (!includePromptComment) return base;
+  return `${base}\n\n${stripFrontmatter(promptRules)}`;
+}
+
+export function buildCursorSkill(extensionPath: string, rulesMarkdown: string): string {
+  const base = forwardSlash(extensionPath);
+  const body = stripFrontmatter(rulesMarkdown);
+  return [
+    "---",
+    "name: argano-bml",
+    "description: Offline Oracle CPQ BML rules and documentation bundled with the Argano Oracle CPQ BML extension. Use for any .bml file or BML question.",
+    "---",
+    "",
+    `Bundled BML knowledge index: \`${base}/resources/ai/INDEX.md\``,
+    `Topics folder: \`${base}/resources/topics/\``,
+    `Function catalog: \`${base}/resources/catalog.json\``,
+    "",
+    body,
+    "",
+  ].join("\n");
+}
+
+export function buildAntigravityRule(extensionPath: string, rulesMarkdown: string): string {
+  const base = forwardSlash(extensionPath);
+  const body = stripFrontmatter(rulesMarkdown);
+  return [
+    "---",
+    "trigger: always_on",
+    "---",
+    "",
+    `Bundled BML knowledge index: \`${base}/resources/ai/INDEX.md\``,
+    `Topics folder: \`${base}/resources/topics/\``,
+    `Function catalog: \`${base}/resources/catalog.json\``,
+    "",
+    body,
+    "",
+  ].join("\n");
+}
+
+export function lookupBmlFunction(catalog: Catalog, query: string): string {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return "Provide a BML function name to look up.";
+  const exact = catalog.lookup(needle);
+  if (exact) {
+    const sig = exact.entry.syntaxes.join("\n") || `${exact.name}()`;
+    return `# ${exact.name}\n\n\`\`\`bml\n${sig}\n\`\`\`\n\n${exact.description ?? ""}`.trim();
+  }
+  const matches = catalog.functions().filter((fn) => fn.name.toLowerCase().includes(needle)).slice(0, 10);
+  if (matches.length === 0) return `No BML function matching "${query}" found in the bundled catalog.`;
+  return matches.map((fn) => `- **${fn.name}**: ${fn.entry.syntaxes[0] ?? `${fn.name}()`} — ${fn.description ?? ""}`).join("\n");
+}
+
+export function searchBmlTopics(topics: readonly TopicFile[], query: string): string {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return "Provide a search term.";
+  const hits: string[] = [];
+  for (const topic of topics) {
+    const lower = topic.content.toLowerCase();
+    if (!terms.every((t) => lower.includes(t))) continue;
+    const lines = topic.content.split(/\r?\n/);
+    const matching = lines.filter((line) => terms.some((t) => line.toLowerCase().includes(t))).slice(0, 6);
+    hits.push(`## ${topic.name}\n${matching.join("\n")}`);
+    if (hits.length >= 5) break;
+  }
+  return hits.length > 0 ? hits.join("\n\n") : `No matching BML topic found for "${query}".`;
+}

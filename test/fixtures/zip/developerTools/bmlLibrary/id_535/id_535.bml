@@ -1,0 +1,80 @@
+/**redacted
+redacted
+					 redacted
+*redacted*/
+
+id_340 = "";
+if((id_536 <> "" AND NOT(isNULL(id_536))) OR (id_537 <> "" AND NOT(isNULL(id_537)))){
+	/*redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted*/
+	
+	if(id_377 == "str_375"){
+		id_340 = id_538;
+
+		if(id_536 <> "" AND NOT(isNULL(id_536)) AND (id_537 == "" OR isNULL(id_537))){
+			if(id_538 == "" OR isNULL(id_538)){
+				id_340 = "str_376";
+			}
+			elif(id_538 <> "str_376" AND id_539 <> "" AND NOT(isNULL(id_539)) AND id_539 == id_537){
+				id_340 = "str_376";
+			}
+		}
+
+		if(id_537 <> "" AND NOT(isNULL(id_537)) AND (id_536 == "" OR isNULL(id_536))){
+			if(id_538 == "" OR isNULL(id_538)){
+				id_340 = "str_267";
+			}
+			elif(id_538 <> "str_267" AND id_540 <> "" AND NOT(isNULL(id_540)) AND id_540 == id_536){
+				id_340 = "str_267";
+			}
+		}
+
+		if(id_536 <> "" AND NOT(isNULL(id_536)) AND id_537 <> "" AND NOT(isNULL(id_537))){
+			if(id_539 <> "" AND NOT(isNULL(id_539)) AND id_539 == id_537){
+				id_340 = "str_376";
+			}
+			elif(id_540 <> "" AND NOT(isNULL(id_540)) AND id_540 == id_536){
+				id_340 = "str_267";
+			}
+		}
+	}
+	elif(id_377 == "str_008"){
+		id_340 = id_536;
+
+		if(id_538 == "str_267"){
+			id_340 = "";
+		}
+	}
+	elif(id_377 == "str_010"){
+		id_340 = id_537;
+		
+		if(id_538 == "str_376"){
+			id_340 = "";
+		}
+	}
+	elif(id_377 == "str_377"){
+		id_340 = id_536;
+
+		if(id_538 == "str_267"){
+			id_340 = "";
+		}
+	}
+	elif(id_377 == "str_378"){
+		id_340 = id_537;
+		
+		if(id_538 == "str_376"){
+			id_340 = "";
+		}
+	}
+}
+
+print "str_379";
+print id_377;
+print id_340;
+
+return id_340;

@@ -1,0 +1,14 @@
+{
+  "name": "str_179",
+  "variableName": "id_096",
+  "description": "",
+  "libraryFunctions": [],
+  "returnType": "JsonArray",
+  "parameters": [
+    {
+      "name": "id_247",
+      "type": "Json"
+    }
+  ],
+  "attributes": []
+}

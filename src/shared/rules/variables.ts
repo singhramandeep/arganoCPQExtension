@@ -1,0 +1,84 @@
+import { assignedNames, readIdentifiers, walk } from "../analysis.ts";
+import type { Identifier } from "../ast.ts";
+import type { Diagnostic, Severity } from "../diagnostics.ts";
+import { NON_PARAMETER_NAMES } from "../meta.ts";
+import type { ScriptContext } from "../script-context.ts";
+
+/** What a script may read without assigning it, and how to report a name it cannot. */
+interface CheckScope {
+  /** Diagnostic code; commerce scripts use "undefined-attribute" (quick fixes depend on it). */
+  code: "undefined-variable" | "undefined-attribute";
+  parameters: string[];
+  attributes: Set<string>;
+  severity: Severity;
+  message: (name: string) => string;
+}
+
+function isImplicit(name: string): boolean {
+  return name.startsWith("_") || NON_PARAMETER_NAMES.has(name.toLowerCase());
+}
+
+function commerceAttributes(ctx: ScriptContext): Set<string> {
+  const { meta } = ctx;
+  return new Set([...(meta?.mainDocAttributes ?? []), ...(meta?.subDocAttributes ?? []), ...(meta?.systemAttributes ?? [])]);
+}
+
+const UTIL_MESSAGE = (name: string): string => `'${name}' is not defined: util scripts only see their parameters`;
+
+function utilScope(ctx: ScriptContext): CheckScope | null {
+  const base = { code: "undefined-variable" as const, attributes: new Set<string>(), severity: "error" as const, message: UTIL_MESSAGE };
+  if (ctx.parameterNames !== null) return { ...base, parameters: ctx.parameterNames };
+  return ctx.options.undefinedVariablesWithoutMetadata ? { ...base, parameters: [] } : null;
+}
+
+function commerceScope(ctx: ScriptContext): CheckScope | null {
+  if (!ctx.options.commerceUndefinedAttributes || ctx.meta === null) return null;
+  const message = (name: string): string => `'${name}' is not in this script's attribute lists`;
+  return { code: "undefined-attribute", parameters: ctx.parameterNames ?? [], attributes: commerceAttributes(ctx), severity: "warning", message };
+}
+
+/** Files outside the library layout have no metadata, so they are checked as scripts that take no parameters. */
+function outsideLayoutScope(ctx: ScriptContext): CheckScope {
+  const message = (name: string): string => `'${name}' is not defined: assign it first, or move this file into a library folder`;
+  return { code: "undefined-variable", parameters: ctx.parameterNames ?? [], attributes: new Set(), severity: "warning", message };
+}
+
+export function checkScope(ctx: ScriptContext): CheckScope | null {
+  if (ctx.kind === null) return outsideLayoutScope(ctx);
+  return ctx.kind === "util" ? utilScope(ctx) : commerceScope(ctx);
+}
+
+/** `metadata` and `layout` let quick fixes know whether adding to a meta file is possible. */
+function undefinedDiagnostic(id: Identifier, scope: CheckScope, ctx: ScriptContext): Diagnostic {
+  const data = { name: id.name, metadata: ctx.meta === null ? "missing" : "present", layout: ctx.kind ?? "outside" };
+  return { code: scope.code, severity: scope.severity, message: scope.message(id.name), start: id.start, end: id.end, data };
+}
+
+/**
+ * Names that are read but never assigned or passed in. Util scripts report them as errors (their scope is their parameters),
+ * commerce scripts only when the setting is on, and files outside the library layout as warnings.
+ */
+export function undefinedVariableRule(ctx: ScriptContext): Diagnostic[] {
+  const scope = checkScope(ctx);
+  if (scope === null) return [];
+  const defined = new Set([...assignedNames(ctx.program), ...scope.parameters]);
+  return readIdentifiers(ctx.program)
+    .filter((id) => !defined.has(id.name) && !scope.attributes.has(id.name) && !isImplicit(id.name))
+    .map((id) => undefinedDiagnostic(id, scope, ctx));
+}
+
+/** Variables that are assigned but never read. */
+export function unusedVariableRule(ctx: ScriptContext): Diagnostic[] {
+  if (!ctx.options.standards.unusedVariable) return [];
+  const reads = new Set(readIdentifiers(ctx.program).map((id) => id.name));
+  const reported = new Set<string>();
+  const result: Diagnostic[] = [];
+  walk(ctx.program, (node) => {
+    if (node.kind !== "Assign" || node.target.kind !== "Identifier") return;
+    const { name } = node.target;
+    if (reads.has(name) || reported.has(name) || name.startsWith("_")) return;
+    reported.add(name);
+    result.push({ code: "unused-variable", severity: "hint", message: `'${name}' is assigned but never used`, start: node.target.start, end: node.target.end, tag: "unnecessary" });
+  });
+  return result;
+}

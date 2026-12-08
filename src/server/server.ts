@@ -1,0 +1,195 @@
+// Language server entry point: wires the language service to the LSP connection.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  CodeActionKind,
+  DidChangeConfigurationNotification,
+  ErrorCodes,
+  ProposedFeatures,
+  ResponseError,
+  TextDocumentSyncKind,
+  TextDocuments,
+  createConnection,
+} from "vscode-languageserver/node";
+import type { CodeAction, InitializeParams, InitializeResult } from "vscode-languageserver/node";
+import { TextDocument } from "vscode-languageserver-textdocument";
+import { createCatalog } from "../shared/catalog.ts";
+import type { RawCatalog } from "../shared/catalog.ts";
+import { readDiagnosticOptions } from "../shared/options.ts";
+import { quickFixesFor } from "../shared/quick-fixes.ts";
+import { fromLspDiagnostic, toCompletionItem, toLspDiagnostic, toLspInlayHint, toLspLocation, toLspSignatureHelp, toRange, uriToPath } from "./convert.ts";
+import { LanguageService } from "./language-service.ts";
+import { WorkspaceLoader } from "./workspace-loader.ts";
+
+interface InitializationOptions {
+  resourcesPath: string;
+}
+
+const connection = createConnection(ProposedFeatures.all);
+const documents = new TextDocuments(TextDocument);
+let service: LanguageService;
+let loader: WorkspaceLoader;
+let validateTimer: ReturnType<typeof setTimeout> | undefined;
+
+function readJson<T>(path: string): T {
+  return JSON.parse(readFileSync(path, "utf8")) as T;
+}
+
+function createService(resourcesPath: string): LanguageService {
+  const observed = readJson<Record<string, { min: number; max: number; count: number }>>(join(resourcesPath, "arity-observed.json"));
+  return new LanguageService(createCatalog(readJson<RawCatalog>(join(resourcesPath, "catalog.json")), observed));
+}
+
+function isBml(uri: string): boolean {
+  return uri.endsWith(".bml");
+}
+
+function validate(document: TextDocument): void {
+  if (!isBml(document.uri)) return;
+  const diagnostics = service.diagnostics(uriToPath(document.uri)).map((d) => toLspDiagnostic(document, d));
+  void connection.sendDiagnostics({ uri: document.uri, diagnostics });
+}
+
+/** Library scripts depend on each other, so a change anywhere re-checks every open script. */
+function scheduleValidation(): void {
+  if (validateTimer !== undefined) clearTimeout(validateTimer);
+  validateTimer = setTimeout(() => documents.all().forEach(validate), 200);
+}
+
+async function refreshSettings(): Promise<void> {
+  try {
+    service.options = readDiagnosticOptions(await connection.workspace.getConfiguration("argano.bml.diagnostics"));
+  } catch (error) {
+    connection.console.error(`Could not read settings: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  scheduleValidation();
+}
+
+connection.onInitialize((params: InitializeParams): InitializeResult => {
+  const options = params.initializationOptions as InitializationOptions;
+  service = createService(options.resourcesPath);
+  loader = new WorkspaceLoader(service.index, (path, error) => connection.console.error(`Could not read ${path}: ${String(error)}`));
+  const folders = (params.workspaceFolders ?? []).map((f) => uriToPath(f.uri));
+  loader.scan(folders);
+  return {
+    capabilities: {
+      textDocumentSync: TextDocumentSyncKind.Incremental,
+      completionProvider: { triggerCharacters: ["."], resolveProvider: false },
+      hoverProvider: true,
+      signatureHelpProvider: { triggerCharacters: ["(", ","] },
+      definitionProvider: true,
+      referencesProvider: true,
+      renameProvider: { prepareProvider: true },
+      documentFormattingProvider: true,
+      inlayHintProvider: true,
+      codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
+    },
+  };
+});
+
+connection.onInitialized(() => {
+  void connection.client.register(DidChangeConfigurationNotification.type, undefined);
+  void refreshSettings();
+});
+
+documents.onDidChangeContent((event) => {
+  if (!isBml(event.document.uri)) return;
+  service.index.upsertFile(uriToPath(event.document.uri), event.document.getText());
+  scheduleValidation();
+});
+
+documents.onDidClose((event) => {
+  void connection.sendDiagnostics({ uri: event.document.uri, diagnostics: [] });
+});
+
+connection.onDidChangeConfiguration(() => void refreshSettings());
+
+connection.onDidChangeWatchedFiles((event) => {
+  for (const change of event.changes) {
+    const path = uriToPath(change.uri);
+    if (path.endsWith(".bml") && documents.get(change.uri) !== undefined) continue; // the open editor is the truth
+    loader.reload(path);
+  }
+  scheduleValidation();
+});
+
+function withDocument<T>(uri: string, fallback: T, run: (document: TextDocument, path: string) => T): T {
+  const document = documents.get(uri);
+  return document === undefined ? fallback : run(document, uriToPath(uri));
+}
+
+connection.onCompletion((params) =>
+  withDocument(params.textDocument.uri, [], (document, path) => service.completion(path, document.offsetAt(params.position)).map(toCompletionItem)),
+);
+
+connection.languages.inlayHint.on((params) =>
+  withDocument(params.textDocument.uri, [], (document, path) =>
+    service.inlayHints(path, document.offsetAt(params.range.start), document.offsetAt(params.range.end)).map((hint) => toLspInlayHint(document, hint)),
+  ),
+);
+
+connection.onHover((params) =>
+  withDocument(params.textDocument.uri, null, (document, path) => {
+    const hover = service.hover(path, document.offsetAt(params.position));
+    return hover === null ? null : { contents: { kind: "markdown", value: hover.markdown }, range: toRange(document, hover.start, hover.end) };
+  }),
+);
+
+connection.onSignatureHelp((params) =>
+  withDocument(params.textDocument.uri, null, (document, path) => {
+    const help = service.signatureHelp(path, document.offsetAt(params.position));
+    return help === null ? null : toLspSignatureHelp(help);
+  }),
+);
+
+const textOf = (path: string): string | undefined => service.index.text(path);
+
+connection.onDefinition((params) =>
+  withDocument(params.textDocument.uri, [], (document, path) => service.definition(path, document.offsetAt(params.position)).map((l) => toLspLocation(l, textOf))),
+);
+
+connection.onReferences((params) =>
+  withDocument(params.textDocument.uri, [], (document, path) =>
+    service.references(path, document.offsetAt(params.position), params.context.includeDeclaration).map((l) => toLspLocation(l, textOf)),
+  ),
+);
+
+connection.onPrepareRename((params) =>
+  withDocument(params.textDocument.uri, null, (document, path) => {
+    const target = service.prepareRename(path, document.offsetAt(params.position));
+    if (target === null) throw new ResponseError(ErrorCodes.InvalidRequest, "Only local variables assigned in this script can be renamed.");
+    return { range: toRange(document, target.start, target.end), placeholder: target.placeholder };
+  }),
+);
+
+connection.onRenameRequest((params) =>
+  withDocument(params.textDocument.uri, null, (document, path) => {
+    const result = service.rename(path, document.offsetAt(params.position), params.newName);
+    if (typeof result === "string") throw new ResponseError(ErrorCodes.InvalidRequest, result);
+    return { changes: { [params.textDocument.uri]: result.map((e) => ({ range: toRange(document, e.start, e.end), newText: e.newText })) } };
+  }),
+);
+
+connection.onDocumentFormatting((params) =>
+  withDocument(params.textDocument.uri, [], (document, path) => {
+    const formatted = service.format(path);
+    return formatted === null ? [] : [{ range: toRange(document, 0, document.getText().length), newText: formatted }];
+  }),
+);
+
+connection.onCodeAction((params) =>
+  withDocument(params.textDocument.uri, [], (_document, path) =>
+    params.context.diagnostics.flatMap((d): CodeAction[] =>
+      quickFixesFor(fromLspDiagnostic(d), path).map((fix) => ({
+        title: fix.title,
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [d],
+        command: { title: fix.title, command: fix.command, arguments: fix.args },
+      })),
+    ),
+  ),
+);
+
+documents.listen(connection);
+connection.listen();

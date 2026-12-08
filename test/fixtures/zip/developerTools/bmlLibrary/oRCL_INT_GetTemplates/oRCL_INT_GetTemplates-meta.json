@@ -1,0 +1,25 @@
+{
+  "name": "Get Template",
+  "variableName": "oRCL_INT_GetTemplates",
+  "description": "SAMPLE INTEGRATION Script that obtains all data related to the sample integration; generates a populated XML payload template based on the given username, password, and other user-defined parameters using the ApplyTemplate BML function; passes the payload to the defined endpoint; and obtains the response using the URLDataByPost BML function.",
+  "libraryFunctions": [
+    "util.oRCL_INT_GetIntegrationDetails",
+    "util.oRCL_INT_GetTemplateLocation"
+  ],
+  "returnType": "String",
+  "parameters": [
+    {
+      "name": "system",
+      "type": "String"
+    },
+    {
+      "name": "operation",
+      "type": "String"
+    },
+    {
+      "name": "params",
+      "type": "String Dictionary"
+    }
+  ],
+  "attributes": []
+}

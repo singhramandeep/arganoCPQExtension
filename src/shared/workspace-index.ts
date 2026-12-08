@@ -1,0 +1,149 @@
+// Index of all BML scripts the editor knows about. Pure data structure: the caller feeds it file
+// contents (from disk or open editors). Scripts only ever resolve within their own environment root.
+
+import { libraryCalls } from "./analysis.ts";
+import type { LibraryCall } from "./analysis.ts";
+import { parseMeta } from "./meta.ts";
+import type { ScriptMeta } from "./meta.ts";
+import { parse } from "./parser.ts";
+import type { ParseResult } from "./parser.ts";
+import { classifyScriptFile, environmentRoot, normalizePath } from "./pathing.ts";
+import type { ScriptKind, ScriptLocation } from "./pathing.ts";
+
+export interface ScriptEntry {
+  location: ScriptLocation;
+  codePath: string;
+  metaPath: string;
+  hasCode: boolean;
+  meta: ScriptMeta | null;
+  metaErrors: string[];
+}
+
+export interface CallSite extends LibraryCall {
+  path: string;
+}
+
+interface Document {
+  text: string;
+  parsed: ParseResult | undefined;
+}
+
+export class WorkspaceIndex {
+  private readonly documents = new Map<string, Document>();
+  private readonly scripts = new Map<string, ScriptEntry>();
+  private markerDirs = new Set<string>();
+
+  setMarkerDirs(dirs: Iterable<string>): void {
+    this.markerDirs = new Set([...dirs].map(normalizePath));
+  }
+
+  rootOf(path: string): string {
+    return environmentRoot(path, this.markerDirs);
+  }
+
+  upsertFile(rawPath: string, text: string): void {
+    const path = normalizePath(rawPath);
+    if (path.endsWith(".bml")) this.documents.set(path, { text, parsed: undefined });
+    const classified = classifyScriptFile(path);
+    if (classified === null) return;
+    const entry = this.ensureEntry(classified.location);
+    if (classified.file === "code") {
+      entry.hasCode = true;
+    } else {
+      const { meta, errors } = parseMeta(text);
+      entry.meta = meta;
+      entry.metaErrors = errors;
+    }
+  }
+
+  removeFile(rawPath: string): void {
+    const path = normalizePath(rawPath);
+    this.documents.delete(path);
+    const classified = classifyScriptFile(path);
+    if (classified === null) return;
+    const entry = this.scripts.get(classified.location.dir);
+    if (entry === undefined) return;
+    if (classified.file === "code") entry.hasCode = false;
+    else {
+      entry.meta = null;
+      entry.metaErrors = [];
+    }
+    if (!entry.hasCode && entry.meta === null && entry.metaErrors.length === 0) this.scripts.delete(classified.location.dir);
+  }
+
+  private ensureEntry(location: ScriptLocation): ScriptEntry {
+    let entry = this.scripts.get(location.dir);
+    if (entry === undefined) {
+      entry = {
+        location,
+        codePath: `${location.dir}/${location.varName}.bml`,
+        metaPath: `${location.dir}/${location.varName}-meta.json`,
+        hasCode: false,
+        meta: null,
+        metaErrors: [],
+      };
+      this.scripts.set(location.dir, entry);
+    }
+    return entry;
+  }
+
+  /** The script a code or meta file belongs to. */
+  entry(rawPath: string): ScriptEntry | undefined {
+    const classified = classifyScriptFile(rawPath);
+    return classified === null ? undefined : this.scripts.get(classified.location.dir);
+  }
+
+  entries(root?: string): ScriptEntry[] {
+    const all = [...this.scripts.values()];
+    return root === undefined ? all : all.filter((e) => this.rootOf(e.codePath) === normalizePath(root));
+  }
+
+  roots(): string[] {
+    const roots = new Set<string>();
+    for (const path of this.documents.keys()) roots.add(this.rootOf(path));
+    for (const entry of this.scripts.values()) roots.add(this.rootOf(entry.codePath));
+    return [...roots].sort();
+  }
+
+  text(rawPath: string): string | undefined {
+    return this.documents.get(normalizePath(rawPath))?.text;
+  }
+
+  parseOf(rawPath: string): ParseResult | undefined {
+    const document = this.documents.get(normalizePath(rawPath));
+    if (document === undefined) return undefined;
+    document.parsed ??= parse(document.text);
+    return document.parsed;
+  }
+
+  /** Finds the script `util.<name>` / `commerce.<name>` refers to for code in `fromPath`, within its environment. */
+  resolve(fromPath: string, kind: ScriptKind, name: string): ScriptEntry | undefined {
+    const root = this.rootOf(fromPath);
+    const fromProcess = classifyScriptFile(fromPath)?.location.process ?? null;
+    const candidates = this.entries().filter(
+      (e) =>
+        e.location.kind === kind &&
+        this.rootOf(e.codePath) === root &&
+        (kind !== "commerce" || fromProcess === null || e.location.process === fromProcess),
+    );
+    return (
+      candidates.find((e) => e.location.varName === name) ??
+      candidates.find((e) => e.location.varName.toLowerCase() === name.toLowerCase())
+    );
+  }
+
+  /** All call sites of `target` in its own environment. */
+  referencesTo(target: ScriptEntry): CallSite[] {
+    const root = this.rootOf(target.codePath);
+    const sites: CallSite[] = [];
+    for (const path of this.documents.keys()) {
+      if (this.rootOf(path) !== root) continue;
+      const parsed = this.parseOf(path);
+      if (parsed === undefined) continue;
+      for (const call of libraryCalls(parsed.program)) {
+        if (call.kind === target.location.kind && this.resolve(path, call.kind, call.name) === target) sites.push({ ...call, path });
+      }
+    }
+    return sites;
+  }
+}

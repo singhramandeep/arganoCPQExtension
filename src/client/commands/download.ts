@@ -1,0 +1,110 @@
+// "BML: Download Environment Code" - fetches adminMeta zip via CPQ REST API and extracts it into the workspace.
+
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import * as vscode from "vscode";
+import { ENV_MARKER, environmentFolderName, markerFor } from "../../shared/environments.ts";
+import type { Environment } from "../../shared/environments.ts";
+import { extractZip } from "../../shared/zip.ts";
+import { downloadAdminMeta } from "../cpq-api.ts";
+import type { EnvironmentService } from "../environment-service.ts";
+import { log, writeTextFile } from "../files.ts";
+
+export interface SelectedEnvironment {
+  customer: string;
+  environment: Environment;
+}
+
+export async function pickEnvironment(service: EnvironmentService): Promise<SelectedEnvironment | null> {
+  const items = service.customers().flatMap((c) =>
+    c.environments.map((e) => ({
+      label: `${c.name} / ${e.name}`,
+      description: e.type === "prod" ? "PROD" : e.type,
+      detail: e.url,
+      customer: c.name,
+      environment: e,
+    })),
+  );
+  if (items.length === 0) {
+    void vscode.window.showWarningMessage("No CPQ environments configured yet. Run 'BML: Manage Customer Environments' first.");
+    return null;
+  }
+  const picked = await vscode.window.showQuickPick(items, { placeHolder: "Choose a CPQ environment to download BML code from" });
+  return picked === undefined ? null : { customer: picked.customer, environment: picked.environment };
+}
+
+async function confirmOverwriteIfNeeded(root: string, label: string): Promise<boolean> {
+  if (!existsSync(root)) return true;
+  const existing = readdirSync(root).filter((name) => name !== ENV_MARKER);
+  if (existing.length === 0) return true;
+  const choice = await vscode.window.showWarningMessage(
+    `Existing files in ${label} will be overwritten. Continue?`,
+    { modal: true },
+    "Overwrite",
+  );
+  return choice === "Overwrite";
+}
+
+export async function resolvePassword(service: EnvironmentService, selected: SelectedEnvironment): Promise<string | null> {
+  const saved = await service.getPassword(selected.customer, selected.environment.name);
+  if (saved !== undefined && saved !== "") return saved;
+  const entered = await vscode.window.showInputBox({
+    prompt: `Password for ${selected.environment.username} (${selected.customer} / ${selected.environment.name})`,
+    password: true,
+    ignoreFocusOut: true,
+  });
+  if (entered === undefined || entered === "") return null;
+  await service.setPassword(selected.customer, selected.environment.name, entered);
+  return entered;
+}
+
+async function writeExtractedFiles(root: string, zipBytes: Uint8Array, selected: SelectedEnvironment): Promise<number> {
+  const entries = extractZip(zipBytes);
+  for (const entry of entries) {
+    const uri = vscode.Uri.file(join(root, ...entry.path.split("/")));
+    await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(uri, ".."));
+    await vscode.workspace.fs.writeFile(uri, entry.data);
+  }
+  await writeTextFile(join(root, ENV_MARKER), `${JSON.stringify(markerFor(selected.customer, selected.environment), null, 2)}\n`);
+  return entries.length;
+}
+
+export async function downloadEnvironmentCode(
+  service: EnvironmentService,
+  output: vscode.OutputChannel,
+  preselected?: SelectedEnvironment,
+): Promise<void> {
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (workspace === undefined) {
+    void vscode.window.showErrorMessage("Open a workspace folder first; environment code is downloaded inside it.");
+    return;
+  }
+  const selected = preselected ?? (await pickEnvironment(service));
+  if (selected === null) return;
+
+  const label = `${selected.customer} / ${selected.environment.name}`;
+  const root = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
+  if (!(await confirmOverwriteIfNeeded(root, label))) return;
+
+  const password = await resolvePassword(service, selected);
+  if (password === null) return;
+
+  try {
+    const count = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Downloading BML from ${label}...`, cancellable: true },
+      async (progress, token) => {
+        const controller = new AbortController();
+        token.onCancellationRequested(() => controller.abort());
+        progress.report({ message: "Fetching adminMeta zip..." });
+        const zipBytes = await downloadAdminMeta(selected.environment, password, controller.signal);
+        progress.report({ message: "Extracting files..." });
+        return writeExtractedFiles(root, zipBytes, selected);
+      },
+    );
+    log(output, `Downloaded ${count} files from ${label} into ${root}`);
+    void vscode.window.showInformationMessage(`Downloaded ${count} files from ${label} into ${root}.`);
+  } catch (error) {
+    log(output, `Download from ${label} failed`, error);
+    void vscode.window.showErrorMessage(`Download failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}

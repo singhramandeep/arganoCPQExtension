@@ -1,0 +1,8 @@
+jsonKeys = jsonkeys(id_247);
+id_262 = json();
+for id_263 in jsonKeys{
+	id_264 = json();
+	jsonput(id_264, "str_176", jsonget(id_247, id_263));
+	jsonput(id_262, id_263, id_264);
+}
+return id_262;

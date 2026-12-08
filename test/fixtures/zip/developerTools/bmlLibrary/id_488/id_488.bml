@@ -1,0 +1,167 @@
+id_340 = "";
+
+if(id_489 == "str_363"){
+	id_340 = id_490;
+}
+elif(id_489 == "str_364"){
+	id_340 = id_491;
+}
+
+id_492 = id_490;
+id_493 = id_491;
+id_494 = "";
+id_341 = "~";
+id_403 = "#";
+id_247 = json(id_367);
+id_243 = jsonget(id_247, "str_119");
+id_429 = jsonget(id_247, "str_159");
+id_495 = string[];
+id_496 = string[];
+id_497 = string[];
+id_498 = string[];
+id_499 = string[];
+id_500 = string[];
+id_501 = string[];
+id_502 = string[];
+
+if((id_492 <> "" AND NOT(isNULL(id_492))) OR (id_493 <> "" AND NOT(isNULL(id_493)))){
+	if(id_503 <> "" AND NOT(isNULL(id_503))){
+		id_504 = split(id_503, id_403);
+		id_505 = split(id_504[0], id_341);
+		id_506 = split(id_504[1], id_341);
+		id_507 = split(id_504[2], id_341);
+		id_508 = split(id_504[3], id_341);
+		id_509 = split(id_504[4], id_341);
+		id_510 = split(id_504[5], id_341);
+		id_511 = split(id_504[6], id_341);
+		id_479 = split(id_492,id_403);
+		id_481 = split(id_479[0], id_341);
+		id_512 = split(id_479[1], id_341);
+		id_513 = split(id_479[2], id_341);
+		id_514 = split(id_479[3], id_341);
+		id_515 = split(id_493, id_341);
+		
+		// redacted
+		if(id_429 == "str_160"){
+			/*redacted
+			redacted
+				redacted
+				redacted
+			redacted
+			redacted*/
+			id_516 = join(id_515, id_341) + id_341 + join(id_515, id_341);
+			id_515 = split(id_516, id_341);
+
+			id_363 = 0;
+			id_517 = 0; 			
+			for id_518 in id_481{
+				if(find(id_518, "str_365") == -1){
+					id_495[id_517] = id_518;
+					id_496[id_517] = id_518 +"str_365";
+					id_497[id_517] = id_512[id_363];
+					id_498[id_517] = id_512[id_363];
+					id_499[id_517] = "str_305";
+					id_500[id_517] = "str_160";
+					id_519 = findinarray(id_481, id_496[id_517]);
+					id_501[id_517] = "N";
+					if(id_519 > -1){
+						id_502[id_517] = id_514[id_519];
+					}
+					else{
+						id_502[id_517] = "N";
+					}
+					id_517 = id_517 + 1;
+				}
+				id_363 = id_363 + 1;
+			}
+			
+			// redacted
+			// redacted
+			// redacted
+			id_520 = join(id_495, id_341) + id_341 + join(id_496, id_341);
+			id_481 = split(id_520, id_341);
+			id_521 = join(id_497, id_341) + id_341 + join(id_498, id_341);
+			id_512 = split(id_521, id_341);
+			id_522 = join(id_499, id_341) + id_341 + join(id_500, id_341);
+			id_513 = split(id_522, id_341);
+			id_523 = join(id_501, id_341) + id_341 + join(id_502, id_341);
+			id_514 = split(id_523, id_341);
+		}
+		
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		// redacted
+		
+		if(sizeofarray(id_505) > 0){
+			// redacted
+			id_482 = findinarray(id_505, id_243);
+			if(id_482 > -1){
+				// redacted
+				id_152 = 0;
+				for id_019 in id_505{
+					if(id_019 == id_243){
+						if(findinarray(id_481, id_506[id_152]) > -1 AND findinarray(id_481, id_508[id_152]) > -1){ // redacted
+							
+							id_524 = findinarray(id_481, id_506[id_152]);
+							// redacted
+							if(id_524 > -1 AND ((id_507[id_152] == id_515[id_524]) OR (id_507[id_152] == "str_366" AND id_515[id_524] <> "" AND NOT(ISNULL(id_515[id_524])))) ){
+								id_525 = findinarray(id_481, id_508[id_152]);
+								if(id_525 > -1){
+									// redacted
+									id_512[id_525] = "Y";
+									id_492 = join(id_481, id_341) + id_403 + join(id_512, id_341) + id_403 +join(id_513, id_341) + id_403 +join(id_514, id_341);
+									
+									if(id_489 == "str_363"){
+										id_340 = id_492;
+									}
+									elif(id_489 == id_508[id_152]){
+										id_526 = id_509[id_152];
+										id_340 = id_489 + id_341 + id_526;
+									}
+								}
+							}
+						}
+						elif(findinarray(id_481, id_506[id_152]) > -1 AND findinarray(id_481, id_510[id_152]) > -1){
+							
+							id_524 = findinarray(id_481, id_506[id_152]);
+							// redacted
+							if(id_524 > -1 AND ((id_507[id_152] == id_515[id_524]) OR (id_507[id_152] == "str_366" AND id_515[id_524] <> "" AND NOT(ISNULL(id_515[id_524])))) ){
+								id_527 = findinarray(id_481, id_510[id_152]);
+								if(id_527 > -1){
+									// redacted
+									if(id_511[id_152] == "Y"){
+										id_512[id_527] = "Y";
+									}
+									else{
+										id_512[id_527] = "N";
+									}
+									id_492 = join(id_481, id_341) + id_403 + join(id_512, id_341) + id_403 + join(id_513, id_341) + id_403 +join(id_514, id_341);
+									if(id_489 == "str_363"){
+										id_340 = id_492;
+									}
+								}
+							}
+						}
+					}
+					id_152 = id_152 + 1;
+				}
+			}
+		}
+	}
+}
+
+
+return id_340;

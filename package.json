@@ -1,0 +1,340 @@
+{
+  "name": "argano-oracle-cpq-bml",
+  "displayName": "Argano Oracle CPQ BML Extension",
+  "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
+  "version": "0.1.8",
+  "publisher": "argano",
+  "author": {
+    "name": "Ramandeep Singh"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Linters",
+    "Formatters"
+  ],
+  "main": "./dist/client.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "chatInstructions": [
+      {
+        "path": "./resources/ai/bml.instructions.md"
+      },
+      {
+        "path": "./resources/ai/bml-prompt-comment.instructions.md",
+        "when": "config.argano.bml.ai.includePromptComment"
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "argano_bml_lookup_function",
+        "displayName": "Lookup BML Function",
+        "toolReferenceName": "bmlFunction",
+        "canBeReferencedInPrompt": true,
+        "userDescription": "Look up an Oracle CPQ BML built-in function in the extension's offline catalog.",
+        "modelDescription": "Look up an Oracle CPQ BML built-in function signature and description from the bundled offline catalog. Use this instead of searching the web for BML functions.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Exact or partial BML function name (for example 'replace' or 'urldata')."
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "argano_bml_search_docs",
+        "displayName": "Search BML Docs",
+        "toolReferenceName": "bmlDocs",
+        "canBeReferencedInPrompt": true,
+        "userDescription": "Search the bundled offline Oracle CPQ BML topic guides.",
+        "modelDescription": "Search the bundled offline Oracle CPQ BML topic guides (standard header/line attributes, error handling, BMQL, HTTP, JSON, coding standards). Use this instead of searching the web for BML.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Keywords to search for (for example 'transaction_customer_id' or 'urldata')."
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      }
+    ],
+    "languages": [
+      {
+        "id": "bml",
+        "aliases": [
+          "BML",
+          "Oracle CPQ BML"
+        ],
+        "extensions": [
+          ".bml"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "bml",
+        "scopeName": "source.bml",
+        "path": "./resources/bml.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "bml",
+        "path": "./resources/bml.snippets.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "argano.bml.newLibrary",
+        "title": "New Library",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.editMetadata",
+        "title": "Edit Metadata",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.generateMetadata",
+        "title": "Generate Metadata File",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.insertExample",
+        "title": "Insert Example",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.searchDocs",
+        "title": "Search Docs",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.manageEnvironments",
+        "title": "Manage Customer Environments",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.downloadEnvironment",
+        "title": "Download Environment Code",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.fetchCommerceAttributes",
+        "title": "Fetch Commerce Attributes",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.analyzeCode",
+        "title": "Analyze Code",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.validateOnServer",
+        "title": "Validate on CPQ Server",
+        "category": "BML",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "argano.bml.openUserGuide",
+        "title": "Open User Guide",
+        "category": "BML"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "argano.bml.validateOnServer",
+          "when": "resourceExtname == .bml",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "argano.bml.validateOnServer",
+          "when": "editorLangId == bml",
+          "group": "navigation"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "argano.bml.validateOnServer",
+          "when": "editorLangId == bml",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "argano.bml.editMetadata",
+          "when": "editorLangId == bml"
+        },
+        {
+          "command": "argano.bml.generateMetadata",
+          "when": "editorLangId == bml"
+        },
+        {
+          "command": "argano.bml.insertExample",
+          "when": "editorLangId == bml"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "[bml]": {
+        "editor.insertSpaces": false,
+        "editor.detectIndentation": false,
+        "editor.formatOnSave": false,
+        "editor.wordBasedSuggestions": "off"
+      }
+    },
+    "configuration": {
+      "title": "Argano BML",
+      "properties": {
+        "argano.bml.customers": {
+          "type": "array",
+          "scope": "application",
+          "default": [],
+          "markdownDescription": "Customers and their CPQ environments. Edit with **BML: Manage Customer Environments**. Passwords are not stored here; they go to the operating system's secure storage.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "environments"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Customer name (also the first folder level inside the workspace)."
+              },
+              "environments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "type",
+                    "url",
+                    "username"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "For example DEV or TEST1 (also the second folder level)."
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "non-prod",
+                        "prod"
+                      ]
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    },
+                    "username": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "argano.bml.syncMetadataOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "When a script is saved, add the library calls and system attributes it uses to its metadata file. Nothing is ever removed."
+        },
+        "argano.bml.diagnostics.commerceUndefinedAttributes": {
+          "type": "boolean",
+          "default": false,
+          "description": "Warn about names in commerce scripts that are not assigned and not in the metadata attribute lists. Off by default because commerce scripts read quote attributes by name."
+        },
+        "argano.bml.diagnostics.undefinedVariablesWithoutMetadata": {
+          "type": "boolean",
+          "default": true,
+          "description": "In util scripts that have no -meta.json, report variables that are read but never assigned. Without metadata the extension cannot know the parameters, so turn this off if it is too noisy."
+        },
+        "argano.bml.diagnostics.undocumentedSyntax": {
+          "type": "boolean",
+          "default": true,
+          "description": "Report syntax that Oracle does not document (&&, ||, !=, !, else if, while)."
+        },
+        "argano.bml.diagnostics.undocumentedSyntaxSeverity": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warning",
+            "information",
+            "hint"
+          ],
+          "default": "warning",
+          "description": "Severity of undocumented syntax findings."
+        },
+        "argano.bml.diagnostics.standards.unusedVariable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Hint about variables that are assigned but never used."
+        },
+        "argano.bml.diagnostics.standards.unreachableCode": {
+          "type": "boolean",
+          "default": true,
+          "description": "Warn about statements after return, break or continue."
+        },
+        "argano.bml.diagnostics.standards.deprecatedFunction": {
+          "type": "boolean",
+          "default": true,
+          "description": "Warn about calls to deprecated built-in functions."
+        },
+        "argano.bml.diagnostics.standards.printStatement": {
+          "type": "boolean",
+          "default": true,
+          "description": "Hint about print statements left in scripts."
+        },
+        "argano.bml.ai.includePromptComment": {
+          "type": "boolean",
+          "default": true,
+          "description": "Instruct AI assistants to record the user's verbatim prompt with timestamps in a Prompt History header comment when creating or editing .bml files."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "build": "node scripts/build.mjs",
+    "e2e": "node --use-system-ca scripts/e2e.mjs",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository && node scripts/check-vsix.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^12.0.0",
+    "vscode-languageserver": "^11.0.2",
+    "vscode-languageserver-textdocument": "^1.0.16"
+  }
+}

@@ -1,0 +1,63 @@
+id_008 = "";
+id_247 = json(id_367);
+
+id_368		= jsonget(id_247, "str_270");
+id_272			= jsonget(id_247, "str_271");
+id_369	= jsonget(id_247, "str_272");
+id_243 		= jsonget(id_247, "str_119");
+id_370 	= jsonget(id_247, "str_273");
+
+if(id_371 == "str_274"){
+	
+	// redacted
+	id_273 = "str_275" + id_369 + "str_276" + id_370 + "str_277" + id_243 + "\"}]}";
+	// redacted
+	
+	id_275 = "";
+	id_283 = dict("string");
+
+	id_281 = id_368+":"+id_272;
+	id_282 = "Basic " + encodebase64(id_281);
+	put(id_283, "Content-Type", "application/json");
+	put(id_283, "Authorization", id_282);
+
+	id_300 = urldata(id_273, "GET", id_283);
+	// redacted
+
+	id_372 = json(get(id_300, "str_278"));
+	id_373 = jsonget(id_372, "str_279", "jsonarray");
+	// redacted
+	id_374 = jsonarraysize(id_373);
+	id_375 = range(id_374);
+	for id_019 in id_375{
+		id_376 = jsonarrayget(id_373, id_019, "json");
+		id_008 = id_008 + jsonget(id_376, "str_176", "string") + "|^|";  // redacted
+	}
+}
+elif(id_371 == "str_195"){
+	id_273 = "str_275" + id_369 + "str_280" + id_370 + "\"}";
+	// redacted
+	id_275 = "";
+	id_283 = dict("string");
+
+	id_281 = id_368+":"+id_272;
+	id_282 = "Basic " + encodebase64(id_281);
+	put(id_283, "Content-Type", "application/json");
+	put(id_283, "Authorization", id_282);
+
+	id_300 = urldata(id_273, "GET", id_283);
+
+	id_372 = json(get(id_300, "str_278"));
+	id_373 = jsonget(id_372, "str_279", "jsonarray");
+	id_374 = jsonarraysize(id_373);
+	id_375 = range(id_374);
+	for id_019 in id_375{
+		id_376 = jsonarrayget(id_373, id_019, "json");
+		id_008 = id_008 + jsonget(id_376, "str_281", "string") + "~";
+	}
+}
+// redacted
+if(endswith(id_008, "|^|")){
+	id_008 = substring(id_008, 0,len(id_008)-3);
+}
+return id_008;

@@ -1,0 +1,52 @@
+{
+  "name": "str_264",
+  "variableName": "id_338",
+  "description": "str_212",
+  "libraryFunctions": [],
+  "returnType": "String",
+  "parameters": [
+    {
+      "name": "id_190",
+      "type": "String"
+    },
+    {
+      "name": "id_177",
+      "type": "String"
+    },
+    {
+      "name": "id_178",
+      "type": "String"
+    },
+    {
+      "name": "id_179",
+      "type": "String"
+    },
+    {
+      "name": "id_097",
+      "type": "String"
+    },
+    {
+      "name": "id_098",
+      "type": "String"
+    },
+    {
+      "name": "id_099",
+      "type": "String"
+    },
+    {
+      "name": "id_180",
+      "type": "String"
+    },
+    {
+      "name": "id_181",
+      "type": "String"
+    },
+    {
+      "name": "id_182",
+      "type": "String"
+    }
+  ],
+  "attributes": [
+    "_company_name"
+  ]
+}

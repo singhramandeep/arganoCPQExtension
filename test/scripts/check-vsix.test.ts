@@ -1,0 +1,43 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { findForbiddenEntries, findLeakedTerms, findMissingEntries, termsFromReport } from "../../scripts/check-vsix.ts";
+
+test("terms are taken from the hosts and e-mail lines of a scan report", () => {
+  const report = [
+    "**Hosts (2)**: acmetest1.bigmachines.com, example.com",
+    "**Emails (2)**: jane.doe@acmeco.com, bot@oracle.com",
+    "**URLs (1)**",
+  ].join("\n");
+  const terms = termsFromReport(report);
+  assert.ok(terms.includes("acmetest1.bigmachines.com"));
+  assert.ok(terms.includes("acmetest1"));
+  assert.ok(terms.includes("jane.doe@acmeco.com"));
+  assert.ok(terms.includes("jane.doe"));
+  assert.ok(terms.includes("acmeco"));
+  assert.ok(!terms.includes("example.com"));
+  assert.ok(!terms.includes("oracle"), "well-known vendor domains are not customer terms");
+});
+
+test("only the runtime files may be in the package", () => {
+  const entries = ["extension/package.json", "extension/dist/client.cjs", "extension/resources/catalog.json", "extension/samples/universal.zip", "extension/src/server/server.ts", "extension/test/fixtures/zip/a.bml", "extension/scan-report/x.md", "extension/node_modules/x/index.js", "extension/dist/client.cjs.map"];
+  assert.deepEqual(findForbiddenEntries(entries), [
+    "extension/samples/universal.zip",
+    "extension/src/server/server.ts",
+    "extension/test/fixtures/zip/a.bml",
+    "extension/scan-report/x.md",
+    "extension/node_modules/x/index.js",
+    "extension/dist/client.cjs.map",
+  ]);
+});
+
+test("required files must be present", () => {
+  assert.deepEqual(findMissingEntries(["extension/package.json"]), ["extension/dist/client.cjs", "extension/dist/server.cjs", "extension/resources/catalog.json", "extension/resources/examples.json", "extension/resources/arity-observed.json", "extension/resources/guide/user-guide.md", "extension/resources/ai/bml.instructions.md", "extension/resources/ai/INDEX.md"]);
+});
+
+test("customer terms are found in file contents, case-sensitively", () => {
+  const files = new Map([
+    ["extension/resources/a.json", 'x "AcmeCorpSecret" y'],
+    ["extension/resources/b.json", "clean"],
+  ]);
+  assert.deepEqual(findLeakedTerms(files, ["AcmeCorpSecret", "acmecorpsecret", "nothere"]), [{ file: "extension/resources/a.json", term: "AcmeCorpSecret" }]);
+});

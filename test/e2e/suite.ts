@@ -1,0 +1,111 @@
+// Runs inside the VS Code extension host (see scripts/e2e.mjs). Plain assertions, no test framework.
+
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import * as vscode from "vscode";
+
+const COMMANDS = ["newLibrary", "editMetadata", "generateMetadata", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide"].map((c) => `argano.bml.${c}`);
+
+async function until<T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs = 20000): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await probe();
+    if (value !== undefined) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${description}`);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+async function check(name: string, run: () => Promise<void>): Promise<void> {
+  await run();
+  console.log(`  ok - ${name}`);
+}
+
+export async function run(): Promise<void> {
+  const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  assert.ok(root, "a workspace folder is open");
+  const extension = vscode.extensions.getExtension("argano.argano-oracle-cpq-bml");
+  assert.ok(extension, "the extension is installed");
+  await extension.activate();
+
+  await check("all commands are registered", async () => {
+    const registered = new Set(await vscode.commands.getCommands(true));
+    for (const command of COMMANDS) assert.ok(registered.has(command), `${command} is missing`);
+  });
+
+  const caller = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/caller/caller.bml"));
+  const document = await vscode.workspace.openTextDocument(caller);
+  await vscode.window.showTextDocument(document);
+
+  await check("the language id is bml", async () => assert.equal(document.languageId, "bml"));
+
+  await check("diagnostics arrive from the language server", async () => {
+    const codes = await until("diagnostics", () => {
+      const found = vscode.languages.getDiagnostics(caller).map((d) => String(d.code));
+      return found.includes("unresolved-library") ? found : undefined;
+    });
+    assert.ok(codes.includes("unresolved-library"));
+  });
+
+  await check("completion after util. offers library scripts", async () => {
+    const position = new vscode.Position(0, "x = util.".length);
+    const list = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", caller, position);
+    assert.ok(list.items.some((i) => (typeof i.label === "string" ? i.label : i.label.label) === "helper"));
+  });
+
+  await check("hover shows library documentation", async () => {
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>("vscode.executeHoverProvider", caller, new vscode.Position(0, 11));
+    const text = hovers.flatMap((h) => h.contents).map((c) => (typeof c === "string" ? c : c.value)).join("\n");
+    assert.match(text, /util\.helper\(p: String\)/);
+  });
+
+  await check("inlay hints show the library parameter name before the argument", async () => {
+    const range = new vscode.Range(0, 0, 1, 0);
+    const hints = await until("inlay hints", async () => {
+      const found = await vscode.commands.executeCommand<vscode.InlayHint[]>("vscode.executeInlayHintProvider", caller, range);
+      return found && found.length > 0 ? found : undefined;
+    });
+    const labels = hints.map((h) => (typeof h.label === "string" ? h.label : h.label.map((part) => part.value).join("")));
+    assert.deepEqual(labels, ["p:"]);
+    assert.equal(hints[0].position.character, "x = util.helper(".length);
+  });
+  await check("formatting rewrites the document", async () => {
+    const messy = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/messy/messy.bml"));
+    const messyDocument = await vscode.workspace.openTextDocument(messy);
+    const edits = await vscode.commands.executeCommand<vscode.TextEdit[]>("vscode.executeFormatDocumentProvider", messy, { tabSize: 4, insertSpaces: false });
+    const workspaceEdit = new vscode.WorkspaceEdit();
+    workspaceEdit.set(messy, edits ?? []);
+    await vscode.workspace.applyEdit(workspaceEdit);
+    assert.equal(messyDocument.getText(), "x = 1;\ny = 2;\n");
+  });
+
+  await check("an undefined variable without metadata offers to generate the metadata", async () => {
+    const script = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/nometa/nometa.bml"));
+    await vscode.workspace.openTextDocument(script);
+    const diagnostic = await until("undefined-variable diagnostic", () => vscode.languages.getDiagnostics(script).find((d) => d.code === "undefined-variable"));
+    const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>("vscode.executeCodeActionProvider", script, diagnostic.range);
+    assert.ok(actions.some((a) => a.title === "Generate metadata file"), "expected the generate-metadata quick fix");
+  });
+
+  await check("the generate-metadata command creates the meta file", async () => {
+    const script = join(root, "acme/dev/developerTools/bmlLibrary/nometa/nometa.bml");
+    await vscode.commands.executeCommand("argano.bml.generateMetadata", script);
+    const metaPath = script.replace(/\.bml$/, "-meta.json");
+    await until("meta file", () => (existsSync(metaPath) ? true : undefined));
+    const meta = JSON.parse(readFileSync(metaPath, "utf8"));
+    assert.equal(meta.variableName, "nometa");
+    assert.deepEqual(meta.parameters.map((p: { name: string }) => p.name), ["price"]);
+    const remaining = await until("diagnostics to refresh", () => {
+      const codes = vscode.languages.getDiagnostics(vscode.Uri.file(script)).map((d) => String(d.code));
+      return codes.includes("undefined-variable") || codes.includes("missing-metadata") ? undefined : codes;
+    });
+    assert.deepEqual(remaining, []);
+  });
+
+  await check("the add-library quick fix edits the meta file", async () => {
+    await vscode.commands.executeCommand("argano.bml.addLibraryToMeta", caller.fsPath, "util.helper");
+    const meta = JSON.parse(readFileSync(caller.fsPath.replace(/\.bml$/, "-meta.json"), "utf8"));
+    assert.ok(meta.libraryFunctions.includes("util.helper"));
+  });
+}

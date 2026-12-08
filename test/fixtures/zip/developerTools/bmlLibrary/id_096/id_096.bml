@@ -1,0 +1,9 @@
+jsonKeys = jsonkeys(id_247);
+id_265 = jsonarray();
+for id_263 in jsonKeys{
+	id_266 = json();
+	jsonput(id_266, "str_178", id_263);
+	jsonput(id_266, "str_176", jsonget(id_247, id_263));
+	jsonarrayappend(id_265, id_266);
+}
+return id_265;

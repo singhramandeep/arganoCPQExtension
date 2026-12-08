@@ -1,0 +1,28 @@
+if(isnull(id_542) or id_542 == "" ){
+
+	return false;
+
+}elif(id_543 <> "" or id_097<> "" or id_098 == "true"){
+
+	recordSet = bmql("str_382");
+	for id_019 in recordSet{
+		id_544 = get(id_019,"str_285");
+		if( id_543 <> "" and not(endswith(id_543, "~"+id_544)) and find(id_543, id_544+"~") < 0 and id_543 <> id_544 ){
+			return true;
+		}
+		if(id_097 <> ""){
+			if(find(lower(get(id_019,"str_193")), lower(id_097 )) < 0 and find( lower(get(id_019,"str_287")), lower(id_097 )) < 0){
+				return true;
+			}
+		}
+		if(id_098 == "true"){
+			if(get(id_019,"str_289") <> "Y" ){
+				return true;
+			}
+		}
+	}
+	
+}
+
+
+return false;

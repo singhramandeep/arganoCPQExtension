@@ -1,0 +1,28 @@
+id_340 = "";
+id_529 = "";
+id_530 = "#*#";
+id_531 = "";
+id_532 = "";
+id_275 = "";
+id_283 = dict("string");
+
+id_281 = "str_368"+":"+"str_369";
+id_282 = "Basic " + encodebase64(id_281);
+put(id_283, "Authorization", id_282);
+
+put(id_283, "Content-Type", "application/json");
+
+id_532 = "str_275" + lower(_company_name) + "str_370";
+// redacted
+id_533 = urldatabypost(id_534, id_275, "str_201", id_283, true);
+// redacted
+
+id_301 = json(id_533);
+
+id_529 = jsonpathgetsingle(id_301 ,"str_371","string");
+// redacted
+
+id_532 = "str_275" + lower(_company_name) + "str_372" + id_529 + "str_373";
+id_533 = urldatabypost(id_534, id_275, "str_201", id_283, true);
+print id_533;
+return id_529;

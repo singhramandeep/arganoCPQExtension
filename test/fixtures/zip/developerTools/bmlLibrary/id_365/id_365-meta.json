@@ -1,0 +1,34 @@
+{
+  "name": "str_269",
+  "variableName": "id_365",
+  "description": "",
+  "libraryFunctions": [],
+  "returnType": "String",
+  "parameters": [
+    {
+      "name": "id_357",
+      "type": "String"
+    },
+    {
+      "name": "id_349",
+      "type": "String"
+    },
+    {
+      "name": "id_347",
+      "type": "Integer"
+    },
+    {
+      "name": "id_097",
+      "type": "String"
+    },
+    {
+      "name": "id_098",
+      "type": "String"
+    },
+    {
+      "name": "id_099",
+      "type": "String"
+    }
+  ],
+  "attributes": []
+}

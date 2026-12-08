@@ -1,0 +1,71 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { WorkspaceLoader } from "../../src/server/workspace-loader.ts";
+import { WorkspaceIndex } from "../../src/shared/workspace-index.ts";
+
+function write(root: string, relative: string, text: string): string {
+  const full = join(root, relative);
+  mkdirSync(join(full, ".."), { recursive: true });
+  writeFileSync(full, text);
+  return full;
+}
+
+function withWorkspace(run: (root: string) => void): void {
+  const root = mkdtempSync(join(tmpdir(), "bml-loader-"));
+  try {
+    run(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("scan loads scripts, meta files and environment markers, skipping node_modules", () => {
+  withWorkspace((root) => {
+    write(root, "acme/dev/.bmlenv.json", "{}");
+    write(root, "acme/dev/developerTools/bmlLibrary/a/a.bml", "return 1;");
+    write(root, "acme/dev/developerTools/bmlLibrary/a/a-meta.json", JSON.stringify({ variableName: "a", returnType: "String", parameters: [] }));
+    write(root, "node_modules/x/developerTools/bmlLibrary/b/b.bml", "return 2;");
+    const index = new WorkspaceIndex();
+    const loader = new WorkspaceLoader(index);
+    loader.scan([root]);
+    assert.equal(index.entries().length, 1);
+    assert.equal(index.entries()[0].meta?.variableName, "a");
+    assert.deepEqual(index.roots(), [join(root, "acme", "dev").replace(/\\/g, "/").replace(/^([A-Z]):/, (_m, d: string) => `${d.toLowerCase()}:`)]);
+  });
+});
+
+test("a changed file is reloaded and a deleted file is removed", () => {
+  withWorkspace((root) => {
+    const code = write(root, "env/developerTools/bmlLibrary/a/a.bml", "return 1;");
+    const index = new WorkspaceIndex();
+    const loader = new WorkspaceLoader(index);
+    loader.scan([root]);
+    writeFileSync(code, "return 2;");
+    loader.reload(code);
+    assert.equal(index.text(code), "return 2;");
+    rmSync(code);
+    loader.reload(code);
+    assert.equal(index.entries().length, 0);
+  });
+});
+
+test("marker files added later redefine the environment roots", () => {
+  withWorkspace((root) => {
+    const code = write(root, "customer/dev/developerTools/bmlLibrary/a/a.bml", "return 1;");
+    const index = new WorkspaceIndex();
+    const loader = new WorkspaceLoader(index);
+    loader.scan([root]);
+    const before = index.rootOf(code);
+    const marker = write(root, "customer/dev/.bmlenv.json", "{}");
+    loader.reload(marker);
+    assert.equal(index.rootOf(code), before, "layout already implies the same root here");
+    const nested = write(root, "customer/dev/sub/.bmlenv.json", "{}");
+    write(root, "customer/dev/sub/developerTools/bmlLibrary/c/c.bml", "return 3;");
+    loader.reload(nested);
+    loader.scan([root]);
+    assert.ok(index.roots().length >= 2);
+  });
+});

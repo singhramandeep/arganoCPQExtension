@@ -1,0 +1,14 @@
+{
+  "name": "Get Integration Details",
+  "variableName": "oRCL_INT_GetIntegrationDetails",
+  "description": "SAMPLE INTEGRATION Script used to query the INT_SYS_TEMPLATES data table to obtain the name of the File Manager Template file used to build the payload for the integration.",
+  "libraryFunctions": [],
+  "returnType": "String Dictionary",
+  "parameters": [
+    {
+      "name": "sysName",
+      "type": "String"
+    }
+  ],
+  "attributes": []
+}

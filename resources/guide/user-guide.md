@@ -1,0 +1,320 @@
+# Argano Oracle CPQ BML Extension - User Guide
+
+Editor support for Oracle CPQ BML scripts in VS Code: syntax checking, completion, hover help, quick fixes, formatting, library metadata and per-customer environments. Everything runs on your PC. There is no server, no sign-in and no internet use.
+
+Open this guide any time with **BML: Open User Guide** (`Ctrl+Shift+P`, then type the name).
+
+- [Requirements](#requirements)
+- [Install on a new PC](#install-on-a-new-pc)
+- [Moving to a new PC](#moving-to-a-new-pc)
+- [Upgrade to a new version](#upgrade-to-a-new-version)
+- [Set up your workspace](#set-up-your-workspace)
+- [Features](#features)
+- [Test the features](#test-the-features)
+- [Settings](#settings)
+- [Troubleshooting](#troubleshooting)
+
+## Requirements
+
+| Needed | Notes |
+| --- | --- |
+| VS Code **1.91 or newer** | Check with **Help > About**. Download from https://code.visualstudio.com if you need it. |
+| The `.vsix` file | `argano-oracle-cpq-bml-<version>.vsix`. Get it from the extension owner. |
+| Windows, macOS or Linux | Steps below are for Windows; macOS and Linux differences are noted. |
+
+You do **not** need Node.js, Git, an Oracle CPQ login or an internet connection. VS Code runs the extension's language server with its own built-in Node.
+
+## Install on a new PC
+
+1. **Install VS Code** (user or system installer). Keep the *Add to PATH* option ticked; it makes the `code` command available.
+2. **Copy the `.vsix` file** to the PC, for example to `C:\Temp\`.
+3. **Install it**, using either way:
+
+   **A. From VS Code (no command line)**
+
+   1. Press `Ctrl+Shift+P`, type `Install from VSIX` and choose **Extensions: Install from VSIX...**.
+
+      ![Command Palette showing Extensions: Install from VSIX](images/install-from-vsix.png)
+
+   2. Pick the `.vsix` file. Wait for "Completed installing extension".
+
+   Or open the Extensions view (`Ctrl+Shift+X`), click the `...` menu at its top right and choose **Install from VSIX...**.
+
+   **B. From a terminal**
+
+   ```powershell
+   code --install-extension C:\Temp\argano-oracle-cpq-bml-0.1.0.vsix
+   ```
+
+   Use the real file name. macOS and Linux use the same command with a path such as `~/Downloads/argano-oracle-cpq-bml-0.1.0.vsix`. On macOS, if `code` is not found, run **Shell Command: Install 'code' command in PATH** from the Command Palette first.
+
+4. **Reload VS Code**: `Ctrl+Shift+P`, then **Developer: Reload Window** (or close and reopen VS Code).
+5. **Check it works**:
+   - Extensions view: **Argano Oracle CPQ BML Extension** is listed with the version you installed.
+   - Terminal: `code --list-extensions --show-versions` lists `argano.argano-oracle-cpq-bml@<version>`.
+   - Open any `.bml` file; the status bar (bottom right) shows the language **BML**.
+   - `Ctrl+Shift+P`, type `BML:`: the extension's commands appear.
+
+   ![BML commands in the Command Palette](images/command-palette.png)
+
+   Some commands (Edit Metadata, Generate Metadata File, Insert Example) only appear while a `.bml` file is open.
+
+6. Continue with [Set up your workspace](#set-up-your-workspace) and run the [smoke tests](#test-the-features).
+
+## Moving to a new PC
+
+Install the extension as described above, then bring your configuration across:
+
+| What | Moves automatically? | What to do |
+| --- | --- | --- |
+| The extension | **No.** It is installed from a file, not the Marketplace, so Settings Sync does not install it. | Install the `.vsix` again. |
+| Customers, environment names, URLs and user names (`argano.bml.customers`) | **Yes**, if you turned on Settings Sync (**Manage > Backup and Sync Settings**) and signed in with the same account. | Check **BML: Manage Customer Environments** after sync. |
+| **Passwords** | **No. Passwords do not sync.** They live in the operating system's secure storage on each PC. | Re-enter each password in **BML: Manage Customer Environments** (leave the field empty to keep the current one). |
+| Your script folders (`<customer>/<environment>/...`) | **No.** | Copy the folders from the old PC, or re-create them with **Create workspace folder** and download the scripts again. |
+| Other settings such as format on save | Yes, with Settings Sync. | None. |
+
+Without Settings Sync, re-add the customers and environments yourself in **BML: Manage Customer Environments**.
+
+## Upgrade to a new version
+
+VS Code does **not** update this extension by itself. To upgrade:
+
+1. Get the new `.vsix` from the extension owner.
+2. Close any open `.bml` files if you like (not required).
+3. Install it over the old version, using the same steps as a first install. From a terminal:
+
+   ```powershell
+   code --install-extension C:\Temp\argano-oracle-cpq-bml-<new-version>.vsix --force
+   ```
+
+   `--force` also lets you reinstall the same version or go back to an older one.
+4. Run **Developer: Reload Window**. The new version only takes effect after the reload.
+5. Confirm with `code --list-extensions --show-versions`, or in the Extensions view.
+
+Your settings, customers and stored passwords are kept across upgrades.
+
+**Roll back:** install the older `.vsix` the same way with `--force`. If VS Code refuses, remove the extension first and install again:
+
+```powershell
+code --uninstall-extension argano.argano-oracle-cpq-bml
+```
+
+## Set up your workspace
+
+Open the folder that holds all your customers in VS Code (**File > Open Folder**). Inside it, use one folder per customer and one per environment:
+
+```text
+<workspace>
+  <customer>/<environment>/
+    developerTools/bmlLibrary/<name>/<name>.bml          util scripts (util.<name>)
+    developerTools/bmlLibrary/<name>/<name>-meta.json    their metadata
+    commerceAndDocuments/processDefinition/<process>/transaction/libraries/<name>/<name>.bml
+```
+
+- The file name must match its folder (`helper/helper.bml`). Otherwise the extension treats the file as "outside the library layout" and checks it less strictly.
+- Library calls (`util.helper(...)`) are resolved **only within the same customer and environment**, never across them.
+- A `.bmlenv.json` file in an environment folder also marks it as a root (**Create workspace folder** writes it for you).
+
+**Add your customers:** run **BML: Manage Customer Environments**, add a customer, then add its environments (name, type `non-prod` or `prod`, URL, user name, password) and use **Create workspace folder**.
+
+![Manage Customer Environments page](images/environments.png)
+
+When a file belongs to a known customer and environment, the status bar shows it. A **prod** environment gets a **red** badge as a warning:
+
+![Status bar showing Acme / PROD (PROD) in red](images/status-bar-prod.png)
+
+## Features
+
+| Feature | How to use it |
+| --- | --- |
+| **Syntax highlighting and checks** | Automatic for `.bml` files. Problems show as squiggles and in the Problems panel (`Ctrl+Shift+M`). |
+| **Diagnostics** | Syntax errors, undocumented syntax (`&&`, `||`, `!=`, `else if`, `while`), unknown functions, wrong argument counts, deprecated functions, undefined variables, unresolved or undeclared `util.` libraries, missing `return`, unreachable code, unused variables, leftover `print`. |
+| **Completion** | Type to get built-in functions, keywords, local variables, and library scripts after `util.` or `commerce.`. |
+| **Hover** | Hover a function or library call for its signature and description. Hover a problem to see its message and the quick fixes. |
+| **Signature help** | Type `(` after a function, or `Ctrl+Shift+Space`, to see its parameters. |
+| **Inlay hints** | Parameter names appear in grey before each argument of a util. / commerce. call and of built-in functions, for example util.helper(p: "a"). Hints are hidden when the argument already has the parameter's name. |
+| **Go to definition, references, rename** | `F12`, `Shift+F12` and `F2` on local variables. `F12` on `util.<name>` opens that script. |
+| **Quick fixes** | `Ctrl+.` on a problem (`Cmd+.` on macOS). Offers: generate the metadata file, add a library to `libraryFunctions`, add an attribute to the attribute lists, add a variable as a parameter. |
+| **Formatting** | `Shift+Alt+F` (`Shift+Option+F` on macOS). To format on every save, set `"[bml]": { "editor.formatOnSave": true }`. |
+| **Metadata** | **BML: Generate Metadata File** creates the `-meta.json` for a script. **BML: Edit Metadata** opens a form. On save, library calls and system attributes the script uses are added to the metadata automatically (nothing is ever removed). |
+| **BML: New Library** | Creates a util or commerce library folder with its script and metadata. |
+| **BML: Insert Example** | Pick from real BML examples and insert one at the cursor. |
+| **BML: Search Docs** | Search the bundled BML function and topic reference. |
+| **BML: Manage Customer Environments** | Customers, environments, secure passwords, PROD badge. |
+| **BML: Download Environment Code** | Fetches the `adminMeta` zip from Oracle CPQ (`GET <url>/rest/v19/adminMeta`) using Basic Auth, unzips it into `<workspace>/<customer>/<environment>/`, and writes `.bmlenv.json`. Also available as a **Download code** button in **BML: Manage Customer Environments**. |
+| **BML: Fetch Commerce Attributes** | Fetches all paginated transaction and transactionLine attributes for every commerce process configured on the selected environment, parses only `label`, `description`, `userDefault`, `variableName`, `type`, `usageType`, and `dateModified`, and saves one combined JSON file per process at `<workspace>/<customer>/<environment>/metadata/<process>/attributes.json`. Also available as a **Fetch attributes** button in **BML: Manage Customer Environments**. |
+| **BML: Analyze Code** | Scans all downloaded `.bml` scripts and `-meta.json` files in an environment, matches used header and line variables against `attributes.json`, and generates `metadata/<process>/common-variables.md` sorted by usage count while preserving custom `User Description` edits. Also available as an **Analyze code** button in **BML: Manage Customer Environments**. |
+| **BML: Validate on CPQ Server** | Zips the current `.bml` file (including unsaved edits) and its sibling `-meta.json` and posts them to Oracle CPQ (`POST <url>/rest/v19/adminMeta/actions/validate`). Shows pass/fail, opens the **Argano BML** output log on failure, and surfaces line-numbered errors in **Problems**. Available via Explorer right-click, editor right-click, editor title bar, and Command Palette. |
+| **BML: Open User Guide** | This guide. |
+| **Offline AI knowledge** | Automatic on activation: VS Code gets bundled `chatInstructions` and local read-only BML lookup tools; Cursor and Antigravity get an auto-synced user-level skill/rule pointing to the extension's bundled docs. Zero workspace files, zero internet use. |
+
+## Test the features
+
+These checks take about 15 minutes. Each one lists what you should see. If something differs, see [Troubleshooting](#troubleshooting).
+
+### 1. Create the sample workspace
+
+Run this in PowerShell. It creates `bml-test` in your home folder with a few small scripts (macOS and Linux: create the same files by hand).
+
+```powershell
+$r = "$HOME\bml-test"
+function W($path, $text) {
+  $file = Join-Path $r $path
+  New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+  [IO.File]::WriteAllText($file, $text)
+}
+$lib = "Acme\DEV\developerTools\bmlLibrary"
+W "$lib\helper\helper.bml" "return p;`n"
+W "$lib\helper\helper-meta.json" '{"name":"helper","variableName":"helper","description":"Returns its input.","libraryFunctions":[],"returnType":"String","parameters":[{"name":"p","type":"String"}]}'
+W "$lib\caller\caller.bml" "x = util.helper(`"a`");`nreturn x + util.missing(1);`n"
+W "$lib\caller\caller-meta.json" '{"name":"caller","variableName":"caller","description":"Calls the helper.","libraryFunctions":[],"returnType":"String","parameters":[]}'
+W "$lib\calc\calc.bml" "return price * qty;`n"
+W "$lib\messy\messy.bml" "x=1;y=2;`n"
+W "scratch.bml" "return foo;`n"
+Copy-Item "$r\Acme\DEV" "$r\Acme\PROD" -Recurse
+code $r
+```
+
+VS Code opens the `bml-test` folder. Open each file below from the Explorer.
+
+### 2. Diagnostics (`caller.bml`)
+
+Open `Acme/DEV/developerTools/bmlLibrary/caller/caller.bml`.
+
+- **Expect:** a red squiggle on `util.missing` (`unresolved-library`: no util script named "missing") and a yellow one on `util.helper` (`undeclared-library`: not listed in `libraryFunctions`).
+- Open the Problems panel (`Ctrl+Shift+M`) to see both.
+
+![Problems panel with two findings](images/diagnostics.png)
+
+### 3. Undefined variables
+
+- Open `calc/calc.bml` (no metadata file). **Expect:** errors on `price` and `qty` (`undefined-variable`), plus a hint on the first character saying there is no metadata file.
+- Open `scratch.bml` (outside the library layout). **Expect:** only a **warning** on `foo`, and a hint that the file is not in a library folder.
+- Settings check: turn off `argano.bml.diagnostics.undefinedVariablesWithoutMetadata`; the errors in `calc.bml` disappear. Turn it back on.
+
+### 4. Completion and hover
+
+- In `calc.bml`, replace the text with `return util.` **Expect:** a list with `caller`, `helper` and `messy`.
+
+  ![Completion list after util.](images/completion.png)
+
+- In `caller.bml`, hover over `helper` in `util.helper`. **Expect:** `util.helper(p: String): String` and "Returns its input.".
+
+  ![Hover on util.helper](images/hover.png)
+
+Undo the edit in `calc.bml` (`Ctrl+Z`) afterwards so it reads `return price * qty;` again.
+
+### 5. Signature help
+
+In `calc.bml`, replace the text with `return replace(`. **Expect:** a popup showing `replace(str, old, new, [n])` with its description.
+
+![Signature help for replace](images/signature-help.png)
+
+Undo again (`Ctrl+Z`) so `calc.bml` reads `return price * qty;`.
+
+### 6. Quick fixes and metadata
+
+1. In `calc.bml`, put the cursor on `price` and press `Ctrl+.`. **Expect:** **Generate metadata file** (the script has no metadata yet).
+
+   ![Quick fix menu](images/quick-fix.png)
+
+2. Choose it. **Expect:** `calc-meta.json` appears next to the script and lists `price` and `qty` as parameters (the extension takes them from the variables the script reads but never assigns). The errors disappear.
+   Now change the script to `return price * qty * tax;`. **Expect:** an error on `tax` with the quick fix **Add 'tax' as a parameter**. Choose it; the error goes away and `calc-meta.json` lists `tax`.
+3. In `caller.bml`, put the cursor on `util.helper` and use **Add 'util.helper' to libraryFunctions**. **Expect:** the yellow squiggle disappears and `caller-meta.json` lists `util.helper`.
+4. With `caller.bml` open, run **BML: Edit Metadata**. **Expect:** a form with the display name, description, return type, parameters and attributes. Change the description, click **Save**, and check the `-meta.json` file changed.
+
+   ![Edit metadata form](images/metadata-editor.png)
+
+### 7. Go to definition, references, rename
+
+- In `caller.bml`, click `x` on line 2 and press `Shift+F12`. **Expect:** both occurrences of `x`.
+- Press `F2`, type `result`, press `Enter`. **Expect:** both occurrences are renamed.
+- Click `helper` in `util.helper` and press `F12`. **Expect:** `helper.bml` opens.
+
+### 8. Formatting
+
+Open `messy/messy.bml` (`x=1;y=2;`) and press `Shift+Alt+F`. **Expect:**
+
+```text
+x = 1;
+y = 2;
+```
+
+### 9. Metadata updates on save
+
+In `helper.bml`, change the text to `return util.caller();` and save (`Ctrl+S`). **Expect:** `helper-meta.json` now lists `util.caller` under `libraryFunctions`. Turn off `argano.bml.syncMetadataOnSave` to stop this.
+
+### 10. New Library
+
+Run **BML: New Library**. **Expect:** a question for the kind of library, then the environment, a variable name and a display name, and then a new folder with `.bml` and `-meta.json` files, opened in the editor.
+
+![New Library prompt](images/new-library.png)
+
+### 11. Insert Example and Search Docs
+
+- With a `.bml` file open, run **BML: Insert Example**, search for `json` and pick one. **Expect:** the code is inserted at the cursor.
+
+  ![Insert Example list](images/insert-example.png)
+
+- Run **BML: Search Docs**, type `replace` and pick it. **Expect:** a preview with the function's documentation.
+
+### 12. Customer environments and the PROD badge
+
+1. Run **BML: Manage Customer Environments** and add the customer `Acme`.
+2. Add environment `DEV` (type `non-prod`, URL `https://acme-dev.example.com`, any user name) and environment `PROD` (type `prod`, URL `https://acme.example.com`).
+3. Open a script under `Acme/DEV`. **Expect:** the status bar shows **Acme / DEV**.
+4. Open a script under `Acme/PROD`. **Expect:** a **red** badge **Acme / PROD (PROD)**.
+5. Enter a password for DEV and save. **Expect:** the page says "Password stored". The password is not in `settings.json`.
+
+### 13. Settings
+
+Open **File > Preferences > Settings** and search `argano.bml`. **Expect:** the settings listed in [Settings](#settings).
+
+![Argano BML settings](images/settings.png)
+
+### 14. Offline AI assistant knowledge
+
+No setup is required — the extension configures this automatically when it activates, with zero files written to your workspace and zero internet use.
+
+- **VS Code:** open Copilot Chat while a `.bml` file is open and ask a BML question (or reference `#bmlFunction` / `#bmlDocs`). **Expect:** answers come from the bundled docs and local tools, without fetching external URLs, and standard CPQ header/line attributes (`_system_buyside_id`, `_transaction_customer_id`, `line._part_number`, etc.) are read directly instead of using placeholders.
+- **Cursor:** check that `~/.cursor/skills/argano-bml/SKILL.md` was created automatically and points to the extension's `resources/` folder.
+- **Antigravity:** check that `~/.gemini/config/rules/argano-bml.md` was created automatically and points to the extension's `resources/` folder.
+
+### Clean up
+
+Delete the `bml-test` folder when you are done. In **BML: Manage Customer Environments**, delete the test customer.
+
+## Settings
+
+All settings are under **Settings > Extensions > Argano BML** (or search `argano.bml`).
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `argano.bml.customers` | empty | Customers and their environments. Edit it with **BML: Manage Customer Environments**. Synced by Settings Sync. Passwords are never stored here. |
+| `argano.bml.syncMetadataOnSave` | on | On save, adds the library calls and system attributes a script uses to its metadata file. Never removes anything. |
+| `argano.bml.diagnostics.undefinedVariablesWithoutMetadata` | on | In util scripts with no `-meta.json`, reports variables that are read but never assigned. |
+| `argano.bml.diagnostics.commerceUndefinedAttributes` | off | In commerce scripts, warns about names that are not assigned and not in the metadata attribute lists. Off because commerce scripts read quote attributes by name. |
+| `argano.bml.diagnostics.undocumentedSyntax` | on | Reports syntax Oracle does not document (`&&`, `||`, `!=`, `!`, `else if`, `while`). |
+| `argano.bml.diagnostics.undocumentedSyntaxSeverity` | warning | Severity of those findings. |
+| `argano.bml.diagnostics.standards.unusedVariable` | on | Hint for variables that are assigned but never used. |
+| `argano.bml.diagnostics.standards.unreachableCode` | on | Warning for statements after `return`, `break` or `continue`. |
+| `argano.bml.diagnostics.standards.deprecatedFunction` | on | Warning for calls to deprecated built-in functions. |
+| `argano.bml.diagnostics.standards.printStatement` | on | Hint for `print` statements left in scripts. |
+| `argano.bml.ai.includePromptComment` | on | Instructs AI assistants (VS Code, Cursor, Antigravity) to record the user's verbatim prompt with timestamps in a `Prompt History:` header comment when creating or editing `.bml` files. |
+
+For `.bml` files the extension also sets tabs (not spaces) for indentation and leaves format on save off. Override with `"[bml]": { ... }` in your settings.
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| "Not compatible with VS Code" when installing | Update VS Code to 1.91 or newer. |
+| `code` is not recognized in the terminal | Use the **Install from VSIX** route in VS Code, or add VS Code's `bin` folder to your PATH. |
+| Installed, but no BML features | Run **Developer: Reload Window**. Check the language shown at the bottom right is **BML**; if it says Plain Text, click it and choose **BML**. |
+| No problems are shown at all | Make sure the file is in the layout from [Set up your workspace](#set-up-your-workspace). Then open **View > Output** and pick **Argano BML** to see errors. |
+| A library is reported as unresolved but exists | The script must be in the same customer **and** environment folder, and its file name must match its folder. |
+| Status bar shows no environment | The customer and environment names in **BML: Manage Customer Environments** must match the folder names (`<customer>/<environment>`), and you must have opened the parent folder as the workspace. |
+| Password prompts or "No password stored" after moving PC | Passwords do not sync. Enter them again in **BML: Manage Customer Environments**. |
+| Changes after an upgrade are missing | Run **Developer: Reload Window**. |
+
+**Reporting a problem:** open **View > Output**, choose **Argano BML**, copy the text, and send it to the extension owner together with the extension version, VS Code version (**Help > About**) and the steps you took. Do not include passwords or customer script content you are not allowed to share.

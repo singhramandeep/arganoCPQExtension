@@ -1,0 +1,24 @@
+id_456 = "";
+id_457 = "";
+id_458 = "";
+id_273 = "";
+id_268 = recordSet();
+id_271 = "";
+id_272 = "";
+id_274 = dict("string");
+id_546 = "str_384";
+// redacted
+id_271 = "str_181";
+id_272 = "str_182";
+id_273 = "str_385"; 
+id_458 = "str_275" + lower(id_546) + "str_336" + lower(id_546) + "str_386";
+
+id_456 = urldatabyget(id_458, "", "str_349");
+id_456 = replace(id_456, "str_387", id_271);
+id_456 = replace(id_456, "str_388", id_272);
+id_456 = replace(id_456, "str_389", id_547);
+print id_456 ;
+
+id_457 = urldatabypost(id_273, id_456, "str_355", id_274, true);
+
+return id_457;

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.vsix
+
+# Unredacted customer material. Never commit or package.
+samples/
+scan-report/
+scripts/catalog/cache/
+dist-test/
+.vscode-test/

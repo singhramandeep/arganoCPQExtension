@@ -1,0 +1,171 @@
+/**redacted
+redacted
+redacted
+redacted
+									   redacted
+*redacted*/
+
+id_189 = json(id_190);
+id_191 = "~";
+id_192 = "#";
+id_193 = "";
+id_194 = "";
+id_195 = "";
+id_197 = string[];
+id_198 = string[];
+id_199 = string[];
+id_222 = "";
+id_223 = "";
+id_224 = "";
+id_225 = string[];
+id_226 = string[];
+id_227 = string[];
+
+if(id_203 <> "" AND NOT(isNULL(id_203))){
+	id_204 = split(id_203, id_192);
+	if(sizeofarray(id_204) > 2){
+		if(find(id_204[3], "str_129") == -1 AND find(id_204[3], "str_130") == -1){
+			id_193 = id_204[0];
+			id_197 = split(id_193, id_191);
+			id_194 = id_204[1];
+			id_198 = split(id_194, id_191);
+			id_195 = id_204[2];
+			id_199 = split(id_195, id_191);
+		}
+	}
+	
+	// redacted
+	// redacted
+	
+	if(sizeofarray(id_197) > 0 AND sizeofarray(id_198) > 0 AND sizeofarray(id_197) == sizeofarray(id_198) AND sizeofarray(id_197) == sizeofarray(id_199)){
+		
+		if(id_097 <> "" AND NOT(isNULL(id_097)) AND id_097 <> "#"){
+			id_228 = split(id_097, "#");
+			if(id_228[0] <> "" AND NOT(isNULL(id_228[0])) AND id_228[0] <> "null"){
+				id_222 = id_228[0];
+				id_225 = split(id_222, "~");
+				print id_225;
+			}
+			if(id_228[1] <> "" AND NOT(isNULL(id_228[1])) AND id_228[1] <> "null"){
+				id_223 = id_228[1];
+				id_226 = split(id_223, "~");
+				print id_226;
+			}
+			if(id_228[2] <> "" AND NOT(isNULL(id_228[2])) AND id_228[2] <> "null"){
+				id_224 = id_228[2];
+				id_227 = split(id_224, "~");
+				print id_227;
+			}
+		}
+		
+		id_152 = 0;
+		for id_205 in id_197{
+			// redacted
+			// redacted
+			id_206 = "str_133" + id_205  + "str_134" + id_199[id_152] + "')]";
+			id_207 = jsonpathgetmultiple(id_159, id_206);
+			id_208 = jsonpathgetmultiple(id_159, id_206, true);
+			// redacted
+			// redacted
+			// redacted
+			
+			if(jsonarraysize(id_207) > 0 AND jsonarraysize(id_208) > 0 AND jsonarraysize(id_207) == jsonarraysize(id_207)){
+				id_209 = range(jsonarraysize(id_207));
+				for id_019 in id_209{
+					id_210 = jsonarrayget(id_207, id_019);
+					id_211 = jsonarrayget(id_208, id_019);
+				
+					id_212 = json(id_210);
+					jsonput(id_212, "str_048", id_198[id_152]);
+					
+					id_229 = jsonpathgetsingle(id_212,"str_145");
+					print "str_146";
+					print id_229;
+					
+					if(sizeofarray(id_226) > 0){
+						id_220 = 0;
+						for id_230 in id_226{
+							if(id_230 == id_229){
+								if(id_225[id_220] == "true"){
+									jsonpathset(id_212, "str_147", id_227[id_220]);
+									jsonpathset(id_212, "str_148", id_227[id_220]);
+									break;
+								}
+							}
+							id_220 = id_220 + 1;
+						}
+					}
+					
+					/*redacted
+						redacted
+						redacted
+					redacted*/
+					
+					if(id_198[id_152] == "" OR isnull(id_198[id_152]) OR id_198[id_152] == "null"){
+						id_213 = jsonpathset(id_212, "str_136", "Y");
+					}elif(atof(id_198[id_152]) == 0.0){
+						id_213 = jsonpathset(id_212, "str_136", "Y");
+					}
+					else{
+						id_213 = jsonpathset(id_212, "str_136", "N");
+					}
+				
+					id_214 = jsonpathset(id_159,id_211,id_212);
+				}
+			}
+			id_152 = id_152 + 1;
+		}
+	}
+	
+	/* redacted*/
+	
+	else{
+		if(find(id_204[3], "str_137") == -1){	
+			id_215 = jsonpathgetmultiple(id_159, "str_138");
+			id_134 = jsonarraytostr(id_215);
+			id_134 = replace(replace(replace(id_134, "\"", ""), "[", ""), "]", "");
+			id_216 = split(id_134, ",");
+			// redacted
+
+			id_217 = jsonpathgetmultiple(id_159, "str_139");
+			id_218 = jsonarraytostr(id_217);
+			id_218 = replace(replace(replace(id_218, "\"", ""), "[", ""), "]", "");
+			id_219 = split(id_218, ",");
+			// redacted
+			
+			id_220 = 0;
+			for id_221 in id_219{
+				if(id_221 == "str_140"){
+					id_220 = id_220 + 1;
+					continue;
+				}
+				else{
+					id_206 = "str_133" + id_216[id_220]  + "')]";
+					id_207 = jsonpathgetmultiple(id_159, id_206);
+					id_208 = jsonpathgetmultiple(id_159, id_206, true);
+					
+					if(jsonarraysize(id_207) > 0 AND jsonarraysize(id_208) > 0 AND jsonarraysize(id_207) == jsonarraysize(id_207)){
+						id_209 = range(jsonarraysize(id_207));
+						// redacted
+						for id_019 in id_209{
+							id_210 = jsonarrayget(id_207, id_019);
+							id_211 = jsonarrayget(id_208, id_019);
+							id_212 = json(id_210);
+							jsonput(id_212, "str_048", "0.0");
+							id_213 = jsonpathset(id_212, "str_136", "Y");
+							id_214 = jsonpathset(id_159,id_211,id_212);
+						}
+					}
+					id_220 = id_220 + 1;
+				}
+			}
+		}	
+	}
+	
+	jsonput(id_189, "str_048", "0.0");
+	jsonput(id_189, "str_142" , id_203);
+	// redacted
+	// redacted
+}
+
+return jsontostr(id_189);

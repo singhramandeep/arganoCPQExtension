@@ -1,0 +1,598 @@
+{
+  "if": {
+    "prefix": "if",
+    "body": [
+      "if (${1:condition}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "if block"
+  },
+  "if / else": {
+    "prefix": "ifelse",
+    "body": [
+      "if (${1:condition}) {",
+      "\t$2",
+      "} else {",
+      "\t$0",
+      "}"
+    ],
+    "description": "if / else block"
+  },
+  "if / elif / else": {
+    "prefix": "ifelif",
+    "body": [
+      "if (${1:condition}) {",
+      "\t$2",
+      "} elif (${3:condition}) {",
+      "\t$4",
+      "} else {",
+      "\t$0",
+      "}"
+    ],
+    "description": "if / elif / else block"
+  },
+  "for in": {
+    "prefix": "for",
+    "body": [
+      "for ${1:item} in ${2:items} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over an array"
+  },
+  "for range": {
+    "prefix": "forrange",
+    "body": [
+      "for ${1:i} in range(${2:count}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over a numeric range"
+  },
+  "line item loop": {
+    "prefix": "forline",
+    "body": [
+      "for line in transactionLine {",
+      "\t${1:docNum} = line._document_number;",
+      "\t$0",
+      "}"
+    ],
+    "description": "Commerce: loop over transaction lines"
+  },
+  "null-safe check": {
+    "prefix": "ifnull",
+    "body": [
+      "if (isnull(${1:value}) or ${1:value} == \"\") {",
+      "\t${0:return \"\";}",
+      "}"
+    ],
+    "description": "Guard against a null or empty value"
+  },
+  "bmql query": {
+    "prefix": "bmql",
+    "body": [
+      "${1:rs} = bmql(\"SELECT ${2:col1}, ${3:col2} FROM ${4:TableName} WHERE ${5:keyCol} = \\$${6:keyValue}\");",
+      "for ${7:row} in ${1:rs} {",
+      "\t${8:value} = get(${7:row}, \"${2:col1}\");",
+      "\t$0",
+      "}"
+    ],
+    "description": "Query a data table with bmql and loop over the results"
+  },
+  "dictionary": {
+    "prefix": "dict",
+    "body": [
+      "${1:map} = dict(\"${2:string}\");",
+      "put(${1:map}, \"${3:key}\", ${4:value});"
+    ],
+    "description": "Create a dictionary and put a value"
+  },
+  "json parse": {
+    "prefix": "jsonparse",
+    "body": [
+      "${1:obj} = json(${2:jsonString});",
+      "${3:value} = jsonget(${1:obj}, \"${4:key}\", \"${5:string}\");"
+    ],
+    "description": "Parse a JSON string and read a key"
+  },
+  "json build": {
+    "prefix": "jsonbuild",
+    "body": [
+      "${1:obj} = json();",
+      "jsonput(${1:obj}, \"${2:key}\", ${3:value});",
+      "${4:payload} = jsontostr(${1:obj});"
+    ],
+    "description": "Build a JSON object and serialise it"
+  },
+  "util function header": {
+    "prefix": "header",
+    "body": [
+      "/*",
+      " * Name:        ${1:functionName}",
+      " * Description: ${2:what it does}",
+      " * Inputs:      ${3:params}",
+      " * Returns:     ${4:type}",
+      " * Author:      ${5:name}   Date: ${CURRENT_YEAR}-${CURRENT_MONTH}-${CURRENT_DATE}",
+      " */",
+      "$0"
+    ],
+    "description": "Standard header comment for a BML script"
+  },
+  "error": {
+    "prefix": "throw",
+    "body": [
+      "throwerror(\"${1:message}\");"
+    ],
+    "description": "Raise an error"
+  },
+  "util function": {
+    "prefix": "utilfn",
+    "body": [
+      "/*",
+      " * Name:        ${1:functionName}",
+      " * Location:    Util Library",
+      " * Description: ${2:What it does}",
+      " * Parameters:  ${3:inputValue} (String)",
+      " * Returns:     ${4:String}",
+      " */",
+      "if (isnull(${3:inputValue}) or trim(${3:inputValue}) == \"\") {",
+      "\treturn \"\";",
+      "}",
+      "result = \"\";",
+      "$0",
+      "return result;"
+    ],
+    "description": "Util library function: header, input guards, result"
+  },
+  "commerce modify script": {
+    "prefix": "modify",
+    "body": [
+      "/*",
+      " * Name:        ${1:setLineValues}",
+      " * Description: ${2:Sets line attributes}",
+      " * Returns:     String (docNum~attr~value|)",
+      " */",
+      "result = stringbuilder();",
+      "for line in transactionLine {",
+      "\tif (line._parent_doc_number <> \"\") {",
+      "\t\tcontinue;                                    // root lines only",
+      "\t}",
+      "\t${3:newValue} = ${4:line.requestedQuantity_l * 1.0};",
+      "\tsbappend(result, line._document_number, \"~${5:lineAttr_l}~\", string(${3:newValue}), \"|\");",
+      "}",
+      "sbappend(result, \"1~${6:headerAttr_t}~${7:DONE}|\");",
+      "$0",
+      "return sbtostring(result);"
+    ],
+    "description": "Commerce modify: loop lines, build the return string with a string builder"
+  },
+  "set header attribute": {
+    "prefix": "setheader",
+    "body": [
+      "sbappend(${1:result}, \"1~${2:headerAttr_t}~\", string(${3:value}), \"|\");"
+    ],
+    "description": "Commerce: return a header attribute value"
+  },
+  "set line attribute": {
+    "prefix": "setline",
+    "body": [
+      "sbappend(${1:result}, line._document_number, \"~${2:lineAttr_l}~\", string(${3:value}), \"|\");"
+    ],
+    "description": "Commerce: return a line attribute value inside a line loop"
+  },
+  "root lines loop": {
+    "prefix": "forroot",
+    "body": [
+      "for line in transactionLine {",
+      "\tif (line._parent_doc_number <> \"\") {",
+      "\t\tcontinue;",
+      "\t}",
+      "\t$0",
+      "}"
+    ],
+    "description": "Commerce: loop over root (top-level) lines only"
+  },
+  "model lines loop": {
+    "prefix": "formodel",
+    "body": [
+      "for line in transactionLine {",
+      "\tif (line._model_name == \"\") {",
+      "\t\tcontinue;",
+      "\t}",
+      "\t${1:configValue} = getconfigattrvalue(line._document_number, \"${2:configAttr}\");",
+      "\t$0",
+      "}"
+    ],
+    "description": "Commerce: loop over model lines only"
+  },
+  "sum over lines": {
+    "prefix": "linetotal",
+    "body": [
+      "${1:total} = 0.0;",
+      "for line in transactionLine {",
+      "\tif (line._parent_doc_number == \"\") {",
+      "\t\t${1:total} = ${1:total} + ${2:line.requestedQuantity_l * line.unitPrice_l};",
+      "\t}",
+      "}",
+      "$0"
+    ],
+    "description": "Commerce: total a value over root lines"
+  },
+  "bmql lookup into dictionary": {
+    "prefix": "bmqldict",
+    "body": [
+      "// Key: ${3:KeyColumn}, Value: ${4:ValueColumn}",
+      "${1:lookupDict} = dict(\"string\");",
+      "${2:lookupRecords} = bmql(\"SELECT ${3:KeyColumn}, ${4:ValueColumn} FROM ${5:TableName} WHERE ${6:FilterColumn} = \\$${7:filterValue}\");",
+      "if (haserror(${2:lookupRecords})) {",
+      "\tthrowerror(\"Lookup failed: \" + getmessage(${2:lookupRecords}), true);",
+      "}",
+      "for ${8:lookupRecord} in ${2:lookupRecords} {",
+      "\tput(${1:lookupDict}, get(${8:lookupRecord}, \"${3:KeyColumn}\"), get(${8:lookupRecord}, \"${4:ValueColumn}\"));",
+      "}",
+      "$0"
+    ],
+    "description": "Query a data table once, before any loop, into a dictionary"
+  },
+  "bmql single value": {
+    "prefix": "bmqlone",
+    "body": [
+      "${1:value} = \"\";",
+      "${2:records} = bmql(\"SELECT ${3:ValueColumn} FROM ${4:TableName} WHERE ${5:KeyColumn} = \\$${6:keyValue}\");",
+      "for ${7:record} in ${2:records} {",
+      "\t${1:value} = get(${7:record}, \"${3:ValueColumn}\");",
+      "\tbreak;",
+      "}",
+      "$0"
+    ],
+    "description": "Read one value from a data table"
+  },
+  "settings from data table": {
+    "prefix": "settings",
+    "body": [
+      "// Key: setting name, Value: setting value",
+      "settingsDict = dict(\"string\");",
+      "settingRecords = bmql(\"SELECT SettingName, SettingValue FROM ${1:IntegrationSettings} WHERE Environment = \\$${2:environment}\");",
+      "for settingRecord in settingRecords {",
+      "\tput(settingsDict, get(settingRecord, \"SettingName\"), get(settingRecord, \"SettingValue\"));",
+      "}",
+      "if (not(containskey(settingsDict, \"${3:baseUrl}\"))) {",
+      "\tthrowerror(\"Setting ${3:baseUrl} is missing.\", true);",
+      "}",
+      "$0"
+    ],
+    "description": "Load name/value settings from a data table into a dictionary"
+  },
+  "lookup lines with a dictionary": {
+    "prefix": "linelookup",
+    "body": [
+      "keyList = string[];",
+      "for line in transactionLine {",
+      "\tappend(keyList, line.${1:_part_number});",
+      "}",
+      "// Key: part number, Value: ${2:ValueColumn}",
+      "valueDict = dict(\"string\");",
+      "records = bmql(\"SELECT PartNumber, ${2:ValueColumn} FROM ${3:TableName} WHERE PartNumber IN \\$keyList\");",
+      "for record in records {",
+      "\tput(valueDict, get(record, \"PartNumber\"), get(record, \"${2:ValueColumn}\"));",
+      "}",
+      "result = stringbuilder();",
+      "for line in transactionLine {",
+      "\tif (containskey(valueDict, line.${1:_part_number})) {",
+      "\t\tsbappend(result, line._document_number, \"~${4:lineAttr_l}~\", get(valueDict, line.${1:_part_number}), \"|\");",
+      "\t}",
+      "}",
+      "return sbtostring(result);"
+    ],
+    "description": "Collect keys from lines, query once, then set each line"
+  },
+  "http GET with status check": {
+    "prefix": "httpget",
+    "body": [
+      "headers = dict(\"string\");",
+      "put(headers, \"Accept\", \"application/json\");",
+      "put(headers, \"Authorization\", \"Bearer \" + ${1:accessToken});",
+      "response = urldata(${2:url}, \"GET\", headers, \"\", ${3:10000});",
+      "statusCode = get(response, \"Status-Code\");",
+      "if (statusCode == \"200\") {",
+      "\tbody = json(get(response, \"Message-Body\"));",
+      "\t${4:value} = jsonget(body, \"${5:key}\", \"string\", \"\");",
+      "\t$0",
+      "} else {",
+      "\tthrowerror(\"GET failed (\" + statusCode + \"): \" + get(response, \"Message-Body\"), true);",
+      "}"
+    ],
+    "description": "urldata GET with headers and status check"
+  },
+  "http POST JSON with status check": {
+    "prefix": "httppostjson",
+    "body": [
+      "payload = json();",
+      "jsonput(payload, \"${1:key}\", ${2:value});",
+      "headers = dict(\"string\");",
+      "put(headers, \"Content-Type\", \"application/json\");",
+      "put(headers, \"Authorization\", \"Bearer \" + ${3:accessToken});",
+      "response = urldata(${4:url}, \"POST\", headers, jsontostr(payload), ${5:15000});",
+      "statusCode = get(response, \"Status-Code\");",
+      "if (statusCode == \"200\" or statusCode == \"201\") {",
+      "\tbody = json(get(response, \"Message-Body\"));",
+      "\t$0",
+      "} else {",
+      "\tthrowerror(\"POST failed (\" + statusCode + \"): \" + get(response, \"Message-Body\"), true);",
+      "}"
+    ],
+    "description": "urldata POST a JSON body and read the response"
+  },
+  "OAuth client credentials token": {
+    "prefix": "oauth",
+    "body": [
+      "tokenHeaders = dict(\"string\");",
+      "put(tokenHeaders, \"Content-Type\", \"application/x-www-form-urlencoded\");",
+      "tokenParams = dict(\"string\");",
+      "put(tokenParams, \"grant_type\", \"client_credentials\");",
+      "put(tokenParams, \"client_id\", ${1:clientId});",
+      "put(tokenParams, \"client_secret\", ${2:clientSecret});",
+      "tokenResponse = urldata(${3:tokenUrl}, \"POST\", tokenHeaders, makeurlparam(tokenParams));",
+      "if (get(tokenResponse, \"Status-Code\") <> \"200\") {",
+      "\tthrowerror(\"Could not get an access token: \" + get(tokenResponse, \"Message-Body\"), true);",
+      "}",
+      "accessToken = jsonget(json(get(tokenResponse, \"Message-Body\")), \"access_token\", \"string\", \"\");",
+      "$0"
+    ],
+    "description": "Get an OAuth access token (client credentials)"
+  },
+  "CPQ REST collection with paging": {
+    "prefix": "restpage",
+    "body": [
+      "CPQ_REST_VERSION = \"v19\";",
+      "PAGE_SIZE = 500;",
+      "MAX_PAGES = 20;",
+      "baseUrl = \"https://\" + lower(_system_company_name) + \".bigmachines.com/rest/\" + CPQ_REST_VERSION + \"/${1:commerceDocumentsOraclecpqoTransaction}\";",
+      "headers = dict(\"string\");",
+      "put(headers, \"Authorization\", ${2:authHeader});",
+      "put(headers, \"Accept\", \"application/json\");",
+      "params = dict(\"string\");",
+      "put(params, \"q\", \"{${3:status_t}:'${4:OPEN}'}\");",
+      "put(params, \"fields\", \"${5:id,transactionID_t}\");",
+      "put(params, \"orderby\", \"id:asc\");",
+      "put(params, \"limit\", string(PAGE_SIZE));",
+      "for page in range(MAX_PAGES) {",
+      "\tput(params, \"offset\", string(page * PAGE_SIZE));",
+      "\tresponse = urldata(baseUrl + \"?\" + makeurlparam(params), \"GET\", headers, \"\", 20000);",
+      "\tif (get(response, \"Status-Code\") <> \"200\") {",
+      "\t\tthrowerror(\"REST query failed: \" + get(response, \"Message-Body\"), true);",
+      "\t}",
+      "\tbody = json(get(response, \"Message-Body\"));",
+      "\titems = jsonget(body, \"items\", \"jsonarray\");",
+      "\tfor i in range(jsonarraysize(items)) {",
+      "\t\titem = jsonarrayget(items, i, \"json\");",
+      "\t\t$0",
+      "\t}",
+      "\tif (not(jsonget(body, \"hasMore\", \"boolean\"))) {",
+      "\t\tbreak;",
+      "\t}",
+      "}"
+    ],
+    "description": "CPQ REST v19 collection query: q filter, fields, limit/offset paging"
+  },
+  "loop a JSON array": {
+    "prefix": "forjsonarray",
+    "body": [
+      "${1:items} = jsonget(${2:body}, \"${3:items}\", \"jsonarray\");",
+      "for i in range(jsonarraysize(${1:items})) {",
+      "\t${4:item} = jsonarrayget(${1:items}, i, \"json\");",
+      "\t${5:value} = jsonget(${4:item}, \"${6:key}\", \"string\", \"\");",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over a JSON array of objects"
+  },
+  "lines to JSON payload": {
+    "prefix": "linespayload",
+    "body": [
+      "linesArray = jsonarray();",
+      "for line in transactionLine {",
+      "\tif (line._parent_doc_number <> \"\") {",
+      "\t\tcontinue;",
+      "\t}",
+      "\tlineObj = json();",
+      "\tjsonput(lineObj, \"lineNumber\", line._document_number);",
+      "\tjsonput(lineObj, \"partNumber\", line._part_number);",
+      "\tjsonput(lineObj, \"quantity\", line.requestedQuantity_l);",
+      "\t$0",
+      "\tjsonarrayappend(linesArray, lineObj);",
+      "}",
+      "payload = json();",
+      "jsonput(payload, \"${1:quoteNumber}\", ${2:transactionID_t});",
+      "jsonput(payload, \"lines\", linesArray);",
+      "requestText = jsontostr(payload);"
+    ],
+    "description": "Build a JSON array payload from root lines"
+  },
+  "commerce arrayset (JSON)": {
+    "prefix": "arrayset",
+    "body": [
+      "rows = jsonarray();",
+      "for ${1:row} in ${2:sourceList} {",
+      "\trowObj = json();",
+      "\tjsonput(rowObj, \"${3:column1_t}\", ${4:value1});",
+      "\tjsonput(rowObj, \"${5:column2_t}\", ${6:value2});",
+      "\tjsonarrayappend(rows, rowObj);",
+      "}",
+      "sbappend(${7:result}, \"1~${8:arraysetVar}~\", jsonarraytostr(rows), \"|\");"
+    ],
+    "description": "Commerce: set an arrayset with a JSON array string"
+  },
+  "config arrayset column": {
+    "prefix": "configarray",
+    "body": [
+      "values = String[${1:controller_c}];",
+      "for i in range(${1:controller_c}) {",
+      "\tvalues[i] = ${2:\"value\"};",
+      "}",
+      "return values;"
+    ],
+    "description": "Configuration: return one arrayset column sized by its controller"
+  },
+  "validation rule condition": {
+    "prefix": "rulecond",
+    "body": [
+      "// Advanced condition: true = the rule fires",
+      "${1:hasProblem} = false;",
+      "for line in transactionLine {",
+      "\tif (line._parent_doc_number == \"\" and ${2:line.requestedQuantity_l <= 0}) {",
+      "\t\t${1:hasProblem} = true;",
+      "\t\tbreak;",
+      "\t}",
+      "}",
+      "return ${1:hasProblem};"
+    ],
+    "description": "Commerce rule advanced condition: return true when the problem exists"
+  },
+  "validation library (messages)": {
+    "prefix": "validlib",
+    "body": [
+      "/*",
+      " * Name:        [Validation] ${1:Submit checks}",
+      " * Returns:     String Dictionary. Key: check code, Value: message. Empty = all checks passed.",
+      " */",
+      "errorDict = dict(\"string\");                               // Key: check code, Value: message",
+      "if (${2:_transaction_customer_id} == \"\") {",
+      "\tput(errorDict, \"${3:NO_CUSTOMER}\", \"${4:Select a customer.}\");",
+      "}",
+      "badLineList = string[];",
+      "for line in transactionLine {",
+      "\tif (line._parent_doc_number == \"\" and line.requestedQuantity_l <= 0) {",
+      "\t\tappend(badLineList, string(line._group_sequence_number));",
+      "\t}",
+      "}",
+      "if (not(isempty(badLineList))) {",
+      "\tput(errorDict, \"ZERO_QTY\", \"Quantity must be more than 0 on line(s) \" + join(badLineList, \", \") + \".\");",
+      "}",
+      "$0",
+      "return errorDict;"
+    ],
+    "description": "Commerce library returning check code -> message"
+  },
+  "constraint rule action": {
+    "prefix": "constraint",
+    "body": [
+      "result = dict(\"dict<string>\");",
+      "${1:allowedList} = string[];",
+      "$0",
+      "if (not(isempty(${1:allowedList}))) {",
+      "\t${2:attrRule} = dict(\"string\");",
+      "\tput(${2:attrRule}, BM_CM_RULES_OPERATOR, \"Allow\");",
+      "\tput(${2:attrRule}, BM_CM_RULES_VALUES, join(${1:allowedList}, \"~\"));",
+      "\tput(${2:attrRule}, BM_CM_RULES_MESSAGE, \"${3:Choose an allowed value.}\");",
+      "\tput(${2:attrRule}, BM_CM_RULES_LOCATION, \"${4|attribute,top|}\");",
+      "\tput(result, \"${5:constrainedAttr}\", ${2:attrRule});",
+      "}",
+      "return result;"
+    ],
+    "description": "Rule advanced action: allowed values with BM_CM_RULES"
+  },
+  "message collector": {
+    "prefix": "messages",
+    "body": [
+      "messageList = string[];",
+      "if (${1:condition}) {",
+      "\tappend(messageList, \"${2:Message text.}\");",
+      "}",
+      "$0",
+      "if (isempty(messageList)) {",
+      "\treturn \"\";",
+      "}",
+      "return join(messageList, \" \");"
+    ],
+    "description": "Collect problems into one message"
+  },
+  "value changed": {
+    "prefix": "changed",
+    "body": [
+      "${1:oldValue} = getoldvalue(\"${2:attrVarName}\"${3:, line._document_number});",
+      "if (${1:oldValue} <> \"\" and ${1:oldValue} <> string(${4:currentValue})) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "React only when an attribute changed (getoldvalue)"
+  },
+  "user group check": {
+    "prefix": "usergroup",
+    "body": [
+      "${1:isInGroup} = findinarray(split(_system_user_groups, \"+\"), \"${2:groupVarName}\") > -1;",
+      "if (${1:isInGroup}) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Check whether the user is in a group"
+  },
+  "today as string": {
+    "prefix": "today",
+    "body": [
+      "${1:todayText} = datetostr(getdate(), \"${2:yyyy-MM-dd}\");"
+    ],
+    "description": "Today's date as a formatted string"
+  },
+  "days between dates": {
+    "prefix": "datediff",
+    "body": [
+      "${1:startDate} = strtojavadate(${2:startText}, \"yyyy-MM-dd\");",
+      "${3:endDate} = strtojavadate(${4:endText}, \"yyyy-MM-dd\");",
+      "${5:dayCount} = integer(getdiffindays(${3:endDate}, ${1:startDate}));   // getdiffindays returns a Float"
+    ],
+    "description": "Parse two date strings and get the days between them"
+  },
+  "add days to date": {
+    "prefix": "adddays",
+    "body": [
+      "${1:dueDate} = adddays(getdate(), ${2:30});",
+      "${3:dueText} = datetostr(${1:dueDate}, \"yyyy-MM-dd\");"
+    ],
+    "description": "Add days to a date and format it"
+  },
+  "split a delimited string": {
+    "prefix": "splitloop",
+    "body": [
+      "${1:partList} = split(${2:text}, \"${3:,}\");",
+      "for ${4:part} in ${1:partList} {",
+      "\t${4:part} = trim(${4:part});",
+      "\tif (${4:part} == \"\") {",
+      "\t\tcontinue;",
+      "\t}",
+      "\t$0",
+      "}"
+    ],
+    "description": "Split a delimited string and loop over the parts"
+  },
+  "loop dictionary keys": {
+    "prefix": "fordict",
+    "body": [
+      "for ${1:key} in keys(${2:valueDict}) {",
+      "\t${3:value} = get(${2:valueDict}, ${1:key});",
+      "\t$0",
+      "}"
+    ],
+    "description": "Loop over the keys of a dictionary"
+  },
+  "string builder": {
+    "prefix": "sb",
+    "body": [
+      "${1:sb} = stringbuilder();",
+      "sbappend(${1:sb}, \"${2:text}\", string(${3:number}));",
+      "${4:text} = sbtostring(${1:sb});"
+    ],
+    "description": "String builder: append values and convert"
+  },
+  "debug print": {
+    "prefix": "debug",
+    "body": [
+      "IS_DEBUG = ${1|false,true|};",
+      "if (IS_DEBUG) {",
+      "\tprint(\"${2:label}: \" + string(${3:value}));",
+      "}"
+    ],
+    "description": "Print behind a debug flag"
+  }
+}

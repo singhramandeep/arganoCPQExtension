@@ -1,0 +1,14 @@
+{
+  "name": "str_174",
+  "variableName": "id_259",
+  "description": "",
+  "libraryFunctions": [],
+  "returnType": "Boolean",
+  "parameters": [
+    {
+      "name": "id_024",
+      "type": "String"
+    }
+  ],
+  "attributes": []
+}

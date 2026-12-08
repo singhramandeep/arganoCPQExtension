@@ -1,0 +1,409 @@
+id_111 = "str_051";
+// redacted
+id_112 = String[1];
+id_113 = String[1];
+id_114 = String[1];
+id_115 = String[1];
+id_116 = String[1];
+id_116[0] = "str_052";
+id_116[1] = "str_053";
+id_116[2] = "str_054";
+id_116[3] = "str_055";
+// redacted
+id_117 = String[1];
+id_117[0] = "str_056";
+// redacted
+id_118 = string[1];
+id_119 = string[1];
+id_120 = String[1];
+id_121 = string[1];
+id_122 = string[1];
+id_118[0] = "str_057";
+id_119[0] = "str_058";
+id_120[0] = "str_059";
+id_121[0] = "str_060";
+id_122[0] = "str_061";
+id_123 = 0.0;
+id_124 = 0.0;
+id_125 = 0.0;
+// redacted
+id_126 = readxmlsingle(id_111, id_118);
+id_127 = readxmlsingle(id_111, id_119);
+id_128 = readxmlsingle(id_111, id_120);
+id_129 = "str_062";
+id_130 = readxmlsingle(id_111, id_121);
+id_131 = readxmlsingle(id_111, id_122);
+id_132 = readxmlmultiple(id_111, id_116);
+id_133 = readxmlsingle(id_111, id_117);
+id_134 = get(id_133, "str_056");
+id_135 = urldatabyget("str_063", "", "");
+id_136 = "";
+id_137 = "";
+// redacted
+for id_138 in id_118 {
+    id_136 = get(id_126, id_138);
+}
+// redacted
+for id_139 in id_121 {
+    id_137 = get(id_130, id_139);
+    id_140 = replace(id_137, ",", "");
+    if (isnumber(substring(id_140, 1))) {
+        id_141 = getcurrencyvalue(id_137, id_129);
+        id_123 = id_123 + id_141;
+    }
+}
+id_124 = id_123;
+// redacted
+if (containskey(id_131, id_122[0])) {
+    for id_142 in id_122 {
+        id_143 = get(id_131, id_142);
+        id_144 = replace(id_143, ",", "");
+        if (isnumber(substring(id_144, 1))) {
+            id_145 = getcurrencyvalue(id_143, id_129);
+            id_123 = id_145 + id_123;
+        }
+    }
+}
+// redacted
+id_146 = "";
+for id_147 in id_119 {
+    id_146 = get(id_127, id_147);
+}
+// redacted
+for id_148 in id_116 {
+    if (find(id_148, "str_064") <> -1) {
+        id_112 = get(id_132, id_148);
+    }
+    elif(find(id_148, "str_065") <> -1) {
+        id_113 = get(id_132, id_148);
+    }
+    elif(find(id_148, "str_066") <> -1) {
+        id_114 = get(id_132, id_148);
+    }
+    elif(find(id_148, "str_067") <> -1) {
+        id_115 = get(id_132, id_148);
+    }
+}
+// redacted
+id_149 = "";
+if (isnull(id_112)) {
+    print("str_068");
+} else {
+    id_150 = sizeofarray(id_112);
+    id_151 = integer[id_150];
+    id_152 = 0;
+    for id_153 in id_151 {
+        if (id_115[id_152] == "true") {
+            // redacted
+            id_154 = id_112[id_152];
+            id_155 = bmql("str_069");
+            id_156 = urldatabyget("str_070", "", "");
+            id_156 = replace(id_156, "str_071", id_113[id_152]);
+            id_156 = replace(id_156, "str_072", id_112[id_152]);
+            for id_019 in id_155 {
+                if (get(id_019, "str_073") == "str_074") {
+                    id_156 = replace(id_156, "str_075", get(id_019, "str_076"));
+                    id_156 = replace(id_156, "str_077", get(id_019, "str_078"));
+                    id_156 = replace(id_156, "str_079", get(id_019, "str_080"));
+                    // redacted
+                } else {
+                    id_157 = json(id_156);
+                    jsonremove(id_157, "str_081");
+                    id_156 = jsontostr(id_157);
+                }
+            }
+            // redacted
+            id_158 = substring(id_114[id_152], 1);
+            id_158 = replace(id_158, ",", "");
+            if (isnumber(id_158)) {
+                id_123 = id_123 + atof(id_158);
+                id_156 = replace(id_156, "str_082", id_158);
+            } else {
+                id_156 = replace(id_156, "str_082", "0");
+            }
+            if (id_149 == "") {
+                id_149 = id_156;
+            } else {
+                id_149 = id_149 + "," + id_156;
+            }
+        }
+        id_152 = id_152 + 1;
+    }
+}
+// redacted
+if (isnull(id_134)) {
+    print "str_083";
+    id_134 = "";
+    id_135 = replace(id_135, "str_084", id_134);
+} else {
+    // redacted
+    id_159 = json(id_134);
+    // redacted
+    jsonpathremove(id_159, "str_085");
+    jsonpathremove(id_159, "str_086");
+    jsonpathremove(id_159, "str_087");
+    // redacted
+    id_160 = jsonpathgetmultiple(id_159, "str_088");
+    id_161 = boolean[];
+    id_162 = jsonarraytostr(id_160);
+    id_162 = replace(replace(replace(id_162, "\"", ""), "[", ""), "]", "");
+    id_163 = split(id_162, ",");
+    id_152 = 0;
+    for id_019 in id_163 {
+        append(id_161, isnumber(id_019));
+        id_152 = id_152 + 1;
+    }
+    id_152 = 0;
+    for id_019 in id_161 {
+        if (id_152 == 0 and id_019 == false) {
+            jsonpathset(id_159, "str_089", "0");
+        }
+        elif(id_019 == false) {
+            id_164 = "str_090" + string(id_152 - 1) + "str_091";
+            jsonpathset(id_159, id_164, "0");
+        }
+        id_152 = id_152 + 1;
+    }
+    id_134 = jsontostr(id_159);
+    id_165 = jsonpathgetmultiple(id_159, "str_027");
+    id_166 = jsonarraytostr(id_165);
+    id_166 = replace(replace(replace(id_166, "\"", ""), "[", ""), "]", "");
+    id_167 = split(id_166, ",");
+    id_168 = bmql("str_092");
+    // redacted
+    for id_019 in id_168 {
+        id_169 = "str_093" + get(id_019, "str_094") + "\",";
+        id_170 = "str_095";
+        if (get(id_019, "str_073") == "str_074") {
+            id_170 = replace(id_170, "str_096", "str_097" + get(id_019, "str_076") + "\"");
+            id_170 = replace(id_170, "str_098", "str_099" + get(id_019, "str_078") + "\"");
+            id_170 = replace(id_170, "str_100", "str_101" + get(id_019, "str_080") + "\"");
+        } else {
+            id_170 = "";
+        }
+        id_134 = replace(id_134, id_169, id_169 + id_170);
+    }
+    // redacted
+    id_134 = replace(id_134, "str_102", "str_103");
+    id_134 = replace(id_134, "str_104", "0"); // redacted
+    id_159 = convertbomtohier(json(id_134));
+    id_135 = replace(id_135, "str_084", jsontostr(id_159));
+}
+// redacted
+id_135 = replace(id_135, "str_105", "");
+id_135 = replace(id_135, "str_106", id_146);
+id_135 = replace(id_135, "str_107", id_136);
+id_135 = replace(id_135, "str_108", string(id_123));
+id_135 = replace(id_135, "str_109", string(id_124));
+id_135 = replace(id_135, "str_110", id_129);
+id_135 = replace(id_135, "str_111", id_149);
+return id_135;
+
+
+/*
+
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+
+redacted
+redacted
+redacted
+redacted
+	redacted
+redacted
+redacted
+redacted
+	 redacted
+	 redacted
+ redacted
+	 redacted
+	 redacted
+ redacted
+
+redacted
+redacted
+redacted
+redacted
+	 redacted
+		redacted
+		redacted
+		redacted
+			redacted
+			redacted
+		redacted
+	 redacted
+redacted
+redacted
+redacted
+redacted
+	redacted
+redacted
+redacted
+redacted
+	redacted
+		redacted
+	redacted
+		redacted
+	redacted
+		redacted
+	redacted
+		redacted
+	redacted
+redacted
+redacted
+redacted
+redacted
+	redacted
+redacted
+	redacted
+	redacted
+	redacted
+	redacted
+		redacted
+			redacted
+			redacted
+			redacted
+			redacted
+			redacted
+			redacted
+			redacted
+				redacted
+					redacted
+
+					redacted
+					redacted
+				redacted
+					redacted
+					redacted
+					redacted
+				redacted
+			redacted
+			redacted
+			redacted
+			redacted
+			redacted
+				redacted
+				redacted
+			redacted
+				redacted
+			redacted
+			redacted
+				redacted
+			redacted
+				redacted
+			redacted
+		redacted
+		redacted
+	redacted
+redacted
+redacted
+redacted
+	 redacted
+	 redacted
+	 redacted
+redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+		redacted
+		redacted
+	redacted
+	redacted
+	redacted
+		redacted
+			redacted
+		redacted
+		redacted
+			redacted
+			redacted
+		redacted
+		redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+		redacted
+		redacted
+		redacted
+			redacted
+			redacted
+			redacted
+		redacted
+			redacted
+		redacted
+		redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+*/

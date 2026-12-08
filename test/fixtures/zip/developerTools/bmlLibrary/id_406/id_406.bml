@@ -1,0 +1,103 @@
+// redacted
+
+id_008 = "";
+id_407 = "";
+id_408 = "";
+id_409 = "";
+id_410 = "";
+id_411 = "";
+id_395 = "";
+id_412 = "";
+id_341 = "~";
+id_403 = "|*|";
+id_413 = id_414;
+id_415 = id_371;
+id_368 = id_416;
+id_272	= id_417;
+id_369 = id_418;
+
+/* redacted*/
+/*
+redacted
+redacted
+redacted
+
+redacted
+redacted
+redacted
+redacted
+redacted
+
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+	redacted
+redacted
+*/
+
+/* redacted*/
+id_419 = "";
+id_420 = "";
+id_421 = bmql("str_291");
+
+for id_422 in id_421{
+	id_407 = id_407 + get(id_422, "str_292") + id_341;
+	id_408 = id_408 + get(id_422, "str_293") + id_341;
+	id_409 = id_409 + get(id_422, "str_294") + id_341;
+	id_410 = id_410 + get(id_422, "str_295") + id_341;
+	id_411 = id_411 + get(id_422, "str_296") + id_341;
+	id_395 = id_395 + get(id_422, "str_287") + id_341;
+	id_412 = id_412 + get(id_422, "str_297") + id_341;
+	id_419 = id_419 + get(id_422, "str_298") + id_341;
+	id_420 = id_420 + get(id_422, "str_299") + id_341;
+}
+/* redacted*/
+
+if(endswith(id_407, id_341)){
+	id_407 = substring(id_407, 0,len(id_407)-1);
+}
+if(endswith(id_408, id_341)){
+	id_408 = substring(id_408, 0,len(id_408)-1);
+}
+if(endswith(id_409, id_341)){
+	id_409 = substring(id_409, 0,len(id_409)-1);
+}
+if(endswith(id_410, id_341)){
+	id_410 = substring(id_410, 0,len(id_410)-1);
+}
+if(endswith(id_411, id_341)){
+	id_411 = substring(id_411, 0,len(id_411)-1);
+}
+if(endswith(id_395, id_341)){
+	id_395 = substring(id_395, 0,len(id_395)-1);
+}
+if(endswith(id_412, id_341)){
+	id_412 = substring(id_412, 0,len(id_412)-1);
+}
+if(endswith(id_419, id_341)){
+	id_419 = substring(id_419, 0,len(id_419)-1);
+}
+if(endswith(id_420, id_341)){
+	id_420 = substring(id_420, 0,len(id_420)-1);
+}
+// redacted
+/*redacted
+	redacted
+redacted*/
+
+id_008 = id_407 + id_403 + id_408 + id_403 + id_409 + id_403 + id_410 + id_403 + id_411 + id_403 + id_395 + id_403 + id_412 + id_403 + id_419 + id_403 + id_420;
+
+id_008 = replace(id_008, "null", "");
+
+return id_008;

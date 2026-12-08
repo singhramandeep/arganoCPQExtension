@@ -1,0 +1,8 @@
+id_103 = id_104;
+id_105 = json(id_103);
+id_106 = jsonget(id_105, "str_046", "jsonarray");
+id_107 = jsonarrayget(id_106, 0, "json");
+id_108 = jsonget(id_107, "str_047", "json");
+id_109 = jsonget(id_107, "str_048");
+jsonput(id_108, "str_049", id_109);
+return jsontostr(id_105);

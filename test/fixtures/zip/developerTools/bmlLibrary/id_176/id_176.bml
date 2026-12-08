@@ -1,0 +1,221 @@
+/**redacted
+redacted
+redacted
+redacted
+*redacted*/
+
+id_267 = "";
+id_191 = "~";
+id_192 = "#";
+id_268 = recordSet();
+id_269 = "str_180";
+id_270 = lower(_company_name);
+
+/** redacted*/
+id_271 = "str_181";
+id_272 = "str_182";
+id_273 = "str_183";
+
+id_274 = dict("string");
+id_275 = "";
+id_276 = "str_184";
+id_277 = "";
+id_278 = "";
+id_279 = "]}}}";
+id_280 = "";
+id_281 = "";
+id_282 = "";
+id_283 = dict("string");
+id_284 = "";
+id_285 = "";
+id_286 = "";
+id_287 = id_177;  // redacted
+id_288 = id_178; // redacted
+id_289 = id_179;
+id_290 = "";
+
+/*redacted
+	redacted
+redacted
+redacted
+	redacted
+redacted*/
+
+id_291 = "";
+id_292 = "";
+id_293 = "0";
+
+Print "str_185";
+print id_177;
+print id_178;
+
+if(id_287 <> "" AND NOT(isNULL(id_287)) AND id_287 <> "0000"){   // redacted
+	id_159 = json(id_190);
+	// redacted
+
+	// redacted
+	// redacted
+	// redacted
+
+	id_215 = jsonpathgetmultiple(id_159, "str_138");
+	id_134 = jsonarraytostr(id_215);
+	id_134 = replace(replace(replace(id_134, "\"", ""), "[", ""), "]", "");
+	id_216 = split(id_134, ",");
+	// redacted
+
+	id_217 = jsonpathgetmultiple(id_159, "str_139");
+	id_218 = jsonarraytostr(id_217);
+	id_218 = replace(replace(replace(id_218, "\"", ""), "[", ""), "]", "");
+	id_219 = split(id_218, ",");
+	// redacted
+
+	id_294 = jsonpathgetmultiple(id_159, "str_186");
+	id_295 = jsonarraytostr(id_294);
+	id_295 = replace(replace(replace(id_295, "\"", ""), "[", ""), "]", "");
+	id_296 = split(id_295, ",");
+	// redacted
+
+	id_297 = jsonpathgetmultiple(id_159, "str_187");
+	// redacted
+	if(sizeofarray(id_216) > 1){
+		id_289 = id_216[1];   // redacted
+	}
+
+	id_277 = id_277 + "str_188" + id_287 + "str_189" + id_288 + "str_190" + id_289 +"\",";
+	// redacted
+	// redacted
+
+	id_152 = 0;
+	for id_019 in id_219{
+		if(id_019 == "str_140"){
+			id_152 = id_152 + 1;
+			continue;
+		}
+		else{
+			id_291 = id_216[id_152];
+			if(id_019 == "str_191"){
+				id_292 = "str_192";
+			}
+			elif(id_019 == "str_193"){
+				id_292 = "str_194";
+			}
+			elif(id_019 == "str_195"){
+				id_292 = "str_196";
+			}
+			else{
+				id_292 = id_019;
+			}
+			id_293 = id_296[id_152];
+			
+			id_298 = jsonarrayget(id_297, id_152);
+			id_299 = json(id_298);
+			id_280 = jsonget(id_299, "str_176");
+			// redacted
+			// redacted
+			
+			id_278 = id_278 + id_277 + "str_197" + id_291 +"str_198" + id_292 + "str_199" + id_280 + "\"},";
+			// redacted
+			// redacted
+			
+			id_152 = id_152 + 1;
+		}
+	}
+
+	if(endswith(id_278, ","))
+	{
+		id_278 = substring(id_278, 0,len(id_278)-1); 
+	}
+	 
+	id_275 = id_276 + id_278 + id_279;
+	print "str_200";
+	print id_275;
+
+	/*redacted
+	redacted
+		redacted
+		redacted
+		redacted
+	redacted*/
+
+	// redacted
+	// redacted
+	// redacted
+	// redacted
+
+	id_281 = id_271+":"+id_272;
+	// redacted
+	id_282 = "Basic " + encodebase64(id_281);
+
+	put(id_283, "Content-Type", "application/json");
+	put(id_283, "Authorization", id_282);
+
+	// redacted
+	// redacted
+	// redacted
+
+	id_300 = urldatabypost(id_273, id_275, "str_201", id_283, true);
+	print "str_202";
+	print id_300 ;
+	
+	if(find(id_300, "str_203") <> -1){
+		id_290 = "str_204" + id_300;
+		id_267 = id_267 + id_192 + id_192 + id_192 + id_290;
+	}
+	else{
+		id_301 = json(id_300);
+
+		id_207 = jsonpathgetmultiple(id_301, "str_205");
+		id_302 = jsonpathgetmultiple(id_301, "str_206");
+		id_303 = jsonpathgetmultiple(id_301, "str_207");
+		id_290 = jsonpathgetsingle(id_301,"str_208");
+
+		// redacted
+		// redacted
+
+		// redacted
+		// redacted
+
+		if(jsonarraysize(id_207) > 0 AND jsonarraysize(id_302) > 0 AND jsonarraysize(id_207) == jsonarraysize(id_302) AND jsonarraysize(id_207) == jsonarraysize(id_303)){
+			id_209 = range(jsonarraysize(id_207));
+			for id_304 in id_209{
+				id_284 = id_284 + jsonarrayget(id_207, id_304) + id_191;
+				id_285 = id_285 + jsonarrayget(id_302, id_304) + id_191;
+				id_286 = id_286 + jsonarrayget(id_303, id_304) + id_191;
+			}
+			
+			if(endswith(id_284, id_191))
+			{
+				id_284 = substring(id_284, 0,len(id_284)-1); 
+			}
+			
+			if(endswith(id_285, id_191))
+			{
+				id_285 = substring(id_285, 0,len(id_285)-1); 
+			}
+			
+			if(endswith(id_286, id_191))
+			{
+				id_286 = substring(id_286, 0,len(id_286)-1); 
+			}
+			
+			id_267 = id_284 + id_192 + id_285 + id_192 + id_286;
+		}
+		
+		id_267 = id_267 + id_192 + id_290;
+
+		// redacted
+		// redacted
+	} 
+}
+else{
+	if(id_287 == "0000"){
+		id_290 = "str_209";
+	}
+	elif(id_287 == "" OR isNULL(id_287)){
+		id_290 = "str_210";
+	}
+	
+	id_267 = id_267 + id_192 + id_192 + id_192 + id_290;
+}
+
+return id_267;

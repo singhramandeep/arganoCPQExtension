@@ -1,0 +1,215 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "BML",
+  "scopeName": "source.bml",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#bmql-call"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#namespaced-calls"
+    },
+    {
+      "include": "#function-calls"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#punctuation"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.bml",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.bml",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.bml",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.bml",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.bml",
+      "match": "(?<![\\w.])(\\d+(\\.\\d*)?|\\.\\d+)\\b"
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.bml",
+          "match": "(?i)\\b(if|elif|else|for|while|in|return|break|continue|print)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.bml",
+          "match": "(?i)\\b(and|or|not)\\b"
+        },
+        {
+          "name": "invalid.deprecated.undocumented.bml",
+          "match": "&&|\\|\\|"
+        }
+      ]
+    },
+    "types": {
+      "name": "storage.type.bml",
+      "match": "(?i)\\b(String|Integer|Float|Boolean|Date|Dictionary|StringDictionary|Json|JsonArray)\\b"
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.bml",
+          "match": "(?i)\\b(true|false|null)\\b"
+        },
+        {
+          "name": "variable.language.bml",
+          "match": "(?i)\\b(_system_[A-Za-z0-9_]*|_part_[A-Za-z0-9_]*|_config_[A-Za-z0-9_]*|_model_[A-Za-z0-9_]*|_transaction_[A-Za-z0-9_]*|_quote_[A-Za-z0-9_]*)\\b"
+        },
+        {
+          "name": "constant.language.cpq.bml",
+          "match": "\\bBM_[A-Z_]+\\b"
+        }
+      ]
+    },
+    "namespaced-calls": {
+      "match": "(?i)\\b(util|commerce|config|bmql)\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "entity.name.namespace.bml"
+        },
+        "2": {
+          "name": "entity.name.function.bml"
+        }
+      }
+    },
+    "function-calls": {
+      "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+      "captures": {
+        "1": {
+          "name": "support.function.bml"
+        }
+      }
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.comparison.bml",
+          "match": "==|<>|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.assignment.bml",
+          "match": "="
+        },
+        {
+          "name": "keyword.operator.arithmetic.bml",
+          "match": "\\+|-|\\*|/|%"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.terminator.bml",
+          "match": ";"
+        },
+        {
+          "name": "punctuation.separator.bml",
+          "match": ","
+        }
+      ]
+    },
+    "bmql-call": {
+      "begin": "(?i)\\b(bmql)\\s*(\\()\\s*(\")",
+      "beginCaptures": {
+        "1": {
+          "name": "support.function.bml"
+        },
+        "2": {
+          "name": "punctuation.bml"
+        },
+        "3": {
+          "name": "string.quoted.double.bml"
+        }
+      },
+      "end": "\"",
+      "endCaptures": {
+        "0": {
+          "name": "string.quoted.double.bml"
+        }
+      },
+      "contentName": "meta.embedded.sql.bml",
+      "patterns": [
+        {
+          "name": "constant.character.escape.bml",
+          "match": "\\\\."
+        },
+        {
+          "name": "variable.parameter.bind.bml",
+          "match": "\\$[A-Za-z_][A-Za-z0-9_]*"
+        },
+        {
+          "match": "(?i)\\b(from|join)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.sql.bml"
+            },
+            "2": {
+              "name": "entity.name.type.table.bml"
+            }
+          }
+        },
+        {
+          "name": "keyword.other.sql.bml",
+          "match": "(?i)\\b(select|distinct|from|where|and|or|not|in|like|order|by|asc|desc|is|null|limit|as|join|on)\\b"
+        },
+        {
+          "name": "string.quoted.single.sql.bml",
+          "match": "'[^']*'"
+        },
+        {
+          "name": "constant.numeric.sql.bml",
+          "match": "\\b[0-9]+(\\.[0-9]+)?\\b"
+        },
+        {
+          "name": "keyword.operator.sql.bml",
+          "match": "<>|<=|>=|=|<|>"
+        },
+        {
+          "name": "variable.other.field.bml",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+        }
+      ]
+    }
+  }
+}
