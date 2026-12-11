@@ -15,6 +15,8 @@ export const COMMANDS = {
   addParameterToMeta: "argano.bml.addParameterToMeta",
   commentPrintStatement: "argano.bml.commentPrintStatement",
   convertToStringBuilder: "argano.bml.convertToStringBuilder",
+  convertSelectionToStringBuilder: "argano.bml.convertSelectionToStringBuilder",
+  convertAllStringConcats: "argano.bml.convertAllStringConcats",
 } as const;
 
 /** Without a meta file there is nothing to add a parameter to; generating one picks the undefined names up as parameters. */

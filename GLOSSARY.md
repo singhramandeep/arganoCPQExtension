@@ -12,6 +12,7 @@
 - **Environment**: a CPQ site of a customer: name (DEV, TEST1), type (`non-prod` | `prod`), URL, username, password (in `SecretStorage`).
 - **Index root**: `<workspace>/<customer>/<environment name>/`, marked by `.bmlenv.json`. References never resolve across index roots.
 - **Data table**: a CPQ admin table (name, columns, keys/indexes) whose schema is cached per **Environment** in `metadata/dataTables.json` and used by `bmql` validation and hover. Avoid: datatable, DB table.
+- **String builder**: a BML value created with `stringbuilder()`, grown with `sbappend()`, and turned into a String with `sbtostring()`. Prefer it over repeated `+` when building strings. Avoid: string concat helper, StringBuilder (Java).
 
 ## Decisions
 

@@ -27,3 +27,4 @@ Use these local files for all Oracle CPQ BML questions and code generation. Do n
 - `16-coding-standards.md` — BML coding standards, attribute reading, placeholders
 - `17-cpq-rest-query-pagination.md` — REST query pagination
 - `18-commerce-rules-validation.md` — commerce rules and validation
+- `19-oracle-bml-style.md` — Oracle structural/inline BML style (headers, sections, naming, braces)

@@ -1,9 +1,68 @@
 // Quick-fix handlers and bulk refactoring commands for BML scripts (print commenter, stringbuilder conversion).
 
 import * as vscode from "vscode";
-import { commentAllPrintStatements, commentOutSpan, convertAssignToStringBuilder } from "../../shared/code-transforms.ts";
+import {
+  canConvertStringConcatAt,
+  commentAllPrintStatements,
+  commentOutSpan,
+  convertAllStringConcats,
+  convertAssignToStringBuilder,
+  convertStringConcatAt,
+  hasConvertibleStringConcats,
+} from "../../shared/code-transforms.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { log, replaceTextFile } from "../files.ts";
+
+const CTX_CAN_CONVERT = "argano.bml.canConvertStringBuilder";
+const CTX_CAN_CONVERT_ALL = "argano.bml.canConvertAllStringBuilders";
+
+function refreshStringBuilderMenuContext(editor: vscode.TextEditor | undefined): void {
+  if (editor === undefined || editor.document.languageId !== "bml") {
+    void vscode.commands.executeCommand("setContext", CTX_CAN_CONVERT, false);
+    void vscode.commands.executeCommand("setContext", CTX_CAN_CONVERT_ALL, false);
+    return;
+  }
+  const text = editor.document.getText();
+  const offset = editor.document.offsetAt(editor.selection.isEmpty ? editor.selection.active : editor.selection.start);
+  void vscode.commands.executeCommand("setContext", CTX_CAN_CONVERT, canConvertStringConcatAt(text, offset));
+  void vscode.commands.executeCommand("setContext", CTX_CAN_CONVERT_ALL, hasConvertibleStringConcats(text));
+}
+
+async function replaceActiveBml(editor: vscode.TextEditor, updated: string): Promise<void> {
+  const full = new vscode.Range(editor.document.positionAt(0), editor.document.positionAt(editor.document.getText().length));
+  await editor.edit((edit) => {
+    edit.replace(full, updated);
+  });
+}
+
+export async function convertSelectionToStringBuilderCommand(output: vscode.OutputChannel): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (editor === undefined || editor.document.languageId !== "bml") return;
+  const text = editor.document.getText();
+  const offset = editor.document.offsetAt(editor.selection.isEmpty ? editor.selection.active : editor.selection.start);
+  const updated = convertStringConcatAt(text, offset);
+  if (updated === null || updated === text) {
+    refreshStringBuilderMenuContext(editor);
+    return;
+  }
+  await replaceActiveBml(editor, updated);
+  log(output, `Converted string concatenation to stringbuilder in ${editor.document.uri.fsPath}`);
+  refreshStringBuilderMenuContext(editor);
+}
+
+export async function convertAllStringConcatsCommand(output: vscode.OutputChannel): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (editor === undefined || editor.document.languageId !== "bml") return;
+  const { text, count } = convertAllStringConcats(editor.document.getText());
+  if (count === 0 || text === editor.document.getText()) {
+    refreshStringBuilderMenuContext(editor);
+    return;
+  }
+  await replaceActiveBml(editor, text);
+  log(output, `Converted ${count} string concatenation(s) to stringbuilder in ${editor.document.uri.fsPath}`);
+  void vscode.window.showInformationMessage(`Converted ${count} string concatenation(s) to stringbuilder.`);
+  refreshStringBuilderMenuContext(editor);
+}
 
 async function applyTransformToFile(
   filePath: string,
@@ -63,12 +122,23 @@ export async function commentAllPrintsCommand(output: vscode.OutputChannel): Pro
 }
 
 export function registerCodeActionCommands(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
+  refreshStringBuilderMenuContext(vscode.window.activeTextEditor);
   context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor((editor) => refreshStringBuilderMenuContext(editor)),
+    vscode.window.onDidChangeTextEditorSelection((event) => {
+      if (event.textEditor === vscode.window.activeTextEditor) refreshStringBuilderMenuContext(event.textEditor);
+    }),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      const active = vscode.window.activeTextEditor;
+      if (active !== undefined && event.document === active.document) refreshStringBuilderMenuContext(active);
+    }),
     vscode.commands.registerCommand(COMMANDS.commentPrintStatement, (path: string, start: string, end: string) =>
       applyTransformToFile(path, (src) => commentOutSpan(src, Number(start), Number(end)), output),
     ),
     vscode.commands.registerCommand(COMMANDS.convertToStringBuilder, (path: string, start: string, end: string) =>
       applyTransformToFile(path, (src) => convertAssignToStringBuilder(src, Number(start), Number(end)), output),
     ),
+    vscode.commands.registerCommand(COMMANDS.convertSelectionToStringBuilder, () => convertSelectionToStringBuilderCommand(output)),
+    vscode.commands.registerCommand(COMMANDS.convertAllStringConcats, () => convertAllStringConcatsCommand(output)),
   );
 }

@@ -68,4 +68,6 @@ test("bundled AI files exist and INDEX.md lists the topics", () => {
   assert.ok(index.includes("13-system-variables.md"));
   assert.ok(index.includes("03-line-items.md"));
   assert.ok(index.includes("16-coding-standards.md"));
+  assert.ok(index.includes("19-oracle-bml-style.md"));
+  assert.ok(existsSync(`${root}resources/topics/19-oracle-bml-style.md`));
 });

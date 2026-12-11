@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.26",
+  "version": "0.1.27",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -207,6 +207,16 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.convertSelectionToStringBuilder",
+        "title": "Convert to stringbuilder",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.convertAllStringConcats",
+        "title": "Convert all string concatenations to stringbuilder",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.openUserGuide",
         "title": "Open User Guide",
         "category": "BML"
@@ -332,6 +342,16 @@
           "command": "argano.bml.regenerateMetadata",
           "when": "editorLangId == bml",
           "group": "navigation@5"
+        },
+        {
+          "command": "argano.bml.convertSelectionToStringBuilder",
+          "when": "editorLangId == bml && argano.bml.canConvertStringBuilder",
+          "group": "1_modification@1"
+        },
+        {
+          "command": "argano.bml.convertAllStringConcats",
+          "when": "editorLangId == bml && argano.bml.canConvertAllStringBuilders",
+          "group": "1_modification@2"
         }
       ],
       "editor/title": [

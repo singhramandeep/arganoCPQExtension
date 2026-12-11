@@ -154,6 +154,8 @@ When a file belongs to a known customer and environment, the status bar shows it
 | **BML: Validate All Modified Files** | Batch-validates every modified (`●`) or previously failed (`✗`) `.bml` file tracked in the workspace against its CPQ environment and reports a pass/fail summary. |
 | **BML: Pre-Publish Check** | Audits modified `.bml` files (or the active `.bml` editor) for server validation status, `//VERIFY_VARIABLE` tags, undeclared library calls, `print` statements, loop string concatenations, `bmql()` inside loops, and high cyclomatic complexity. |
 | **BML: Comment All print Statements** | Finds and comments out all `print` statements in the current `.bml` file or across the entire workspace. |
+| **BML: Convert to stringbuilder** | Rewrites the string `+` concatenation at the cursor/selection (assignment or `return`) into `stringbuilder` / `sbappend` / `sbtostring`. Shown in the editor context menu only when applicable. |
+| **BML: Convert all string concatenations to stringbuilder** | Same rewrite for every convertible site in the active `.bml` file. Shown in the editor context menu only when the file has at least one site. |
 | **BML: Open User Guide** | This guide. |
 | **Offline AI knowledge** | Automatic on activation: VS Code gets bundled `chatInstructions` and local read-only BML lookup tools; Cursor and Antigravity get an auto-synced user-level skill/rule pointing to the extension's bundled docs. Zero workspace files, zero internet use. |
 

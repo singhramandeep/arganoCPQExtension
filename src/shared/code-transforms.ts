@@ -151,6 +151,170 @@ export function convertAssignToStringBuilder(source: string, assignStart: number
   );
 }
 
+export type StringConcatSiteKind = "oneshot" | "accumulator" | "return";
+
+export interface StringConcatSite {
+  kind: StringConcatSiteKind;
+  start: number;
+  end: number;
+  target?: string;
+  expr: Expression;
+}
+
+function isStringCtorCall(expr: Expression): boolean {
+  return (
+    expr.kind === "Call" &&
+    expr.callee.kind === "Identifier" &&
+    (expr.callee.name.toLowerCase() === "string" || expr.callee.name.toLowerCase() === "sbtostring")
+  );
+}
+
+/** True when `expr` is a `+` chain with a string signal and at least one identifier. */
+export function isStringyPlusExpression(expr: Expression): boolean {
+  if (expr.kind !== "Binary" || expr.operator !== "+") return false;
+  const ops: Expression[] = [];
+  collectPlusOperands(expr, ops);
+  const hasStringSignal = ops.some((op) => op.kind === "String" || isStringCtorCall(op));
+  const hasIdentifier = ops.some((op) => op.kind === "Identifier");
+  return hasStringSignal && hasIdentifier;
+}
+
+function operandNeedsStringWrap(expr: Expression, numericVars: ReadonlySet<string>): boolean {
+  if (expr.kind === "String") return false;
+  if (isStringCtorCall(expr)) return false;
+  if (expr.kind === "Identifier") return numericVars.has(expr.name);
+  if (isNumericExpr(expr)) return true;
+  return true;
+}
+
+function formatSbappendArgs(source: string, expr: Expression, numericVars: ReadonlySet<string>): string {
+  const ops: Expression[] = [];
+  collectPlusOperands(expr, ops);
+  return ops
+    .map((op) => {
+      const text = source.slice(op.start, op.end);
+      return operandNeedsStringWrap(op, numericVars) ? `string(${text})` : text;
+    })
+    .join(", ");
+}
+
+function collectIdentifierNames(program: Program): Set<string> {
+  const names = new Set<string>();
+  walk(program, (node) => {
+    if (node.kind === "Identifier") names.add(node.name);
+  });
+  return names;
+}
+
+function allocateSbName(base: string, used: Set<string>): string {
+  const primary = `${base}_sb`;
+  if (!used.has(primary)) {
+    used.add(primary);
+    return primary;
+  }
+  let n = 2;
+  while (used.has(`${base}_sb${n}`)) n++;
+  const name = `${base}_sb${n}`;
+  used.add(name);
+  return name;
+}
+
+/** Assignments and returns whose value is a convertible string `+` chain (not conditions). */
+export function findStringConcatSites(program: Program): StringConcatSite[] {
+  const results: StringConcatSite[] = [];
+  walk(program, (node) => {
+    if (node.kind === "Assign" && node.target.kind === "Identifier" && isStringyPlusExpression(node.value)) {
+      const acc = extractAppendedSpan(node.value, node.target.name);
+      results.push({
+        kind: acc !== null ? "accumulator" : "oneshot",
+        start: node.start,
+        end: node.end,
+        target: node.target.name,
+        expr: node.value,
+      });
+      return;
+    }
+    if (node.kind === "Return" && node.value !== null && isStringyPlusExpression(node.value)) {
+      results.push({ kind: "return", start: node.start, end: node.end, expr: node.value });
+    }
+  });
+  return results;
+}
+
+function applyStringConcatSite(source: string, program: Program, site: StringConcatSite): string {
+  const used = collectIdentifierNames(program);
+  const numericVars = collectNumericVars(program);
+  const indent = lineIndentAt(source, site.start);
+  const fullEnd = statementEndWithSemicolon(source, site.end);
+  const args = formatSbappendArgs(source, site.expr, numericVars);
+
+  if (site.kind === "return") {
+    const sbVar = allocateSbName("result", used);
+    const block = `${sbVar} = stringbuilder();\n${indent}sbappend(${sbVar}, ${args});\n${indent}return sbtostring(${sbVar});`;
+    return source.slice(0, site.start) + block + source.slice(fullEnd);
+  }
+
+  const target = site.target ?? "result";
+  const sbVar = allocateSbName(target, used);
+  const block = `${sbVar} = stringbuilder();\n${indent}sbappend(${sbVar}, ${args});\n${indent}${target} = sbtostring(${sbVar});`;
+  return source.slice(0, site.start) + block + source.slice(fullEnd);
+}
+
+/** Converts the string-concat assignment/return containing `offset`, or null if none. */
+export function convertStringConcatAt(source: string, offset: number): string | null {
+  const program = parse(source).program;
+  const loopHit = findLoopStringConcats(program).find((c) => offset >= c.start && offset <= c.end);
+  if (loopHit !== undefined) {
+    return convertAssignToStringBuilder(source, loopHit.start, loopHit.end);
+  }
+  const site = findStringConcatSites(program).find((s) => offset >= s.start && offset <= s.end);
+  if (site === undefined) return null;
+  return applyStringConcatSite(source, program, site);
+}
+
+/** Rewrites every convertible string concat in the file. */
+export function convertAllStringConcats(source: string): { text: string; count: number } {
+  let text = source;
+  let count = 0;
+
+  for (;;) {
+    const program = parse(text).program;
+    const loops = findLoopStringConcats(program);
+    if (loops.length === 0) break;
+    const first = [...loops].sort((a, b) => b.start - a.start)[0];
+    const next = convertAssignToStringBuilder(text, first.start, first.end);
+    if (next === null || next === text) break;
+    text = next;
+    count++;
+  }
+
+  for (;;) {
+    const program = parse(text).program;
+    const sites = findStringConcatSites(program);
+    if (sites.length === 0) break;
+    const first = [...sites].sort((a, b) => b.start - a.start)[0];
+    const next = applyStringConcatSite(text, program, first);
+    if (next === text) break;
+    text = next;
+    count++;
+  }
+
+  return { text, count };
+}
+
+/** True when `offset` sits on a convertible string-concat site (for menu visibility). */
+export function canConvertStringConcatAt(source: string, offset: number): boolean {
+  const program = parse(source).program;
+  if (findLoopStringConcats(program).some((c) => offset >= c.start && offset <= c.end)) return true;
+  return findStringConcatSites(program).some((s) => offset >= s.start && offset <= s.end);
+}
+
+/** True when the file has at least one convertible string-concat site. */
+export function hasConvertibleStringConcats(source: string): boolean {
+  const program = parse(source).program;
+  return findLoopStringConcats(program).length > 0 || findStringConcatSites(program).length > 0;
+}
+
 /** Comments out all lines overlapping `[start, end)`. */
 export function commentOutSpan(source: string, start: number, end: number): string {
   const lineStart = source.lastIndexOf("\n", Math.max(0, start - 1)) + 1;

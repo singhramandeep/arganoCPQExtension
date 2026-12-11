@@ -3,6 +3,11 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.27 (2026-12-12)
+
+- **Convert to stringbuilder**: in a `.bml` editor, right-click a string `+` concatenation (assignment or `return`) for **Convert to stringbuilder**, or **Convert all string concatenations to stringbuilder** for the whole file. Menus hide when not applicable. Skips numeric `+` and existing `stringbuilder` / `sbappend` / `sbtostring` usage. Loop `string-concat-in-loop` quick fix still works via the same engine family.
+- **Oracle BML style topic**: added `resources/topics/19-oracle-bml-style.md` and glossary term **String builder**.
+
 ## 0.1.26 (2026-12-11)
 
 - **Explorer Data Tables**: the Argano CPQ side bar view is renamed **Explorer**. Under each Environment, a **Data Tables** group lists tables from `metadata/dataTables.json` (or a **Not fetched** leaf that runs **Fetch Data Tables Metadata**). Clicking a table opens a webview with schema stats and columns; row count loads on demand from CPQ.
