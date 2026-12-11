@@ -1,4 +1,4 @@
-import { assignedNames, readIdentifiers, walk } from "../analysis.ts";
+import { assignedNames, isAssignedBefore, readIdentifiers, walk } from "../analysis.ts";
 import type { Identifier } from "../ast.ts";
 import type { Diagnostic, Severity } from "../diagnostics.ts";
 import { NON_PARAMETER_NAMES } from "../meta.ts";
@@ -87,22 +87,41 @@ function commerceExtraAttributeRefs(ctx: ScriptContext): Identifier[] {
   return refs;
 }
 
+const USED_BEFORE_ASSIGNED = (name: string): string =>
+  `'${name}' is used before it is assigned; assign it above this use (for example ${name} = ""; before the if/for)`;
+
 /**
  * Names that are read but never assigned or passed in. Util scripts report them as errors (their scope is their parameters),
  * commerce scripts when a -meta.json exists (including writes and line.<attr> access for _t/_l or known attributes),
  * and files outside the library layout as warnings.
+ *
+ * A local counts as assigned for a read only when an assignment (or for-binding) appears above that read
+ * in an enclosing block — nested-only assignments do not cover uses outside that block.
  */
 export function undefinedVariableRule(ctx: ScriptContext): Diagnostic[] {
   const scope = checkScope(ctx);
   if (scope === null) return [];
-  const defined = new Set([...assignedNames(ctx.program), ...scope.parameters]);
+  const parameters = new Set(scope.parameters);
+  const assignedSomewhere = assignedNames(ctx.program);
   const reported = new Set<number>();
   const diags: Diagnostic[] = [];
 
   for (const id of readIdentifiers(ctx.program)) {
-    if (defined.has(id.name) || scope.attributes.has(id.name) || isImplicit(id.name)) continue;
+    if (scope.attributes.has(id.name) || isImplicit(id.name) || parameters.has(id.name)) continue;
+    if (isAssignedBefore(ctx.program, id.name, id.start)) continue;
     reported.add(id.start);
-    diags.push(undefinedDiagnostic(id, scope, ctx));
+    if (assignedSomewhere.has(id.name)) {
+      diags.push({
+        code: "undefined-variable",
+        severity: scope.severity,
+        message: USED_BEFORE_ASSIGNED(id.name),
+        start: id.start,
+        end: id.end,
+        data: { name: id.name, metadata: ctx.meta === null ? "missing" : "present", layout: ctx.kind ?? "outside" },
+      });
+    } else {
+      diags.push(undefinedDiagnostic(id, scope, ctx));
+    }
   }
 
   if (scope.code === "undefined-attribute") {

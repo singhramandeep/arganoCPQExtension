@@ -66,9 +66,16 @@ test("util scripts report undefined variables as errors", () => {
 });
 
 test("parameters, assignments, loop variables and underscore system variables are defined", () => {
-  const code = "for item in items {\n\ttotal = total2 + _system_quote;\n}\ntotal2 = 1;\nreturn total;\n";
+  const code = "total = 0;\ntotal2 = 1;\nfor item in items {\n\ttotal = total2 + _system_quote;\n}\nreturn total;\n";
   const meta = metaJson("calc", { parameters: [{ name: "items", type: "String[]" }] });
   assert.deepEqual(run({ path: utilPath("calc"), code, meta }), []);
+});
+
+test("locals assigned only inside a loop do not cover uses after the loop", () => {
+  const code = "for item in items {\n\ttotal = total2 + _system_quote;\n}\ntotal2 = 1;\nreturn total;\n";
+  const meta = metaJson("calc", { parameters: [{ name: "items", type: "String[]" }] });
+  const diags = run({ path: utilPath("calc"), code, meta }).filter((d) => d.code === "undefined-variable");
+  assert.deepEqual(diags.map((d) => d.data?.name).sort(), ["total", "total2"]);
 });
 
 test("without a meta file the header parameters count and a metadata hint is given", () => {
@@ -202,11 +209,14 @@ test("the redacted real export produces no error-level diagnostics", () => {
     }
   }
   // Genuine bugs in the customer's scripts that the extension is meant to catch: a loop variable
-  // typo (id_089), a URL variable that is never assigned (id_534) and a JSON variable never assigned (id_159).
+  // typo (id_089), a URL variable that is never assigned (id_534), a JSON variable never assigned (id_159),
+  // and locals used before / outside the scope of their first assignment (id_234, id_340).
   assert.deepEqual([...errors].sort(), [
     "id_022: undefined-variable id_089",
     "id_183: undefined-variable id_159",
     "id_188: undefined-variable id_159",
+    "id_378: undefined-variable id_234",
+    "id_477: undefined-variable id_340",
     "id_528: undefined-variable id_534",
   ]);
 });

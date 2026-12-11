@@ -11,6 +11,7 @@
 - **Customer**: a client of Argano. Has one or more **Environments**.
 - **Environment**: a CPQ site of a customer: name (DEV, TEST1), type (`non-prod` | `prod`), URL, username, password (in `SecretStorage`).
 - **Index root**: `<workspace>/<customer>/<environment name>/`, marked by `.bmlenv.json`. References never resolve across index roots.
+- **Data table**: a CPQ admin table (name, columns, keys/indexes) whose schema is cached per **Environment** in `metadata/dataTables.json` and used by `bmql` validation and hover. Avoid: datatable, DB table.
 
 ## Decisions
 

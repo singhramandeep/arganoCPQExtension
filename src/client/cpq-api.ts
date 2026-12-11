@@ -134,6 +134,38 @@ export async function fetchDataTableFields(
   return fetchAllPages((offset, limit) => fetchJsonPage(dataTableFieldsUrl(env.url, tableName, offset, limit), headers, signal));
 }
 
+/** Row-count probe: one row from adminCustom{TableName} with totalResults. */
+export function dataTableRowCountUrl(baseUrl: string, tableName: string): string {
+  const base = baseUrl.replace(/\/+$/, "");
+  return `${base}/rest/v19/adminCustom${encodeURIComponent(tableName)}?limit=1&totalResults=true`;
+}
+
+export function parseDataTableRowCount(raw: unknown): number | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const total = (raw as { totalResults?: unknown }).totalResults;
+  return typeof total === "number" && Number.isFinite(total) ? total : null;
+}
+
+export async function fetchDataTableRowCount(
+  env: { url: string; username: string },
+  password: string,
+  tableName: string,
+  signal?: AbortSignal,
+): Promise<number> {
+  const url = dataTableRowCountUrl(env.url, tableName);
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" },
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);
+  }
+  const count = parseDataTableRowCount(await response.json());
+  if (count === null) throw new Error(`CPQ API response for ${url} did not include a numeric totalResults`);
+  return count;
+}
+
 /** Posts a zip of BML/meta files to an adminMeta action and returns the zip of log files the server sends back. */
 export async function postAdminMetaAction(
   action: AdminMetaAction,

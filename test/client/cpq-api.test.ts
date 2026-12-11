@@ -7,8 +7,10 @@ import {
   basicAuthHeader,
   commerceAttributesUrl,
   dataTableFieldsUrl,
+  dataTableRowCountUrl,
   dataTablesUrl,
   fetchAllPages,
+  parseDataTableRowCount,
 } from "../../src/client/cpq-api.ts";
 
 test("adminMetaActionUrl builds validate, forceSave and forceDeploy endpoints under /rest/v19/adminMeta/actions", () => {
@@ -66,4 +68,23 @@ test("dataTablesUrl and dataTableFieldsUrl build the v19 datatables endpoints wi
     dataTableFieldsUrl("https://site.bigmachines.com/", "Pricing Lookup", 0, 1000),
     "https://site.bigmachines.com/rest/v19/datatables/Pricing%20Lookup/fields?offset=0&limit=1000",
   );
+});
+
+test("dataTableRowCountUrl builds adminCustom with limit=1 and totalResults", () => {
+  assert.equal(
+    dataTableRowCountUrl("https://site.bigmachines.com/", "Pricing_Lookup"),
+    "https://site.bigmachines.com/rest/v19/adminCustomPricing_Lookup?limit=1&totalResults=true",
+  );
+  assert.equal(
+    dataTableRowCountUrl("https://site.bigmachines.com", "A B"),
+    "https://site.bigmachines.com/rest/v19/adminCustomA%20B?limit=1&totalResults=true",
+  );
+});
+
+test("parseDataTableRowCount reads totalResults from a CPQ page response", () => {
+  assert.equal(parseDataTableRowCount({ totalResults: 42, items: [], limit: 1 }), 42);
+  assert.equal(parseDataTableRowCount({ totalResults: 0 }), 0);
+  assert.equal(parseDataTableRowCount({}), null);
+  assert.equal(parseDataTableRowCount(null), null);
+  assert.equal(parseDataTableRowCount({ totalResults: "nope" }), null);
 });

@@ -3,6 +3,11 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.26 (2026-12-11)
+
+- **Explorer Data Tables**: the Argano CPQ side bar view is renamed **Explorer**. Under each Environment, a **Data Tables** group lists tables from `metadata/dataTables.json` (or a **Not fetched** leaf that runs **Fetch Data Tables Metadata**). Clicking a table opens a webview with schema stats and columns; row count loads on demand from CPQ.
+- **Assign-before-use diagnostics**: locals that are assigned only later (or only inside a nested block) report `undefined-variable` as used before assigned. AI instructions remind agents to declare and assign locals above first use.
+
 ## 0.1.25 (2026-12-11)
 
 - **Language status**: a script inside a customer environment shows `Customer / Environment` next to the BML language label, with `(PROD)` on production. Clicking it opens **Manage Customer Environments**. A loose `.bml` file shows **Move to CPQ library**, and opening it asks once per window to move it into an existing Util or Commerce library.

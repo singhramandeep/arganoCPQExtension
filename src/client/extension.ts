@@ -11,6 +11,8 @@ import { manageEnvironments } from "./commands/environments.ts";
 import { fetchCommerceAttributesCommand } from "./commands/fetch-attributes.ts";
 import { fetchDataTablesCommand } from "./commands/fetch-data-tables.ts";
 import { moveToCpqLibraryCommand } from "./commands/move-library.ts";
+import { openDataTableCommand } from "./commands/open-data-table.ts";
+import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { openUserGuide } from "./commands/guide.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
 import { newLibrary } from "./commands/new-library.ts";
@@ -18,6 +20,7 @@ import { prePublishCheckCommand } from "./commands/pre-publish.ts";
 import { insertExample, searchDocs } from "./commands/resources.ts";
 import { publishBmlCommand } from "./commands/publish.ts";
 import { SHOW_VALIDATION_OUTPUT_CMD, validateAllDirtyCommand, validateBmlCommand, ValidationStatusBar } from "./commands/validate.ts";
+import type { SelectedEnvironment } from "./commands/download.ts";
 import { EnvironmentService, registerEnvironmentStatusBar } from "./environment-service.ts";
 import { registerLanguageStatus } from "./language-status-item.ts";
 import { ValidationTracker } from "./validation-tracker.ts";
@@ -83,7 +86,11 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.manageEnvironments", () => manageEnvironments(context, environments, output)),
     vscode.commands.registerCommand("argano.bml.downloadEnvironment", () => downloadEnvironmentCode(environments, output, undefined, validationTracker)),
     vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", () => fetchCommerceAttributesCommand(environments, output)),
-    vscode.commands.registerCommand("argano.bml.fetchDataTables", () => fetchDataTablesCommand(environments, output)),
+    vscode.commands.registerCommand("argano.bml.fetchDataTables", async (preselected?: SelectedEnvironment) => {
+      await fetchDataTablesCommand(environments, output, preselected);
+      treeProvider.refresh();
+    }),
+    vscode.commands.registerCommand("argano.bml.openDataTable", (args: OpenDataTableArgs) => openDataTableCommand(environments, output, args)),
     vscode.commands.registerCommand("argano.bml.moveToLibrary", (uri?: vscode.Uri) => moveToCpqLibraryCommand(environments, output, uri)),
     vscode.commands.registerCommand("argano.bml.analyzeCode", () => analyzeCodeCommand(environments, output)),
     vscode.commands.registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),

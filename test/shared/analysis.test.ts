@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse } from "../../src/shared/parser.ts";
-import { assignedNames, directCalls, libraryCalls, readIdentifiers } from "../../src/shared/analysis.ts";
+import { assignedNames, directCalls, isAssignedBefore, libraryCalls, readIdentifiers } from "../../src/shared/analysis.ts";
 
 const prog = (src: string) => parse(src).program;
 
@@ -27,6 +27,15 @@ test("directCalls lists built-in style calls with argument counts", () => {
 test("assignedNames includes assignment targets and loop variables, not indexed targets", () => {
   const names = assignedNames(prog("a = 1; for r in rows { b = r; } c[0] = 2; d.e = 3;"));
   assert.deepEqual([...names].sort(), ["a", "b", "r"]);
+});
+
+test("isAssignedBefore requires an assignment above the read in an enclosing scope", () => {
+  const src = "a = 1; if (a) { b = 2; c = b; } d = b;";
+  const program = prog(src);
+  assert.equal(isAssignedBefore(program, "a", src.indexOf("if")), true);
+  assert.equal(isAssignedBefore(program, "b", src.indexOf("c = b") + 4), true);
+  assert.equal(isAssignedBefore(program, "b", src.indexOf("d = b") + 4), false);
+  assert.equal(isAssignedBefore(program, "x", src.indexOf("a =")), false);
 });
 
 test("readIdentifiers excludes assignment targets, callees, members' properties and library prefixes", () => {

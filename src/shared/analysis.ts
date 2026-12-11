@@ -118,6 +118,52 @@ export function assignedNames(program: Program): Set<string> {
   return names;
 }
 
+interface NameBinding {
+  name: string;
+  /** Offset from which the name is available (must be strictly before a read). */
+  start: number;
+  scopeStart: number;
+  scopeEnd: number;
+}
+
+function blockRanges(program: Program): { start: number; end: number }[] {
+  const blocks: { start: number; end: number }[] = [];
+  walk(program, (node) => {
+    if (node.kind === "Block") blocks.push({ start: node.start, end: node.end });
+  });
+  return blocks;
+}
+
+function innermostBlock(blocks: { start: number; end: number }[], pos: number): { start: number; end: number } | null {
+  let best: { start: number; end: number } | null = null;
+  for (const b of blocks) {
+    if (b.start <= pos && pos < b.end && (best === null || b.start >= best.start)) best = b;
+  }
+  return best;
+}
+
+function nameBindings(program: Program): NameBinding[] {
+  const blocks = blockRanges(program);
+  const out: NameBinding[] = [];
+  walk(program, (node) => {
+    if (node.kind === "Assign" && node.target.kind === "Identifier") {
+      const scope = innermostBlock(blocks, node.start) ?? { start: program.start, end: program.end };
+      out.push({ name: node.target.name, start: node.target.start, scopeStart: scope.start, scopeEnd: scope.end });
+    }
+    if (node.kind === "For" && node.variable.name !== "") {
+      out.push({ name: node.variable.name, start: node.variable.start, scopeStart: node.body.start, scopeEnd: node.body.end });
+    }
+  });
+  return out;
+}
+
+/** True when `name` is assigned (or bound by `for`) in an enclosing scope strictly before `offset`. */
+export function isAssignedBefore(program: Program, name: string, offset: number): boolean {
+  return nameBindings(program).some(
+    (b) => b.name === name && b.start < offset && b.scopeStart <= offset && offset < b.scopeEnd,
+  );
+}
+
 /** Identifier nodes that are read as variables (not assigned, not called, not a member property or library prefix). */
 export function readIdentifiers(program: Program): Identifier[] {
   const reads: Identifier[] = [];
