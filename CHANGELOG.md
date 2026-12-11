@@ -3,6 +3,74 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.25 (2026-12-11)
+
+- **Language status**: a script inside a customer environment shows `Customer / Environment` next to the BML language label, with `(PROD)` on production. Clicking it opens **Manage Customer Environments**. A loose `.bml` file shows **Move to CPQ library**, and opening it asks once per window to move it into an existing Util or Commerce library.
+- **Argano CPQ activity bar**: the Libraries tree moves out of the Explorer onto its own activity-bar icon. With no customers configured, the view offers **Manage Customer Environments**.
+- **JSON schema**: `*-meta.json` and `.bmlenv.json` report missing required fields in the editor. Extra fields stay allowed.
+
+## 0.1.24 (2026-12-10)
+
+- **Fix missing `_`-prefixed CPQ attributes in metadata generation**: `collectCommerceAttributeNames` (`src/shared/meta-actions.ts`) no longer skips underscore-prefixed standard CPQ attributes (such as `_document_number`, `_part_number`, `_price_list_price_each`, `_transaction_customer_id`) when they are present in `attributes.json`.
+
+## 0.1.23 (2026-12-10)
+
+- **Commerce library `_c` suffix enforcement**: `BML: New Library` and `BML: Move to CPQ Library` automatically append `_c` to Commerce library variable names if missing (e.g. `hello` → `hello_c`), matching Oracle CPQ server validation rules.
+- **Commerce process tags & default selection**: In **Manage Customer Environments**, each commerce process can now be tagged with a friendly name (defaulting to `Default` for `oraclecpqo`, `New One` for clones, or custom names like `Division B`) and marked as the environment's **Default** process.
+- **Complete `-meta.json` generation & right-click Regenerate Metadata**:
+  - `buildMetadata`, `syncMetaText`, and `Move to CPQ Library` now scan reads, writes, and `line.<attr>` member accesses against `attributes.json` so `mainDocAttributes` and `subDocAttributes` are populated immediately.
+  - Added **BML: Regenerate Metadata File** to Explorer and Editor right-click menus for `.bml` files to refresh `-meta.json` while preserving manual `name`, `description`, `returnType`, and parameter types.
+- **AI instructions for CPQ directory layout**: Updated `resources/ai/bml.instructions.md` so AI assistants always create new `.bml` files inside the proper `<customer>/<environment>/` Util or Commerce (`_c`) library folder with a complete companion `-meta.json`.
+- **Guide & walkthrough fixes**: Fixed the `Ctrl+Alt+V` shortcut and command names in `resources/guide/user-guide.md`, and fixed the User Guide link in `resources/walkthrough/03-first-script.md`.
+
+## 0.1.22 (2026-12-10)
+
+- **All 7 Editor Features from TODO**:
+  - **Document Symbols** (`documentSymbolProvider`): Outline view & breadcrumbs for parameters, assigned variables, and `util.`/`commerce.` library calls.
+  - **Folding Ranges** (`foldingRangeProvider`): fold `{ ... }` blocks, multi-line `/* ... */` comments, and `// region` / `// endregion` sections.
+  - **Semantic Tokens** (`semanticTokensProvider`): distinct highlighting for parameters, `_system_*` variables, `_t`/`_l` commerce attributes, and deprecated built-in functions.
+  - **Call Hierarchy** (`callHierarchyProvider`): incoming ("who calls this script?") and outgoing ("what does this script call?") call trees.
+  - **CodeLens** (`codeLensProvider`): clickable `N references` and `Edit metadata` links on line 0 of library scripts alongside CPQ validation status.
+  - **Sidebar Tree View (`Argano BML`)**: Explorer tree listing Customers → Environments → Util & Commerce Libraries with click-to-open and refresh (`BML: Refresh Argano BML Explorer`).
+  - **Get Started Walkthrough**: interactive 3-step Welcome page walkthrough (`Get Started with Oracle CPQ BML`).
+
+## 0.1.21 (2026-12-10)
+
+- **Fix `string-concat-in-loop` false positive on numeric counters**: `findLoopStringConcats` now ignores numeric increments and totals inside loops (e.g., `selectedLineCount = selectedLineCount + 1;` or variables initialized to numbers like `0` / `0.0`).
+
+## 0.1.20 (2026-12-10)
+
+- **Move loose `.bml` files to CPQ Library (`BML: Move to CPQ Library`)**: checks whether a new/loose `.bml` file uses any commerce attributes from `metadata/<process>/attributes.json` (Commerce library under `transaction`) or not (Util library), and offers a right-click action in Explorer/Editor plus a top-of-file CodeLens (`Move to CPQ Library (start baselining)`). Moves the `.bml` (and `-meta.json`, generating one if missing) into the CPQ library layout so validation and dirty-flag baselining work immediately.
+
+## 0.1.19 (2026-12-10)
+
+- **Unindexed `WHERE` column warning**: `bmqlSchemaRule` now warns (`unindexed-where-column`) when a `bmql("...")` `WHERE` clause filters on a column that is neither indexed nor a key in `metadata/dataTables.json`.
+
+## 0.1.18 (2026-12-10)
+
+- **Cleaner `bmql()` autocomplete & richer hover**: removed `editor.quickSuggestions.strings` default so BML snippets no longer appear inside `bmql("...")` queries (space and comma still trigger table/column suggestions automatically). Column hover now always shows explicit **Key: Yes/No** and **Indexed: Yes/No**, and data table hover now shows **State** (Live/Standard, Deployed/Has undeployed changes), **Deployed** date, and **Last Modified** date from `metadata/dataTables.json`.
+
+## 0.1.17 (2026-12-10)
+
+- **Instant `bmql()` autocomplete while typing**: added space and comma trigger characters plus `[bml]` `editor.quickSuggestions.strings: "on"` so table names after `FROM` and column names in `SELECT`/`WHERE` pop up automatically inside `bmql("...")` strings without pressing `Ctrl+Space`. Also falls back to the workspace's `dataTables.json` for scratch `.bml` files outside an environment folder.
+
+## 0.1.16 (2026-12-10)
+
+- **Fetch Data Tables Metadata (`BML: Fetch Data Tables Metadata`)**: downloads all Oracle CPQ data tables (`GET /rest/v19/datatables`) and their column schemas including `key` and `index` flags (`GET /rest/v19/datatables/{tableName}/fields`) into `<customer>/<environment>/metadata/dataTables.json`. Also available as a **Fetch data tables** button in **BML: Manage Customer Environments**.
+- **BMQL autocomplete, hover & schema validation**: inside static `bmql("...")` queries, suggests real table names after `FROM` and real column names (with type, `Key`, and `Indexed` badges) in `SELECT`/`WHERE`/`ORDER BY`; shows table and column metadata on hover; and warns on unknown tables or columns when `metadata/dataTables.json` is present (`argano.bml.diagnostics.bmqlSchema`, on by default).
+- **AI instructions**: updated `bml.instructions.md` so AI assistants check `metadata/dataTables.json` before writing `bmql()` queries.
+
+## 0.1.15 (2026-12-09)
+
+- **Save to CPQ Server (`BML: Save to CPQ Server`)**: posts the current `.bml` and its `-meta.json` to CPQ's `forceSave` endpoint (same as `cpq-toolkit push --no-test`). Shows the result like Validate and marks the file clean on success.
+- **Deploy to CPQ Server (`BML: Deploy to CPQ Server`)**: same upload to `forceDeploy` (same as `cpq-toolkit push --no-test -d`). Asks for confirmation before deploying.
+- **Guardrails**: `prod` environments are blocked unless `argano.bml.publish.allowProd` is turned on, and each allowed prod publish is confirmed. Modified or failed files ask **Validate First** or **Continue Anyway** before publishing.
+- **Shared server flow**: Validate, Save and Deploy use one upload and log path, so their results, Problems entries and status bar look the same.
+
+## 0.1.14 (2026-12-09)
+
+- **Undeclared commerce attribute warnings on by default**: `argano.bml.diagnostics.commerceUndefinedAttributes` now defaults to `true`, warning whenever a commerce script with an existing `-meta.json` reads, writes, or accesses (`line.<attr>`) a transaction (`_t`) or transaction line (`_l`) attribute not listed in `mainDocAttributes` / `subDocAttributes`.
+
 ## 0.1.13 (2026-12-09)
 
 - **Batch Validation (`BML: Validate All Modified Files`)**: validates every modified (`●`) or previously failed (`✗`) `.bml` file tracked in the workspace against its CPQ server in one pass, updating diagnostics, badges, and CodeLens.

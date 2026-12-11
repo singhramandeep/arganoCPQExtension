@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import type { ProcessAttributesFile } from "../../shared/attributes.ts";
-import { addAttributeToMetaText, addLibraryToMetaText, addParameterToMetaText, buildMetadata, syncMetaText } from "../../shared/meta-actions.ts";
+import { addAttributeToMetaText, addLibraryToMetaText, addParameterToMetaText, buildMetadata, regenerateMetaText, syncMetaText } from "../../shared/meta-actions.ts";
 import type { AttributeList, KnownCommerceAttributes } from "../../shared/meta-actions.ts";
 import { parseMeta, serializeMeta } from "../../shared/meta.ts";
 import { classifyScriptFile, environmentRoot } from "../../shared/pathing.ts";
@@ -41,8 +41,14 @@ async function editMeta(codePath: string, transform: Transform, output: vscode.O
   }
 }
 
-async function generateMetadata(path: string | undefined, output: vscode.OutputChannel): Promise<void> {
-  const codePath = path ?? activeScriptPath();
+function resolveCodePath(target?: vscode.Uri | string): string | undefined {
+  if (typeof target === "string") return target;
+  if (target !== undefined) return target.fsPath.endsWith("-meta.json") ? target.fsPath.replace(/-meta\.json$/, ".bml") : target.fsPath;
+  return activeScriptPath();
+}
+
+async function generateMetadata(target: vscode.Uri | string | undefined, output: vscode.OutputChannel): Promise<void> {
+  const codePath = resolveCodePath(target);
   const classified = codePath === undefined ? null : classifyScriptFile(codePath);
   if (codePath === undefined || classified === null) {
     void vscode.window.showErrorMessage("Open a script inside developerTools/bmlLibrary/<name>/ or a commerce libraries/<name>/ folder first.");
@@ -50,17 +56,41 @@ async function generateMetadata(path: string | undefined, output: vscode.OutputC
   }
   const metaPath = metaPathOf(codePath);
   if (await fileExists(vscode.Uri.file(metaPath))) {
-    void vscode.window.showInformationMessage("This script already has a metadata file.");
+    void vscode.window.showInformationMessage("This script already has a metadata file. Use 'BML: Regenerate Metadata File' to update it.");
     return;
   }
   try {
     const source = (await vscode.workspace.openTextDocument(vscode.Uri.file(codePath))).getText();
-    const meta = buildMetadata({ kind: classified.location.kind, variableName: classified.location.varName, source });
+    const knownAttributes = await loadKnownCommerceAttributes(codePath, classified.location.process);
+    const meta = buildMetadata({ kind: classified.location.kind, variableName: classified.location.varName, source, knownAttributes });
     await writeTextFile(metaPath, serializeMeta(meta));
     void vscode.window.showInformationMessage("Metadata generated. Check the parameters and return type with 'BML: Edit Metadata'.");
   } catch (error) {
     log(output, `Could not generate ${metaPath}`, error);
     void vscode.window.showErrorMessage(`Could not generate the metadata file: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function regenerateMetadata(target: vscode.Uri | string | undefined, output: vscode.OutputChannel): Promise<void> {
+  const codePath = resolveCodePath(target);
+  const classified = codePath === undefined ? null : classifyScriptFile(codePath);
+  if (codePath === undefined || classified === null) {
+    void vscode.window.showErrorMessage("Select a .bml script inside developerTools/bmlLibrary/<name>/ or a commerce libraries/<name>/ folder first.");
+    return;
+  }
+  const metaPath = metaPathOf(codePath);
+  try {
+    const source = (await vscode.workspace.openTextDocument(vscode.Uri.file(codePath))).getText();
+    const existing = await readTextFile(metaPath);
+    const knownAttributes = await loadKnownCommerceAttributes(codePath, classified.location.process);
+    const updated = regenerateMetaText(existing, source, classified.location.kind, classified.location.varName, knownAttributes);
+    if (existing === null) await writeTextFile(metaPath, updated);
+    else if (updated !== existing) await replaceTextFile(metaPath, updated);
+    log(output, `Regenerated metadata for ${codePath}`);
+    void vscode.window.showInformationMessage("Metadata regenerated from script and attributes.");
+  } catch (error) {
+    log(output, `Could not regenerate ${metaPath}`, error);
+    void vscode.window.showErrorMessage(`Could not regenerate the metadata file: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -125,7 +155,8 @@ export function registerMetaCommands(context: vscode.ExtensionContext, output: v
   const register = (id: string, run: (...args: never[]) => unknown): void => {
     context.subscriptions.push(vscode.commands.registerCommand(id, run));
   };
-  register(COMMANDS.generateMetadata, (path?: string) => generateMetadata(path, output));
+  register(COMMANDS.generateMetadata, (target?: vscode.Uri | string) => generateMetadata(target, output));
+  register("argano.bml.regenerateMetadata", (target?: vscode.Uri | string) => regenerateMetadata(target, output));
   register(COMMANDS.addLibraryToMeta, (path: string, library: string) => editMeta(path, (t) => addLibraryToMetaText(t, library), output));
   register(COMMANDS.addAttributeToMeta, (path: string, name: string, list: AttributeList) => editMeta(path, (t) => addAttributeToMetaText(t, name, list), output));
   register(COMMANDS.addParameterToMeta, (path: string, name: string) => editMeta(path, (t) => addParameterToMetaText(t, name), output));

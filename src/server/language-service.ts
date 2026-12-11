@@ -3,14 +3,22 @@
 import type { Catalog } from "../shared/catalog.ts";
 import type { Diagnostic } from "../shared/diagnostics.ts";
 import { diagnose } from "../shared/diagnostics-engine.ts";
+import { incomingCallsFor, outgoingCallsFor, prepareCallHierarchyAt } from "../shared/features/call-hierarchy.ts";
+import type { BmlCallHierarchyItem, BmlIncomingCall, BmlOutgoingCall } from "../shared/features/call-hierarchy.ts";
 import { completionsAt } from "../shared/features/completion.ts";
 import type { CompletionEntry } from "../shared/features/completion.ts";
+import { documentSymbolsOf } from "../shared/features/document-symbols.ts";
+import type { BmlDocumentSymbol } from "../shared/features/document-symbols.ts";
+import { foldingRangesOf } from "../shared/features/folding.ts";
+import type { BmlFoldingRange } from "../shared/features/folding.ts";
 import { hoverAt } from "../shared/features/hover.ts";
 import { inlayHintsIn } from "../shared/features/inlay-hints.ts";
 import type { InlayHint } from "../shared/features/inlay-hints.ts";
 import type { Hover } from "../shared/features/hover.ts";
 import { definitionAt, prepareRename, referencesAt, renameAt } from "../shared/features/navigation.ts";
 import type { Location, RenameTarget, TextEdit } from "../shared/features/navigation.ts";
+import { semanticTokensOf } from "../shared/features/semantic-tokens.ts";
+import type { BmlSemanticToken } from "../shared/features/semantic-tokens.ts";
 import { signatureHelpAt } from "../shared/features/signature-help.ts";
 import type { SignatureHelp } from "../shared/features/signature-help.ts";
 import { formatBml } from "../shared/formatter.ts";
@@ -84,5 +92,38 @@ export class LanguageService {
     if (text === undefined) return null;
     const formatted = formatBml(text);
     return formatted === text ? null : formatted;
+  }
+
+  documentSymbols(path: string): BmlDocumentSymbol[] {
+    const ctx = this.context(path);
+    return ctx === undefined ? [] : documentSymbolsOf(ctx);
+  }
+
+  foldingRanges(path: string): BmlFoldingRange[] {
+    const ctx = this.context(path);
+    return ctx === undefined ? [] : foldingRangesOf(ctx);
+  }
+
+  semanticTokens(path: string): BmlSemanticToken[] {
+    const ctx = this.context(path);
+    return ctx === undefined ? [] : semanticTokensOf(ctx);
+  }
+
+  prepareCallHierarchy(path: string, offset: number): BmlCallHierarchyItem | null {
+    const ctx = this.context(path);
+    return ctx === undefined ? null : prepareCallHierarchyAt(ctx, offset);
+  }
+
+  incomingCalls(item: BmlCallHierarchyItem): BmlIncomingCall[] {
+    return incomingCallsFor(this.index, item);
+  }
+
+  outgoingCalls(item: BmlCallHierarchyItem): BmlOutgoingCall[] {
+    return outgoingCallsFor(this.index, item);
+  }
+
+  referenceCount(path: string): number | null {
+    const entry = this.index.entry(path);
+    return entry === undefined ? null : this.index.referencesTo(entry).length;
   }
 }

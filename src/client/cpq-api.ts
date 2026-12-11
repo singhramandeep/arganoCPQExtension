@@ -4,8 +4,15 @@ export function adminMetaUrl(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, "")}/rest/v19/adminMeta`;
 }
 
+/** The adminMeta actions that take a zip upload and return a zip of log files. */
+export type AdminMetaAction = "validate" | "forceSave" | "forceDeploy";
+
+export function adminMetaActionUrl(baseUrl: string, action: AdminMetaAction): string {
+  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/adminMeta/actions/${action}`;
+}
+
 export function adminMetaValidateUrl(baseUrl: string): string {
-  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/adminMeta/actions/validate`;
+  return adminMetaActionUrl(baseUrl, "validate");
 }
 
 export function basicAuthHeader(username: string, password: string): string {
@@ -87,17 +94,59 @@ export async function fetchCommerceAttributes(
   });
 }
 
-export async function validateAdminMeta(
+export function dataTablesUrl(baseUrl: string, offset: number, limit: number): string {
+  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/datatables?offset=${offset}&limit=${limit}`;
+}
+
+export function dataTableFieldsUrl(baseUrl: string, tableName: string, offset: number, limit: number): string {
+  const base = baseUrl.replace(/\/+$/, "");
+  return `${base}/rest/v19/datatables/${encodeURIComponent(tableName)}/fields?offset=${offset}&limit=${limit}`;
+}
+
+async function fetchJsonPage(
+  url: string,
+  headers: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<PaginatedResponse> {
+  const response = await fetch(url, { method: "GET", headers, signal });
+  if (!response.ok) {
+    throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);
+  }
+  return (await response.json()) as PaginatedResponse;
+}
+
+export async function fetchDataTables(
+  env: { url: string; username: string },
+  password: string,
+  signal?: AbortSignal,
+): Promise<unknown[]> {
+  const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
+  return fetchAllPages((offset, limit) => fetchJsonPage(dataTablesUrl(env.url, offset, limit), headers, signal));
+}
+
+export async function fetchDataTableFields(
+  env: { url: string; username: string },
+  password: string,
+  tableName: string,
+  signal?: AbortSignal,
+): Promise<unknown[]> {
+  const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
+  return fetchAllPages((offset, limit) => fetchJsonPage(dataTableFieldsUrl(env.url, tableName, offset, limit), headers, signal));
+}
+
+/** Posts a zip of BML/meta files to an adminMeta action and returns the zip of log files the server sends back. */
+export async function postAdminMetaAction(
+  action: AdminMetaAction,
   env: { url: string; username: string },
   password: string,
   zipBytes: Uint8Array,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const url = adminMetaValidateUrl(env.url);
+  const url = adminMetaActionUrl(env.url, action);
   const form = new FormData();
   const copy = new Uint8Array(zipBytes.byteLength);
   copy.set(zipBytes);
-  form.append("file", new Blob([copy], { type: "application/zip" }), "validate.zip");
+  form.append("file", new Blob([copy], { type: "application/zip" }), `${action}.zip`);
 
   const response = await fetch(url, {
     method: "POST",
@@ -110,7 +159,8 @@ export async function validateAdminMeta(
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
-    throw new Error(`CPQ validate API returned HTTP ${response.status} ${response.statusText}${detail ? `: ${detail.slice(0, 300)}` : ""}`);
+    throw new Error(`CPQ ${action} API returned HTTP ${response.status} ${response.statusText}${detail ? `: ${detail.slice(0, 300)}` : ""}`);
   }
   return new Uint8Array(await response.arrayBuffer());
 }
+

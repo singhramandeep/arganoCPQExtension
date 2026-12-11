@@ -11,9 +11,10 @@ import { environmentsHtml } from "../webviews/environments-html.ts";
 import { analyzeCodeCommand } from "./analyze-code.ts";
 import { downloadEnvironmentCode } from "./download.ts";
 import { fetchCommerceAttributesCommand } from "./fetch-attributes.ts";
+import { fetchDataTablesCommand } from "./fetch-data-tables.ts";
 
 interface Message {
-  type: "saveEnvironment" | "deleteEnvironment" | "addCustomer" | "deleteCustomer" | "createFolder" | "downloadEnvironment" | "fetchAttributes" | "analyzeCode";
+  type: "saveEnvironment" | "deleteEnvironment" | "addCustomer" | "deleteCustomer" | "createFolder" | "downloadEnvironment" | "fetchAttributes" | "fetchDataTables" | "analyzeCode";
   customer?: string;
   name?: string;
   environment?: Partial<Environment>;
@@ -108,6 +109,11 @@ class EnvironmentsPanel {
       case "fetchAttributes": {
         const env = customer?.environments.find((e) => e.name === message.environment?.name);
         if (customer !== undefined && env !== undefined) await fetchCommerceAttributesCommand(this.service, this.output, { customer: customer.name, environment: env });
+        return;
+      }
+      case "fetchDataTables": {
+        const env = customer?.environments.find((e) => e.name === message.environment?.name);
+        if (customer !== undefined && env !== undefined) await fetchDataTablesCommand(this.service, this.output, { customer: customer.name, environment: env });
         return;
       }
       case "analyzeCode": {

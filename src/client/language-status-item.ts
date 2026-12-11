@@ -1,0 +1,69 @@
+// Language status next to the BML label, plus a one-time prompt for a loose script.
+
+import * as vscode from "vscode";
+import { languageStatusFor, MOVE_TO_LIBRARY_COMMAND } from "../shared/language-status.ts";
+import type { LanguageStatusInput } from "../shared/language-status.ts";
+import { classifyScriptFile } from "../shared/pathing.ts";
+import type { EnvironmentService } from "./environment-service.ts";
+
+const MOVE_BUTTON = "Move to CPQ Library";
+
+function statusInput(path: string, service: EnvironmentService): LanguageStatusInput {
+  if (classifyScriptFile(path) === null) return { placement: "loose" };
+  const detected = service.detect(path);
+  if (detected === null) return { placement: "script", customer: "CPQ", environment: "not configured", prod: false };
+  return {
+    placement: "script",
+    customer: detected.customer.name,
+    environment: detected.environment.name,
+    prod: detected.environment.type === "prod",
+  };
+}
+
+function severityFor(input: LanguageStatusInput): vscode.LanguageStatusSeverity {
+  if (input.placement === "loose") return vscode.LanguageStatusSeverity.Warning;
+  return input.prod ? vscode.LanguageStatusSeverity.Error : vscode.LanguageStatusSeverity.Information;
+}
+
+async function promptLooseScript(path: string, uri: vscode.Uri, prompted: Set<string>): Promise<void> {
+  if (prompted.has(path)) return;
+  prompted.add(path);
+  const choice = await vscode.window.showWarningMessage(
+    "This BML file is outside a Util library or Commerce library. Move it into an existing customer environment.",
+    { modal: true },
+    MOVE_BUTTON,
+  );
+  if (choice === MOVE_BUTTON) await vscode.commands.executeCommand(MOVE_TO_LIBRARY_COMMAND, uri);
+}
+
+function applyStatus(item: vscode.LanguageStatusItem, editor: vscode.TextEditor, service: EnvironmentService, prompted: Set<string>): void {
+  const input = statusInput(editor.document.uri.fsPath, service);
+  const status = languageStatusFor(input);
+  item.text = status.text;
+  item.severity = severityFor(input);
+  item.command = {
+    title: status.text,
+    command: status.command,
+    arguments: input.placement === "loose" ? [editor.document.uri] : [],
+  };
+  if (input.placement === "loose" && editor.document.uri.scheme === "file") void promptLooseScript(editor.document.uri.fsPath, editor.document.uri, prompted);
+}
+
+export function registerLanguageStatus(context: vscode.ExtensionContext, service: EnvironmentService): void {
+  const item = vscode.languages.createLanguageStatusItem("argano.bml.place", { language: "bml" });
+  item.name = "Argano BML";
+  const prompted = new Set<string>();
+  const refresh = (): void => {
+    const editor = vscode.window.activeTextEditor;
+    if (editor === undefined || editor.document.languageId !== "bml") return;
+    applyStatus(item, editor, service, prompted);
+  };
+  context.subscriptions.push(
+    item,
+    vscode.window.onDidChangeActiveTextEditor(refresh),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("argano.bml.customers")) refresh();
+    }),
+  );
+  refresh();
+}

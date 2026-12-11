@@ -2,20 +2,25 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   CodeActionKind,
   DidChangeConfigurationNotification,
   ErrorCodes,
+  FoldingRangeKind,
   ProposedFeatures,
   ResponseError,
+  SymbolKind,
   TextDocumentSyncKind,
   TextDocuments,
   createConnection,
 } from "vscode-languageserver/node";
-import type { CodeAction, InitializeParams, InitializeResult } from "vscode-languageserver/node";
+import type { CallHierarchyItem, CodeAction, DocumentSymbol, InitializeParams, InitializeResult } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { createCatalog } from "../shared/catalog.ts";
 import type { RawCatalog } from "../shared/catalog.ts";
+import type { BmlCallHierarchyItem } from "../shared/features/call-hierarchy.ts";
+import { SEMANTIC_TOKEN_MODIFIERS, SEMANTIC_TOKEN_TYPES, semanticTokenEncoding } from "../shared/features/semantic-tokens.ts";
 import { readDiagnosticOptions } from "../shared/options.ts";
 import { quickFixesFor } from "../shared/quick-fixes.ts";
 import { fromLspDiagnostic, toCompletionItem, toLspDiagnostic, toLspInlayHint, toLspLocation, toLspSignatureHelp, toRange, uriToPath } from "./convert.ts";
@@ -75,7 +80,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
   return {
     capabilities: {
       textDocumentSync: TextDocumentSyncKind.Incremental,
-      completionProvider: { triggerCharacters: ["."], resolveProvider: false },
+      completionProvider: { triggerCharacters: [".", " ", ","], resolveProvider: false },
       hoverProvider: true,
       signatureHelpProvider: { triggerCharacters: ["(", ","] },
       definitionProvider: true,
@@ -83,6 +88,14 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       renameProvider: { prepareProvider: true },
       documentFormattingProvider: true,
       inlayHintProvider: true,
+      documentSymbolProvider: true,
+      foldingRangeProvider: true,
+      callHierarchyProvider: true,
+      codeLensProvider: { resolveProvider: false },
+      semanticTokensProvider: {
+        legend: { tokenTypes: [...SEMANTIC_TOKEN_TYPES], tokenModifiers: [...SEMANTIC_TOKEN_MODIFIERS] },
+        full: true,
+      },
       codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
     },
   };
@@ -189,6 +202,119 @@ connection.onCodeAction((params) =>
       })),
     ),
   ),
+);
+
+function toCallHierarchyItem(item: BmlCallHierarchyItem): CallHierarchyItem {
+  const zeroRange = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+  return {
+    name: item.name,
+    kind: SymbolKind.Function,
+    detail: item.detail,
+    uri: pathToFileURL(item.path).toString(),
+    range: zeroRange,
+    selectionRange: zeroRange,
+    data: item,
+  };
+}
+
+function spansToRanges(path: string, spans: readonly { start: number; end: number }[]) {
+  const text = textOf(path);
+  if (text === undefined) return [];
+  const doc = TextDocument.create(pathToFileURL(path).toString(), "bml", 0, text);
+  return spans.map((s) => toRange(doc, s.start, s.end));
+}
+
+connection.onDocumentSymbol((params) =>
+  withDocument(params.textDocument.uri, [], (document, path): DocumentSymbol[] =>
+    service.documentSymbols(path).map((s) => {
+      const range = toRange(document, s.start, s.end);
+      return {
+        name: s.name,
+        detail: s.detail,
+        kind: s.kind === "call" ? SymbolKind.Function : s.kind === "parameter" ? SymbolKind.TypeParameter : SymbolKind.Variable,
+        range,
+        selectionRange: range,
+      };
+    }),
+  ),
+);
+
+connection.onFoldingRanges((params) =>
+  withDocument(params.textDocument.uri, [], (_document, path) =>
+    service.foldingRanges(path).map((r) => ({
+      startLine: r.startLine,
+      endLine: r.endLine,
+      kind: r.kind === "comment" ? FoldingRangeKind.Comment : r.kind === "region" ? FoldingRangeKind.Region : undefined,
+    })),
+  ),
+);
+
+connection.languages.semanticTokens.on((params) =>
+  withDocument(params.textDocument.uri, { data: [] }, (document, path) => {
+    const data: number[] = [];
+    let prevLine = 0;
+    let prevChar = 0;
+    for (const tok of service.semanticTokens(path)) {
+      const pos = document.positionAt(tok.start);
+      const deltaLine = pos.line - prevLine;
+      const deltaChar = deltaLine === 0 ? pos.character - prevChar : pos.character;
+      const { typeIndex, modifierMask } = semanticTokenEncoding(tok.tokenType);
+      data.push(deltaLine, deltaChar, tok.length, typeIndex, modifierMask);
+      prevLine = pos.line;
+      prevChar = pos.character;
+    }
+    return { data };
+  }),
+);
+
+connection.languages.callHierarchy.onPrepare((params) =>
+  withDocument(params.textDocument.uri, null, (document, path) => {
+    const item = service.prepareCallHierarchy(path, document.offsetAt(params.position));
+    return item === null ? null : [toCallHierarchyItem(item)];
+  }),
+);
+
+connection.languages.callHierarchy.onIncomingCalls((params) => {
+  const item = params.item.data as BmlCallHierarchyItem | undefined;
+  if (item === undefined) return [];
+  return service.incomingCalls(item).map((c) => ({
+    from: toCallHierarchyItem(c.from),
+    fromRanges: spansToRanges(c.from.path, c.fromSpans),
+  }));
+});
+
+connection.languages.callHierarchy.onOutgoingCalls((params) => {
+  const item = params.item.data as BmlCallHierarchyItem | undefined;
+  if (item === undefined) return [];
+  return service.outgoingCalls(item).map((c) => ({
+    to: toCallHierarchyItem(c.to),
+    fromRanges: spansToRanges(item.path, c.fromSpans),
+  }));
+});
+
+connection.onCodeLens((params) =>
+  withDocument(params.textDocument.uri, [], (_document, path) => {
+    const refs = service.referenceCount(path);
+    if (refs === null) return [];
+    const zeroRange = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+    return [
+      {
+        range: zeroRange,
+        command: {
+          title: `${refs} reference${refs === 1 ? "" : "s"}`,
+          command: "editor.action.showReferences",
+          arguments: [params.textDocument.uri, { line: 0, character: 0 }, []],
+        },
+      },
+      {
+        range: zeroRange,
+        command: {
+          title: "Edit metadata",
+          command: "argano.bml.editMetadata",
+        },
+      },
+    ];
+  }),
 );
 
 documents.listen(connection);

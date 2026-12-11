@@ -1,6 +1,7 @@
 // Runs every diagnostic rule over one script. Rules live in ./rules and are independent of each other.
 
 import type { Diagnostic } from "./diagnostics.ts";
+import { bmqlSchemaRule } from "./rules/bmql.ts";
 import { functionRule } from "./rules/functions.ts";
 import { libraryRule, missingReturnRule } from "./rules/libraries.ts";
 import { complexityRule, printStatementRule, stringConcatInLoopRule, unreachableCodeRule } from "./rules/standards.ts";
@@ -25,6 +26,7 @@ const RULES: readonly Rule[] = [
   printStatementRule,
   stringConcatInLoopRule,
   complexityRule,
+  bmqlSchemaRule,
 ];
 
 export function diagnose(input: ScriptContextInput): Diagnostic[] {

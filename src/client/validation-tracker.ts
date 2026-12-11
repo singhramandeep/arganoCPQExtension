@@ -112,10 +112,18 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
 
   async provideCodeLenses(document: vscode.TextDocument): Promise<vscode.CodeLens[]> {
     if (document.uri.scheme !== "file" || !document.uri.fsPath.endsWith(".bml")) return [];
-    if (cpqRelativePath(document.uri.fsPath) === null) return [];
+    const range = new vscode.Range(0, 0, 0, 0);
+    if (cpqRelativePath(document.uri.fsPath) === null) {
+      return [
+        new vscode.CodeLens(range, {
+          title: "$(folder-library) Move to CPQ Library (start baselining)",
+          command: "argano.bml.moveToLibrary",
+          arguments: [document.uri],
+        }),
+      ];
+    }
     const record = this.records[normalizePath(document.uri.fsPath)];
     const status = record !== undefined ? await this.statusOf(document.uri.fsPath, record) : "unknown";
-    const range = new vscode.Range(0, 0, 0, 0);
     return [
       new vscode.CodeLens(range, {
         title: formatCodeLensTitle(status, record),

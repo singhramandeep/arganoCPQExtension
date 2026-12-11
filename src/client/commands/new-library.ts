@@ -3,35 +3,50 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { ENV_MARKER } from "../../shared/environments.ts";
-import { libraryFiles, validateVariableName } from "../../shared/new-library.ts";
+import { commerceProcessesOf, defaultCommerceProcess, ENV_MARKER, environmentFolderName } from "../../shared/environments.ts";
+import type { Environment } from "../../shared/environments.ts";
+import { libraryFiles, normalizeLibraryVarName, validateVariableName } from "../../shared/new-library.ts";
 import type { ScriptKind } from "../../shared/pathing.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, writeTextFile } from "../files.ts";
 
+interface EnvChoice {
+  label: string;
+  description: string;
+  path: string;
+  env?: Environment;
+}
+
 /** Environment folders: those with a marker, or `<workspace>/<customer>/<environment>` folders of known customers. */
-function environmentFolders(service: EnvironmentService): { label: string; description: string; path: string }[] {
-  const found: { label: string; description: string; path: string }[] = [];
+function environmentFolders(service: EnvironmentService): EnvChoice[] {
+  const found: EnvChoice[] = [];
   for (const folder of vscode.workspace.workspaceFolders ?? []) {
     for (const customer of service.customers()) {
       for (const env of customer.environments) {
-        const path = join(folder.uri.fsPath, customer.name, env.name);
-        if (existsSync(path) || existsSync(join(path, ENV_MARKER))) found.push({ label: `${customer.name} / ${env.name}`, description: env.type === "prod" ? "PROD" : "", path });
+        const path = join(folder.uri.fsPath, environmentFolderName(customer.name), environmentFolderName(env.name));
+        if (existsSync(path) || existsSync(join(path, ENV_MARKER))) {
+          found.push({ label: `${customer.name} / ${env.name}`, description: env.type === "prod" ? "PROD" : "", path, env });
+        }
       }
     }
   }
   return found;
 }
 
-async function pickEnvironmentRoot(service: EnvironmentService): Promise<string | undefined> {
+async function pickEnvironment(service: EnvironmentService): Promise<{ root: string; env?: Environment } | undefined> {
   const folders = environmentFolders(service);
   if (folders.length === 0) {
     const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    if (workspace === undefined) void vscode.window.showErrorMessage("Open a folder first.");
-    else void vscode.window.showWarningMessage("No customer environment folders found. Add customers with 'BML: Manage Customer Environments' and create their workspace folders; using the workspace folder for now.");
-    return workspace;
+    if (workspace === undefined) {
+      void vscode.window.showErrorMessage("Open a folder first.");
+      return undefined;
+    }
+    void vscode.window.showWarningMessage("No customer environment folders found. Add customers with 'BML: Manage Customer Environments' and create their workspace folders; using the workspace folder for now.");
+    return { root: workspace };
   }
-  return (await vscode.window.showQuickPick(folders, { title: "Environment for the new library" }))?.path;
+  if (folders.length === 1) return { root: folders[0].path, env: folders[0].env };
+  const picked = await vscode.window.showQuickPick(folders, { title: "Environment for the new library" });
+  return picked === undefined ? undefined : { root: picked.path, env: picked.env };
 }
 
 function existingProcesses(root: string): string[] {
@@ -39,17 +54,30 @@ function existingProcesses(root: string): string[] {
   return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : [];
 }
 
-async function pickProcess(root: string): Promise<string | undefined> {
-  const processes = existingProcesses(root);
-  if (processes.length > 0) return vscode.window.showQuickPick(processes, { title: "Commerce process" });
-  return vscode.window.showInputBox({ title: "Commerce process folder name", value: "oraclecpqo", validateInput: (v) => (v.trim() === "" ? "Required." : null) });
+async function pickProcess(root: string, env?: Environment): Promise<string | undefined> {
+  const configured = env !== undefined ? commerceProcessesOf(env) : [];
+  const defaultProc = env !== undefined ? defaultCommerceProcess(env).processVarName : undefined;
+  const fromDisk = existingProcesses(root);
+  const byVar = new Map<string, { label: string; description: string; proc: string }>();
+  for (const p of configured) {
+    const isDef = p.processVarName === defaultProc;
+    const tag = p.label ? `${p.label} (${p.processVarName})` : p.processVarName;
+    byVar.set(p.processVarName, { label: tag, description: isDef ? "Default" : "", proc: p.processVarName });
+  }
+  for (const name of fromDisk) {
+    if (!byVar.has(name)) byVar.set(name, { label: name, description: "", proc: name });
+  }
+  const items = [...byVar.values()].sort((a, b) => (a.proc === defaultProc ? -1 : b.proc === defaultProc ? 1 : a.label.localeCompare(b.label)));
+  if (items.length === 1) return items[0].proc;
+  if (items.length > 1) return (await vscode.window.showQuickPick(items, { title: "Commerce process (transaction level)" }))?.proc;
+  return vscode.window.showInputBox({ title: "Commerce process folder name", value: defaultProc ?? "oraclecpqo", validateInput: (v) => (v.trim() === "" ? "Required." : null) });
 }
 
 async function askKind(): Promise<ScriptKind | undefined> {
   const pick = await vscode.window.showQuickPick(
     [
       { label: "Util library", description: "util.<name>(...)  developerTools/bmlLibrary", scriptKind: "util" as const },
-      { label: "Commerce library", description: "commerce.<name>(...)  processDefinition/<process>/transaction/libraries", scriptKind: "commerce" as const },
+      { label: "Commerce library", description: "commerce.<name>_c(...)  processDefinition/<process>/transaction/libraries", scriptKind: "commerce" as const },
     ],
     { title: "Kind of library" },
   );
@@ -59,14 +87,18 @@ async function askKind(): Promise<ScriptKind | undefined> {
 export async function newLibrary(service: EnvironmentService, output: vscode.OutputChannel): Promise<void> {
   const kind = await askKind();
   if (kind === undefined) return;
-  const root = await pickEnvironmentRoot(service);
-  if (root === undefined) return;
-  const process = kind === "commerce" ? await pickProcess(root) : undefined;
+  const chosen = await pickEnvironment(service);
+  if (chosen === undefined) return;
+  const process = kind === "commerce" ? await pickProcess(chosen.root, chosen.env) : undefined;
   if (kind === "commerce" && process === undefined) return;
-  const varName = await vscode.window.showInputBox({ title: "Variable name (used as util.<name> / commerce.<name>)", validateInput: (v) => validateVariableName(v) });
-  if (varName === undefined) return;
+  const rawVarName = await vscode.window.showInputBox({
+    title: kind === "commerce" ? "Variable name (_c will be appended automatically if missing)" : "Variable name (used as util.<name>)",
+    validateInput: (v) => validateVariableName(v),
+  });
+  if (rawVarName === undefined) return;
+  const varName = normalizeLibraryVarName(kind, rawVarName);
   const displayName = (await vscode.window.showInputBox({ title: "Display name", value: varName })) ?? varName;
-  const files = libraryFiles({ kind, root, varName, displayName, process });
+  const files = libraryFiles({ kind, root: chosen.root, varName, displayName, process });
   try {
     if (await fileExists(vscode.Uri.file(files.codePath))) {
       void vscode.window.showErrorMessage(`${varName} already exists in this environment.`);

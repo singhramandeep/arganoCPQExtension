@@ -1,6 +1,7 @@
 import { assignedNames } from "../analysis.ts";
+import { bmqlCursorContext, findBmqlStringCalls } from "../bmql.ts";
 import { KEYWORDS, LITERALS } from "../keywords.ts";
-import { attributeMarkdown, functionMarkdown, libraryMarkdown } from "./docs.ts";
+import { attributeMarkdown, dataTableColumnMarkdown, dataTableMarkdown, functionMarkdown, libraryMarkdown } from "./docs.ts";
 import type { ScriptKind } from "../pathing.ts";
 import type { ScriptContext } from "../script-context.ts";
 
@@ -82,7 +83,39 @@ function commerceAttributeEntries(ctx: ScriptContext, existingNames: ReadonlySet
     });
 }
 
+function bmqlCompletionsAt(ctx: ScriptContext, offset: number): CompletionEntry[] | null {
+  const call = findBmqlStringCalls(ctx.program, ctx.source).find((c) => offset >= c.contentStart && offset <= c.contentEnd);
+  if (call === undefined) return null;
+  const tables = ctx.index.dataTables(ctx.path);
+  if (tables.length === 0) return [];
+  const cursor = bmqlCursorContext(call.sql, offset - call.contentStart);
+  if (cursor.kind === "table") {
+    return tables.map((t) => ({
+      label: t.name,
+      kind: "constant" as const,
+      detail: `Data Table (${t.columns.length} cols${t.isLive ? ", Live" : ""})`,
+      documentation: dataTableMarkdown(t),
+    }));
+  }
+  if (cursor.kind === "column" && cursor.tableName !== null) {
+    const table = ctx.index.lookupDataTable(ctx.path, cursor.tableName);
+    if (table === undefined) return [];
+    return table.columns.map((c) => {
+      const badges = [c.type || "column", ...(c.key ? ["Key"] : []), ...(c.index ? ["Indexed"] : [])].join(" · ");
+      return {
+        label: c.name,
+        kind: "variable" as const,
+        detail: badges,
+        documentation: dataTableColumnMarkdown(table.name, c),
+      };
+    });
+  }
+  return [];
+}
+
 export function completionsAt(ctx: ScriptContext, offset: number): CompletionEntry[] {
+  const bmql = bmqlCompletionsAt(ctx, offset);
+  if (bmql !== null) return bmql;
   if (insideStringOrComment(ctx, offset)) return [];
   const before = ctx.source.slice(0, offset);
   const prefix = LIBRARY_PREFIX.exec(before);

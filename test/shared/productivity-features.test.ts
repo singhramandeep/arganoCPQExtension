@@ -30,6 +30,19 @@ test("calculateComplexity computes cyclomatic complexity, nesting depth, and bmq
   assert.equal(metrics.bmqlInLoopOffsets.length, 1);
 });
 
+test("findLoopStringConcats ignores numeric counters and numeric additions inside loops", () => {
+  const source = [
+    "selectedLineCount = 0;",
+    "total = 0.0;",
+    "for line in transactionLine {",
+    "  selectedLineCount = selectedLineCount + 1;",
+    "  total = total + line.netPrice_l;",
+    "}",
+  ].join("\n");
+  const { program } = parse(source);
+  assert.equal(findLoopStringConcats(program).length, 0);
+});
+
 test("findLoopStringConcats detects x = x + ... inside loops and convertAssignToStringBuilder refactors it", () => {
   const source = [
     'out = "";',

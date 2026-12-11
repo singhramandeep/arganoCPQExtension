@@ -118,6 +118,72 @@ async function environmentShot(): Promise<void> {
   await cleanUp();
 }
 
+const commerceCalc = (): vscode.Uri =>
+  vscode.Uri.file(join(workspaceRoot, "Acme", "DEV", "commerceAndDocuments", "processDefinition", "oraclecpqo", "transaction", "libraries", "calc", "calc.bml"));
+
+async function attributeShots(): Promise<void> {
+  const completion = await open(commerceCalc());
+  await type(completion, "total = netP");
+  await cmd("editor.action.triggerSuggest");
+  await shot("attribute-completion", 2000);
+  await cleanUp();
+
+  const hover = await open(commerceCalc());
+  hover.selection = new vscode.Selection(0, 10, 0, 10);
+  await cmd("editor.action.showHover");
+  await shot("attribute-hover", 2000);
+  await cleanUp();
+
+  const undeclared = await open(commerceCalc());
+  await waitForDiagnostics(undeclared.document.uri, "undefined-attribute");
+  await cmd("workbench.actions.view.problems");
+  await shot("undeclared-attribute", 1500);
+  await cmd("workbench.action.closePanel");
+  await cleanUp();
+
+  const fix = await open(commerceCalc());
+  await waitForDiagnostics(fix.document.uri, "undefined-attribute");
+  fix.selection = new vscode.Selection(0, 8, 0, 8);
+  await cmd("editor.action.quickFix");
+  await shot("attribute-quick-fix", 1500);
+  await cleanUp();
+}
+
+async function inlayShot(): Promise<void> {
+  await open(library("DEV", "caller"));
+  await shot("inlay-hints", 2000);
+  await cleanUp();
+}
+
+async function concatShots(): Promise<void> {
+  const loop = await open(library("DEV", "report"));
+  await waitForDiagnostics(loop.document.uri, "string-concat-in-loop");
+  loop.selection = new vscode.Selection(2, 4, 2, 4);
+  await cmd("editor.action.quickFix");
+  await shot("string-concat-fix", 1500);
+  await cleanUp();
+
+  const printed = await open(library("DEV", "report"));
+  await waitForDiagnostics(printed.document.uri, "print-statement");
+  printed.selection = new vscode.Selection(4, 2, 4, 2);
+  await cmd("editor.action.quickFix");
+  await shot("print-quick-fix", 1500);
+  await cleanUp();
+}
+
+async function prePublishShot(): Promise<void> {
+  await open(library("DEV", "report"));
+  void cmd("argano.bml.prePublishCheck");
+  await shot("pre-publish-check", 2500);
+  await cleanUp();
+}
+
+async function editorTitleShot(): Promise<void> {
+  await open(library("DEV", "caller"));
+  await shot("editor-title-buttons", 1000);
+  await cleanUp();
+}
+
 async function settingsShot(): Promise<void> {
   await cmd("workbench.action.openSettings", "argano.bml");
   await shot("settings", 2000);
@@ -136,6 +202,11 @@ export async function run(): Promise<void> {
   await hoverShot();
   await webviewShots();
   await environmentShot();
+  await attributeShots();
+  await inlayShot();
+  await concatShots();
+  await prePublishShot();
+  await editorTitleShot();
   await prompt("new-library", "argano.bml.newLibrary");
   await open(library("DEV", "caller"));
   await prompt("insert-example", "argano.bml.insertExample");

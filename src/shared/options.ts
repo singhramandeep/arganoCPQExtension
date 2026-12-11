@@ -12,6 +12,8 @@ export interface StandardsOptions {
 export interface DiagnosticOptions {
   /** Commerce scripts read quote attributes by name; flag names missing from the meta attribute lists. */
   commerceUndefinedAttributes: boolean;
+  /** Validate static bmql("...") table and column names against metadata/dataTables.json when present. */
+  bmqlSchema: boolean;
   /** Util scripts without a metadata file: report undefined variables, treating them as having no parameters. */
   undefinedVariablesWithoutMetadata: boolean;
   undocumentedSyntax: boolean;
@@ -20,7 +22,8 @@ export interface DiagnosticOptions {
 }
 
 export const DEFAULT_OPTIONS: DiagnosticOptions = {
-  commerceUndefinedAttributes: false,
+  commerceUndefinedAttributes: true,
+  bmqlSchema: true,
   undefinedVariablesWithoutMetadata: true,
   undocumentedSyntax: true,
   undocumentedSyntaxSeverity: "warning",
@@ -45,6 +48,7 @@ export function readDiagnosticOptions(raw: unknown): DiagnosticOptions {
   const d = DEFAULT_OPTIONS;
   return {
     commerceUndefinedAttributes: bool(raw.commerceUndefinedAttributes, d.commerceUndefinedAttributes),
+    bmqlSchema: bool(raw.bmqlSchema, d.bmqlSchema),
     undefinedVariablesWithoutMetadata: bool(raw.undefinedVariablesWithoutMetadata, d.undefinedVariablesWithoutMetadata),
     undocumentedSyntax: bool(raw.undocumentedSyntax, d.undocumentedSyntax),
     undocumentedSyntaxSeverity: severity ?? d.undocumentedSyntaxSeverity,

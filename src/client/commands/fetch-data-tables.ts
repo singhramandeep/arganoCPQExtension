@@ -1,0 +1,88 @@
+// "BML: Fetch Data Tables Metadata" - downloads all CPQ data tables and their column schemas into metadata/dataTables.json.
+
+import { join } from "node:path";
+import * as vscode from "vscode";
+import { buildDataTablesFile, parseDataTableItem } from "../../shared/data-tables.ts";
+import { environmentFolderName } from "../../shared/environments.ts";
+import { fetchDataTableFields, fetchDataTables } from "../cpq-api.ts";
+import type { EnvironmentService } from "../environment-service.ts";
+import { log, writeTextFile } from "../files.ts";
+import { pickEnvironment, resolvePassword } from "./download.ts";
+import type { SelectedEnvironment } from "./download.ts";
+
+const FIELD_FETCH_CONCURRENCY = 5;
+
+async function fetchFieldsForAllTables(
+  env: { url: string; username: string },
+  password: string,
+  tableNames: readonly string[],
+  progress: vscode.Progress<{ message?: string; increment?: number }>,
+  signal: AbortSignal,
+): Promise<Map<string, unknown[]>> {
+  const fieldsByTable = new Map<string, unknown[]>();
+  let completed = 0;
+  let cursor = 0;
+
+  async function worker(): Promise<void> {
+    while (cursor < tableNames.length && !signal.aborted) {
+      const tableName = tableNames[cursor++];
+      const fields = await fetchDataTableFields(env, password, tableName, signal);
+      fieldsByTable.set(tableName, fields);
+      completed++;
+      progress.report({ message: `Columns ${completed}/${tableNames.length}: ${tableName}` });
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(FIELD_FETCH_CONCURRENCY, tableNames.length) }, () => worker());
+  await Promise.all(workers);
+  return fieldsByTable;
+}
+
+export async function fetchDataTablesCommand(
+  service: EnvironmentService,
+  output: vscode.OutputChannel,
+  preselected?: SelectedEnvironment,
+): Promise<void> {
+  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (workspace === undefined) {
+    void vscode.window.showErrorMessage("Open a workspace folder first; data tables metadata is saved inside it.");
+    return;
+  }
+  const selected = preselected ?? (await pickEnvironment(service));
+  if (selected === null) return;
+  const password = await resolvePassword(service, selected);
+  if (password === null) return;
+
+  const label = `${selected.customer} / ${selected.environment.name}`;
+  const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
+
+  try {
+    const summary = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Fetching data tables from ${label}...`, cancellable: true },
+      async (progress, token) => {
+        const controller = new AbortController();
+        token.onCancellationRequested(() => controller.abort());
+
+        progress.report({ message: "Listing data tables..." });
+        const rawTables = await fetchDataTables(selected.environment, password, controller.signal);
+        const tableNames = rawTables
+          .map(parseDataTableItem)
+          .filter((t): t is NonNullable<typeof t> => t !== null)
+          .map((t) => t.name);
+
+        const fieldsByTable = await fetchFieldsForAllTables(selected.environment, password, tableNames, progress, controller.signal);
+        const parsed = buildDataTablesFile(selected.environment.name, rawTables, fieldsByTable);
+        const outPath = join(envRoot, "metadata", "dataTables.json");
+        await writeTextFile(outPath, `${JSON.stringify(parsed, null, 2)}\n`);
+
+        const totalColumns = parsed.tables.reduce((sum, t) => sum + t.columns.length, 0);
+        return `${parsed.tables.length} tables, ${totalColumns} columns`;
+      },
+    );
+    log(output, `Fetched data tables metadata from ${label}: ${summary}`);
+    void vscode.window.showInformationMessage(`Saved data tables metadata for ${label}: ${summary}.`);
+  } catch (error) {
+    log(output, `Fetch data tables metadata from ${label} failed`, error);
+    void vscode.window.showErrorMessage(`Fetch failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}

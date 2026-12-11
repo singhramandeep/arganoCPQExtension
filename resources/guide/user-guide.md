@@ -136,20 +136,67 @@ When a file belongs to a known customer and environment, the status bar shows it
 | **Go to definition, references, rename** | `F12`, `Shift+F12` and `F2` on local variables. `F12` on `util.<name>` opens that script. |
 | **Quick fixes** | `Ctrl+.` on a problem (`Cmd+.` on macOS). Offers: generate the metadata file, add a library to `libraryFunctions`, add an attribute to the attribute lists, add a variable as a parameter. |
 | **Formatting** | `Shift+Alt+F` (`Shift+Option+F` on macOS). To format on every save, set `"[bml]": { "editor.formatOnSave": true }`. |
-| **Metadata** | **BML: Generate Metadata File** creates the `-meta.json` for a script. **BML: Edit Metadata** opens a form. On save, library calls and system attributes the script uses are added to the metadata automatically (nothing is ever removed). |
+| **Metadata** | **BML: Generate Metadata File** creates the `-meta.json` for a script. **BML: Regenerate Metadata File** (also in Explorer and Editor right-click menus) refreshes `-meta.json` from the `.bml` code and `attributes.json` while preserving manual `name`, `description`, `returnType`, and parameter types. **BML: Edit Metadata** opens a form. On save, library calls and system attributes the script uses are added to the metadata automatically (nothing is ever removed). |
 | **BML: New Library** | Creates a util or commerce library folder with its script and metadata. |
 | **BML: Insert Example** | Pick from real BML examples and insert one at the cursor. |
 | **BML: Search Docs** | Search the bundled BML function and topic reference. |
 | **BML: Manage Customer Environments** | Customers, environments, secure passwords, PROD badge. |
 | **BML: Download Environment Code** | Fetches the `adminMeta` zip from Oracle CPQ (`GET <url>/rest/v19/adminMeta`) using Basic Auth, unzips it into `<workspace>/<customer>/<environment>/`, and writes `.bmlenv.json`. Also available as a **Download code** button in **BML: Manage Customer Environments**. |
 | **BML: Fetch Commerce Attributes** | Fetches all paginated transaction and transactionLine attributes for every commerce process configured on the selected environment, parses only `label`, `description`, `userDefault`, `variableName`, `type`, `usageType`, and `dateModified`, and saves one combined JSON file per process at `<workspace>/<customer>/<environment>/metadata/<process>/attributes.json`. Also available as a **Fetch attributes** button in **BML: Manage Customer Environments**. |
+| **BML: Fetch Data Tables Metadata** | Fetches all CPQ data tables (`GET /rest/v19/datatables`) and each table's columns including `type`, `key`, and `index` flags (`GET /rest/v19/datatables/{tableName}/fields`), and saves them to `<workspace>/<customer>/<environment>/metadata/dataTables.json`. Powers `bmql()` autocomplete, hover, and schema validation. Also available as a **Fetch data tables** button in **BML: Manage Customer Environments**. |
+| **BML: Move to CPQ Library** | Detects whether a loose `.bml` file uses commerce attributes from `metadata/<process>/attributes.json` (Commerce library under `transaction`) or not (Util library), moves the `.bml` (and `-meta.json`, generating one if missing) into the target CPQ environment's library folder, and opens it ready for validation and baselining. Available via right-click in Explorer/Editor and as a CodeLens at the top of loose `.bml` files. |
+| **BML: Refresh Argano BML Explorer** | Refreshes the **Libraries** tree on the **Argano CPQ** activity bar (Customers → Environments → Util & Commerce Libraries). When no customers are configured, that view offers **Manage Customer Environments**. |
 | **BML: Analyze Code** | Scans all downloaded `.bml` scripts and `-meta.json` files in an environment, matches used header and line variables against `attributes.json`, and generates `metadata/<process>/common-variables.md` sorted by usage count while preserving custom `User Description` edits. Also available as an **Analyze code** button in **BML: Manage Customer Environments**. |
 | **BML: Validate on CPQ Server** | Zips the current `.bml` file (including unsaved edits) and its sibling `-meta.json` and posts them to Oracle CPQ (`POST <url>/rest/v19/adminMeta/actions/validate`). Shows pass/fail, opens the **Argano BML** output log on failure, and surfaces line-numbered errors in **Problems**. Available via Explorer right-click, editor right-click, editor title bar, and Command Palette (`Ctrl+Alt+V`). |
+| **BML: Save to CPQ Server** | Zips the current `.bml` file and its sibling `-meta.json` and posts them to Oracle CPQ (`POST <url>/rest/v19/adminMeta/actions/forceSave`, the same as `cpq-toolkit push --no-test`). Saves without deploying. Shows the result the same way as Validate. Blocked on `prod` environments unless `argano.bml.publish.allowProd` is on. If the file is modified or failed validation, you are asked to **Validate First** or **Continue Anyway**. Available via editor title bar, editor right-click, and Explorer right-click. |
+| **BML: Deploy to CPQ Server** | Same as Save, but posts to `POST <url>/rest/v19/adminMeta/actions/forceDeploy` (the same as `cpq-toolkit push --no-test -d`), which also deploys the changes. Asks for confirmation on every environment, and on `prod` only when `argano.bml.publish.allowProd` is on. Available via editor title bar, editor right-click, and Explorer right-click. |
 | **BML: Validate All Modified Files** | Batch-validates every modified (`●`) or previously failed (`✗`) `.bml` file tracked in the workspace against its CPQ environment and reports a pass/fail summary. |
 | **BML: Pre-Publish Check** | Audits modified `.bml` files (or the active `.bml` editor) for server validation status, `//VERIFY_VARIABLE` tags, undeclared library calls, `print` statements, loop string concatenations, `bmql()` inside loops, and high cyclomatic complexity. |
 | **BML: Comment All print Statements** | Finds and comments out all `print` statements in the current `.bml` file or across the entire workspace. |
 | **BML: Open User Guide** | This guide. |
 | **Offline AI knowledge** | Automatic on activation: VS Code gets bundled `chatInstructions` and local read-only BML lookup tools; Cursor and Antigravity get an auto-synced user-level skill/rule pointing to the extension's bundled docs. Zero workspace files, zero internet use. |
+
+### Screenshots of recent features
+
+#### Inlay hints for library calls (0.1.2)
+
+![Parameter name hint p: shown before the argument of util.helper](images/inlay-hints.png)
+
+#### Commerce attribute completion and hover (0.1.12)
+
+Type part of a name from `attributes.json` in a commerce script and the completion list offers it with its type and label. Hovering shows the label, usage, default and description.
+
+![Completion list offering netPrice_t as a Header (Currency) attribute](images/attribute-completion.png)
+
+![Hover on netPrice_t showing its label, usage, default and description](images/attribute-hover.png)
+
+#### Undeclared attribute warning and quick fix (0.1.14)
+
+When a commerce script has a `-meta.json`, a transaction or line attribute that is not listed in its attribute lists is flagged. The Problems panel shows the warning, and the quick fix adds the attribute to the list.
+
+![Problems panel warning for netPrice_t not declared in mainDocAttributes](images/undeclared-attribute.png)
+
+![Quick fix to add netPrice_t to mainDocAttributes](images/attribute-quick-fix.png)
+
+#### Loop string concatenation quick fix (0.1.13)
+
+![Quick fix converting a string concatenation in a loop to stringbuilder()](images/string-concat-fix.png)
+
+#### Comment out print statement quick fix (0.1.13)
+
+![Quick fix to comment out a print statement](images/print-quick-fix.png)
+
+#### Pre-Publish Check (0.1.13)
+
+The check writes its findings to the **Argano BML** output: validation status, `print` statements, and loop string concatenations.
+
+![Argano BML output listing pre-publish errors and warnings](images/pre-publish-check.png)
+
+#### Validate, Save and Deploy in the editor title bar (0.1.10, 0.1.15)
+
+The title bar of a `.bml` file holds Validate on CPQ Server, Save to CPQ Server and Deploy to CPQ Server. Each has its own icon.
+
+![Editor title bar of a .bml file with the server buttons](images/editor-title-buttons.png)
 
 ## Test the features
 
@@ -296,7 +343,8 @@ All settings are under **Settings > Extensions > Argano BML** (or search `argano
 | `argano.bml.customers` | empty | Customers and their environments. Edit it with **BML: Manage Customer Environments**. Synced by Settings Sync. Passwords are never stored here. |
 | `argano.bml.syncMetadataOnSave` | on | On save, adds the library calls and system attributes a script uses to its metadata file. Never removes anything. |
 | `argano.bml.diagnostics.undefinedVariablesWithoutMetadata` | on | In util scripts with no `-meta.json`, reports variables that are read but never assigned. |
-| `argano.bml.diagnostics.commerceUndefinedAttributes` | off | In commerce scripts, warns about names that are not assigned and not in the metadata attribute lists. Off because commerce scripts read quote attributes by name. |
+| `argano.bml.diagnostics.commerceUndefinedAttributes` | on | In commerce scripts with a `-meta.json`, warns about transaction/line attributes (reads, writes, and `line.<attr>`) that are not declared in the metadata attribute lists. |
+| `argano.bml.diagnostics.bmqlSchema` | on | Warns when a static `bmql("...")` query references a data table or column not found in `metadata/dataTables.json` (silent if `dataTables.json` has not been fetched). |
 | `argano.bml.diagnostics.undocumentedSyntax` | on | Reports syntax Oracle does not document (`&&`, `||`, `!=`, `!`, `else if`, `while`). |
 | `argano.bml.diagnostics.undocumentedSyntaxSeverity` | warning | Severity of those findings. |
 | `argano.bml.diagnostics.standards.unusedVariable` | on | Hint for variables that are assigned but never used. |
@@ -304,8 +352,94 @@ All settings are under **Settings > Extensions > Argano BML** (or search `argano
 | `argano.bml.diagnostics.standards.deprecatedFunction` | on | Warning for calls to deprecated built-in functions. |
 | `argano.bml.diagnostics.standards.printStatement` | on | Hint for `print` statements left in scripts. |
 | `argano.bml.ai.includePromptComment` | on | Instructs AI assistants (VS Code, Cursor, Antigravity) to record the user's verbatim prompt with timestamps in a `Prompt History:` header comment when creating or editing `.bml` files. |
+| `argano.bml.publish.allowProd` | off | Allows **Save to CPQ Server** and **Deploy to CPQ Server** on `prod` environments. Off by default. When on, each prod save or deploy asks for confirmation first. |
 
 For `.bml` files the extension also sets tabs (not spaces) for indentation and leaves format on save off. Override with `"[bml]": { ... }` in your settings.
+
+## Feature Reference & How to Test Every Feature
+
+Use this checklist to explore or verify every feature in the extension after installing or upgrading (run **Developer: Reload Window** first).
+
+### 1. Customer Environments & Metadata Fetching
+- **Manage Customer Environments (`BML: Manage Customer Environments`)**:
+  - Open from the Command Palette (`Ctrl+Shift+P`). Add a customer and an environment (name, `dev`/`qa`/`prod` type, CPQ URL, username, password). Passwords are stored in your OS keychain, never in `settings.json`.
+  - Click **Create folder** to scaffold `<customer>/<environment>/.bmlenv.json`.
+- **Download Environment Code (`BML: Download Environment Code`)**:
+  - Click **Download code** in Manage Environments (or run from Command Palette) to pull all BML libraries via `GET /rest/v19/adminMeta` and baseline their clean/dirty hashes.
+- **Fetch Commerce Attributes (`BML: Fetch Commerce Attributes`)**:
+  - Click **Fetch attributes** in Manage Environments to pull paginated transaction and transactionLine attributes into `<customer>/<environment>/metadata/<process>/attributes.json`.
+- **Fetch Data Tables Metadata (`BML: Fetch Data Tables Metadata`)**:
+  - Click **Fetch data tables** in Manage Environments to pull all CPQ data tables (`GET /rest/v19/datatables`) and their columns with `key` and `index` flags (`GET /rest/v19/datatables/{tableName}/fields`) into `<customer>/<environment>/metadata/dataTables.json`.
+- **Analyze Code (`BML: Analyze Code`)**:
+  - Click **Analyze code** in Manage Environments to generate `<customer>/<environment>/metadata/<process>/common-variables.md` listing the most-used commerce attributes across your scripts.
+
+### 2. Core BML Editing & Language Intelligence
+- **Syntax Highlighting & Snippets**:
+  - Open any `.bml` file; verify the bottom-right language indicator says **BML**. Type `for` or `bmql` and accept a snippet.
+- **Autocomplete (`Ctrl+Space` or while typing)**:
+  - Type `util.` or `commerce.` to see sibling library scripts in the same environment with parameter snippets.
+  - In a commerce script, type a `_t` or `_l` attribute name to see completions from `attributes.json` with label, type, and description.
+  - Inside `bmql("SELECT ... FROM ...")`, type a space after `FROM ` to see real data table names, and a space/comma in `SELECT ` / `WHERE ` / `ORDER BY ` to see real columns with `Key` and `Indexed` badges.
+- **Hover Tooltips**:
+  - Hover over any built-in BML function, `util.*`/`commerce.*` call, `-meta.json` parameter, commerce `_t`/`_l` attribute, or `bmql("...")` table/column name.
+  - Table hover shows State (`Live`/`Standard`, `Deployed`/`Has undeployed changes`), Deployed date, Last Modified date, column count, and keys.
+  - Column hover shows data type, **Key: Yes/No**, **Indexed: Yes/No**, and description.
+- **Signature Help & Inlay Hints**:
+  - Type `util.someLib(` to see parameter signatures; notice inline parameter name hints before arguments in calls.
+- **Go to Definition (`F12`), Find References (`Shift+F12`), Rename (`F2`), and Formatting (`Shift+Alt+F`)**:
+  - Press `F12` on a `util.foo(...)` call to jump to its `.bml` file; press `Shift+F12` to list all callers in the same environment; press `F2` on a local variable to rename it safely; press `Shift+Alt+F` to format with tabs.
+
+### 3. Diagnostics & Quick Fixes (`Ctrl+.`)
+- **Syntax, Arity & Metadata Checks**:
+  - Missing semicolons, wrong argument counts, unresolved `util.`/`commerce.` calls, or calls missing from `libraryFunctions` in `-meta.json` show squiggles with one-click Quick Fixes (`Ctrl+.`).
+- **Undeclared Commerce Attributes**:
+  - In a commerce script with `-meta.json`, reading/writing a `_t` or `_l` attribute (or `line.<attr>`) not listed in `mainDocAttributes` / `subDocAttributes` shows a warning with a Quick Fix to add it.
+- **BMQL Schema & Unindexed `WHERE` Warnings**:
+  - Inside static `bmql("...")` strings (when `dataTables.json` is fetched), unknown table names, unknown column names, and `WHERE` filters on non-indexed/non-key columns show warnings.
+- **Code Quality & Performance**:
+  - `print` statements (hint + Quick Fix / bulk **`BML: Comment All print Statements`**).
+  - String concatenation inside loops (`x = x + ...` on strings → Quick Fix to refactor to `stringbuilder()`, while numeric counters like `count = count + 1` are ignored).
+  - `bmql()` inside loops (N+1 query risk), unused variables, unreachable code, and deprecated built-in functions.
+
+### 4. Editor Features (Outline, Folding, Semantic Tokens, Call Hierarchy, CodeLens, Sidebar & Walkthrough)
+- **Document Symbols (Outline & Breadcrumbs)**:
+  - Open any `.bml` file and check the **Outline** panel in the Explorer sidebar (or press `Ctrl+Shift+O`) to jump to parameters, assigned variables, and `util.`/`commerce.` calls.
+- **Folding Ranges**:
+  - Hover over the left gutter next to `{ ... }` blocks, multi-line `/* ... */` comments, or `// region Name` ... `// endregion` blocks and click `▾` to collapse/expand.
+- **Semantic Tokens**:
+  - Parameters, `_system_*` variables, `_t`/`_l` attributes, and deprecated functions are colored distinctly from plain local variables.
+- **Call Hierarchy (`Shift+Alt+H`)**:
+  - Place the cursor on a library script or `util.*` call and press `Shift+Alt+H` to explore **Incoming Calls** ("who calls this?") and **Outgoing Calls** ("what does this call?").
+- **CodeLens**:
+  - Line 1 of every library script displays clickable lenses: `CPQ: Verified ✓ | N references | Edit metadata`.
+  - Loose `.bml` files outside the CPQ library layout show `Move to CPQ Library (start baselining)`.
+- **Sidebar Tree View (`Argano BML`)**:
+  - Open the **Argano CPQ** icon on the activity bar and expand **Libraries** to browse `Customers → Environments → Util Libraries / Commerce Libraries`. Click any script to open it. With no customers configured, the view shows **Manage Customer Environments**.
+- **Get Started Walkthrough**:
+  - Run **`Welcome: Open Walkthrough...`** → **Get Started with Oracle CPQ BML** for the interactive 3-step setup guide.
+
+### 5. Library Management & Metadata Sync
+- **New Library (`BML: New Library`)**:
+  - Creates the folder, `.bml` file, and `-meta.json` template in the right Util or Commerce (`transaction`) path.
+- **Move Loose `.bml` to CPQ Library (`BML: Move to CPQ Library`)**:
+  - Right-click any loose `.bml` file in Explorer or Editor (or click its top CodeLens). The extension detects whether it uses commerce attributes from `attributes.json` (Commerce `transaction` library) or not (Util library), moves the file, generates `-meta.json` if missing, and opens it ready for baselining.
+- **Edit / Generate Metadata (`BML: Edit Metadata`, `BML: Generate Metadata File`)**:
+  - Opens a clean form editor for `-meta.json` or generates one from the script. On save, `argano.bml.syncMetadataOnSave` automatically adds newly used libraries and attributes.
+
+### 6. CPQ Server Validation, Save, Deploy & Pre-Publish Check
+- **Validate on CPQ Server (`BML: Validate on CPQ Server` / `Ctrl+Alt+V`)**:
+  - Uploads the current `.bml` + `-meta.json` to CPQ's `validate` endpoint, maps server errors to exact lines in the Problems panel, and updates the Explorer/tab badge (`✓` green = clean, `●` amber = dirty/modified, `✗` red = failed).
+- **Save to CPQ Server (`BML: Save to CPQ Server`) & Deploy to CPQ Server (`BML: Deploy to CPQ Server`)**:
+  - Uploads to `forceSave` or `forceDeploy` from the editor title bar, right-click menu, or Command Palette.
+  - Guardrails: `prod` is blocked unless `argano.bml.publish.allowProd` is enabled (and then confirmed); modified/failed files prompt **Validate First** or **Continue Anyway**.
+- **Pre-Publish Check (`BML: Pre-Publish Check`)**:
+  - Audits the current script for dirty status, `print` statements, `//VERIFY_VARIABLE` tags, high complexity, and `bmql()` inside loops before publishing.
+
+### 7. Built-in Learning & AI Assistant Integration
+- **Topic Guides & Examples (`BML: Search Docs`, `BML: Insert Example`, `BML: Open User Guide`)**:
+  - Browse 18 curated BML topic guides and insert working examples directly into your editor.
+- **AI Assistant Knowledge (`bml.instructions.md` + `INDEX.md`)**:
+  - Automatically supplies BML rules, `attributes.json`, and `dataTables.json` lookup guidance to VS Code Copilot, Cursor, and Antigravity.
 
 ## Troubleshooting
 

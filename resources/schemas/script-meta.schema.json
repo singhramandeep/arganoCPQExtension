@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CPQ BML script metadata",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["variableName", "returnType", "parameters", "libraryFunctions"],
+  "properties": {
+    "name": { "type": "string" },
+    "variableName": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "returnType": { "type": "string" },
+    "libraryFunctions": { "type": "array", "items": { "type": "string" } },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["name", "type"],
+        "properties": {
+          "name": { "type": "string" },
+          "type": { "type": "string" }
+        }
+      }
+    },
+    "attributes": { "type": "array", "items": { "type": "string" } },
+    "mainDocAttributes": { "type": "array", "items": { "type": "string" } },
+    "subDocAttributes": { "type": "array", "items": { "type": "string" } },
+    "systemAttributes": { "type": "array", "items": { "type": "string" } }
+  }
+}

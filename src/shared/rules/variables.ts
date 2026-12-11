@@ -65,17 +65,55 @@ function undefinedDiagnostic(id: Identifier, scope: CheckScope, ctx: ScriptConte
   return { code: scope.code, severity: scope.severity, message, start: id.start, end: id.end, data };
 }
 
+function isCommerceAttrCandidate(ctx: ScriptContext, name: string): boolean {
+  return name.endsWith("_t") || name.endsWith("_l") || ctx.index.lookupCommerceAttribute(ctx.path, name) !== undefined;
+}
+
+function commerceExtraAttributeRefs(ctx: ScriptContext): Identifier[] {
+  const refs: Identifier[] = [];
+  walk(ctx.program, (node) => {
+    if (node.kind === "Assign" && node.target.kind === "Identifier" && isCommerceAttrCandidate(ctx, node.target.name)) {
+      refs.push(node.target);
+    } else if (
+      node.kind === "Member" &&
+      node.object.kind === "Identifier" &&
+      node.object.name !== "util" &&
+      node.object.name !== "commerce" &&
+      isCommerceAttrCandidate(ctx, node.property.name)
+    ) {
+      refs.push(node.property);
+    }
+  });
+  return refs;
+}
+
 /**
  * Names that are read but never assigned or passed in. Util scripts report them as errors (their scope is their parameters),
- * commerce scripts only when the setting is on, and files outside the library layout as warnings.
+ * commerce scripts when a -meta.json exists (including writes and line.<attr> access for _t/_l or known attributes),
+ * and files outside the library layout as warnings.
  */
 export function undefinedVariableRule(ctx: ScriptContext): Diagnostic[] {
   const scope = checkScope(ctx);
   if (scope === null) return [];
   const defined = new Set([...assignedNames(ctx.program), ...scope.parameters]);
-  return readIdentifiers(ctx.program)
-    .filter((id) => !defined.has(id.name) && !scope.attributes.has(id.name) && !isImplicit(id.name))
-    .map((id) => undefinedDiagnostic(id, scope, ctx));
+  const reported = new Set<number>();
+  const diags: Diagnostic[] = [];
+
+  for (const id of readIdentifiers(ctx.program)) {
+    if (defined.has(id.name) || scope.attributes.has(id.name) || isImplicit(id.name)) continue;
+    reported.add(id.start);
+    diags.push(undefinedDiagnostic(id, scope, ctx));
+  }
+
+  if (scope.code === "undefined-attribute") {
+    for (const id of commerceExtraAttributeRefs(ctx)) {
+      if (reported.has(id.start) || scope.attributes.has(id.name) || isImplicit(id.name)) continue;
+      reported.add(id.start);
+      diags.push(undefinedDiagnostic(id, scope, ctx));
+    }
+  }
+
+  return diags;
 }
 
 /** Variables that are assigned but never read. */

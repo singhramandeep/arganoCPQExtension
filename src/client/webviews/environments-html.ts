@@ -16,17 +16,22 @@ function typeOptions(selected: string): string {
   return ["non-prod", "prod"].map((t) => `<option value="${t}"${t === selected ? " selected" : ""}>${t}</option>`).join("");
 }
 
-function processRow(proc: CommerceProcessConfig): string {
+function processRow(proc: CommerceProcessConfig, groupName: string, checked: boolean): string {
+  const label = proc.label ?? (proc.processVarName === "oraclecpqo" ? "Default" : "New One");
   return `<div class="row" data-process-row>
+<div><label>Tag / Name</label><input data-proc="label" value="${escapeHtml(label)}" placeholder="Default, Division B"></div>
 <div><label>Commerce process</label><input data-proc="processVarName" value="${escapeHtml(proc.processVarName)}" placeholder="oraclecpqo"></div>
 <div><label>Transaction</label><input data-proc="transactionVarName" value="${escapeHtml(proc.transactionVarName)}" placeholder="transaction"></div>
 <div><label>Transaction line</label><input data-proc="transactionLineVarName" value="${escapeHtml(proc.transactionLineVarName)}" placeholder="transactionLine"></div>
-<div><label>&nbsp;</label><button type="button" class="secondary" data-action="removeProcess">Remove</button></div></div>`;
+<div style="flex:0 0 auto"><label>Default</label><input type="radio" data-proc="isDefault" name="${escapeHtml(groupName)}"${checked ? " checked" : ""}></div>
+<div style="flex:0 0 auto"><label>&nbsp;</label><button type="button" class="secondary" data-action="removeProcess">Remove</button></div></div>`;
 }
 
-function environmentFields(env: Environment | null, hasPassword: boolean): string {
+function environmentFields(customerName: string, env: Environment | null, hasPassword: boolean): string {
   const e = env ?? { name: "", type: "non-prod", url: "", username: "" };
   const processes = env === null ? [DEFAULT_COMMERCE_PROCESS] : commerceProcessesOf(env);
+  const groupName = `defproc-${customerName}-${env?.name ?? "new"}`;
+  const hasExplicitDefault = processes.some((p) => p.isDefault);
   const passwordNote = env === null ? "" : `<span class="hint">${hasPassword ? "Password stored" : "No password stored"}</span>`;
   return `<div class="row">
 <div><label>Name</label><input data-field="name" value="${escapeHtml(e.name)}" placeholder="DEV, TEST1, PROD"${env === null ? "" : " readonly"}></div>
@@ -35,7 +40,7 @@ function environmentFields(env: Environment | null, hasPassword: boolean): strin
 <div class="row"><div><label>User name</label><input data-field="username" value="${escapeHtml(e.username)}"></div>
 <div><label>Password</label><input data-field="password" type="password" autocomplete="off" placeholder="${env === null ? "" : "leave empty to keep"}"></div></div>
 ${passwordNote}
-<div data-processes>${processes.map(processRow).join("")}</div>
+<div data-processes data-radio-group="${escapeHtml(groupName)}">${processes.map((p, idx) => processRow(p, groupName, hasExplicitDefault ? Boolean(p.isDefault) : idx === 0)).join("")}</div>
 <button type="button" class="secondary" data-action="addProcess">+ Add commerce process</button>`;
 }
 
@@ -43,11 +48,12 @@ function environmentBlock(customer: Customer, env: Environment, hasPassword: boo
   const badge = env.type === "prod" ? `<span class="badge prod">PROD</span>` : `<span class="badge">non-prod</span>`;
   return `<div class="env ${env.type}" data-customer="${escapeHtml(customer.name)}">
 <strong>${escapeHtml(env.name)}</strong> ${badge}
-${environmentFields(env, hasPassword)}
+${environmentFields(customer.name, env, hasPassword)}
 <div style="margin-top:8px">
 <button type="button" data-action="saveEnvironment">Save</button>
 <button type="button" class="secondary" data-action="downloadEnvironment">Download code</button>
 <button type="button" class="secondary" data-action="fetchAttributes">Fetch attributes</button>
+<button type="button" class="secondary" data-action="fetchDataTables">Fetch data tables</button>
 <button type="button" class="secondary" data-action="analyzeCode">Analyze code</button>
 <button type="button" class="secondary" data-action="createFolder">Create workspace folder</button>
 <button type="button" class="danger" data-action="deleteEnvironment">Delete</button></div></div>`;
@@ -57,7 +63,7 @@ function customerBlock(customer: Customer, passwordsSet: ReadonlySet<string>): s
   const envs = customer.environments.map((e) => environmentBlock(customer, e, passwordsSet.has(environmentKey(customer.name, e.name)))).join("");
   return `<section><h2>${escapeHtml(customer.name)}</h2>${envs}
 <details><summary>Add environment</summary><div class="env non-prod" data-customer="${escapeHtml(customer.name)}">
-${environmentFields(null, false)}<div style="margin-top:8px"><button type="button" data-action="saveEnvironment">Add environment</button></div></div></details>
+${environmentFields(customer.name, null, false)}<div style="margin-top:8px"><button type="button" data-action="saveEnvironment">Add environment</button></div></div></details>
 <button type="button" class="danger" data-action="deleteCustomer" data-customer="${escapeHtml(customer.name)}">Delete customer</button></section>`;
 }
 
@@ -66,9 +72,11 @@ const vscode = acquireVsCodeApi();
 function readProcesses(block) {
   const rows = block ? Array.from(block.querySelectorAll('[data-process-row]')) : [];
   return rows.map((row) => ({
+    label: (row.querySelector('[data-proc="label"]')?.value || '').trim() || undefined,
     processVarName: (row.querySelector('[data-proc="processVarName"]')?.value || '').trim(),
     transactionVarName: (row.querySelector('[data-proc="transactionVarName"]')?.value || '').trim(),
     transactionLineVarName: (row.querySelector('[data-proc="transactionLineVarName"]')?.value || '').trim(),
+    isDefault: Boolean(row.querySelector('[data-proc="isDefault"]')?.checked),
   })).filter((p) => p.processVarName && p.transactionVarName && p.transactionLineVarName);
 }
 document.addEventListener('click', (e) => {
@@ -80,13 +88,17 @@ document.addEventListener('click', (e) => {
     if (!container) return;
     const count = container.querySelectorAll('[data-process-row]').length;
     const defProc = count === 0 ? 'oraclecpqo' : 'oraclecpqo_bmClone_' + count;
+    const defLabel = count === 0 ? 'Default' : 'New One';
+    const groupName = container.dataset.radioGroup || 'defproc';
     const div = document.createElement('div');
     div.className = 'row';
     div.setAttribute('data-process-row', '');
-    div.innerHTML = '<div><label>Commerce process</label><input data-proc="processVarName" value="' + defProc + '"></div>'
+    div.innerHTML = '<div><label>Tag / Name</label><input data-proc="label" value="' + defLabel + '" placeholder="Default, Division B"></div>'
+      + '<div><label>Commerce process</label><input data-proc="processVarName" value="' + defProc + '"></div>'
       + '<div><label>Transaction</label><input data-proc="transactionVarName" value="transaction"></div>'
       + '<div><label>Transaction line</label><input data-proc="transactionLineVarName" value="transactionLine"></div>'
-      + '<div><label>&nbsp;</label><button type="button" class="secondary" data-action="removeProcess">Remove</button></div>';
+      + '<div style="flex:0 0 auto"><label>Default</label><input type="radio" data-proc="isDefault" name="' + groupName + '"' + (count === 0 ? ' checked' : '') + '></div>'
+      + '<div style="flex:0 0 auto"><label>&nbsp;</label><button type="button" class="secondary" data-action="removeProcess">Remove</button></div>';
     container.appendChild(div);
     return;
   }

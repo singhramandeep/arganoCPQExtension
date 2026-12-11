@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.13",
+  "version": "0.1.25",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -108,6 +108,17 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.moveToLibrary",
+        "title": "Move to CPQ Library",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.refreshExplorer",
+        "title": "Refresh Argano BML Explorer",
+        "category": "BML",
+        "icon": "$(refresh)"
+      },
+      {
         "command": "argano.bml.editMetadata",
         "title": "Edit Metadata",
         "category": "BML"
@@ -115,6 +126,11 @@
       {
         "command": "argano.bml.generateMetadata",
         "title": "Generate Metadata File",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.regenerateMetadata",
+        "title": "Regenerate Metadata File",
         "category": "BML"
       },
       {
@@ -143,6 +159,11 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.fetchDataTables",
+        "title": "Fetch Data Tables Metadata",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.analyzeCode",
         "title": "Analyze Code",
         "category": "BML"
@@ -152,6 +173,18 @@
         "title": "Validate on CPQ Server",
         "category": "BML",
         "icon": "$(verified)"
+      },
+      {
+        "command": "argano.bml.saveToServer",
+        "title": "Save to CPQ Server",
+        "category": "BML",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "argano.bml.deployToServer",
+        "title": "Deploy to CPQ Server",
+        "category": "BML",
+        "icon": "$(rocket)"
       },
       {
         "command": "argano.bml.validateAllDirty",
@@ -174,12 +207,99 @@
         "category": "BML"
       }
     ],
+    "jsonValidation": [
+      {
+        "fileMatch": "*-meta.json",
+        "url": "./resources/schemas/script-meta.schema.json"
+      },
+      {
+        "fileMatch": ".bmlenv.json",
+        "url": "./resources/schemas/bmlenv.schema.json"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "argano-cpq",
+          "title": "Argano CPQ",
+          "icon": "resources/icons/activity-bar.svg"
+        }
+      ]
+    },
+    "views": {
+      "argano-cpq": [
+        {
+          "id": "argano.bml.explorer",
+          "name": "Libraries"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "argano.bml.explorer",
+        "contents": "No customers are configured.\n[Manage Customer Environments](command:argano.bml.manageEnvironments)"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "argano.bml.getStarted",
+        "title": "Get Started with Oracle CPQ BML",
+        "description": "Set up a CPQ environment, download code & metadata, and validate your first BML script.",
+        "steps": [
+          {
+            "id": "setupEnvironment",
+            "title": "Set up a customer CPQ environment",
+            "description": "Configure your CPQ site URL, username, and password.\n[Manage Customer Environments](command:argano.bml.manageEnvironments)",
+            "media": { "markdown": "resources/walkthrough/01-environment.md" }
+          },
+          {
+            "id": "downloadMetadata",
+            "title": "Download BML code & metadata",
+            "description": "Download library scripts, commerce attributes, and data tables metadata.\n[Download Environment Code](command:argano.bml.downloadEnvironment)",
+            "media": { "markdown": "resources/walkthrough/02-download.md" }
+          },
+          {
+            "id": "firstScript",
+            "title": "Create or validate a BML script",
+            "description": "Create a new library script or open an existing one and validate it on the CPQ server.\n[New Library](command:argano.bml.newLibrary)",
+            "media": { "markdown": "resources/walkthrough/03-first-script.md" }
+          }
+        ]
+      }
+    ],
     "menus": {
+      "view/title": [
+        {
+          "command": "argano.bml.refreshExplorer",
+          "when": "view == argano.bml.explorer",
+          "group": "navigation"
+        }
+      ],
       "explorer/context": [
         {
           "command": "argano.bml.validateOnServer",
           "when": "resourceExtname == .bml",
           "group": "navigation"
+        },
+        {
+          "command": "argano.bml.saveToServer",
+          "when": "resourceExtname == .bml",
+          "group": "navigation@2"
+        },
+        {
+          "command": "argano.bml.deployToServer",
+          "when": "resourceExtname == .bml",
+          "group": "navigation@3"
+        },
+        {
+          "command": "argano.bml.moveToLibrary",
+          "when": "resourceExtname == .bml",
+          "group": "navigation@4"
+        },
+        {
+          "command": "argano.bml.regenerateMetadata",
+          "when": "resourceExtname == .bml",
+          "group": "navigation@5"
         }
       ],
       "editor/context": [
@@ -187,6 +307,26 @@
           "command": "argano.bml.validateOnServer",
           "when": "editorLangId == bml",
           "group": "navigation"
+        },
+        {
+          "command": "argano.bml.saveToServer",
+          "when": "editorLangId == bml",
+          "group": "navigation@2"
+        },
+        {
+          "command": "argano.bml.deployToServer",
+          "when": "editorLangId == bml",
+          "group": "navigation@3"
+        },
+        {
+          "command": "argano.bml.moveToLibrary",
+          "when": "editorLangId == bml",
+          "group": "navigation@4"
+        },
+        {
+          "command": "argano.bml.regenerateMetadata",
+          "when": "editorLangId == bml",
+          "group": "navigation@5"
         }
       ],
       "editor/title": [
@@ -194,6 +334,16 @@
           "command": "argano.bml.validateOnServer",
           "when": "editorLangId == bml",
           "group": "navigation"
+        },
+        {
+          "command": "argano.bml.saveToServer",
+          "when": "editorLangId == bml",
+          "group": "navigation@2"
+        },
+        {
+          "command": "argano.bml.deployToServer",
+          "when": "editorLangId == bml",
+          "group": "navigation@3"
         }
       ],
       "commandPalette": [
@@ -203,6 +353,10 @@
         },
         {
           "command": "argano.bml.generateMetadata",
+          "when": "editorLangId == bml"
+        },
+        {
+          "command": "argano.bml.regenerateMetadata",
           "when": "editorLangId == bml"
         },
         {
@@ -274,6 +428,37 @@
                     },
                     "username": {
                       "type": "string"
+                    },
+                    "commerceProcesses": {
+                      "type": "array",
+                      "description": "Commerce processes configured for this environment, with optional friendly tag and default flag.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "processVarName",
+                          "transactionVarName",
+                          "transactionLineVarName"
+                        ],
+                        "properties": {
+                          "label": {
+                            "type": "string",
+                            "description": "Friendly tag/name for this commerce process (e.g. Default, Division B)."
+                          },
+                          "processVarName": {
+                            "type": "string"
+                          },
+                          "transactionVarName": {
+                            "type": "string"
+                          },
+                          "transactionLineVarName": {
+                            "type": "string"
+                          },
+                          "isDefault": {
+                            "type": "boolean",
+                            "description": "True if this is the default commerce process for the environment."
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -288,8 +473,13 @@
         },
         "argano.bml.diagnostics.commerceUndefinedAttributes": {
           "type": "boolean",
-          "default": false,
-          "description": "Warn about names in commerce scripts that are not assigned and not in the metadata attribute lists. Off by default because commerce scripts read quote attributes by name."
+          "default": true,
+          "description": "Warn about transaction/line attributes in commerce scripts that are not declared in the script's -meta.json attribute lists."
+        },
+        "argano.bml.diagnostics.bmqlSchema": {
+          "type": "boolean",
+          "default": true,
+          "description": "Warn when a static bmql(\"...\") query references a data table or column not found in metadata/dataTables.json."
         },
         "argano.bml.diagnostics.undefinedVariablesWithoutMetadata": {
           "type": "boolean",
@@ -336,6 +526,11 @@
           "type": "boolean",
           "default": true,
           "description": "Instruct AI assistants to record the user's verbatim prompt with timestamps in a Prompt History header comment when creating or editing .bml files."
+        },
+        "argano.bml.publish.allowProd": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow Save to CPQ Server and Deploy to CPQ Server on prod environments. Off by default; when on, each prod save or deploy asks for confirmation first."
         }
       }
     }

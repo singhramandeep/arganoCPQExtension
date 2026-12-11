@@ -11,12 +11,18 @@ export interface CommerceProcessConfig {
   processVarName: string;
   transactionVarName: string;
   transactionLineVarName: string;
+  /** Friendly tag shown in UI and pickers (e.g. "Default", "Division B"). */
+  label?: string;
+  /** True when this is the default commerce process for the environment. */
+  isDefault?: boolean;
 }
 
 export const DEFAULT_COMMERCE_PROCESS: CommerceProcessConfig = {
   processVarName: "oraclecpqo",
   transactionVarName: "transaction",
   transactionLineVarName: "transactionLine",
+  label: "Default",
+  isDefault: true,
 };
 
 export function nextCommerceProcessDefault(existingCount: number): CommerceProcessConfig {
@@ -24,6 +30,8 @@ export function nextCommerceProcessDefault(existingCount: number): CommerceProce
     processVarName: existingCount === 0 ? "oraclecpqo" : `oraclecpqo_bmClone_${existingCount}`,
     transactionVarName: "transaction",
     transactionLineVarName: "transactionLine",
+    label: existingCount === 0 ? "Default" : "New One",
+    isDefault: existingCount === 0,
   };
 }
 
@@ -39,6 +47,11 @@ export function commerceProcessesOf(env: Environment): CommerceProcessConfig[] {
   return env.commerceProcesses !== undefined && env.commerceProcesses.length > 0
     ? env.commerceProcesses
     : [DEFAULT_COMMERCE_PROCESS];
+}
+
+export function defaultCommerceProcess(env: Environment): CommerceProcessConfig {
+  const processes = commerceProcessesOf(env);
+  return processes.find((p) => p.isDefault) ?? processes[0];
 }
 
 export interface Customer {
@@ -93,7 +106,10 @@ function readCommerceProcesses(raw: unknown): CommerceProcessConfig[] | undefine
     const transactionVarName = typeof item.transactionVarName === "string" ? item.transactionVarName.trim() : "";
     const transactionLineVarName = typeof item.transactionLineVarName === "string" ? item.transactionLineVarName.trim() : "";
     if (processVarName !== "" && transactionVarName !== "" && transactionLineVarName !== "") {
-      list.push({ processVarName, transactionVarName, transactionLineVarName });
+      const proc: CommerceProcessConfig = { processVarName, transactionVarName, transactionLineVarName };
+      if (typeof item.label === "string" && item.label.trim() !== "") proc.label = item.label.trim();
+      if (typeof item.isDefault === "boolean") proc.isDefault = item.isDefault;
+      list.push(proc);
     }
   }
   return list.length > 0 ? list : undefined;

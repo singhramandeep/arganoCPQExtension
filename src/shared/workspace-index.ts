@@ -4,6 +4,8 @@
 import { libraryCalls } from "./analysis.ts";
 import type { LibraryCall } from "./analysis.ts";
 import type { ParsedAttribute, ProcessAttributesFile } from "./attributes.ts";
+import { parseDataTablesJson } from "./data-tables.ts";
+import type { DataTablesFile, ParsedDataTable, ParsedDataTableColumn } from "./data-tables.ts";
 import { parseMeta } from "./meta.ts";
 import type { ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
@@ -18,6 +20,7 @@ export interface CommerceAttributeEntry {
 }
 
 const ATTRIBUTES_FILE_RE = /^(.+)\/metadata\/([^/]+)\/attributes\.json$/i;
+const DATA_TABLES_FILE_RE = /^(.+)\/metadata\/dataTables\.json$/i;
 
 function parseProcessAttributesJson(text: string): ProcessAttributesFile | null {
   try {
@@ -53,6 +56,7 @@ export class WorkspaceIndex {
   private readonly documents = new Map<string, Document>();
   private readonly scripts = new Map<string, ScriptEntry>();
   private readonly attributesFiles = new Map<string, { root: string; file: ProcessAttributesFile }>();
+  private readonly dataTablesFiles = new Map<string, { root: string; file: DataTablesFile }>();
   private markerDirs = new Set<string>();
 
   setMarkerDirs(dirs: Iterable<string>): void {
@@ -71,6 +75,12 @@ export class WorkspaceIndex {
       if (parsed !== null) this.attributesFiles.set(path, { root: normalizePath(attrMatch[1]), file: parsed });
       return;
     }
+    const dtMatch = DATA_TABLES_FILE_RE.exec(path);
+    if (dtMatch !== null) {
+      const parsed = parseDataTablesJson(text);
+      if (parsed !== null) this.dataTablesFiles.set(path, { root: normalizePath(dtMatch[1]), file: parsed });
+      return;
+    }
     if (path.endsWith(".bml")) this.documents.set(path, { text, parsed: undefined });
     const classified = classifyScriptFile(path);
     if (classified === null) return;
@@ -87,6 +97,7 @@ export class WorkspaceIndex {
   removeFile(rawPath: string): void {
     const path = normalizePath(rawPath);
     this.attributesFiles.delete(path);
+    this.dataTablesFiles.delete(path);
     this.documents.delete(path);
     const classified = classifyScriptFile(path);
     if (classified === null) return;
@@ -178,6 +189,29 @@ export class WorkspaceIndex {
   lookupCommerceAttribute(fromPath: string, name: string): CommerceAttributeEntry | undefined {
     const list = this.commerceAttributes(fromPath);
     return list.find((e) => e.attribute.variableName === name) ?? list.find((e) => e.attribute.variableName.toLowerCase() === name.toLowerCase());
+  }
+
+  /** All data tables from `metadata/dataTables.json` in `fromPath`'s environment. */
+  dataTables(fromPath: string): ParsedDataTable[] {
+    const root = this.rootOf(fromPath);
+    for (const { root: dtRoot, file } of this.dataTablesFiles.values()) {
+      if (dtRoot === root) return file.tables;
+    }
+    if (this.dataTablesFiles.size === 1) {
+      return [...this.dataTablesFiles.values()][0].file.tables;
+    }
+    return [];
+  }
+
+  lookupDataTable(fromPath: string, name: string): ParsedDataTable | undefined {
+    const tables = this.dataTables(fromPath);
+    return tables.find((t) => t.name === name) ?? tables.find((t) => t.name.toLowerCase() === name.toLowerCase());
+  }
+
+  lookupDataTableColumn(fromPath: string, tableName: string, colName: string): ParsedDataTableColumn | undefined {
+    const table = this.lookupDataTable(fromPath, tableName);
+    if (table === undefined) return undefined;
+    return table.columns.find((c) => c.name === colName) ?? table.columns.find((c) => c.name.toLowerCase() === colName.toLowerCase());
   }
 
   /** All call sites of `target` in its own environment. */

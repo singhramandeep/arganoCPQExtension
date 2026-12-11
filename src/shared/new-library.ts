@@ -32,8 +32,13 @@ export function validateVariableName(name: string): string | null {
   return null;
 }
 
+export function normalizeLibraryVarName(kind: ScriptKind, varName: string): string {
+  return kind === "commerce" && !varName.endsWith("_c") ? `${varName}_c` : varName;
+}
+
 export function libraryFiles(input: NewLibraryInput): NewLibraryFiles {
   const root = normalizePath(input.root);
+  const varName = normalizeLibraryVarName(input.kind, input.varName);
   let parent: string;
   if (input.kind === "util") {
     parent = `${root}/developerTools/bmlLibrary`;
@@ -41,13 +46,13 @@ export function libraryFiles(input: NewLibraryInput): NewLibraryFiles {
     if (input.process === undefined || input.process === "") throw new Error("A commerce library needs a process.");
     parent = `${root}/commerceAndDocuments/processDefinition/${input.process}/${input.level ?? "transaction"}/libraries`;
   }
-  const dir = `${parent}/${input.varName}`;
+  const dir = `${parent}/${varName}`;
   return {
     dir,
-    codePath: `${dir}/${input.varName}.bml`,
-    metaPath: `${dir}/${input.varName}-meta.json`,
+    codePath: `${dir}/${varName}.bml`,
+    metaPath: `${dir}/${varName}-meta.json`,
     codeText: "",
-    metaText: serializeMeta(createMetaTemplate(input.kind, input.varName, input.displayName)),
+    metaText: serializeMeta(createMetaTemplate(input.kind, varName, input.displayName)),
   };
 }
 

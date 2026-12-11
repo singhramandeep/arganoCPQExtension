@@ -9,7 +9,7 @@ import type { WorkspaceIndex } from "../shared/workspace-index.ts";
 const SKIP_DIRECTORIES = new Set(["node_modules", ".git"]);
 
 function isRelevant(name: string): boolean {
-  return name.endsWith(".bml") || name.endsWith("-meta.json") || name === ENV_MARKER || name === "attributes.json";
+  return name.endsWith(".bml") || name.endsWith("-meta.json") || name === ENV_MARKER || name === "attributes.json" || name === "dataTables.json";
 }
 
 function walk(dir: string, found: string[], onError: (path: string, error: unknown) => void): void {

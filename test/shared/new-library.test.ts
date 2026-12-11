@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commerceProcesses, libraryFiles, validateVariableName } from "../../src/shared/new-library.ts";
+import { commerceProcesses, libraryFiles, normalizeLibraryVarName, validateVariableName } from "../../src/shared/new-library.ts";
 import { classifyScriptFile } from "../../src/shared/pathing.ts";
 import { parseMeta } from "../../src/shared/meta.ts";
 import { WorkspaceIndex } from "../../src/shared/workspace-index.ts";
@@ -25,13 +25,22 @@ test("a new util library lands in developerTools/bmlLibrary", () => {
   assert.deepEqual(meta?.attributes, []);
 });
 
-test("a new commerce library lands in its process and level", () => {
+test("a new commerce library lands in its process and level with _c suffix", () => {
   const files = libraryFiles({ kind: "commerce", root: "/ws/Acme/DEV", varName: "step", displayName: "Step", process: "oraclecpqo" });
-  assert.equal(files.codePath, "/ws/Acme/DEV/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/step/step.bml");
+  assert.equal(files.codePath, "/ws/Acme/DEV/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/step_c/step_c.bml");
+  assert.equal(files.metaPath, "/ws/Acme/DEV/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/step_c/step_c-meta.json");
   const classified = classifyScriptFile(files.codePath);
   assert.equal(classified?.location.process, "oraclecpqo");
   assert.equal(classified?.location.level, "transaction");
-  assert.deepEqual(parseMeta(files.metaText).meta?.systemAttributes, []);
+  const meta = parseMeta(files.metaText).meta;
+  assert.equal(meta?.variableName, "step_c");
+  assert.deepEqual(meta?.systemAttributes, []);
+});
+
+test("normalizeLibraryVarName auto-appends _c only for commerce libraries", () => {
+  assert.equal(normalizeLibraryVarName("commerce", "hello"), "hello_c");
+  assert.equal(normalizeLibraryVarName("commerce", "hello_c"), "hello_c");
+  assert.equal(normalizeLibraryVarName("util", "hello"), "hello");
 });
 
 test("a commerce library needs a process", () => {

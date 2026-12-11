@@ -1,6 +1,7 @@
+import { findBmqlStringCalls, parseBmqlQuery } from "../bmql.ts";
 import { symbolAt } from "../symbols.ts";
 import type { ScriptContext } from "../script-context.ts";
-import { attributeMarkdown, functionMarkdown, libraryMarkdown } from "./docs.ts";
+import { attributeMarkdown, dataTableColumnMarkdown, dataTableMarkdown, functionMarkdown, libraryMarkdown } from "./docs.ts";
 
 export interface Hover {
   markdown: string;
@@ -21,7 +22,37 @@ function variableMarkdown(ctx: ScriptContext, name: string): string {
   return `\`\`\`bml\n(variable) ${name}\n\`\`\``;
 }
 
+function bmqlHoverAt(ctx: ScriptContext, offset: number): Hover | null {
+  const call = findBmqlStringCalls(ctx.program, ctx.source).find((c) => offset >= c.contentStart && offset <= c.contentEnd);
+  if (call === undefined) return null;
+  const parsed = parseBmqlQuery(call.sql);
+  if (parsed === null || parsed.table === null) return null;
+  const rel = offset - call.contentStart;
+  const table = ctx.index.lookupDataTable(ctx.path, parsed.table.name);
+  if (table === undefined) return null;
+
+  if (rel >= parsed.table.start && rel <= parsed.table.end) {
+    return {
+      markdown: dataTableMarkdown(table),
+      start: call.contentStart + parsed.table.start,
+      end: call.contentStart + parsed.table.end,
+    };
+  }
+  const cols = [...parsed.selectColumns, ...parsed.whereColumns, ...parsed.orderByColumns];
+  const hit = cols.find((c) => rel >= c.start && rel <= c.end);
+  if (hit === undefined) return null;
+  const col = ctx.index.lookupDataTableColumn(ctx.path, table.name, hit.name);
+  if (col === undefined) return null;
+  return {
+    markdown: dataTableColumnMarkdown(table.name, col),
+    start: call.contentStart + hit.start,
+    end: call.contentStart + hit.end,
+  };
+}
+
 export function hoverAt(ctx: ScriptContext, offset: number): Hover | null {
+  const bmql = bmqlHoverAt(ctx, offset);
+  if (bmql !== null) return bmql;
   const symbol = symbolAt(ctx.program, offset);
   if (symbol === null) return null;
   const range = { start: symbol.start, end: symbol.end };

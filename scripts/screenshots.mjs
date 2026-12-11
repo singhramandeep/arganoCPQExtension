@@ -40,6 +40,23 @@ function seedWorkspace() {
     write(workspace, `${lib}/messy/messy.bml`, "x=1;y=2;\n");
   }
   write(workspace, "scratch.bml", "return foo;\n");
+
+  // Loop concat and print statement, for the string-concat and print quick fixes.
+  write(workspace, `Acme/DEV/developerTools/bmlLibrary/report/report.bml`, 'text = "";\nfor item in items {\n  text = text + "row";\n}\nprint "done";\nreturn text;\n');
+  write(workspace, `Acme/DEV/developerTools/bmlLibrary/report/report-meta.json`, meta("report", "Joins rows.", [{ name: "items", type: "String" }]));
+
+  // Commerce script with attributes.json, for attribute completion, hover and the undeclared-attribute warning.
+  const calc = "Acme/DEV/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/calc";
+  write(workspace, `${calc}/calc.bml`, "total = netPrice_t * 2;\nreturn total;\n");
+  write(workspace, `${calc}/calc-meta.json`, JSON.stringify({ name: "calc", variableName: "calc", description: "Doubles the net price.", returnType: "String", parameters: [], libraryFunctions: [], mainDocAttributes: [], subDocAttributes: [], systemAttributes: [] }, null, 2));
+  const attribute = (variableName, label, type, description) => ({ variableName, label, description, userDefault: "0.0", type, usageType: "Standard", dateModified: "2026-01-01" });
+  write(workspace, "Acme/DEV/metadata/oraclecpqo/attributes.json", JSON.stringify({
+    processVarName: "oraclecpqo",
+    transactionVarName: "transaction",
+    transactionLineVarName: "transactionLine",
+    transaction: [attribute("netPrice_t", "Net Price", "Currency", "Total net price of the quote")],
+    transactionLine: [attribute("requestedQuantity_l", "Requested Quantity", "Integer", "Line item requested quantity")],
+  }, null, 2));
 }
 
 function seedUserSettings() {

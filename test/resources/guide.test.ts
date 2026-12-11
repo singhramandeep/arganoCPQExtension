@@ -52,9 +52,8 @@ test("the README points to the guide and the development notes exist", () => {
   for (const script of ["npm run build", "npm test", "npm run e2e", "npm run package"]) assert.ok(development.includes(script), `DEVELOPMENT.md misses ${script}`);
 });
 
-test("the TODO lists the walkthrough and the GitHub release", () => {
+test("the TODO still lists the GitHub release", () => {
   const todo = read("TODO.md");
-  assert.match(todo, /walkthrough/i);
   assert.match(todo, /GitHub release/i);
 });
 

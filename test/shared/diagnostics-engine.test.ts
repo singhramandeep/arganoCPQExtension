@@ -149,13 +149,13 @@ test("unused variables are tagged as unnecessary hints", () => {
   assert.equal(result[0]?.tag, "unnecessary");
 });
 
-test("commerce scripts do not flag unknown names unless the setting is on", () => {
+test("commerce scripts flag unknown names by default when metadata exists, unless turned off", () => {
   const script = { path: commercePath("step"), code: "return customerName;\n", meta: metaJson("step", { mainDocAttributes: [], subDocAttributes: [], systemAttributes: [] }) };
-  assert.deepEqual(run(script), []);
-  const on = { ...DEFAULT_OPTIONS, commerceUndefinedAttributes: true };
-  const result = run(script, [], on);
+  const result = run(script);
   assert.deepEqual(codes(result), ["undefined-attribute"]);
   assert.equal(result[0].data?.name, "customerName");
+  const off = { ...DEFAULT_OPTIONS, commerceUndefinedAttributes: false };
+  assert.deepEqual(run(script, [], off), []);
 });
 
 test("commerce attributes listed in the meta are accepted when the setting is on", () => {

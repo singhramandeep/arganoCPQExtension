@@ -3,18 +3,23 @@
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
 import { registerAiKnowledge } from "./ai-setup.ts";
+import { BmlTreeDataProvider } from "./bml-tree-view.ts";
 import { analyzeCodeCommand } from "./commands/analyze-code.ts";
 import { commentAllPrintsCommand, registerCodeActionCommands } from "./commands/code-actions.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
 import { fetchCommerceAttributesCommand } from "./commands/fetch-attributes.ts";
+import { fetchDataTablesCommand } from "./commands/fetch-data-tables.ts";
+import { moveToCpqLibraryCommand } from "./commands/move-library.ts";
 import { openUserGuide } from "./commands/guide.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
 import { newLibrary } from "./commands/new-library.ts";
 import { prePublishCheckCommand } from "./commands/pre-publish.ts";
 import { insertExample, searchDocs } from "./commands/resources.ts";
+import { publishBmlCommand } from "./commands/publish.ts";
 import { SHOW_VALIDATION_OUTPUT_CMD, validateAllDirtyCommand, validateBmlCommand, ValidationStatusBar } from "./commands/validate.ts";
 import { EnvironmentService, registerEnvironmentStatusBar } from "./environment-service.ts";
+import { registerLanguageStatus } from "./language-status-item.ts";
 import { ValidationTracker } from "./validation-tracker.ts";
 
 let client: LanguageClient | undefined;
@@ -30,7 +35,7 @@ function startLanguageClient(context: vscode.ExtensionContext, output: vscode.Lo
     },
     {
       documentSelector: [{ language: "bml" }],
-      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,attributes.json}"), configurationSection: "argano.bml" },
+      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,attributes.json,dataTables.json}"), configurationSection: "argano.bml" },
       initializationOptions: { resourcesPath: context.asAbsolutePath("resources") },
       outputChannel: output,
     },
@@ -45,17 +50,22 @@ export function activate(context: vscode.ExtensionContext): void {
   const validationStatus = new ValidationStatusBar();
   const validationTracker = new ValidationTracker(context.workspaceState);
   const environments = new EnvironmentService(context.secrets, output);
+  const serverDeps = { service: environments, output, diagnostics: validateDiagnostics, statusBar: validationStatus, tracker: validationTracker };
   const resources = context.asAbsolutePath("resources");
   client = startLanguageClient(context, output);
   registerMetaCommands(context, output);
   registerCodeActionCommands(context, output);
   registerEnvironmentStatusBar(context, environments);
+  registerLanguageStatus(context, environments);
   registerAiKnowledge(context, output);
+  const treeProvider = new BmlTreeDataProvider(environments);
   context.subscriptions.push(
     output,
     validateDiagnostics,
     validationStatus,
     validationTracker,
+    vscode.window.registerTreeDataProvider("argano.bml.explorer", treeProvider),
+    vscode.commands.registerCommand("argano.bml.refreshExplorer", () => treeProvider.refresh()),
     vscode.window.registerFileDecorationProvider(validationTracker),
     vscode.languages.registerCodeLensProvider({ language: "bml" }, validationTracker),
     vscode.workspace.onDidChangeTextDocument((event) => {
@@ -73,9 +83,13 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.manageEnvironments", () => manageEnvironments(context, environments, output)),
     vscode.commands.registerCommand("argano.bml.downloadEnvironment", () => downloadEnvironmentCode(environments, output, undefined, validationTracker)),
     vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", () => fetchCommerceAttributesCommand(environments, output)),
+    vscode.commands.registerCommand("argano.bml.fetchDataTables", () => fetchDataTablesCommand(environments, output)),
+    vscode.commands.registerCommand("argano.bml.moveToLibrary", (uri?: vscode.Uri) => moveToCpqLibraryCommand(environments, output, uri)),
     vscode.commands.registerCommand("argano.bml.analyzeCode", () => analyzeCodeCommand(environments, output)),
-    vscode.commands.registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(environments, output, validateDiagnostics, validationStatus, validationTracker, uri)),
-    vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(environments, output, validateDiagnostics, validationStatus, validationTracker)),
+    vscode.commands.registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),
+    vscode.commands.registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", serverDeps, uri)),
+    vscode.commands.registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", serverDeps, uri)),
+    vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
     vscode.commands.registerCommand("argano.bml.prePublishCheck", () => prePublishCheckCommand(output, validationTracker)),
     vscode.commands.registerCommand("argano.bml.commentAllPrints", () => commentAllPrintsCommand(output)),
     vscode.commands.registerCommand("argano.bml.insertExample", () => insertExample(resources, output)),

@@ -28,14 +28,52 @@ function extractAppendedSpan(expr: Expression, targetName: string): { start: num
   return null;
 }
 
+const NUMERIC_CALLS = new Set(["atoi", "atof", "integer", "float", "sizeofarray", "len", "abs", "round", "floor", "ceil"]);
+
+function isNumericExpr(expr: Expression): boolean {
+  if (expr.kind === "Number") return true;
+  if (expr.kind === "Unary" && (expr.operator === "-" || expr.operator === "+")) return isNumericExpr(expr.operand);
+  if (expr.kind === "Call" && expr.callee.kind === "Identifier") return NUMERIC_CALLS.has(expr.callee.name.toLowerCase());
+  return false;
+}
+
+function collectNumericVars(program: Program): Set<string> {
+  const numeric = new Set<string>();
+  walk(program, (node) => {
+    if (node.kind === "Assign" && node.target.kind === "Identifier" && isNumericExpr(node.value)) {
+      numeric.add(node.target.name);
+    }
+  });
+  return numeric;
+}
+
+function collectPlusOperands(expr: Expression, out: Expression[]): void {
+  if (expr.kind === "Binary" && expr.operator === "+") {
+    collectPlusOperands(expr.left, out);
+    out.push(expr.right);
+  } else {
+    out.push(expr);
+  }
+}
+
+function isLikelyNumericAddition(expr: Expression, targetName: string, numericVars: ReadonlySet<string>): boolean {
+  if (numericVars.has(targetName)) return true;
+  const operands: Expression[] = [];
+  collectPlusOperands(expr, operands);
+  const appended = operands.slice(1);
+  if (appended.some((op) => op.kind === "String")) return false;
+  return appended.every((op) => isNumericExpr(op) || (op.kind === "Identifier" && numericVars.has(op.name)));
+}
+
 export function findLoopStringConcats(program: Program): LoopStringConcat[] {
   const results: LoopStringConcat[] = [];
+  const numericVars = collectNumericVars(program);
 
   function visit(node: AstNode, loop: ForStatement | WhileStatement | null): void {
     const currentLoop = node.kind === "For" || node.kind === "While" ? node : loop;
     if (currentLoop !== null && node.kind === "Assign" && node.target.kind === "Identifier") {
       const rhs = extractAppendedSpan(node.value, node.target.name);
-      if (rhs !== null) {
+      if (rhs !== null && !isLikelyNumericAddition(node.value, node.target.name, numericVars)) {
         results.push({
           target: node.target.name,
           start: node.start,

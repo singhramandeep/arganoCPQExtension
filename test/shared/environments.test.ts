@@ -2,10 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Environment } from "../../src/shared/environments.ts";
 import {
+  commerceProcessesOf,
+  defaultCommerceProcess,
   detectEnvironment,
   environmentFolderName,
   environmentKey,
   markerFor,
+  nextCommerceProcessDefault,
   parseCustomers,
   parseMarker,
   validateEnvironment,
@@ -65,4 +68,34 @@ test("markers round-trip and reject garbage", () => {
   assert.deepEqual(parseMarker(JSON.stringify(marker)), { customer: "Acme", environment: "DEV" });
   assert.equal(parseMarker("{ nope"), null);
   assert.equal(parseMarker("{}"), null);
+});
+
+test("commerce process configs preserve friendly labels and default flag", () => {
+  const raw = [
+    {
+      name: "Acme",
+      environments: [
+        {
+          ...dev,
+          commerceProcesses: [
+            { processVarName: "oraclecpqo", transactionVarName: "transaction", transactionLineVarName: "transactionLine", label: "Default", isDefault: false },
+            { processVarName: "oraclecpqo_bmClone_1", transactionVarName: "transaction", transactionLineVarName: "transactionLine", label: "Division B", isDefault: true },
+          ],
+        },
+      ],
+    },
+  ];
+  const { customers, errors } = parseCustomers(raw);
+  assert.equal(errors.length, 0);
+  const env = customers[0].environments[0];
+  const procs = commerceProcessesOf(env);
+  assert.equal(procs[0].label, "Default");
+  assert.equal(procs[1].label, "Division B");
+  assert.equal(defaultCommerceProcess(env).processVarName, "oraclecpqo_bmClone_1");
+});
+
+test("defaultCommerceProcess falls back to the first process when none is flagged default", () => {
+  assert.equal(defaultCommerceProcess(dev).processVarName, "oraclecpqo");
+  assert.equal(nextCommerceProcessDefault(0).label, "Default");
+  assert.equal(nextCommerceProcessDefault(1).label, "New One");
 });

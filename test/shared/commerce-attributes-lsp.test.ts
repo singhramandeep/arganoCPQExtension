@@ -124,6 +124,30 @@ test("undefinedVariableRule and quickFixesFor target the exact attribute list an
   assert.match(typo.message, /possible typo/i);
 });
 
+test("DEFAULT_OPTIONS enables commerceUndefinedAttributes and catches writes and member access", () => {
+  assert.equal(DEFAULT_OPTIONS.commerceUndefinedAttributes, true);
+  const source = [
+    "total = 0;",
+    "netPrice_t = 100;",
+    "for line in transactionLine {",
+    "  total = total + line.requestedQuantity_l;",
+    "}",
+    "return total;",
+  ].join("\n");
+  const index = setupIndex(source);
+  const ctx = createScriptContext({ path: COMMERCE_CODE_PATH, index, catalog: EMPTY_CATALOG, options: DEFAULT_OPTIONS })!;
+
+  const diags = undefinedVariableRule(ctx);
+  const names = diags.map((d) => d.data?.name).sort();
+  assert.deepEqual(names, ["netPrice_t", "requestedQuantity_l"]);
+  for (const d of diags) {
+    assert.equal(d.code, "undefined-attribute");
+    assert.equal(d.severity, "warning");
+  }
+  assert.equal(diags.find((d) => d.data?.name === "netPrice_t")?.data?.attrList, "mainDocAttributes");
+  assert.equal(diags.find((d) => d.data?.name === "requestedQuantity_l")?.data?.attrList, "subDocAttributes");
+});
+
 test("syncMetaText auto-adds used header and line attributes from knownAttributes", () => {
   const metaText = JSON.stringify({
     name: "calc",

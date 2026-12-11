@@ -1,6 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adminMetaUrl, adminMetaValidateUrl, basicAuthHeader, commerceAttributesUrl, fetchAllPages } from "../../src/client/cpq-api.ts";
+import {
+  adminMetaActionUrl,
+  adminMetaUrl,
+  adminMetaValidateUrl,
+  basicAuthHeader,
+  commerceAttributesUrl,
+  dataTableFieldsUrl,
+  dataTablesUrl,
+  fetchAllPages,
+} from "../../src/client/cpq-api.ts";
+
+test("adminMetaActionUrl builds validate, forceSave and forceDeploy endpoints under /rest/v19/adminMeta/actions", () => {
+  assert.equal(adminMetaActionUrl("https://site.bigmachines.com/", "validate"), "https://site.bigmachines.com/rest/v19/adminMeta/actions/validate");
+  assert.equal(adminMetaActionUrl("https://site.bigmachines.com", "forceSave"), "https://site.bigmachines.com/rest/v19/adminMeta/actions/forceSave");
+  assert.equal(adminMetaActionUrl("https://site.bigmachines.com//", "forceDeploy"), "https://site.bigmachines.com/rest/v19/adminMeta/actions/forceDeploy");
+  assert.equal(adminMetaActionUrl("https://site.bigmachines.com", "validate"), adminMetaValidateUrl("https://site.bigmachines.com"));
+});
 
 test("adminMetaUrl appends /rest/v19/adminMeta and trims trailing slashes", () => {
   assert.equal(adminMetaUrl("https://site.bigmachines.com"), "https://site.bigmachines.com/rest/v19/adminMeta");
@@ -39,4 +55,15 @@ test("fetchAllPages loops until hasMore is false and concatenates items", async 
   }, 2);
   assert.deepEqual(offsets, [0, 2]);
   assert.deepEqual(items, [{ variableName: "a" }, { variableName: "b" }, { variableName: "c" }]);
+});
+
+test("dataTablesUrl and dataTableFieldsUrl build the v19 datatables endpoints with pagination", () => {
+  assert.equal(
+    dataTablesUrl("https://site.bigmachines.com/", 0, 1000),
+    "https://site.bigmachines.com/rest/v19/datatables?offset=0&limit=1000",
+  );
+  assert.equal(
+    dataTableFieldsUrl("https://site.bigmachines.com/", "Pricing Lookup", 0, 1000),
+    "https://site.bigmachines.com/rest/v19/datatables/Pricing%20Lookup/fields?offset=0&limit=1000",
+  );
 });
