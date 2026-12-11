@@ -350,7 +350,7 @@
         },
         {
           "command": "argano.bml.convertAllStringConcats",
-          "when": "editorLangId == bml && argano.bml.canConvertAllStringBuilders",
+          "when": "editorLangId == bml && argano.bml.canConvertAllStringConcats",
           "group": "1_modification@2"
         }
       ],

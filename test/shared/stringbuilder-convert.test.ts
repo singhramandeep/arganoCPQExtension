@@ -68,6 +68,13 @@ test("convertStringConcatAt returns null for numeric addition", () => {
   assert.equal(convertStringConcatAt(source, 0), null);
 });
 
+test("convertStringConcatAt finds the statement from cursor on the same line", () => {
+  const source = 'msg = "Hi " + customerName;\n';
+  const out = convertStringConcatAt(source, 0);
+  assert.ok(out !== null);
+  assert.match(out!, /msg_sb\s*=\s*stringbuilder\(\);/);
+});
+
 test("convertAllStringConcats converts every site and reports count", () => {
   const source = [
     'a = "x" + name;',

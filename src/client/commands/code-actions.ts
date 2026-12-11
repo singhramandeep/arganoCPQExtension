@@ -14,7 +14,7 @@ import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { log, replaceTextFile } from "../files.ts";
 
 const CTX_CAN_CONVERT = "argano.bml.canConvertStringBuilder";
-const CTX_CAN_CONVERT_ALL = "argano.bml.canConvertAllStringBuilders";
+const CTX_CAN_CONVERT_ALL = "argano.bml.canConvertAllStringConcats";
 
 function refreshStringBuilderMenuContext(editor: vscode.TextEditor | undefined): void {
   if (editor === undefined || editor.document.languageId !== "bml") {

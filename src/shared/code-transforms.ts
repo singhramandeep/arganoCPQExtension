@@ -180,11 +180,8 @@ export function isStringyPlusExpression(expr: Expression): boolean {
 }
 
 function operandNeedsStringWrap(expr: Expression, numericVars: ReadonlySet<string>): boolean {
-  if (expr.kind === "String") return false;
-  if (isStringCtorCall(expr)) return false;
   if (expr.kind === "Identifier") return numericVars.has(expr.name);
-  if (isNumericExpr(expr)) return true;
-  return true;
+  return isNumericExpr(expr);
 }
 
 function formatSbappendArgs(source: string, expr: Expression, numericVars: ReadonlySet<string>): string {
@@ -260,14 +257,24 @@ function applyStringConcatSite(source: string, program: Program, site: StringCon
   return source.slice(0, site.start) + block + source.slice(fullEnd);
 }
 
+/** Prefer a site containing `offset`; otherwise the nearest site on the same line (empty-cursor expand). */
+function siteAtOffset<T extends { start: number; end: number }>(sites: readonly T[], source: string, offset: number): T | undefined {
+  const containing = sites.find((s) => offset >= s.start && offset <= s.end);
+  if (containing !== undefined) return containing;
+  const lineStart = source.lastIndexOf("\n", Math.max(0, offset - 1)) + 1;
+  const lineEndIdx = source.indexOf("\n", offset);
+  const lineEnd = lineEndIdx === -1 ? source.length : lineEndIdx;
+  return sites.find((s) => s.start >= lineStart && s.start <= lineEnd && s.end <= lineEnd + 1);
+}
+
 /** Converts the string-concat assignment/return containing `offset`, or null if none. */
 export function convertStringConcatAt(source: string, offset: number): string | null {
   const program = parse(source).program;
-  const loopHit = findLoopStringConcats(program).find((c) => offset >= c.start && offset <= c.end);
+  const loopHit = siteAtOffset(findLoopStringConcats(program), source, offset);
   if (loopHit !== undefined) {
     return convertAssignToStringBuilder(source, loopHit.start, loopHit.end);
   }
-  const site = findStringConcatSites(program).find((s) => offset >= s.start && offset <= s.end);
+  const site = siteAtOffset(findStringConcatSites(program), source, offset);
   if (site === undefined) return null;
   return applyStringConcatSite(source, program, site);
 }
@@ -305,8 +312,8 @@ export function convertAllStringConcats(source: string): { text: string; count: 
 /** True when `offset` sits on a convertible string-concat site (for menu visibility). */
 export function canConvertStringConcatAt(source: string, offset: number): boolean {
   const program = parse(source).program;
-  if (findLoopStringConcats(program).some((c) => offset >= c.start && offset <= c.end)) return true;
-  return findStringConcatSites(program).some((s) => offset >= s.start && offset <= s.end);
+  if (siteAtOffset(findLoopStringConcats(program), source, offset) !== undefined) return true;
+  return siteAtOffset(findStringConcatSites(program), source, offset) !== undefined;
 }
 
 /** True when the file has at least one convertible string-concat site. */
