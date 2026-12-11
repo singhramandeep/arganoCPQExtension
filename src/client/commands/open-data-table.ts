@@ -4,14 +4,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
-import { parseDataTablesJson } from "../../shared/data-tables.ts";
-import { dataTableDetailViewModel } from "../../shared/data-tables-explorer.ts";
+import { dataTableDetailViewModel, dataTablesMetadataStatus } from "../../shared/data-tables-explorer.ts";
 import { fetchDataTableRowCount } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { dataTableHtml } from "../webviews/data-table-html.ts";
 import { resolvePassword } from "./download.ts";
-import type { SelectedEnvironment } from "./download.ts";
 
 export interface OpenDataTableArgs {
   customer: string;
@@ -28,16 +26,9 @@ function loadTable(envPath: string, tableName: string) {
   } catch {
     return null;
   }
-  const file = parseDataTablesJson(text);
-  if (file === null) return null;
-  return file.tables.find((t) => t.name === tableName) ?? null;
-}
-
-function resolveSelected(service: EnvironmentService, args: OpenDataTableArgs): SelectedEnvironment | null {
-  const customer = service.customers().find((c) => c.name === args.customer);
-  const environment = customer?.environments.find((e) => e.name === args.environmentName);
-  if (customer === undefined || environment === undefined) return null;
-  return { customer: customer.name, environment };
+  const status = dataTablesMetadataStatus(text);
+  if (status.status !== "ok") return null;
+  return status.file.tables.find((t) => t.name === tableName) ?? null;
 }
 
 export async function openDataTableCommand(
@@ -68,7 +59,7 @@ export async function openDataTableCommand(
 
   panel.webview.onDidReceiveMessage(async (message: { type?: string }) => {
     if (message.type !== "refreshRowCount") return;
-    const selected = resolveSelected(service, args);
+    const selected = service.findEnvironment(args.customer, args.environmentName);
     if (selected === null) {
       void panel.webview.postMessage({ type: "rowCountError", message: "Environment is no longer configured." });
       return;

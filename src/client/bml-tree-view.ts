@@ -3,15 +3,16 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { parseDataTablesJson } from "../shared/data-tables.ts";
-import { dataTablesExplorerChildren } from "../shared/data-tables-explorer.ts";
+import {
+  dataTablesExplorerChildren,
+  dataTablesMetadataStatus,
+} from "../shared/data-tables-explorer.ts";
 import { environmentFolderName } from "../shared/environments.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
-import type { SelectedEnvironment } from "./commands/download.ts";
 
 interface BmlTreeNode {
-  kind: "customer" | "environment" | "group" | "script" | "dataTable" | "notFetched";
+  kind: "customer" | "environment" | "group" | "script" | "dataTable" | "notFetched" | "invalidDataTables";
   label: string;
   description?: string;
   path?: string;
@@ -47,14 +48,26 @@ function listCommerceScripts(envRoot: string): { label: string; description: str
   return results.sort((a, b) => a.label.localeCompare(b.label));
 }
 
-function loadDataTablesFile(envPath: string) {
+function loadDataTablesStatus(envPath: string) {
   const path = join(envPath, "metadata", "dataTables.json");
-  if (!existsSync(path)) return null;
+  if (!existsSync(path)) return dataTablesMetadataStatus(null);
   try {
-    return parseDataTablesJson(readFileSync(path, "utf8"));
+    return dataTablesMetadataStatus(readFileSync(path, "utf8"));
   } catch {
-    return null;
+    return dataTablesMetadataStatus("{");
   }
+}
+
+function fetchDataTablesCommandArgs(
+  service: EnvironmentService,
+  customerName: string | undefined,
+  environmentName: string | undefined,
+) {
+  if (customerName === undefined || environmentName === undefined) return undefined;
+  const selected = service.findEnvironment(customerName, environmentName);
+  return selected === null
+    ? undefined
+    : { title: "Fetch Data Tables Metadata", command: "argano.bml.fetchDataTables", arguments: [selected] };
 }
 
 export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode> {
@@ -72,7 +85,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
 
   getTreeItem(node: BmlTreeNode): vscode.TreeItem {
     const leaf =
-      node.kind === "script" || node.kind === "dataTable" || node.kind === "notFetched";
+      node.kind === "script" ||
+      node.kind === "dataTable" ||
+      node.kind === "notFetched" ||
+      node.kind === "invalidDataTables";
     const item = new vscode.TreeItem(
       node.label,
       leaf ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Collapsed,
@@ -95,25 +111,11 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         tableName: node.tableName,
       };
       item.command = { title: "Open Data Table", command: "argano.bml.openDataTable", arguments: [args] };
-    } else if (node.kind === "notFetched" && node.customerName !== undefined && node.environmentName !== undefined) {
-      item.iconPath = new vscode.ThemeIcon("cloud-download");
-      const selected = this.resolveSelected(node.customerName, node.environmentName);
-      if (selected !== null) {
-        item.command = {
-          title: "Fetch Data Tables Metadata",
-          command: "argano.bml.fetchDataTables",
-          arguments: [selected],
-        };
-      }
+    } else if (node.kind === "notFetched" || node.kind === "invalidDataTables") {
+      item.iconPath = new vscode.ThemeIcon(node.kind === "invalidDataTables" ? "warning" : "cloud-download");
+      item.command = fetchDataTablesCommandArgs(this.service, node.customerName, node.environmentName);
     }
     return item;
-  }
-
-  private resolveSelected(customerName: string, environmentName: string): SelectedEnvironment | null {
-    const customer = this.service.customers().find((c) => c.name === customerName);
-    const environment = customer?.environments.find((e) => e.name === environmentName);
-    if (customer === undefined || environment === undefined) return null;
-    return { customer: customer.name, environment };
   }
 
   getChildren(element?: BmlTreeNode): BmlTreeNode[] {
@@ -183,13 +185,23 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         }));
       }
       if (element.groupKind === "dataTables") {
-        const children = dataTablesExplorerChildren(loadDataTablesFile(element.envPath));
+        const children = dataTablesExplorerChildren(loadDataTablesStatus(element.envPath));
         return children.map((child) => {
           if (child.kind === "not-fetched") {
             return {
               kind: "notFetched" as const,
               label: "Not fetched",
               description: "Fetch data tables metadata",
+              customerName: element.customerName,
+              environmentName: element.environmentName,
+              envPath: element.envPath,
+            };
+          }
+          if (child.kind === "invalid") {
+            return {
+              kind: "invalidDataTables" as const,
+              label: "Invalid metadata",
+              description: "Re-fetch data tables metadata",
               customerName: element.customerName,
               environmentName: element.environmentName,
               envPath: element.envPath,

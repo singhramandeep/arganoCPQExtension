@@ -1,8 +1,17 @@
 // Pure view-model helpers for the Explorer Data Tables group and detail webview.
 
+import { parseDataTablesJson } from "./data-tables.ts";
 import type { DataTablesFile, ParsedDataTable } from "./data-tables.ts";
 
-export type DataTablesExplorerChild = { kind: "not-fetched" } | { kind: "table"; name: string };
+export type DataTablesMetadataStatus =
+  | { status: "missing" }
+  | { status: "invalid" }
+  | { status: "ok"; file: DataTablesFile };
+
+export type DataTablesExplorerChild =
+  | { kind: "not-fetched" }
+  | { kind: "invalid" }
+  | { kind: "table"; name: string };
 
 export interface DataTableDetailColumnRow {
   name: string;
@@ -25,10 +34,18 @@ export interface DataTableDetailViewModel {
   columns: DataTableDetailColumnRow[];
 }
 
-/** Children under an Environment's Data Tables group: not-fetched sentinel, or sorted table leaves. */
-export function dataTablesExplorerChildren(file: DataTablesFile | null): DataTablesExplorerChild[] {
-  if (file === null) return [{ kind: "not-fetched" }];
-  return [...file.tables]
+/** Classify on-disk metadata text: valid file, corrupt/unreadable, or absent (pass null when the file is missing). */
+export function dataTablesMetadataStatus(text: string | null): DataTablesMetadataStatus {
+  if (text === null) return { status: "missing" };
+  const file = parseDataTablesJson(text);
+  return file === null ? { status: "invalid" } : { status: "ok", file };
+}
+
+/** Children under an Environment's Data Tables group: sentinel leaves, or sorted table leaves. */
+export function dataTablesExplorerChildren(input: DataTablesMetadataStatus): DataTablesExplorerChild[] {
+  if (input.status === "missing") return [{ kind: "not-fetched" }];
+  if (input.status === "invalid") return [{ kind: "invalid" }];
+  return [...input.file.tables]
     .map((t) => ({ kind: "table" as const, name: t.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

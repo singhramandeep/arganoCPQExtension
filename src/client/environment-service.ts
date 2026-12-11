@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { ENV_MARKER, detectEnvironment, environmentKey, parseCustomers, parseMarker } from "../shared/environments.ts";
-import type { Customer, DetectedEnvironment } from "../shared/environments.ts";
+import type { Customer, DetectedEnvironment, Environment } from "../shared/environments.ts";
 import { log } from "./files.ts";
 
 const SETTING = "customers";
@@ -23,6 +23,14 @@ export class EnvironmentService {
     const { customers, errors } = parseCustomers(vscode.workspace.getConfiguration(SECTION).get<unknown>(SETTING));
     for (const error of errors) log(this.output, `Setting ${SECTION}.${SETTING}: ${error}`);
     return customers;
+  }
+
+  /** Resolve a configured Environment by customer + environment name, or null if either is gone. */
+  findEnvironment(customerName: string, environmentName: string): { customer: string; environment: Environment } | null {
+    const customer = this.customers().find((c) => c.name === customerName);
+    const environment = customer?.environments.find((e) => e.name === environmentName);
+    if (customer === undefined || environment === undefined) return null;
+    return { customer: customer.name, environment };
   }
 
   async saveCustomers(customers: readonly Customer[]): Promise<void> {
