@@ -92,5 +92,6 @@ test("bundled AI files exist and INDEX.md matches every topics/*.md file", () =>
   assert.deepEqual(inIndex, onDisk, "INDEX.md topic list must match resources/topics/*.md exactly");
   assert.ok(onDisk.includes("21-strings-split-join.md"));
   assert.ok(onDisk.includes("34-oracle-bml-style.md"));
-  assert.ok(!onDisk.includes("others"), "scratch notes file must not be a .md topic");
+  assert.match(read(".vscodeignore"), /resources\/topics\/others/, "scratch notes must stay out of the .vsix");
+  assert.match(read(".gitignore"), /resources\/topics\/others/);
 });
