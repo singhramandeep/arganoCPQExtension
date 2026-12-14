@@ -61,7 +61,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerEnvironmentStatusBar(context, environments);
   registerLanguageStatus(context, environments);
   registerAiKnowledge(context, output);
-  const treeProvider = new BmlTreeDataProvider(environments);
+  const treeProvider = new BmlTreeDataProvider(environments, output);
   context.subscriptions.push(
     output,
     validateDiagnostics,
@@ -84,15 +84,15 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(SHOW_VALIDATION_OUTPUT_CMD, () => output.show(true)),
     vscode.commands.registerCommand("argano.bml.newLibrary", () => newLibrary(environments, output)),
     vscode.commands.registerCommand("argano.bml.manageEnvironments", () => manageEnvironments(context, environments, output)),
-    vscode.commands.registerCommand("argano.bml.downloadEnvironment", () => downloadEnvironmentCode(environments, output, undefined, validationTracker)),
-    vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", () => fetchCommerceAttributesCommand(environments, output)),
+    vscode.commands.registerCommand("argano.bml.downloadEnvironment", (preselected?: SelectedEnvironment) => downloadEnvironmentCode(environments, output, preselected, validationTracker)),
+    vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", (preselected?: SelectedEnvironment) => fetchCommerceAttributesCommand(environments, output, preselected)),
     vscode.commands.registerCommand("argano.bml.fetchDataTables", async (preselected?: SelectedEnvironment) => {
       await fetchDataTablesCommand(environments, output, preselected);
       treeProvider.refresh();
     }),
     vscode.commands.registerCommand("argano.bml.openDataTable", (args: OpenDataTableArgs) => openDataTableCommand(environments, output, args)),
     vscode.commands.registerCommand("argano.bml.moveToLibrary", (uri?: vscode.Uri) => moveToCpqLibraryCommand(environments, output, uri)),
-    vscode.commands.registerCommand("argano.bml.analyzeCode", () => analyzeCodeCommand(environments, output)),
+    vscode.commands.registerCommand("argano.bml.analyzeCode", (preselected?: SelectedEnvironment) => analyzeCodeCommand(environments, output, preselected)),
     vscode.commands.registerCommand("argano.bml.syncAiRules", () => syncAiRulesCommand(context, output)),
     vscode.commands.registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),
     vscode.commands.registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", serverDeps, uri)),

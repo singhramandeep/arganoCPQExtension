@@ -61,7 +61,7 @@ async function generateMetadata(target: vscode.Uri | string | undefined, output:
   }
   try {
     const source = (await vscode.workspace.openTextDocument(vscode.Uri.file(codePath))).getText();
-    const knownAttributes = await loadKnownCommerceAttributes(codePath, classified.location.process);
+    const knownAttributes = await loadKnownCommerceAttributes(codePath, classified.location.process, output);
     const meta = buildMetadata({ kind: classified.location.kind, variableName: classified.location.varName, source, knownAttributes });
     await writeTextFile(metaPath, serializeMeta(meta));
     void vscode.window.showInformationMessage("Metadata generated. Check the parameters and return type with 'BML: Edit Metadata'.");
@@ -82,7 +82,7 @@ async function regenerateMetadata(target: vscode.Uri | string | undefined, outpu
   try {
     const source = (await vscode.workspace.openTextDocument(vscode.Uri.file(codePath))).getText();
     const existing = await readTextFile(metaPath);
-    const knownAttributes = await loadKnownCommerceAttributes(codePath, classified.location.process);
+    const knownAttributes = await loadKnownCommerceAttributes(codePath, classified.location.process, output);
     const updated = regenerateMetaText(existing, source, classified.location.kind, classified.location.varName, knownAttributes);
     if (existing === null) await writeTextFile(metaPath, updated);
     else if (updated !== existing) await replaceTextFile(metaPath, updated);
@@ -125,10 +125,14 @@ async function openMetadataForm(context: vscode.ExtensionContext, output: vscode
   );
 }
 
-async function loadKnownCommerceAttributes(bmlPath: string, processVarName: string | null): Promise<KnownCommerceAttributes | undefined> {
+async function loadKnownCommerceAttributes(
+  bmlPath: string,
+  processVarName: string | null,
+  output: vscode.OutputChannel,
+): Promise<KnownCommerceAttributes | undefined> {
   if (processVarName === null) return undefined;
-  const root = environmentRoot(bmlPath, new Set());
-  const raw = await readTextFile(join(root, "metadata", processVarName, "attributes.json"));
+  const attributesPath = join(environmentRoot(bmlPath, new Set()), "metadata", processVarName, "attributes.json");
+  const raw = await readTextFile(attributesPath);
   if (raw === null) return undefined;
   try {
     const parsed = JSON.parse(raw) as Partial<ProcessAttributesFile>;
@@ -137,7 +141,8 @@ async function loadKnownCommerceAttributes(bmlPath: string, processVarName: stri
       mainDoc: new Set(parsed.transaction.map((a) => a.variableName)),
       subDoc: new Set(parsed.transactionLine.map((a) => a.variableName)),
     };
-  } catch {
+  } catch (error) {
+    log(output, `Could not parse ${attributesPath}`, error);
     return undefined;
   }
 }
@@ -147,7 +152,7 @@ async function syncOnSave(document: vscode.TextDocument, output: vscode.OutputCh
   if (!vscode.workspace.getConfiguration("argano.bml").get<boolean>("syncMetadataOnSave", true)) return;
   const classified = classifyScriptFile(document.uri.fsPath);
   if (classified === null) return;
-  const knownAttributes = await loadKnownCommerceAttributes(document.uri.fsPath, classified.location.process);
+  const knownAttributes = await loadKnownCommerceAttributes(document.uri.fsPath, classified.location.process, output);
   await editMeta(document.uri.fsPath, (text) => syncMetaText(text, document.getText(), knownAttributes) ?? text, output);
 }
 

@@ -3,6 +3,14 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.36 (2026-12-14)
+
+- **Fix:** the **Download code**, **Fetch attributes**, **Fetch data tables** and **Analyze code** buttons in Manage Customer Environments now run the same commands as before the palette change. Download code marks the downloaded files clean again, and Fetch data tables refreshes the Explorer.
+- **Fix:** data tables from one environment are no longer offered to scripts in another environment. A loose scratch file outside any environment still uses the only fetched set.
+- **Fix:** **Sync AI Rules** reports a failure when the skill or rule file cannot be written, instead of always saying it synced.
+- **Logging:** unreadable `dataTables.json` and malformed `attributes.json` files are now written to the **Argano BML** output log instead of being skipped silently.
+- **Docs:** the user guide's command table names the right-click **BML** submenu and the Manage Environments buttons instead of the Command Palette, and the TODO data-table items reflect what already ships.
+
 ## 0.1.35 (2026-12-14)
 
 - **Fix:** **Pre-Publish Check** had no entry point after it was hidden from the palette; it now sits in the **BML** right-click submenu after Validate. **Generate Metadata File** and **Regenerate Metadata File** were still shown in the palette for `.bml` files because an older palette entry remained; those entries are removed. Manifest tests now fail if a hidden command keeps a second palette entry or loses its last entry point.
@@ -38,7 +46,7 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 ## 0.1.27 (2026-12-12)
 
 - **Convert to stringbuilder**: in a `.bml` editor, right-click a string `+` concatenation (assignment or `return`) for **Convert to stringbuilder**, or **Convert all string concatenations to stringbuilder** for the whole file. Menus hide when not applicable. Skips numeric `+` and existing `stringbuilder` / `sbappend` / `sbtostring` usage. Loop `string-concat-in-loop` quick fix still works via the same engine family.
-- **Oracle BML style topic**: added `resources/topics/19-oracle-bml-style.md` and glossary term **String builder**.
+- **Oracle BML style topic**: added `resources/topics/19-oracle-bml-style.md` (now `34-oracle-bml-style.md` after the topic renumbering) and glossary term **String builder**.
 
 ## 0.1.26 (2026-12-11)
 

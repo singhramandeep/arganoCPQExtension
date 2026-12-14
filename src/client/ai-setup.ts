@@ -3,30 +3,24 @@
 // - Cursor / Antigravity: syncs a single user-level skill/rule file pointing to this extension's resources/ folder.
 // Zero files are written to user workspaces.
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import * as vscode from "vscode";
 import { buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../shared/ai-knowledge.ts";
 import type { TopicFile } from "../shared/ai-knowledge.ts";
 import { createCatalog } from "../shared/catalog.ts";
 import type { Catalog } from "../shared/catalog.ts";
 import { log } from "./files.ts";
+import { writeFileIfChanged } from "./user-file.ts";
 
-function syncUserFile(targetPath: string, content: string, output: vscode.OutputChannel): void {
+function syncUserFile(targetPath: string, content: string, output: vscode.OutputChannel): boolean {
   try {
-    const existing = (() => {
-      try {
-        return readFileSync(targetPath, "utf8");
-      } catch {
-        return null;
-      }
-    })();
-    if (existing === content) return;
-    mkdirSync(dirname(targetPath), { recursive: true });
-    writeFileSync(targetPath, content, "utf8");
+    writeFileIfChanged(targetPath, content);
+    return true;
   } catch (error) {
     log(output, `Could not sync AI rules file at ${targetPath}`, error);
+    return false;
   }
 }
 
@@ -90,18 +84,16 @@ function syncIdeRules(context: vscode.ExtensionContext, resourcesPath: string, i
     const includePrompt = vscode.workspace.getConfiguration("argano.bml").get<boolean>("ai.includePromptComment", true);
     const rules = composeAiRules(baseRules, promptRules, includePrompt);
     if (ide === "cursor") {
-      syncUserFile(join(homedir(), ".cursor", "skills", "argano-bml", "SKILL.md"), buildCursorSkill(context.extensionPath, rules), output);
-    } else {
-      syncUserFile(join(homedir(), ".gemini", "config", "rules", "argano-bml.md"), buildAntigravityRule(context.extensionPath, rules), output);
+      return syncUserFile(join(homedir(), ".cursor", "skills", "argano-bml", "SKILL.md"), buildCursorSkill(context.extensionPath, rules), output);
     }
-    return true;
+    return syncUserFile(join(homedir(), ".gemini", "config", "rules", "argano-bml.md"), buildAntigravityRule(context.extensionPath, rules), output);
   } catch (error) {
     log(output, "Could not configure bundled AI knowledge", error);
     return false;
   }
 }
 
-/** Forces a rewrite of the Cursor skill / Antigravity rule so upgrades do not leave a stale path. */
+/** Rewrites the Cursor skill / Antigravity rule from the installed version so upgrades do not leave a stale path. */
 export async function syncAiRulesCommand(context: vscode.ExtensionContext, output: vscode.OutputChannel): Promise<void> {
   const resourcesPath = context.asAbsolutePath("resources");
   const ide = detectIde(vscode.env.appName);

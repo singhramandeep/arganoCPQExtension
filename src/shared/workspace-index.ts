@@ -10,7 +10,7 @@ import { parseMeta } from "./meta.ts";
 import type { ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
 import type { ParseResult } from "./parser.ts";
-import { classifyScriptFile, environmentRoot, normalizePath } from "./pathing.ts";
+import { classifyScriptFile, environmentRoot, isInsideEnvironment, normalizePath } from "./pathing.ts";
 import type { ScriptKind, ScriptLocation } from "./pathing.ts";
 
 export interface CommerceAttributeEntry {
@@ -191,13 +191,13 @@ export class WorkspaceIndex {
     return list.find((e) => e.attribute.variableName === name) ?? list.find((e) => e.attribute.variableName.toLowerCase() === name.toLowerCase());
   }
 
-  /** All data tables from `metadata/dataTables.json` in `fromPath`'s environment. */
+  /** All data tables from `metadata/dataTables.json` in `fromPath`'s environment. A loose scratch file borrows the only fetched set. */
   dataTables(fromPath: string): ParsedDataTable[] {
     const root = this.rootOf(fromPath);
     for (const { root: dtRoot, file } of this.dataTablesFiles.values()) {
       if (dtRoot === root) return file.tables;
     }
-    if (this.dataTablesFiles.size === 1) {
+    if (this.dataTablesFiles.size === 1 && !isInsideEnvironment(fromPath, this.markerDirs)) {
       return [...this.dataTablesFiles.values()][0].file.tables;
     }
     return [];

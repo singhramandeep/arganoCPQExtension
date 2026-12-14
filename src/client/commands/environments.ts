@@ -7,14 +7,12 @@ import { ENV_MARKER, environmentFolderName, markerFor, validateEnvironment } fro
 import type { Customer, Environment } from "../../shared/environments.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
+import { ENVIRONMENT_ACTION_COMMANDS } from "../environment-actions.ts";
+import type { EnvironmentAction } from "../environment-actions.ts";
 import { environmentsHtml } from "../webviews/environments-html.ts";
-import { analyzeCodeCommand } from "./analyze-code.ts";
-import { downloadEnvironmentCode } from "./download.ts";
-import { fetchCommerceAttributesCommand } from "./fetch-attributes.ts";
-import { fetchDataTablesCommand } from "./fetch-data-tables.ts";
 
 interface Message {
-  type: "saveEnvironment" | "deleteEnvironment" | "addCustomer" | "deleteCustomer" | "createFolder" | "downloadEnvironment" | "fetchAttributes" | "fetchDataTables" | "analyzeCode";
+  type: "saveEnvironment" | "deleteEnvironment" | "addCustomer" | "deleteCustomer" | "createFolder" | EnvironmentAction;
   customer?: string;
   name?: string;
   environment?: Partial<Environment>;
@@ -101,24 +99,14 @@ class EnvironmentsPanel {
         if (customer !== undefined && env !== undefined) await createFolder(customer.name, env, this.output);
         return;
       }
-      case "downloadEnvironment": {
-        const env = customer?.environments.find((e) => e.name === message.environment?.name);
-        if (customer !== undefined && env !== undefined) await downloadEnvironmentCode(this.service, this.output, { customer: customer.name, environment: env });
-        return;
-      }
-      case "fetchAttributes": {
-        const env = customer?.environments.find((e) => e.name === message.environment?.name);
-        if (customer !== undefined && env !== undefined) await fetchCommerceAttributesCommand(this.service, this.output, { customer: customer.name, environment: env });
-        return;
-      }
-      case "fetchDataTables": {
-        const env = customer?.environments.find((e) => e.name === message.environment?.name);
-        if (customer !== undefined && env !== undefined) await fetchDataTablesCommand(this.service, this.output, { customer: customer.name, environment: env });
-        return;
-      }
+      case "downloadEnvironment":
+      case "fetchAttributes":
+      case "fetchDataTables":
       case "analyzeCode": {
         const env = customer?.environments.find((e) => e.name === message.environment?.name);
-        if (customer !== undefined && env !== undefined) await analyzeCodeCommand(this.service, this.output, { customer: customer.name, environment: env });
+        if (customer !== undefined && env !== undefined) {
+          await vscode.commands.executeCommand(ENVIRONMENT_ACTION_COMMANDS[message.type], { customer: customer.name, environment: env });
+        }
       }
     }
   }

@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.35",
+  "version": "0.1.36",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -270,19 +270,25 @@
             "id": "setupEnvironment",
             "title": "Set up a customer CPQ environment",
             "description": "Configure your CPQ site URL, username, and password.\n[Manage Customer Environments](command:argano.bml.manageEnvironments)",
-            "media": { "markdown": "resources/walkthrough/01-environment.md" }
+            "media": {
+              "markdown": "resources/walkthrough/01-environment.md"
+            }
           },
           {
             "id": "downloadMetadata",
             "title": "Download BML code & metadata",
             "description": "Download library scripts, commerce attributes, and data tables metadata.\n[Download Environment Code](command:argano.bml.downloadEnvironment)",
-            "media": { "markdown": "resources/walkthrough/02-download.md" }
+            "media": {
+              "markdown": "resources/walkthrough/02-download.md"
+            }
           },
           {
             "id": "firstScript",
             "title": "Create or validate a BML script",
             "description": "Create a new library script or open an existing one and validate it on the CPQ server.\n[New Library](command:argano.bml.newLibrary)",
-            "media": { "markdown": "resources/walkthrough/03-first-script.md" }
+            "media": {
+              "markdown": "resources/walkthrough/03-first-script.md"
+            }
           }
         ]
       }

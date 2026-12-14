@@ -1,0 +1,30 @@
+// Manage Environments buttons must run the registered commands, so they share the command's
+// side effects (clean baseline after download, Explorer refresh after fetching data tables).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { ENVIRONMENT_ACTION_COMMANDS } from "../../src/client/environment-actions.ts";
+
+const read = (relative: string): string => readFileSync(new URL(`../../${relative}`, import.meta.url), "utf8");
+const manifest = JSON.parse(read("package.json"));
+
+test("every Manage Environments action maps to a contributed command", () => {
+  const contributed = new Set(manifest.contributes.commands.map((c: { command: string }) => c.command));
+  assert.deepEqual(Object.keys(ENVIRONMENT_ACTION_COMMANDS).sort(), ["analyzeCode", "downloadEnvironment", "fetchAttributes", "fetchDataTables"]);
+  for (const command of Object.values(ENVIRONMENT_ACTION_COMMANDS)) assert.ok(contributed.has(command), `${command} is not contributed`);
+});
+
+test("the environments panel runs actions through commands instead of calling the command functions", () => {
+  const panel = read("src/client/commands/environments.ts");
+  for (const fn of ["downloadEnvironmentCode", "fetchCommerceAttributesCommand", "fetchDataTablesCommand", "analyzeCodeCommand"]) {
+    assert.ok(!panel.includes(fn), `environments.ts calls ${fn} directly and bypasses the registered command`);
+  }
+  assert.match(panel, /executeCommand\(ENVIRONMENT_ACTION_COMMANDS\[/);
+});
+
+test("the registered commands accept a preselected environment and download keeps the validation tracker", () => {
+  const extension = read("src/client/extension.ts");
+  assert.match(extension, /"argano\.bml\.downloadEnvironment",\s*\(preselected\?: SelectedEnvironment\) => downloadEnvironmentCode\(environments, output, preselected, validationTracker\)/);
+  assert.match(extension, /"argano\.bml\.fetchCommerceAttributes",\s*\(preselected\?: SelectedEnvironment\) =>/);
+  assert.match(extension, /"argano\.bml\.analyzeCode",\s*\(preselected\?: SelectedEnvironment\) =>/);
+});

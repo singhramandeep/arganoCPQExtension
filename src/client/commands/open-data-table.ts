@@ -18,12 +18,13 @@ export interface OpenDataTableArgs {
   tableName: string;
 }
 
-function loadTable(envPath: string, tableName: string) {
+function loadTable(envPath: string, tableName: string, output: vscode.OutputChannel) {
   const path = join(envPath, "metadata", "dataTables.json");
   let text: string;
   try {
     text = readFileSync(path, "utf8");
-  } catch {
+  } catch (error) {
+    log(output, `Could not read ${path}`, error);
     return null;
   }
   const status = dataTablesMetadataStatus(text);
@@ -36,7 +37,7 @@ export async function openDataTableCommand(
   output: vscode.OutputChannel,
   args: OpenDataTableArgs,
 ): Promise<void> {
-  const table = loadTable(args.envPath, args.tableName);
+  const table = loadTable(args.envPath, args.tableName, output);
   if (table === null) {
     void vscode.window.showWarningMessage(
       `Data table "${args.tableName}" was not found in metadata/dataTables.json. Fetch data tables metadata first.`,

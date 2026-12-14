@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyScriptFile, environmentRoot, normalizePath } from "../../src/shared/pathing.ts";
+import { classifyScriptFile, environmentRoot, isInsideEnvironment, normalizePath } from "../../src/shared/pathing.ts";
+
+test("isInsideEnvironment is true under a marker or a CPQ layout folder, false for loose files", () => {
+  assert.equal(isInsideEnvironment("/ws/cust/dev/util/x/x.bml", new Set(["/ws/cust/dev"])), true);
+  assert.equal(isInsideEnvironment("/ws/cust/dev/developerTools/bmlLibrary/x/x.bml", new Set()), true);
+  assert.equal(isInsideEnvironment("/ws/scratch.bml", new Set(["/ws/cust/dev"])), false);
+});
 
 test("normalizePath unifies separators, drive-letter case and trailing slashes", () => {
   assert.equal(normalizePath("C:\\Work\\Cust\\Dev\\"), "c:/Work/Cust/Dev");

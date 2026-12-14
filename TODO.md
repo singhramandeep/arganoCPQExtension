@@ -44,10 +44,10 @@ Today the data table hover shows state, column count, dates, folder, key columns
 
 - List every column in the tooltip as a compact table: name, type, and flags for **Key** and **Indexed**. Cap long tables (for example the first 25 columns plus "and N more") with a link to the full `dataTables.json` entry.
 - Show the indexes explicitly: a separate **Indexes** line listing indexed columns, and mark tables that have no index at all (a performance hint for `bmql` lookups).
-- Show the **row count**. The current `dataTables.json` has no row count, so this needs a new REST fetch per table (candidate: `GET /rest/v19/adminCustom<TableName>?limit=1`, reading `totalResults`) and a new field in the data table schema. Make it opt-in or refresh-on-demand because it adds one call per table, and show "as of <fetched time>".
+- Show the **row count** in the hover. The fetch already exists (`fetchDataTableRowCount`, used by the **Open Data Table** view on demand); the hover needs a cached count with "as of <fetched time>", without adding one call per hover.
 - Show when the data was last fetched, with a "stale, run Fetch Data Tables" hint when it is old.
 - List the scripts that read the table (reverse references from `bmql` / data table calls) with a count and links.
-- Warn in the hover when a `bmql` query filters on a column that is not indexed.
+- Repeat in the hover the warning for a `bmql` query that filters on a column that is not indexed. The diagnostic already ships (0.1.19); the hover does not mention it.
 - Show the column's position (`order`) and flag columns that are referenced in code but do not exist in the table.
 
 ### Commerce attribute hover (richer)
@@ -66,7 +66,6 @@ Today the attribute hover shows header/line scope, type, label, usage, default a
 
 - Remove commands that are not used or duplicate another command, or merge them into one command with a picker. None has been removed yet. The palette was trimmed by hiding 14 commands, so they still exist for buttons, menus and shortcuts.
 - Check that each command's `when` clause matches the file or folder it acts on, so none of them show up for the wrong file types.
-- Update the user guide. Its command table still says Validate, Save and Deploy are in the Command Palette, and it does not mention the palette hiding or the BML right-click submenu. Keep `guide.test.ts` passing.
 - Decide whether `Sync AI Rules` should be hidden in VS Code, where it does nothing useful.
 
 ## Diagnostics Suppression & False Positives

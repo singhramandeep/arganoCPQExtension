@@ -73,6 +73,13 @@ export function classifyScriptFile(rawPath: string): ClassifiedFile | null {
  * otherwise the folder above `developerTools` / `commerceAndDocuments`, otherwise the file's own folder.
  * References never resolve across different roots.
  */
+/** True when the file sits under an environment marker or a CPQ layout folder (not a loose scratch file). */
+export function isInsideEnvironment(rawPath: string, markerDirs: ReadonlySet<string>): boolean {
+  const path = normalizePath(rawPath);
+  if ([...markerDirs].map(normalizePath).some((m) => path.startsWith(`${m}/`))) return true;
+  return path.split("/").findIndex((s) => LAYOUT_ROOT_SEGMENTS.has(s)) > 0;
+}
+
 export function environmentRoot(rawPath: string, markerDirs: ReadonlySet<string>): string {
   const path = normalizePath(rawPath);
   const markers = [...markerDirs].map(normalizePath).filter((m) => path.startsWith(`${m}/`));

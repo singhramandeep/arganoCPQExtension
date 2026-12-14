@@ -9,6 +9,7 @@ import {
 } from "../shared/data-tables-explorer.ts";
 import { environmentFolderName } from "../shared/environments.ts";
 import type { EnvironmentService } from "./environment-service.ts";
+import { log } from "./files.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 
 interface BmlTreeNode {
@@ -48,12 +49,13 @@ function listCommerceScripts(envRoot: string): { label: string; description: str
   return results.sort((a, b) => a.label.localeCompare(b.label));
 }
 
-function loadDataTablesStatus(envPath: string) {
+function loadDataTablesStatus(envPath: string, output: vscode.OutputChannel) {
   const path = join(envPath, "metadata", "dataTables.json");
   if (!existsSync(path)) return dataTablesMetadataStatus(null);
   try {
     return dataTablesMetadataStatus(readFileSync(path, "utf8"));
-  } catch {
+  } catch (error) {
+    log(output, `Could not read ${path}`, error);
     return dataTablesMetadataStatus("{");
   }
 }
@@ -73,10 +75,12 @@ function fetchDataTablesCommandArgs(
 export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode> {
   private readonly emitter = new vscode.EventEmitter<BmlTreeNode | undefined>();
   private readonly service: EnvironmentService;
+  private readonly output: vscode.OutputChannel;
   readonly onDidChangeTreeData = this.emitter.event;
 
-  constructor(service: EnvironmentService) {
+  constructor(service: EnvironmentService, output: vscode.OutputChannel) {
     this.service = service;
+    this.output = output;
   }
 
   refresh(): void {
@@ -185,7 +189,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         }));
       }
       if (element.groupKind === "dataTables") {
-        const children = dataTablesExplorerChildren(loadDataTablesStatus(element.envPath));
+        const children = dataTablesExplorerChildren(loadDataTablesStatus(element.envPath, this.output));
         return children.map((child) => {
           if (child.kind === "not-fetched") {
             return {

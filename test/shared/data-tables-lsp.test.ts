@@ -63,6 +63,19 @@ describe("Data Tables LSP integration (completion, hover, diagnostics)", () => {
     assert.ok(items.some((i) => i.label === "Pricing_Lookup"));
   });
 
+  it("does not offer one environment's data tables to a script in another environment", () => {
+    const code = 'rows = bmql("SELECT * FROM Pri");';
+    const otherRoot = "/ws/acme/test";
+    const otherScript = `${otherRoot}/util/pricing/pricing.bml`;
+    const index = setupIndex(code);
+    index.setMarkerDirs([ENV_ROOT, otherRoot]);
+    index.upsertFile(otherScript, code);
+    const ctx = createScriptContext({ path: otherScript, index, catalog: CATALOG, options: DEFAULT_OPTIONS })!;
+    const items = completionsAt(ctx, code.indexOf("Pri") + 3);
+    assert.ok(!items.some((i) => i.label === "Pricing_Lookup"), "Pricing_Lookup belongs to /ws/acme/dev only");
+    assert.equal(index.lookupDataTable(otherScript, "Pricing_Lookup"), undefined);
+  });
+
   it("suggests column names with key/index badges in SELECT and WHERE", () => {
     const code = 'rows = bmql("SELECT UnitPrice FROM Pricing_Lookup WHERE Reg");';
     const index = setupIndex(code);

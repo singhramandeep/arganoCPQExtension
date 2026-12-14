@@ -36,7 +36,7 @@ function environmentFolders(service: EnvironmentService): EnvFolderOption[] {
   return found;
 }
 
-function loadKnownCommerceAttributes(envRoot: string, processVarName?: string): KnownCommerceAttributes {
+function loadKnownCommerceAttributes(envRoot: string, output: vscode.OutputChannel, processVarName?: string): KnownCommerceAttributes {
   const mainDoc = new Set<string>();
   const subDoc = new Set<string>();
   const metaDir = join(envRoot, "metadata");
@@ -49,8 +49,8 @@ function loadKnownCommerceAttributes(envRoot: string, processVarName?: string): 
       const parsed = JSON.parse(readFileSync(attrPath, "utf8")) as Partial<ProcessAttributesFile>;
       for (const a of parsed.transaction ?? []) if (a.variableName) mainDoc.add(a.variableName);
       for (const a of parsed.transactionLine ?? []) if (a.variableName) subDoc.add(a.variableName);
-    } catch {
-      // Ignore malformed attributes.json
+    } catch (error) {
+      log(output, `Skipping malformed ${attrPath}`, error);
     }
   }
   return { mainDoc, subDoc };
@@ -127,7 +127,7 @@ export async function moveToCpqLibraryCommand(
   const root = envOption.path;
 
   const source = (await readTextFile(uri.fsPath)) ?? "";
-  const allAttrs = loadKnownCommerceAttributes(root);
+  const allAttrs = loadKnownCommerceAttributes(root, output);
   const knownNames = new Set([...allAttrs.mainDoc, ...allAttrs.subDoc]);
   const classification = classifyBmlSource(source, knownNames);
   const kind = await askTargetKind(classification.kind, classification.matchedAttributes);
@@ -154,7 +154,7 @@ export async function moveToCpqLibraryCommand(
     }
     const oldMetaPath = metaPathOf(uri.fsPath);
     const existingMeta = await readTextFile(oldMetaPath);
-    const procAttrs = kind === "commerce" ? loadKnownCommerceAttributes(root, process) : undefined;
+    const procAttrs = kind === "commerce" ? loadKnownCommerceAttributes(root, output, process) : undefined;
     const metaText = regenerateMetaText(existingMeta, source, kind, varName, procAttrs);
 
     await writeTextFile(files.codePath, source);
