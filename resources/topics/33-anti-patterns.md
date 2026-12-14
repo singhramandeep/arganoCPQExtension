@@ -18,6 +18,7 @@ Existing site code often works but carries habits that make it slow or fragile. 
 | rows passed as `"a##b$$c##d"` text | JSON array or dictionary (`02-library-parameters-and-calls.md`) |
 | test data left in code (sample response XML, fixed record ids) | remove before saving |
 | variable read after a loop that may run zero times, never initialised | initialise before the loop, check after |
+| variable first assigned inside `if`/`else` branches (even both), then read after the block (`if (x == 0) { pct = 0.0; } else { pct = a / x; }` then `round(pct)`) | `pct = 0.0;` above the `if`, assign inside the branches |
 | copying an Oracle-delivered library to change one line | use the provided hooks (`27-reference-app-calculation-hooks.md`) |
 | update-string entry without the closing `|` (often in error branches) | always close with `|` |
 | hard-coded endpoints and passwords | Integration Center or settings table (`12-special-tables-integration-center-parts.md`) |

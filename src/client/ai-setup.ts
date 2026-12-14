@@ -120,9 +120,6 @@ export async function syncAiRulesCommand(context: vscode.ExtensionContext, outpu
 export function registerAiKnowledge(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
   const resourcesPath = context.asAbsolutePath("resources");
   const ide = detectIde(vscode.env.appName);
-  context.subscriptions.push(
-    vscode.commands.registerCommand("argano.bml.syncAiRules", () => syncAiRulesCommand(context, output)),
-  );
   if (ide === "vscode") {
     registerVsCodeTools(context, resourcesPath, output);
     return;
