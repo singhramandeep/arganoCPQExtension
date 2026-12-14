@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.32 (2026-12-14)
+
+- **Command palette:** hidden from `BML:` palette search (still available from menus and the Explorer): Download Environment Code, Fetch Commerce Attributes, Fetch Data Tables Metadata, Analyze Code, Open Data Table. Enforced by a manifest test.
+
 ## 0.1.31 (2026-12-14)
 
 - **AI rule clarified:** the assign-above-first-use rule now states that assigning a local in *both* branches of an `if`/`else` (or inside a loop body) still does not declare it for code after the block. Added to `bml.instructions.md`, `32-coding-standards.md` and `33-anti-patterns.md`. The extension's own `undefined-variable` diagnostic already flagged this case; a regression test now covers it.

@@ -53,6 +53,22 @@ test("every contributed command has the BML category and is implemented", () => 
   }
 });
 
+test("the command palette hides exactly the agreed commands and keeps them registered", () => {
+  const hidden = manifest.contributes.menus.commandPalette
+    .filter((m: { when?: string }) => m.when === "false")
+    .map((m: { command: string }) => m.command)
+    .sort();
+  assert.deepEqual(hidden, [
+    "argano.bml.analyzeCode",
+    "argano.bml.downloadEnvironment",
+    "argano.bml.fetchCommerceAttributes",
+    "argano.bml.fetchDataTables",
+    "argano.bml.openDataTable",
+  ]);
+  const contributed = new Set(manifest.contributes.commands.map((c: { command: string }) => c.command));
+  for (const command of hidden) assert.ok(contributed.has(command), `${command} must stay contributed for buttons and keys`);
+});
+
 test("the TextMate grammar and snippets are valid, and every grammar regex compiles", () => {
   const grammar = readJson("resources/bml.tmLanguage.json");
   const patterns: string[] = [];
