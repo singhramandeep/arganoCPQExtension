@@ -12,7 +12,11 @@ applyTo: "**/*.bml"
   - Read standard transaction header attributes directly by variable name (for example `_system_buyside_id`, `_transaction_document_number`, `_transaction_customer_id`, `_transaction_transaction_total`).
   - Read standard line attributes from the loop variable (for example `line._document_number`, `line._part_number`, `line._price_list_price_each`, `line.requestedQuantity_l`).
   - Never write placeholder strings such as `REPLACE_WITH_...` for CPQ attributes.
-- **Common (`_t` / `_l`) attributes:** before asking the user for a variable name, check the workspace's `<customer>/<environment>/metadata/<process>/common-variables.md` (and `attributes.json`) to match business terms (such as "net extended price") to their exact CPQ `variableName`, `Label`, and `User Description`. Only if the variable is not found there, stop and ask the user for the exact variable name instead of inventing it or inserting a placeholder.
+- **Common (`_t` / `_l`) attributes — prefer Analyze Code metadata, not nearby scripts:**
+  - Primary source: `<customer>/<environment>/metadata/<process>/common-variables.md` (from **BML: Analyze Code**). It is sorted by how often each attribute appears in code and includes Label, Description, User Description, and Used In.
+  - Fallback: `<customer>/<environment>/metadata/<process>/attributes.json` (from **BML: Fetch Commerce Attributes**). If `common-variables.md` is missing, tell the user to run Analyze Code.
+  - Match business terms (such as "net extended price") to the exact `variableName`. **Do not infer or copy attribute names from other `.bml` files** in the workspace.
+  - Only if the name is still not found, stop and ask the user — never invent a placeholder.
 - **Data tables (`bmql()`):** before writing a `bmql()` query, check `<customer>/<environment>/metadata/dataTables.json` for exact table names, column names, types, and `key` / `index` flags. Prefer filtering on `key` or `index` columns when available, and never invent table or column names.
 - **Creating new `.bml` files (directory layout, `_c` suffix, and `-meta.json`):**
   - Never create loose `.bml` files in the workspace root. Always place new scripts inside the target `<customer>/<environment>/` folder:

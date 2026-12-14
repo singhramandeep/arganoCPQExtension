@@ -7,6 +7,13 @@ Each fact lives in one topic; topics point to each other instead of repeating.
 - `bml.instructions.md` — mandatory rules for writing and reviewing BML.
 - `bml-prompt-comment.instructions.md` — record the user's prompt in the `.bml` header.
 
+## Workspace commerce attributes (do this before inventing names)
+When writing or editing commerce BML, **do not guess `_t` / `_l` variable names from nearby `.bml` scripts**.
+
+1. Open `<customer>/<environment>/metadata/<process>/common-variables.md` (produced by **BML: Analyze Code**). It lists attributes with label, description, user description, and **usage count** (most-used first), plus which scripts use them.
+2. If that file is missing, run **BML: Analyze Code**, or fall back to `<customer>/<environment>/metadata/<process>/attributes.json` from **BML: Fetch Commerce Attributes**.
+3. Match the user's business term to `variableName` / Label / User Description in those files. Only if it is still not found, ask the user — never invent a name and never copy an unverified name from another script.
+
 ## Function catalog
 - `../catalog.json` — all built-in BML functions: signatures, parameters, descriptions. A function not in the catalog does not exist.
 

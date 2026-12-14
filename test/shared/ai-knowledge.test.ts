@@ -95,3 +95,14 @@ test("bundled AI files exist and INDEX.md matches every topics/*.md file", () =>
   assert.match(read(".vscodeignore"), /resources\/topics\/others/, "scratch notes must stay out of the .vsix");
   assert.match(read(".gitignore"), /resources\/topics\/others/);
 });
+
+test("INDEX and instructions require common-variables.md over guessing from existing BML", () => {
+  const index = read("resources/ai/INDEX.md");
+  const rules = read("resources/ai/bml.instructions.md");
+  assert.match(index, /common-variables\.md/);
+  assert.match(index, /attributes\.json/);
+  assert.match(index, /do not guess|Do not guess/i);
+  assert.match(index, /Analyze Code/);
+  assert.match(rules, /common-variables\.md/);
+  assert.match(rules, /Do not infer or copy attribute names from other/);
+});

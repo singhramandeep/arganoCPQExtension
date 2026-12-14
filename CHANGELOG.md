@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.29 (2026-12-14)
+
+- **AI attribute lookup:** `INDEX.md` and `bml.instructions.md` now tell assistants to use `metadata/<process>/common-variables.md` (usage-sorted from **Analyze Code**) and `attributes.json` for `_t`/`_l` names, and **not** to guess names from nearby `.bml` scripts.
+
 ## 0.1.28 (2026-12-14)
 
 - **Expanded BML topics**: reorganized and expanded `resources/topics/` (`01`–`34`) with a matching `resources/ai/INDEX.md`. Offline AI search loads every `topics/*.md`; INDEX must stay in sync (enforced by test). Scratch notes file `topics/others` is not packaged.
