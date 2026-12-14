@@ -100,6 +100,24 @@ test("bundled AI files exist and INDEX.md matches every topics/*.md file", () =>
   assert.match(read(".gitignore"), /resources\/topics\/others/);
 });
 
+test("instructions steer away from the null-check cascade, per-line calls and returned error text", () => {
+  const rules = read("resources/ai/bml.instructions.md");
+  assert.doesNotMatch(rules, /Validate external inputs \(HTTP responses, user-entered text\) with `isnull`/, "the old rule produced isnull on every value");
+  assert.match(rules, /attributes \(header and line, whatever their suffix or type\) are never null/i);
+  assert.match(rules, /never `isnull` on a util's dictionary result/i);
+  assert.match(rules, /`containskey`/);
+  assert.match(rules, /`and` \/ `or` short-circuit/);
+  assert.match(rules, /`throwerror\(message\)` for inputs the user can fix/);
+  assert.match(rules, /one request for all lines/i);
+  assert.match(rules, /`urldata` never returns null/);
+  assert.match(rules, /`"200"` or `"201"`/);
+  assert.match(rules, /never parse it with `isnumber` \/ `atoi`/);
+  assert.match(rules, /jsonget\(obj, "unitCost", "float", 0\.0\)/);
+  assert.match(rules, /only for a field the API may send as JSON `null`, check `not\(isjsonnull/);
+  assert.match(rules, /Never return error text/);
+  assert.match(rules, /\(net price - unit cost\) \/ net price/);
+});
+
 test("INDEX and instructions require common-variables.md over guessing from existing BML", () => {
   const index = read("resources/ai/INDEX.md");
   const rules = read("resources/ai/bml.instructions.md");

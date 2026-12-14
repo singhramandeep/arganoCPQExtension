@@ -3,6 +3,18 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.38 (2026-12-14)
+
+- **AI rules:** generated BML was making one `urldata` call per line, checking `isnull` and `isempty(trim())` on every header attribute in a separate `if`, returning `"ERROR: ..."` text from a commerce library, and computing margin percent on list price. The always-loaded rules in `bml.instructions.md` (also synced into the Cursor and Antigravity skill) now say:
+  - Commerce attributes are never null. A util's dictionary result is checked with `containskey`, not `isnull`.
+  - `and` / `or` short-circuit, so related checks go in one condition.
+  - Required inputs are checked once at the top, ending in one `throwerror(message)`. The `true` (system error) form is only for faults the user cannot fix, because it hides the message.
+  - Send one HTTP request for all lines. `urldata` never returns null. Compare `Status-Code` with `"200"` or `"201"` as a String, never parse it, and read JSON fields typed with a default (`isjsonnull` first only for fields the API may send as null).
+  - Never return error text from a commerce library.
+  - Margin percent is `(net price - unit cost) / net price * 100`.
+
+  Before, these rules were only in topic files that the assistant did not reliably open. After upgrading, run **BML: Sync AI Rules** in Cursor; the synced skill still pointed at 0.1.31.
+
 ## 0.1.37 (2026-12-14)
 
 - **File association warning:** when `files.associations` maps `*.bml` to another language (for example Cursor's `"*.bml": "javascript"`), a startup warning offers **Remove it**, which deletes the entry from user or workspace settings.
