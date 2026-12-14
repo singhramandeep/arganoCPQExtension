@@ -56,6 +56,16 @@ form.addEventListener('submit', (e) => {
 });
 `;
 
+/** Shown instead of the form when the file is not valid metadata, with a way back to the JSON text. */
+export function metadataErrorHtml(input: { errors: readonly string[]; nonce: string; cspSource: string }): string {
+  const body = `<h1>This metadata file cannot be shown as a form</h1>
+<ul class="error">${input.errors.map((e) => `<li>${escapeHtml(e)}</li>`).join("")}</ul>
+<p><button type="button" id="open-text">Open as JSON</button></p>`;
+  const script = `const vscode = acquireVsCodeApi();
+document.getElementById('open-text').addEventListener('click', () => vscode.postMessage({ type: 'openText' }));`;
+  return page({ title: "Metadata", body, script, nonce: input.nonce, cspSource: input.cspSource });
+}
+
 export function metadataFormHtml(input: MetadataFormInput): string {
   const { meta, kind } = input;
   const lists = LIST_FIELDS[kind];

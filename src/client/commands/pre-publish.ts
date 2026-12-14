@@ -1,5 +1,6 @@
 // "BML: Pre-Publish Check" - audits modified (or active) BML files for publish readiness.
 
+import { dirname } from "node:path";
 import * as vscode from "vscode";
 import { findLoopStringConcats } from "../../shared/code-transforms.ts";
 import { calculateComplexity } from "../../shared/complexity.ts";
@@ -9,6 +10,7 @@ import { auditScriptForPublish } from "../../shared/pre-publish.ts";
 import type { PrePublishIssue } from "../../shared/pre-publish.ts";
 import { walk } from "../../shared/analysis.ts";
 import { log, readTextFile } from "../files.ts";
+import { loadRuleSettingsFor } from "../rule-settings.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
 
 function quickDiagnosticsForAudit(source: string): Diagnostic[] {
@@ -50,11 +52,14 @@ export async function prePublishCheckCommand(output: vscode.OutputChannel, track
   for (const filePath of targets) {
     const source = await readLiveOrDisk(filePath);
     if (source === null) continue;
-    const program = parse(source).program;
-    const metrics = calculateComplexity(program, source);
+    const parsed = parse(source);
+    const metrics = calculateComplexity(parsed.program, source);
     const validationStatus = await tracker.statusForPath(filePath);
     const diagnostics = quickDiagnosticsForAudit(source);
-    allIssues.push(...auditScriptForPublish({ filePath, source, validationStatus, diagnostics, metrics }));
+    const workspaceRoot = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(filePath))?.uri.fsPath ?? dirname(filePath);
+    const rules = loadRuleSettingsFor(filePath, workspaceRoot, (path, error) => log(output, `Ignoring invalid ${path}`, error));
+    const suppress = { comments: parsed.comments, rules };
+    allIssues.push(...auditScriptForPublish({ filePath, source, validationStatus, diagnostics, metrics, suppress }));
   }
 
   const errors = allIssues.filter((i) => i.severity === "error");

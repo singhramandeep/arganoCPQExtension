@@ -1,7 +1,9 @@
 import { assignedNames } from "../analysis.ts";
 import { bmqlCursorContext, findBmqlStringCalls } from "../bmql.ts";
 import { KEYWORDS, LITERALS } from "../keywords.ts";
-import { attributeMarkdown, dataTableColumnMarkdown, dataTableMarkdown, functionMarkdown, libraryMarkdown } from "./docs.ts";
+import { dataTableColumnMarkdown, dataTableMarkdown } from "./data-table-docs.ts";
+import { attributeMarkdown } from "./attribute-docs.ts";
+import { functionMarkdown, libraryMarkdown } from "./docs.ts";
 import type { ScriptKind } from "../pathing.ts";
 import type { ScriptContext } from "../script-context.ts";
 

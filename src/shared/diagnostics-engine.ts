@@ -9,6 +9,7 @@ import { libraryLayoutRule } from "./rules/layout.ts";
 import { metadataRule, syntaxRule } from "./rules/syntax.ts";
 import { undefinedVariableRule, unusedVariableRule } from "./rules/variables.ts";
 import { createScriptContext } from "./script-context.ts";
+import { applySuppressions } from "./suppressions.ts";
 import type { ScriptContext, ScriptContextInput } from "./script-context.ts";
 
 type Rule = (ctx: ScriptContext) => Diagnostic[];
@@ -32,5 +33,6 @@ const RULES: readonly Rule[] = [
 export function diagnose(input: ScriptContextInput): Diagnostic[] {
   const ctx = createScriptContext(input);
   if (ctx === undefined) return [];
-  return RULES.flatMap((rule) => rule(ctx)).sort((a, b) => a.start - b.start || a.end - b.end);
+  const raw = RULES.flatMap((rule) => rule(ctx));
+  return applySuppressions(raw, ctx.source, ctx.parsed.comments, ctx.index.ruleSettings(ctx.path)).sort((a, b) => a.start - b.start || a.end - b.end);
 }

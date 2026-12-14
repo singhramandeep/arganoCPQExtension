@@ -11,21 +11,39 @@ import {
   hasConvertibleStringConcats,
 } from "../../shared/code-transforms.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
+import { hasVerifyTagOnLine, removeVerifyTagOnLine } from "../../shared/verify-tag.ts";
 import { log, replaceTextFile } from "../files.ts";
 
 const CTX_CAN_CONVERT = "argano.bml.canConvertStringBuilder";
 const CTX_CAN_CONVERT_ALL = "argano.bml.canConvertAllStringConcats";
+const CTX_HAS_VERIFY_TAG = "argano.bml.hasVerifyTag";
 
-function refreshStringBuilderMenuContext(editor: vscode.TextEditor | undefined): void {
+function refreshMenuContext(editor: vscode.TextEditor | undefined): void {
   if (editor === undefined || editor.document.languageId !== "bml") {
     void vscode.commands.executeCommand("setContext", CTX_CAN_CONVERT, false);
     void vscode.commands.executeCommand("setContext", CTX_CAN_CONVERT_ALL, false);
+    void vscode.commands.executeCommand("setContext", CTX_HAS_VERIFY_TAG, false);
     return;
   }
   const text = editor.document.getText();
   const offset = editor.document.offsetAt(editor.selection.isEmpty ? editor.selection.active : editor.selection.start);
   void vscode.commands.executeCommand("setContext", CTX_CAN_CONVERT, canConvertStringConcatAt(text, offset));
   void vscode.commands.executeCommand("setContext", CTX_CAN_CONVERT_ALL, hasConvertibleStringConcats(text));
+  void vscode.commands.executeCommand("setContext", CTX_HAS_VERIFY_TAG, hasVerifyTagOnLine(text, offset));
+}
+
+/** From the quick fix (`path`, `start`) or the context menu (the cursor line of the active editor). */
+async function markVariableVerifiedCommand(output: vscode.OutputChannel, path?: string, start?: string): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (path !== undefined && start !== undefined) {
+    await applyTransformToFile(path, (src) => removeVerifyTagOnLine(src, Number(start)), output);
+    return;
+  }
+  if (editor === undefined || editor.document.languageId !== "bml") return;
+  const updated = removeVerifyTagOnLine(editor.document.getText(), editor.document.offsetAt(editor.selection.active));
+  if (updated === null) return;
+  await replaceActiveBml(editor, updated);
+  refreshMenuContext(editor);
 }
 
 async function replaceActiveBml(editor: vscode.TextEditor, updated: string): Promise<void> {
@@ -42,12 +60,12 @@ export async function convertSelectionToStringBuilderCommand(output: vscode.Outp
   const offset = editor.document.offsetAt(editor.selection.isEmpty ? editor.selection.active : editor.selection.start);
   const updated = convertStringConcatAt(text, offset);
   if (updated === null || updated === text) {
-    refreshStringBuilderMenuContext(editor);
+    refreshMenuContext(editor);
     return;
   }
   await replaceActiveBml(editor, updated);
   log(output, `Converted string concatenation to stringbuilder in ${editor.document.uri.fsPath}`);
-  refreshStringBuilderMenuContext(editor);
+  refreshMenuContext(editor);
 }
 
 export async function convertAllStringConcatsCommand(output: vscode.OutputChannel): Promise<void> {
@@ -55,13 +73,13 @@ export async function convertAllStringConcatsCommand(output: vscode.OutputChanne
   if (editor === undefined || editor.document.languageId !== "bml") return;
   const { text, count } = convertAllStringConcats(editor.document.getText());
   if (count === 0 || text === editor.document.getText()) {
-    refreshStringBuilderMenuContext(editor);
+    refreshMenuContext(editor);
     return;
   }
   await replaceActiveBml(editor, text);
   log(output, `Converted ${count} string concatenation(s) to stringbuilder in ${editor.document.uri.fsPath}`);
   void vscode.window.showInformationMessage(`Converted ${count} string concatenation(s) to stringbuilder.`);
-  refreshStringBuilderMenuContext(editor);
+  refreshMenuContext(editor);
 }
 
 async function applyTransformToFile(
@@ -122,15 +140,15 @@ export async function commentAllPrintsCommand(output: vscode.OutputChannel): Pro
 }
 
 export function registerCodeActionCommands(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
-  refreshStringBuilderMenuContext(vscode.window.activeTextEditor);
+  refreshMenuContext(vscode.window.activeTextEditor);
   context.subscriptions.push(
-    vscode.window.onDidChangeActiveTextEditor((editor) => refreshStringBuilderMenuContext(editor)),
+    vscode.window.onDidChangeActiveTextEditor((editor) => refreshMenuContext(editor)),
     vscode.window.onDidChangeTextEditorSelection((event) => {
-      if (event.textEditor === vscode.window.activeTextEditor) refreshStringBuilderMenuContext(event.textEditor);
+      if (event.textEditor === vscode.window.activeTextEditor) refreshMenuContext(event.textEditor);
     }),
     vscode.workspace.onDidChangeTextDocument((event) => {
       const active = vscode.window.activeTextEditor;
-      if (active !== undefined && event.document === active.document) refreshStringBuilderMenuContext(active);
+      if (active !== undefined && event.document === active.document) refreshMenuContext(active);
     }),
     vscode.commands.registerCommand(COMMANDS.commentPrintStatement, (path: string, start: string, end: string) =>
       applyTransformToFile(path, (src) => commentOutSpan(src, Number(start), Number(end)), output),
@@ -140,5 +158,6 @@ export function registerCodeActionCommands(context: vscode.ExtensionContext, out
     ),
     vscode.commands.registerCommand(COMMANDS.convertSelectionToStringBuilder, () => convertSelectionToStringBuilderCommand(output)),
     vscode.commands.registerCommand(COMMANDS.convertAllStringConcats, () => convertAllStringConcatsCommand(output)),
+    vscode.commands.registerCommand(COMMANDS.markVariableVerified, (path?: string, start?: string) => markVariableVerifiedCommand(output, path, start)),
   );
 }

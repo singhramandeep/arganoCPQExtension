@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BML rule settings (.bmlrules.json)",
+  "description": "Turns BML diagnostics off or changes their severity for every script in this folder and below. A .bmlrules.json closer to the script wins.",
+  "type": "object",
+  "properties": {
+    "rules": {
+      "type": "object",
+      "description": "Diagnostic code to off or a severity.",
+      "propertyNames": {
+        "enum": [
+          "syntax",
+          "undocumented-syntax",
+          "invalid-metadata",
+          "missing-metadata",
+          "not-library-script",
+          "unknown-function",
+          "wrong-arg-count",
+          "deprecated-function",
+          "undefined-variable",
+          "undefined-attribute",
+          "unused-variable",
+          "unresolved-library",
+          "undeclared-library",
+          "library-arg-count",
+          "missing-return",
+          "unreachable-code",
+          "print-statement",
+          "string-concat-in-loop",
+          "high-complexity",
+          "deep-nesting",
+          "large-script",
+          "bmql-in-loop",
+          "unknown-data-table",
+          "unknown-data-table-column",
+          "unindexed-where-column",
+          "verify-variable",
+          "unknown-ignore-rule"
+        ]
+      },
+      "additionalProperties": {
+        "enum": [
+          "off",
+          "error",
+          "warning",
+          "information",
+          "hint"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}

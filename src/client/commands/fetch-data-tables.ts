@@ -2,11 +2,11 @@
 
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { buildDataTablesFile, parseDataTableItem } from "../../shared/data-tables.ts";
+import { buildDataTablesFile, carryRowCounts, parseDataTableItem, parseDataTablesJson } from "../../shared/data-tables.ts";
 import { environmentFolderName } from "../../shared/environments.ts";
 import { fetchDataTableFields, fetchDataTables } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { log, writeTextFile } from "../files.ts";
+import { log, readTextFile, writeTextFile } from "../files.ts";
 import { pickEnvironment, resolvePassword } from "./download.ts";
 import type { SelectedEnvironment } from "./download.ts";
 
@@ -71,8 +71,10 @@ export async function fetchDataTablesCommand(
           .map((t) => t.name);
 
         const fieldsByTable = await fetchFieldsForAllTables(selected.environment, password, tableNames, progress, controller.signal);
-        const parsed = buildDataTablesFile(selected.environment.name, rawTables, fieldsByTable);
         const outPath = join(envRoot, "metadata", "dataTables.json");
+        const previous = parseDataTablesJson((await readTextFile(outPath)) ?? "");
+        const fresh = buildDataTablesFile(selected.environment.name, rawTables, fieldsByTable);
+        const parsed = previous === null ? fresh : carryRowCounts(previous, fresh);
         await writeTextFile(outPath, `${JSON.stringify(parsed, null, 2)}\n`);
 
         const totalColumns = parsed.tables.reduce((sum, t) => sum + t.columns.length, 0);

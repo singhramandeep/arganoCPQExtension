@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { escapeHtml, page } from "../../src/client/webviews/html.ts";
-import { metadataFormHtml } from "../../src/client/webviews/metadata-html.ts";
+import { metadataErrorHtml, metadataFormHtml } from "../../src/client/webviews/metadata-html.ts";
 import { environmentsHtml } from "../../src/client/webviews/environments-html.ts";
 import { createMetaTemplate } from "../../src/shared/meta.ts";
 
@@ -25,6 +25,13 @@ test("the metadata form shows the editable fields and escapes values", () => {
   assert.match(html, /util\.helper/);
   assert.match(html, /name="returnType"/);
   assert.match(html, /name="attributes"/);
+});
+
+test("an invalid metadata file shows the escaped errors and a button to open it as JSON", () => {
+  const html = metadataErrorHtml({ errors: ["Unexpected <token>"], nonce: "n", cspSource: "c" });
+  assert.match(html, /Unexpected &lt;token&gt;/);
+  assert.match(html, /id="open-text"/);
+  assert.match(html, /type: 'openText'/);
 });
 
 test("a commerce metadata form has the three attribute lists", () => {

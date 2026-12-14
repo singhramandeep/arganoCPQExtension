@@ -4,12 +4,13 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ENV_MARKER } from "../shared/environments.ts";
 import { normalizePath } from "../shared/pathing.ts";
+import { RULES_FILE, parseRuleSettings } from "../shared/suppressions.ts";
 import type { WorkspaceIndex } from "../shared/workspace-index.ts";
 
 const SKIP_DIRECTORIES = new Set(["node_modules", ".git"]);
 
 function isRelevant(name: string): boolean {
-  return name.endsWith(".bml") || name.endsWith("-meta.json") || name === ENV_MARKER || name === "attributes.json" || name === "dataTables.json";
+  return name.endsWith(".bml") || name.endsWith("-meta.json") || name === ENV_MARKER || name === "attributes.json" || name === "dataTables.json" || name === RULES_FILE;
 }
 
 function walk(dir: string, found: string[], onError: (path: string, error: unknown) => void): void {
@@ -59,7 +60,9 @@ export class WorkspaceLoader {
       return;
     }
     try {
-      this.index.upsertFile(path, readFileSync(path, "utf8"));
+      const text = readFileSync(path, "utf8");
+      this.index.upsertFile(path, text);
+      if (path.endsWith(RULES_FILE) && parseRuleSettings(text) === null) this.onError(path, new Error(`not a valid ${RULES_FILE}; its rules are ignored`));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") this.index.removeFile(path);
       else this.onError(path, error);

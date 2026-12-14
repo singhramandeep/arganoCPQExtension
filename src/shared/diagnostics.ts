@@ -1,5 +1,36 @@
 export type Severity = "error" | "warning" | "information" | "hint";
 
+/** Every diagnostic code; the names `//bml-ignore` and `.bmlrules.json` accept. */
+export const DIAGNOSTIC_CODES: readonly string[] = [
+  "syntax",
+  "undocumented-syntax",
+  "invalid-metadata",
+  "missing-metadata",
+  "not-library-script",
+  "unknown-function",
+  "wrong-arg-count",
+  "deprecated-function",
+  "undefined-variable",
+  "undefined-attribute",
+  "unused-variable",
+  "unresolved-library",
+  "undeclared-library",
+  "library-arg-count",
+  "missing-return",
+  "unreachable-code",
+  "print-statement",
+  "string-concat-in-loop",
+  "high-complexity",
+  "deep-nesting",
+  "large-script",
+  "bmql-in-loop",
+  "unknown-data-table",
+  "unknown-data-table-column",
+  "unindexed-where-column",
+  "verify-variable",
+  "unknown-ignore-rule",
+];
+
 /** A problem found in a source text. Offsets are into the original text; `code` identifies the rule. */
 export interface Diagnostic {
   code: string;

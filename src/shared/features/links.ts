@@ -1,0 +1,19 @@
+// Markdown links to scripts, shown in hovers.
+
+const MAX_LINKS = 10;
+
+export function fileUri(path: string): string {
+  const slashed = path.replace(/\\/g, "/");
+  return `file://${slashed.startsWith("/") ? "" : "/"}${encodeURI(slashed)}`;
+}
+
+function scriptName(path: string): string {
+  return path.replace(/\\/g, "/").split("/").pop()?.replace(/\.bml$/, "") ?? path;
+}
+
+/** Comma-separated links to the first scripts, then "and N more". */
+export function scriptLinks(paths: readonly string[]): string {
+  const links = paths.slice(0, MAX_LINKS).map((p) => `[${scriptName(p)}](${fileUri(p)})`);
+  const more = paths.length > MAX_LINKS ? ` and ${paths.length - MAX_LINKS} more` : "";
+  return `${links.join(", ")}${more}`;
+}

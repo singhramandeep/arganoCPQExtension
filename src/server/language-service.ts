@@ -7,6 +7,8 @@ import { incomingCallsFor, outgoingCallsFor, prepareCallHierarchyAt } from "../s
 import type { BmlCallHierarchyItem, BmlIncomingCall, BmlOutgoingCall } from "../shared/features/call-hierarchy.ts";
 import { completionsAt } from "../shared/features/completion.ts";
 import type { CompletionEntry } from "../shared/features/completion.ts";
+import { documentLinksOf } from "../shared/features/document-links.ts";
+import type { BmlDocumentLink } from "../shared/features/document-links.ts";
 import { documentSymbolsOf } from "../shared/features/document-symbols.ts";
 import type { BmlDocumentSymbol } from "../shared/features/document-symbols.ts";
 import { foldingRangesOf } from "../shared/features/folding.ts";
@@ -92,6 +94,11 @@ export class LanguageService {
     if (text === undefined) return null;
     const formatted = formatBml(text);
     return formatted === text ? null : formatted;
+  }
+
+  documentLinks(path: string): BmlDocumentLink[] {
+    const ctx = this.context(path);
+    return ctx === undefined ? [] : documentLinksOf(ctx);
   }
 
   documentSymbols(path: string): BmlDocumentSymbol[] {

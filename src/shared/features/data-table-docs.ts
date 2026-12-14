@@ -1,0 +1,73 @@
+// Markdown for data tables and their columns (hover and completion share it).
+
+import type { ParsedDataTable, ParsedDataTableColumn } from "../data-tables.ts";
+import { scriptLinks } from "./links.ts";
+
+const MAX_COLUMNS = 25;
+const STALE_AFTER_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Extra context the hover has and completion does not. */
+export interface DataTableHoverInfo {
+  fetchedAt?: string;
+  now?: number;
+  users?: readonly string[];
+  unindexedWhere?: readonly string[];
+}
+
+const code = (text: string): string => `\`\`\`bml\n${text}\n\`\`\``;
+const yesNo = (value: boolean): string => (value ? "Yes" : "No");
+
+function summaryLines(table: ParsedDataTable): string {
+  const deployState = table.hasUndeployedChanges === true ? " (Has undeployed changes)" : table.hasUndeployedChanges === false ? " (Deployed)" : "";
+  const lines = [`- **State**: ${table.isLive ? "Live" : "Standard"}${deployState}`, `- **Columns**: ${table.columns.length}`];
+  if (table.rowCount !== undefined) lines.push(`- **Rows**: ${table.rowCount.toLocaleString("en-US")}${table.rowCountAt ? ` (as of ${table.rowCountAt.slice(0, 10)})` : ""}`);
+  if (table.deployedDate) lines.push(`- **Deployed**: ${table.deployedDate}`);
+  if (table.dateModified) lines.push(`- **Last Modified**: ${table.dateModified}`);
+  if (table.folder !== null && table.folder !== "") lines.push(`- **Folder**: \`${table.folder}\``);
+  const keys = table.columns.filter((c) => c.key).map((c) => `\`${c.name}\``);
+  if (keys.length > 0) lines.push(`- **Keys**: ${keys.join(", ")}`);
+  const indexed = table.columns.filter((c) => c.index).map((c) => `\`${c.name}\``);
+  lines.push(indexed.length > 0 ? `- **Indexes**: ${indexed.join(", ")}` : keys.length > 0 ? "- **Indexes**: none" : "- No indexed or key columns: every `bmql` lookup scans the table.");
+  return lines.join("\n");
+}
+
+function columnsTable(columns: readonly ParsedDataTableColumn[]): string {
+  const rows = columns.slice(0, MAX_COLUMNS).map((c) => `| \`${c.name}\` | ${c.type || "unknown"} | ${yesNo(c.key)} | ${yesNo(c.index)} |`);
+  const more = columns.length > MAX_COLUMNS ? `\n\n*…and ${columns.length - MAX_COLUMNS} more columns*` : "";
+  return `| Column | Type | Key | Indexed |\n| --- | --- | --- | --- |\n${rows.join("\n")}${more}`;
+}
+
+function freshness(fetchedAt: string, now: number): string {
+  const fetched = Date.parse(fetchedAt);
+  const line = `**Fetched**: ${fetchedAt.slice(0, 10)}`;
+  if (Number.isNaN(fetched) || now - fetched <= STALE_AFTER_DAYS * DAY_MS) return line;
+  const days = Math.floor((now - fetched) / DAY_MS);
+  return `${line}. **Stale** (${days} days old): [run Fetch Data Tables](command:argano.bml.fetchDataTables)`;
+}
+
+export function dataTableMarkdown(table: ParsedDataTable, info: DataTableHoverInfo = {}): string {
+  const parts = [code(`(data table) ${table.name}`), summaryLines(table)];
+  if (table.description !== "") parts.push(table.description);
+  if (info.unindexedWhere !== undefined && info.unindexedWhere.length > 0) {
+    const names = info.unindexedWhere.map((n) => `\`${n}\``).join(", ");
+    parts.push(`**Warning**: this query's WHERE filters on ${names}, which is not indexed (nor a key); expect slow table scans.`);
+  }
+  if (table.columns.length > 0) parts.push(columnsTable(table.columns));
+  if (info.users !== undefined && info.users.length > 0) parts.push(`Used by ${info.users.length} script${info.users.length === 1 ? "" : "s"}: ${scriptLinks(info.users)}`);
+  if (info.fetchedAt !== undefined && info.fetchedAt !== "") parts.push(freshness(info.fetchedAt, info.now ?? Date.now()));
+  return parts.join("\n\n");
+}
+
+export function dataTableColumnMarkdown(tableName: string, column: ParsedDataTableColumn): string {
+  const parts = [code(`(column) ${tableName}.${column.name}: ${column.type !== "" ? column.type : "unknown"}`)];
+  const lines = [`- **Key**: ${yesNo(column.key)}`, `- **Indexed**: ${yesNo(column.index)}`];
+  if (column.order !== null) lines.push(`- **Order**: ${column.order}`);
+  parts.push(lines.join("\n"));
+  if (column.description !== "") parts.push(column.description);
+  return parts.join("\n\n");
+}
+
+export function unknownColumnMarkdown(tableName: string, columnName: string): string {
+  return `\`${columnName}\` is not a column of \`${tableName}\` in metadata/dataTables.json. Check the name, or run Fetch Data Tables if the column was added recently.`;
+}

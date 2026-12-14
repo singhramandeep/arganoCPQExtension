@@ -45,7 +45,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "shared/quick-fixes.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/onboarding.ts", "shared/quick-fixes.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");
@@ -112,6 +112,7 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     "argano.bml.convertAllStringConcats",
     "argano.bml.convertSelectionToStringBuilder",
     "argano.bml.deployToServer",
+    "argano.bml.markVariableVerified",
     "argano.bml.moveToLibrary",
     "argano.bml.prePublishCheck",
     "argano.bml.regenerateMetadata",
@@ -122,6 +123,21 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     const entries = menus[context];
     assert.deepEqual(entries.map((m: { submenu?: string }) => m.submenu), ["argano.bml.contextMenu"], `${context} must hold only the BML submenu`);
   }
+});
+
+test("-meta.json opens in the metadata form by default and the form is registered", () => {
+  assert.deepEqual(manifest.contributes.customEditors, [
+    { viewType: "argano.bml.metadataEditor", displayName: "BML Metadata Form", selector: [{ filenamePattern: "*-meta.json" }], priority: "default" },
+  ]);
+  assert.match(readFileSync(`${root}src/client/metadata-editor.ts`, "utf8"), /registerCustomEditorProvider\(METADATA_EDITOR_VIEW_TYPE/);
+  assert.match(readFileSync(`${root}src/client/metadata-editor.ts`, "utf8"), /METADATA_EDITOR_VIEW_TYPE = "argano\.bml\.metadataEditor"/);
+});
+
+test("Validate and Pre-Publish Check are offered as bml tasks", () => {
+  const [definition] = manifest.contributes.taskDefinitions;
+  assert.equal(definition.type, "bml");
+  assert.deepEqual(definition.properties.action.enum, ["validate", "prePublishCheck"]);
+  assert.deepEqual(definition.required, ["action"]);
 });
 
 test("the TextMate grammar and snippets are valid, and every grammar regex compiles", () => {

@@ -17,6 +17,7 @@ export const COMMANDS = {
   convertToStringBuilder: "argano.bml.convertToStringBuilder",
   convertSelectionToStringBuilder: "argano.bml.convertSelectionToStringBuilder",
   convertAllStringConcats: "argano.bml.convertAllStringConcats",
+  markVariableVerified: "argano.bml.markVariableVerified",
 } as const;
 
 /** Without a meta file there is nothing to add a parameter to; generating one picks the undefined names up as parameters. */
@@ -51,6 +52,8 @@ export function quickFixesFor(diagnostic: Diagnostic, path: string): QuickFix[] 
       return data.start !== undefined && data.end !== undefined
         ? [{ title: `Convert '${data.target ?? "string"}' concatenation to stringbuilder()`, command: COMMANDS.convertToStringBuilder, args: [path, data.start, data.end] }]
         : [];
+    case "verify-variable":
+      return data.start !== undefined ? [{ title: "Mark variable as verified", command: COMMANDS.markVariableVerified, args: [path, data.start] }] : [];
     default:
       return [];
   }

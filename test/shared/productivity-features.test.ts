@@ -104,6 +104,21 @@ test("auditScriptForPublish flags dirty status, prints, VERIFY_VARIABLE, high co
   assert.ok(rules.has("bmql-in-loop"));
 });
 
+test("auditScriptForPublish respects //bml-ignore lines and rules turned off in .bmlrules.json", () => {
+  const source = 'print "a"; //bml-ignore print-statement\nfor x in y {\n\tr = bmql("select a from t"); //bml-ignore bmql-in-loop\n}\n';
+  const printStart = source.indexOf("print");
+  const bmqlStart = source.indexOf("bmql");
+  const issues = auditScriptForPublish({
+    filePath: "/ws/a/dev/developerTools/bmlLibrary/fn/fn.bml",
+    source,
+    validationStatus: "clean",
+    diagnostics: [{ code: "print-statement", severity: "hint", message: "print", start: printStart, end: printStart + 5 }],
+    metrics: { cyclomaticComplexity: MAX_CYCLOMATIC_COMPLEXITY + 3, maxNestingDepth: 1, lineCount: 4, bmqlInLoopOffsets: [{ start: bmqlStart, end: bmqlStart + 4 }] },
+    suppress: { comments: parse(source).comments, rules: { "high-complexity": "off" } },
+  });
+  assert.deepEqual(issues, []);
+});
+
 test("quickFixesFor offers fixes for print-statement and string-concat-in-loop", () => {
   const printFixes = quickFixesFor(
     { code: "print-statement", severity: "hint", message: "print", start: 10, end: 20, data: { start: "10", end: "20" } },

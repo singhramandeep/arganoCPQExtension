@@ -12,6 +12,8 @@ import { parse } from "./parser.ts";
 import type { ParseResult } from "./parser.ts";
 import { classifyScriptFile, environmentRoot, isInsideEnvironment, normalizePath } from "./pathing.ts";
 import type { ScriptKind, ScriptLocation } from "./pathing.ts";
+import { mergeRuleSettings, parseRuleSettings, RULES_FILE } from "./suppressions.ts";
+import type { RuleSettings } from "./suppressions.ts";
 
 export interface CommerceAttributeEntry {
   attribute: ParsedAttribute;
@@ -56,7 +58,8 @@ export class WorkspaceIndex {
   private readonly documents = new Map<string, Document>();
   private readonly scripts = new Map<string, ScriptEntry>();
   private readonly attributesFiles = new Map<string, { root: string; file: ProcessAttributesFile }>();
-  private readonly dataTablesFiles = new Map<string, { root: string; file: DataTablesFile }>();
+  private readonly dataTablesFiles = new Map<string, { root: string; file: DataTablesFile; text: string }>();
+  private readonly ruleFiles = new Map<string, RuleSettings>();
   private markerDirs = new Set<string>();
 
   setMarkerDirs(dirs: Iterable<string>): void {
@@ -69,6 +72,13 @@ export class WorkspaceIndex {
 
   upsertFile(rawPath: string, text: string): void {
     const path = normalizePath(rawPath);
+    if (path.endsWith(`/${RULES_FILE}`)) {
+      const parsed = parseRuleSettings(text);
+      const dir = path.slice(0, -RULES_FILE.length - 1);
+      if (parsed === null) this.ruleFiles.delete(dir);
+      else this.ruleFiles.set(dir, parsed);
+      return;
+    }
     const attrMatch = ATTRIBUTES_FILE_RE.exec(path);
     if (attrMatch !== null) {
       const parsed = parseProcessAttributesJson(text);
@@ -78,7 +88,7 @@ export class WorkspaceIndex {
     const dtMatch = DATA_TABLES_FILE_RE.exec(path);
     if (dtMatch !== null) {
       const parsed = parseDataTablesJson(text);
-      if (parsed !== null) this.dataTablesFiles.set(path, { root: normalizePath(dtMatch[1]), file: parsed });
+      if (parsed !== null) this.dataTablesFiles.set(path, { root: normalizePath(dtMatch[1]), file: parsed, text });
       return;
     }
     if (path.endsWith(".bml")) this.documents.set(path, { text, parsed: undefined });
@@ -99,6 +109,7 @@ export class WorkspaceIndex {
     this.attributesFiles.delete(path);
     this.dataTablesFiles.delete(path);
     this.documents.delete(path);
+    if (path.endsWith(`/${RULES_FILE}`)) this.ruleFiles.delete(path.slice(0, -RULES_FILE.length - 1));
     const classified = classifyScriptFile(path);
     if (classified === null) return;
     const entry = this.scripts.get(classified.location.dir);
@@ -156,6 +167,16 @@ export class WorkspaceIndex {
     return document.parsed;
   }
 
+  /** Merged `.bmlrules.json` settings from every folder above `fromPath`; the nearest folder wins. */
+  ruleSettings(fromPath: string): RuleSettings {
+    const path = normalizePath(fromPath);
+    const applicable = [...this.ruleFiles.entries()]
+      .filter(([dir]) => path.startsWith(`${dir}/`))
+      .sort(([a], [b]) => a.length - b.length)
+      .map(([, settings]) => settings);
+    return mergeRuleSettings(applicable);
+  }
+
   /** Finds the script `util.<name>` / `commerce.<name>` refers to for code in `fromPath`, within its environment. */
   resolve(fromPath: string, kind: ScriptKind, name: string): ScriptEntry | undefined {
     const root = this.rootOf(fromPath);
@@ -191,16 +212,26 @@ export class WorkspaceIndex {
     return list.find((e) => e.attribute.variableName === name) ?? list.find((e) => e.attribute.variableName.toLowerCase() === name.toLowerCase());
   }
 
-  /** All data tables from `metadata/dataTables.json` in `fromPath`'s environment. A loose scratch file borrows the only fetched set. */
-  dataTables(fromPath: string): ParsedDataTable[] {
+  /** Path and text of `metadata/dataTables.json` for `fromPath`'s environment. A loose scratch file borrows the only fetched file. */
+  dataTablesSource(fromPath: string): { path: string; text: string } | undefined {
     const root = this.rootOf(fromPath);
-    for (const { root: dtRoot, file } of this.dataTablesFiles.values()) {
-      if (dtRoot === root) return file.tables;
-    }
-    if (this.dataTablesFiles.size === 1 && !isInsideEnvironment(fromPath, this.markerDirs)) {
-      return [...this.dataTablesFiles.values()][0].file.tables;
-    }
-    return [];
+    const entries = [...this.dataTablesFiles.entries()];
+    const match = entries.find(([, e]) => e.root === root) ?? (entries.length === 1 && !isInsideEnvironment(fromPath, this.markerDirs) ? entries[0] : undefined);
+    return match === undefined ? undefined : { path: match[0], text: match[1].text };
+  }
+
+  dataTablesFile(fromPath: string): DataTablesFile | undefined {
+    const source = this.dataTablesSource(fromPath);
+    return source === undefined ? undefined : this.dataTablesFiles.get(source.path)?.file;
+  }
+
+  dataTables(fromPath: string): ParsedDataTable[] {
+    return this.dataTablesFile(fromPath)?.tables ?? [];
+  }
+
+  /** Paths of the `.bml` documents in one environment root. */
+  documentPaths(root: string): string[] {
+    return [...this.documents.keys()].filter((path) => this.rootOf(path) === root);
   }
 
   lookupDataTable(fromPath: string, name: string): ParsedDataTable | undefined {

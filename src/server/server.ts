@@ -89,6 +89,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       documentFormattingProvider: true,
       inlayHintProvider: true,
       documentSymbolProvider: true,
+      documentLinkProvider: { resolveProvider: false },
       foldingRangeProvider: true,
       callHierarchyProvider: true,
       codeLensProvider: { resolveProvider: false },
@@ -236,6 +237,12 @@ connection.onDocumentSymbol((params) =>
         selectionRange: range,
       };
     }),
+  ),
+);
+
+connection.onDocumentLinks((params) =>
+  withDocument(params.textDocument.uri, [], (document, path) =>
+    service.documentLinks(path).map((l) => ({ range: toRange(document, l.start, l.end), target: l.target, tooltip: l.tooltip })),
   ),
 );
 

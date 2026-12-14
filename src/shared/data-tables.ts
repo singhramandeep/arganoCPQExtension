@@ -19,6 +19,9 @@ export interface ParsedDataTable {
   dateCreated?: string | null;
   folder: string | null;
   columns: ParsedDataTableColumn[];
+  /** Row count saved by Open Data Table, with the time it was read. */
+  rowCount?: number;
+  rowCountAt?: string;
 }
 
 export interface DataTablesFile {
@@ -91,6 +94,21 @@ export function buildDataTablesFile(
   }
   tables.sort((a, b) => a.name.localeCompare(b.name));
   return { fetchedAt, environment, tables };
+}
+
+const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+export function withRowCount(file: DataTablesFile, tableName: string, rowCount: number, at: string): DataTablesFile {
+  return { ...file, tables: file.tables.map((t) => (sameName(t.name, tableName) ? { ...t, rowCount, rowCountAt: at } : t)) };
+}
+
+/** Keeps the saved row counts of `previous` on the matching tables of a fresh fetch. */
+export function carryRowCounts(previous: DataTablesFile, next: DataTablesFile): DataTablesFile {
+  const tables = next.tables.map((t) => {
+    const old = previous.tables.find((p) => sameName(p.name, t.name));
+    return old?.rowCount === undefined ? t : { ...t, rowCount: old.rowCount, rowCountAt: old.rowCountAt };
+  });
+  return { ...next, tables };
 }
 
 export function parseDataTablesJson(text: string): DataTablesFile | null {

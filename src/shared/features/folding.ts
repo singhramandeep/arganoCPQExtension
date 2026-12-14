@@ -1,31 +1,13 @@
 // Folding ranges: { ... } blocks, multi-line /* ... */ comments, and // region ... // endregion sections.
 
 import { walk } from "../analysis.ts";
+import { buildLineStarts, lineOf } from "../lines.ts";
 import type { ScriptContext } from "../script-context.ts";
 
 export interface BmlFoldingRange {
   startLine: number;
   endLine: number;
   kind: "block" | "comment" | "region";
-}
-
-function buildLineStarts(source: string): number[] {
-  const starts = [0];
-  for (let i = 0; i < source.length; i++) {
-    if (source[i] === "\n") starts.push(i + 1);
-  }
-  return starts;
-}
-
-function lineOf(lineStarts: readonly number[], offset: number): number {
-  let lo = 0;
-  let hi = lineStarts.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (lineStarts[mid] <= offset) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return Math.max(0, hi);
 }
 
 export function foldingRangesOf(ctx: ScriptContext): BmlFoldingRange[] {

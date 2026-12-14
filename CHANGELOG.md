@@ -3,6 +3,19 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.37 (2026-12-14)
+
+- **File association warning:** when `files.associations` maps `*.bml` to another language (for example Cursor's `"*.bml": "javascript"`), a startup warning offers **Remove it**, which deletes the entry from user or workspace settings.
+- **Ignore diagnostics:** `//bml-ignore <rule>[, <rule>]` at the end of a line silences those rules on that line; an unknown rule name gets a warning. A `.bmlrules.json` at the workspace or environment root sets rules to `off` or changes their severity, and the file nearest the script wins. Both apply in the editor and in the Pre-Publish Check. The file has a JSON schema with every rule name.
+- **`//VERIFY_VARIABLE`:** on a tagged line, an undefined variable or attribute is an information note ("needs verification") with the line dimmed instead of an error. **BML: Mark Variable as Verified** (quick fix and right-click **BML** submenu) removes the tag. Leftover tags still fail the Pre-Publish Check.
+- **Data table hover:** shows every column (first 25) with type, key and index flags, the indexes or a "no index" hint, the row count cached by **Open Data Table** with its date, the fetch date with a stale hint after 7 days, the scripts that query the table, unindexed WHERE columns, column order, and a note for a column that does not exist. **Fetch Data Tables** keeps cached row counts.
+- **Attribute hover:** a header or line badge with the process, the scripts that use the attribute, a note when both a header and a line attribute share the name, and an **Add to mainDocAttributes** / **Add to subDocAttributes** link when the script's `-meta.json` does not declare it.
+- **Document links:** `Ctrl+Click` a table name inside `bmql("...")` to open its entry in `dataTables.json`.
+- **Metadata form as editor:** `-meta.json` files open in the metadata form by default. **Reopen Editor With...** gives the JSON text, and an invalid file shows its errors with **Open as JSON**. **BML: Edit Metadata** opens the same editor.
+- **Tasks:** **Terminal > Run Task > BML** offers **Validate this file on CPQ** and **Pre-publish check** (`"type": "bml"`, `"action": "validate" | "prePublishCheck"`).
+- **BML: Get Started:** a first-run prompt, shown once per session when a `.bml` file is opened before setup is complete, offers the next step (set up environment, download code, fetch attributes). **Not now** skips it, **Don't show again** turns it off, and the command runs it any time. It never blocks editing.
+- **Docs:** README, user guide and TODO updated; configuration attributes added to TODO; Timeline dropped because it is a proposed API.
+
 ## 0.1.36 (2026-12-14)
 
 - **Fix:** the **Download code**, **Fetch attributes**, **Fetch data tables** and **Analyze code** buttons in Manage Customer Environments now run the same commands as before the palette change. Download code marks the downloaded files clean again, and Fetch data tables refreshes the Explorer.

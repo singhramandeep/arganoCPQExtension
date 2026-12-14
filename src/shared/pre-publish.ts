@@ -3,6 +3,9 @@
 import { MAX_CYCLOMATIC_COMPLEXITY, MAX_LINE_COUNT, MAX_NESTING_DEPTH } from "./complexity.ts";
 import type { ScriptMetrics } from "./complexity.ts";
 import type { Diagnostic } from "./diagnostics.ts";
+import type { Comment } from "./lexer.ts";
+import { applySuppressions } from "./suppressions.ts";
+import type { RuleSettings } from "./suppressions.ts";
 import type { FileValidationStatus } from "./validation-state.ts";
 
 export interface PrePublishIssue {
@@ -18,75 +21,60 @@ export interface PrePublishAuditInput {
   validationStatus: FileValidationStatus;
   diagnostics: readonly Diagnostic[];
   metrics: ScriptMetrics;
+  /** `//bml-ignore` comments of the script and its `.bmlrules.json` settings. */
+  suppress?: { comments: readonly Comment[]; rules: RuleSettings };
 }
+
+type Issue = Omit<PrePublishIssue, "filePath">;
 
 const VERIFY_TAG_RE = /\/\/\s*VERIFY_VARIABLE\b/g;
 
-export function auditScriptForPublish(input: PrePublishAuditInput): PrePublishIssue[] {
-  const issues: PrePublishIssue[] = [];
-  const { filePath, source, validationStatus, diagnostics, metrics } = input;
-
+function statusIssues(validationStatus: FileValidationStatus, source: string): Issue[] {
+  const issues: Issue[] = [];
   if (validationStatus === "failed") {
-    issues.push({ filePath, severity: "error", rule: "validation-status", message: "Last CPQ server validation failed." });
+    issues.push({ severity: "error", rule: "validation-status", message: "Last CPQ server validation failed." });
   } else if (validationStatus === "dirty" || validationStatus === "unknown") {
-    issues.push({ filePath, severity: "error", rule: "validation-status", message: "Not validated on the CPQ server since last edit." });
+    issues.push({ severity: "error", rule: "validation-status", message: "Not validated on the CPQ server since last edit." });
   }
-
-  const verifyMatches = source.match(VERIFY_TAG_RE);
-  if (verifyMatches !== null && verifyMatches.length > 0) {
-    issues.push({ filePath, severity: "error", rule: "verify-variable", message: `${verifyMatches.length} unverified //VERIFY_VARIABLE tag(s) remain.` });
-  }
-
-  const undeclaredLibs = diagnostics.filter((d) => d.code === "undeclared-library").length;
-  if (undeclaredLibs > 0) {
-    issues.push({ filePath, severity: "error", rule: "undeclared-library", message: `${undeclaredLibs} undeclared library call(s) missing from -meta.json.` });
-  }
-
-  const prints = diagnostics.filter((d) => d.code === "print-statement").length;
-  if (prints > 0) {
-    issues.push({ filePath, severity: "warning", rule: "print-statement", message: `${prints} print statement(s) found — remove or comment out before publishing.` });
-  }
-
-  const loopConcats = diagnostics.filter((d) => d.code === "string-concat-in-loop").length;
-  if (loopConcats > 0) {
-    issues.push({ filePath, severity: "warning", rule: "string-concat-in-loop", message: `${loopConcats} string concatenation(s) inside loops — consider stringbuilder().` });
-  }
-
-  if (metrics.cyclomaticComplexity > MAX_CYCLOMATIC_COMPLEXITY) {
-    issues.push({
-      filePath,
-      severity: "warning",
-      rule: "high-complexity",
-      message: `High cyclomatic complexity (${metrics.cyclomaticComplexity} > ${MAX_CYCLOMATIC_COMPLEXITY}).`,
-    });
-  }
-
-  if (metrics.maxNestingDepth > MAX_NESTING_DEPTH) {
-    issues.push({
-      filePath,
-      severity: "warning",
-      rule: "deep-nesting",
-      message: `Deep nesting depth (${metrics.maxNestingDepth} > ${MAX_NESTING_DEPTH}).`,
-    });
-  }
-
-  if (metrics.lineCount > MAX_LINE_COUNT) {
-    issues.push({
-      filePath,
-      severity: "warning",
-      rule: "large-script",
-      message: `Large script (${metrics.lineCount} lines > ${MAX_LINE_COUNT}).`,
-    });
-  }
-
-  if (metrics.bmqlInLoopOffsets.length > 0) {
-    issues.push({
-      filePath,
-      severity: "warning",
-      rule: "bmql-in-loop",
-      message: `${metrics.bmqlInLoopOffsets.length} bmql() call(s) inside loops (N+1 query risk).`,
-    });
-  }
-
+  const verifyCount = source.match(VERIFY_TAG_RE)?.length ?? 0;
+  if (verifyCount > 0) issues.push({ severity: "error", rule: "verify-variable", message: `${verifyCount} unverified //VERIFY_VARIABLE tag(s) remain.` });
   return issues;
+}
+
+const COUNTED: readonly { rule: string; severity: Issue["severity"]; message: (n: number) => string }[] = [
+  { rule: "undeclared-library", severity: "error", message: (n) => `${n} undeclared library call(s) missing from -meta.json.` },
+  { rule: "print-statement", severity: "warning", message: (n) => `${n} print statement(s) found — remove or comment out before publishing.` },
+  { rule: "string-concat-in-loop", severity: "warning", message: (n) => `${n} string concatenation(s) inside loops — consider stringbuilder().` },
+  { rule: "bmql-in-loop", severity: "warning", message: (n) => `${n} bmql() call(s) inside loops (N+1 query risk).` },
+];
+
+function countedIssues(diagnostics: readonly Diagnostic[]): Issue[] {
+  return COUNTED.flatMap(({ rule, severity, message }) => {
+    const n = diagnostics.filter((d) => d.code === rule).length;
+    return n > 0 ? [{ severity, rule, message: message(n) }] : [];
+  });
+}
+
+function metricIssues(metrics: ScriptMetrics): Issue[] {
+  const issues: Issue[] = [];
+  if (metrics.cyclomaticComplexity > MAX_CYCLOMATIC_COMPLEXITY) {
+    issues.push({ severity: "warning", rule: "high-complexity", message: `High cyclomatic complexity (${metrics.cyclomaticComplexity} > ${MAX_CYCLOMATIC_COMPLEXITY}).` });
+  }
+  if (metrics.maxNestingDepth > MAX_NESTING_DEPTH) {
+    issues.push({ severity: "warning", rule: "deep-nesting", message: `Deep nesting depth (${metrics.maxNestingDepth} > ${MAX_NESTING_DEPTH}).` });
+  }
+  if (metrics.lineCount > MAX_LINE_COUNT) {
+    issues.push({ severity: "warning", rule: "large-script", message: `Large script (${metrics.lineCount} lines > ${MAX_LINE_COUNT}).` });
+  }
+  return issues;
+}
+
+export function auditScriptForPublish(input: PrePublishAuditInput): PrePublishIssue[] {
+  const { filePath, source, validationStatus, metrics } = input;
+  const suppress = input.suppress ?? { comments: [], rules: {} };
+  const bmqlInLoop: Diagnostic[] = metrics.bmqlInLoopOffsets.map((o) => ({ code: "bmql-in-loop", severity: "warning", message: "", start: o.start, end: o.end }));
+  const diagnostics = applySuppressions([...input.diagnostics, ...bmqlInLoop], source, suppress.comments, {});
+  return [...statusIssues(validationStatus, source), ...countedIssues(diagnostics), ...metricIssues(metrics)]
+    .filter((issue) => suppress.rules[issue.rule] !== "off")
+    .map((issue) => ({ filePath, ...issue }));
 }

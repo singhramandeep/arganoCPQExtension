@@ -1,7 +1,13 @@
 import { findBmqlStringCalls, parseBmqlQuery } from "../bmql.ts";
+import type { ParsedBmqlQuery } from "../bmql.ts";
+import type { ParsedDataTable } from "../data-tables.ts";
 import { symbolAt } from "../symbols.ts";
 import type { ScriptContext } from "../script-context.ts";
-import { attributeMarkdown, dataTableColumnMarkdown, dataTableMarkdown, functionMarkdown, libraryMarkdown } from "./docs.ts";
+import { attributeUsers, dataTableUsers } from "../usages.ts";
+import type { CommerceAttributeEntry } from "../workspace-index.ts";
+import { attributeMarkdown } from "./attribute-docs.ts";
+import { dataTableColumnMarkdown, dataTableMarkdown, unknownColumnMarkdown } from "./data-table-docs.ts";
+import { functionMarkdown, libraryMarkdown } from "./docs.ts";
 
 export interface Hover {
   markdown: string;
@@ -9,20 +15,43 @@ export interface Hover {
   end: number;
 }
 
+function attributeHoverMarkdown(ctx: ScriptContext, entry: CommerceAttributeEntry): string {
+  const name = entry.attribute.variableName;
+  const declaredList = entry.scope === "mainDocAttributes" ? ctx.meta?.mainDocAttributes : ctx.meta?.subDocAttributes;
+  const declaredInMeta = ctx.meta !== null ? (declaredList?.includes(name) ?? false) : undefined;
+  return attributeMarkdown(entry, declaredInMeta, {
+    users: attributeUsers(ctx.index, ctx.path, name),
+    alsoInOtherScope: ctx.index.commerceAttributes(ctx.path).some((e) => e.attribute.variableName === name && e.scope !== entry.scope),
+    scriptPath: ctx.path,
+  });
+}
+
 function variableMarkdown(ctx: ScriptContext, name: string): string {
   const parameter = ctx.meta?.parameters.find((p) => p.name === name);
   if (parameter !== undefined) return `\`\`\`bml\n(parameter) ${name}: ${parameter.type}\n\`\`\``;
   const commerceAttr = ctx.index.lookupCommerceAttribute(ctx.path, name);
-  if (commerceAttr !== undefined) {
-    const declaredList = commerceAttr.scope === "mainDocAttributes" ? ctx.meta?.mainDocAttributes : ctx.meta?.subDocAttributes;
-    const declaredInMeta = ctx.meta !== null ? (declaredList?.includes(name) ?? false) : undefined;
-    return attributeMarkdown(commerceAttr, declaredInMeta);
-  }
+  if (commerceAttr !== undefined) return attributeHoverMarkdown(ctx, commerceAttr);
   if (name.startsWith("_")) return `\`\`\`bml\n(attribute) ${name}\n\`\`\`\n\nSystem or quote attribute provided by CPQ.`;
   return `\`\`\`bml\n(variable) ${name}\n\`\`\``;
 }
 
-function bmqlHoverAt(ctx: ScriptContext, offset: number): Hover | null {
+function unindexedWhereColumns(ctx: ScriptContext, table: ParsedDataTable, query: ParsedBmqlQuery): string[] {
+  return query.whereColumns
+    .map((ref) => ctx.index.lookupDataTableColumn(ctx.path, table.name, ref.name))
+    .filter((col) => col !== undefined && !col.index && !col.key)
+    .map((col) => col?.name ?? "");
+}
+
+function tableHoverMarkdown(ctx: ScriptContext, table: ParsedDataTable, query: ParsedBmqlQuery, now: number): string {
+  return dataTableMarkdown(table, {
+    fetchedAt: ctx.index.dataTablesFile(ctx.path)?.fetchedAt,
+    now,
+    users: dataTableUsers(ctx.index, ctx.path, table.name),
+    unindexedWhere: unindexedWhereColumns(ctx, table, query),
+  });
+}
+
+function bmqlHoverAt(ctx: ScriptContext, offset: number, now: number): Hover | null {
   const call = findBmqlStringCalls(ctx.program, ctx.source).find((c) => offset >= c.contentStart && offset <= c.contentEnd);
   if (call === undefined) return null;
   const parsed = parseBmqlQuery(call.sql);
@@ -30,28 +59,19 @@ function bmqlHoverAt(ctx: ScriptContext, offset: number): Hover | null {
   const rel = offset - call.contentStart;
   const table = ctx.index.lookupDataTable(ctx.path, parsed.table.name);
   if (table === undefined) return null;
+  const span = (s: { start: number; end: number }) => ({ start: call.contentStart + s.start, end: call.contentStart + s.end });
 
-  if (rel >= parsed.table.start && rel <= parsed.table.end) {
-    return {
-      markdown: dataTableMarkdown(table),
-      start: call.contentStart + parsed.table.start,
-      end: call.contentStart + parsed.table.end,
-    };
-  }
-  const cols = [...parsed.selectColumns, ...parsed.whereColumns, ...parsed.orderByColumns];
-  const hit = cols.find((c) => rel >= c.start && rel <= c.end);
+  if (rel >= parsed.table.start && rel <= parsed.table.end) return { markdown: tableHoverMarkdown(ctx, table, parsed, now), ...span(parsed.table) };
+  const hit = [...parsed.selectColumns, ...parsed.whereColumns, ...parsed.orderByColumns].find((c) => rel >= c.start && rel <= c.end);
   if (hit === undefined) return null;
   const col = ctx.index.lookupDataTableColumn(ctx.path, table.name, hit.name);
-  if (col === undefined) return null;
-  return {
-    markdown: dataTableColumnMarkdown(table.name, col),
-    start: call.contentStart + hit.start,
-    end: call.contentStart + hit.end,
-  };
+  const markdown = col === undefined ? unknownColumnMarkdown(table.name, hit.name) : dataTableColumnMarkdown(table.name, col);
+  return { markdown, ...span(hit) };
 }
 
-export function hoverAt(ctx: ScriptContext, offset: number): Hover | null {
-  const bmql = bmqlHoverAt(ctx, offset);
+/** `now` decides whether fetched metadata counts as stale. */
+export function hoverAt(ctx: ScriptContext, offset: number, now: number = Date.now()): Hover | null {
+  const bmql = bmqlHoverAt(ctx, offset, now);
   if (bmql !== null) return bmql;
   const symbol = symbolAt(ctx.program, offset);
   if (symbol === null) return null;

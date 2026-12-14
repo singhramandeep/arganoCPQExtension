@@ -13,7 +13,11 @@ Open it from the Command Palette (`Ctrl+Shift+P`): **BML: Open User Guide**.
 ### Editing
 
 - Syntax highlighting, snippets, completion, hover and signature help, including `util.` / `commerce.` library scripts, commerce attributes and data tables.
+- Data table hover shows the columns, indexes, cached row count, when the data was fetched (stale after 7 days) and which scripts use the table. `Ctrl+Click` a table name in `bmql("...")` to open it in `dataTables.json`.
+- Attribute hover shows header or line scope, the process, which scripts use it, and an **Add to mainDocAttributes** / **Add to subDocAttributes** link when the script's `-meta.json` does not declare it yet.
 - Diagnostics: syntax, undefined or unassigned variables, unknown functions, wrong argument counts, unresolved library calls, unknown data table columns, unindexed `bmql` filters and more.
+- Silence a diagnostic on one line with `//bml-ignore <rule>`, or turn rules off or change their severity in a `.bmlrules.json` at the workspace or environment root (the nearest file wins). Both apply to the Pre-Publish Check too.
+- A line ending in `//VERIFY_VARIABLE` turns an unknown variable into a dimmed "needs verification" note. **BML: Mark Variable as Verified** removes the tag.
 - Go to definition, references, rename, quick fixes and a formatter.
 - **BML: Convert to stringbuilder** and **BML: Convert all string concatenations to stringbuilder** rewrite string `+` concatenation into `stringbuilder` / `sbappend` / `sbtostring`.
 - **BML: Comment All print Statements** comments out `print` calls in the file or the whole workspace.
@@ -22,9 +26,11 @@ Open it from the Command Palette (`Ctrl+Shift+P`): **BML: Open User Guide**.
 
 - **BML: New Library** creates a util or commerce library folder with its script and `-meta.json`.
 - **BML: Move to CPQ Library** moves a loose `.bml` file into the right util or commerce library folder of an environment.
-- **BML: Generate Metadata File** (quick fix), **BML: Regenerate Metadata File** and **BML: Edit Metadata** create, refresh and edit `-meta.json` in a form. New library calls and attributes are added on save.
+- **BML: Generate Metadata File** (quick fix), **BML: Regenerate Metadata File** and **BML: Edit Metadata** create, refresh and edit `-meta.json` in a form. Opening a `-meta.json` file shows the same form; **Reopen Editor With...** gives the raw JSON. New library calls and attributes are added on save.
 
 ### Oracle CPQ environments
+
+- **BML: Get Started** walks through the next missing setup step: add an environment, download its code, fetch attributes. The same prompt appears once per session when a `.bml` file is opened before setup is done; it never blocks editing.
 
 - **BML: Manage Customer Environments** stores customers and environments (`dev` / `qa` / `prod`), with passwords in the OS keychain and a red PROD badge. Its buttons run:
   - **Download code**: downloads every BML library from CPQ and marks the files clean.
@@ -41,6 +47,7 @@ These commands are in the **BML** submenu when you right-click a `.bml` file, an
 - **BML: Save to CPQ Server** and **BML: Deploy to CPQ Server** upload the script. `prod` is blocked unless `argano.bml.publish.allowProd` is on.
 - **BML: Pre-Publish Check** looks for unvalidated changes, `print` statements, `//VERIFY_VARIABLE` tags, `bmql()` inside loops and high complexity.
 - **BML: Validate All Modified Files** validates every modified or failed file in the workspace.
+- **Terminal > Run Task > BML** offers Validate and Pre-publish check as tasks (`{ "type": "bml", "action": "validate" }` in `tasks.json`).
 - Files and tabs show a badge: green `✓` validated, amber `●` modified, red `✗` failed.
 
 ### Reference and AI assistants
@@ -62,5 +69,7 @@ cursor --install-extension argano-oracle-cpq-bml-<version>.vsix --force
 ```
 
 Reload the window afterwards. Requires VS Code 1.91 or newer.
+
+If your settings map `*.bml` to another language in `files.associations` (a common Cursor setup is `"*.bml": "javascript"`), the extension does not run on those files. It shows a warning on startup with a **Remove it** button.
 
 Source and build notes are in `DEVELOPMENT.md` in the source repository.

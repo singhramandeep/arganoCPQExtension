@@ -69,3 +69,15 @@ test("marker files added later redefine the environment roots", () => {
     assert.ok(index.roots().length >= 2);
   });
 });
+
+test("an invalid .bmlrules.json is reported and its rules are ignored", () => {
+  withWorkspace((root) => {
+    const rules = write(root, "env/.bmlrules.json", "{ not json");
+    const errors: string[] = [];
+    const loader = new WorkspaceLoader(new WorkspaceIndex(), (path, error) => errors.push(`${path}: ${String(error)}`));
+    loader.scan([root]);
+    assert.equal(errors.length, 1);
+    assert.ok(errors[0].startsWith(rules));
+    assert.match(errors[0], /not a valid \.bmlrules\.json/);
+  });
+});

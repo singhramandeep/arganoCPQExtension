@@ -1,6 +1,5 @@
 // Commands that create or change a script's `-meta.json`: generate, quick fixes, form, and on-save sync.
 
-import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import type { ProcessAttributesFile } from "../../shared/attributes.ts";
@@ -10,7 +9,7 @@ import { parseMeta, serializeMeta } from "../../shared/meta.ts";
 import { classifyScriptFile, environmentRoot } from "../../shared/pathing.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { fileExists, log, metaPathOf, readTextFile, replaceTextFile, writeTextFile } from "../files.ts";
-import { metadataFormHtml } from "../webviews/metadata-html.ts";
+import { METADATA_EDITOR_VIEW_TYPE } from "../metadata-editor.ts";
 
 type Transform = (text: string) => string | null;
 
@@ -94,35 +93,14 @@ async function regenerateMetadata(target: vscode.Uri | string | undefined, outpu
   }
 }
 
-async function openMetadataForm(context: vscode.ExtensionContext, output: vscode.OutputChannel): Promise<void> {
+async function openMetadataForm(): Promise<void> {
   const codePath = activeScriptPath();
-  const classified = codePath === undefined ? null : classifyScriptFile(codePath);
-  const text = codePath === undefined ? null : await readTextFile(metaPathOf(codePath));
-  if (codePath === undefined || classified === null || text === null) {
+  const metaUri = codePath === undefined ? undefined : vscode.Uri.file(metaPathOf(codePath));
+  if (codePath === undefined || metaUri === undefined || classifyScriptFile(codePath) === null || !(await fileExists(metaUri))) {
     void vscode.window.showErrorMessage("Open a script that has a metadata file (use 'Generate metadata file' if it has none).");
     return;
   }
-  const { meta, errors } = parseMeta(text);
-  if (meta === null) {
-    void vscode.window.showErrorMessage(`The metadata file is invalid: ${errors[0]}`);
-    return;
-  }
-  const panel = vscode.window.createWebviewPanel("argano.bml.metadata", `Metadata: ${meta.variableName}`, vscode.ViewColumn.Beside, { enableScripts: true });
-  panel.webview.html = metadataFormHtml({ meta, kind: classified.location.kind, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
-  panel.webview.onDidReceiveMessage(
-    async (message: { type?: string; meta?: unknown }) => {
-      if (message.type !== "save") return;
-      const checked = parseMeta(JSON.stringify(message.meta));
-      if (checked.meta === null) {
-        void vscode.window.showErrorMessage(`Not saved: ${checked.errors[0]}`);
-        return;
-      }
-      await replaceTextFile(metaPathOf(codePath), serializeMeta(checked.meta));
-      void vscode.window.showInformationMessage("Metadata saved.");
-    },
-    undefined,
-    context.subscriptions,
-  );
+  await vscode.commands.executeCommand("vscode.openWith", metaUri, METADATA_EDITOR_VIEW_TYPE, vscode.ViewColumn.Beside);
 }
 
 async function loadKnownCommerceAttributes(
@@ -165,6 +143,6 @@ export function registerMetaCommands(context: vscode.ExtensionContext, output: v
   register(COMMANDS.addLibraryToMeta, (path: string, library: string) => editMeta(path, (t) => addLibraryToMetaText(t, library), output));
   register(COMMANDS.addAttributeToMeta, (path: string, name: string, list: AttributeList) => editMeta(path, (t) => addAttributeToMetaText(t, name, list), output));
   register(COMMANDS.addParameterToMeta, (path: string, name: string) => editMeta(path, (t) => addParameterToMetaText(t, name), output));
-  register("argano.bml.editMetadata", () => openMetadataForm(context, output));
+  register("argano.bml.editMetadata", () => openMetadataForm());
   context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((document) => void syncOnSave(document, output)));
 }

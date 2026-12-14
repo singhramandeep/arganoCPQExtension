@@ -3,7 +3,11 @@
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
 import { registerAiKnowledge, syncAiRulesCommand } from "./ai-setup.ts";
+import { checkBmlAssociations } from "./association-check.ts";
+import { registerBmlTasks } from "./bml-tasks.ts";
 import { BmlTreeDataProvider } from "./bml-tree-view.ts";
+import { registerMetadataEditor } from "./metadata-editor.ts";
+import { registerOnboarding } from "./onboarding.ts";
 import { analyzeCodeCommand } from "./commands/analyze-code.ts";
 import { commentAllPrintsCommand, registerCodeActionCommands } from "./commands/code-actions.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
@@ -27,6 +31,9 @@ import { ValidationTracker } from "./validation-tracker.ts";
 
 let client: LanguageClient | undefined;
 
+/** Commands that hover links may run. */
+const HOVER_COMMANDS = ["argano.bml.fetchDataTables", "argano.bml.fetchCommerceAttributes", "argano.bml.addAttributeToMeta"];
+
 function startLanguageClient(context: vscode.ExtensionContext, output: vscode.LogOutputChannel): LanguageClient {
   const module = context.asAbsolutePath("dist/server.cjs");
   const languageClient = new LanguageClient(
@@ -38,9 +45,10 @@ function startLanguageClient(context: vscode.ExtensionContext, output: vscode.Lo
     },
     {
       documentSelector: [{ language: "bml" }],
-      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,attributes.json,dataTables.json}"), configurationSection: "argano.bml" },
+      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,dataTables.json}"), configurationSection: "argano.bml" },
       initializationOptions: { resourcesPath: context.asAbsolutePath("resources") },
       outputChannel: output,
+      markdown: { isTrusted: { enabledCommands: HOVER_COMMANDS } },
     },
   );
   void languageClient.start();
@@ -61,6 +69,10 @@ export function activate(context: vscode.ExtensionContext): void {
   registerEnvironmentStatusBar(context, environments);
   registerLanguageStatus(context, environments);
   registerAiKnowledge(context, output);
+  registerMetadataEditor(context, output);
+  registerOnboarding(context, environments, output);
+  registerBmlTasks(context, output);
+  void checkBmlAssociations(output);
   const treeProvider = new BmlTreeDataProvider(environments, output);
   context.subscriptions.push(
     output,
