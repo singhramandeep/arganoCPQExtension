@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.35 (2026-12-14)
+
+- **Fix:** **Pre-Publish Check** had no entry point after it was hidden from the palette; it now sits in the **BML** right-click submenu after Validate. **Generate Metadata File** and **Regenerate Metadata File** were still shown in the palette for `.bml` files because an older palette entry remained; those entries are removed. Manifest tests now fail if a hidden command keeps a second palette entry or loses its last entry point.
+
 ## 0.1.34 (2026-12-14)
 
 - **Right-click menu:** Validate, Save, Deploy, Move to CPQ Library, Regenerate Metadata File and the two stringbuilder conversions now sit under one **BML** submenu in the Explorer and editor context menus, with separators between server, file and code actions. Pinned by the manifest test.

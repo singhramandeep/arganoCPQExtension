@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.34",
+  "version": "0.1.35",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -322,14 +322,19 @@
           "group": "1_server@1"
         },
         {
-          "command": "argano.bml.saveToServer",
+          "command": "argano.bml.prePublishCheck",
           "when": "resourceExtname == .bml || editorLangId == bml",
           "group": "1_server@2"
         },
         {
-          "command": "argano.bml.deployToServer",
+          "command": "argano.bml.saveToServer",
           "when": "resourceExtname == .bml || editorLangId == bml",
           "group": "1_server@3"
+        },
+        {
+          "command": "argano.bml.deployToServer",
+          "when": "resourceExtname == .bml || editorLangId == bml",
+          "group": "1_server@4"
         },
         {
           "command": "argano.bml.moveToLibrary",
@@ -372,14 +377,6 @@
       "commandPalette": [
         {
           "command": "argano.bml.editMetadata",
-          "when": "editorLangId == bml"
-        },
-        {
-          "command": "argano.bml.generateMetadata",
-          "when": "editorLangId == bml"
-        },
-        {
-          "command": "argano.bml.regenerateMetadata",
           "when": "editorLangId == bml"
         },
         {

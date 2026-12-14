@@ -76,6 +76,32 @@ test("the command palette hides exactly the agreed commands and keeps them regis
   ]);
   const contributed = new Set(manifest.contributes.commands.map((c: { command: string }) => c.command));
   for (const command of hidden) assert.ok(contributed.has(command), `${command} must stay contributed for buttons and keys`);
+  for (const command of hidden) {
+    const entries = manifest.contributes.menus.commandPalette.filter((m: { command: string }) => m.command === command);
+    assert.equal(entries.length, 1, `${command} needs a single when:false palette entry; any other entry shows it again`);
+  }
+});
+
+test("every command hidden from the palette still has another entry point", () => {
+  const { menus, keybindings } = manifest.contributes;
+  const fromMenusOrKeys = new Set<string>([
+    ...Object.entries(menus)
+      .filter(([name]) => name !== "commandPalette")
+      .flatMap(([, entries]) => (entries as { command?: string }[]).map((m) => m.command).filter((c): c is string => c !== undefined)),
+    ...keybindings.map((k: { command: string }) => k.command),
+  ]);
+  const fromCode: Record<string, string> = {
+    "argano.bml.downloadEnvironment": "Manage Customer Environments button",
+    "argano.bml.fetchCommerceAttributes": "Manage Customer Environments button",
+    "argano.bml.fetchDataTables": "Manage Customer Environments button and Explorer tree",
+    "argano.bml.analyzeCode": "Manage Customer Environments button",
+    "argano.bml.openDataTable": "Explorer tree data table node",
+    "argano.bml.generateMetadata": "missing-metadata quick fix",
+  };
+  const hidden = menus.commandPalette.filter((m: { when?: string }) => m.when === "false").map((m: { command: string }) => m.command);
+  for (const command of hidden) {
+    assert.ok(fromMenusOrKeys.has(command) || command in fromCode, `${command} is hidden from the palette and has no other entry point`);
+  }
 });
 
 test("right-click BML operations are grouped under one BML submenu in the explorer and editor", () => {
@@ -87,6 +113,7 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     "argano.bml.convertSelectionToStringBuilder",
     "argano.bml.deployToServer",
     "argano.bml.moveToLibrary",
+    "argano.bml.prePublishCheck",
     "argano.bml.regenerateMetadata",
     "argano.bml.saveToServer",
     "argano.bml.validateOnServer",
