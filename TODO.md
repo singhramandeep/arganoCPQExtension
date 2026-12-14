@@ -64,11 +64,10 @@ Today the attribute hover shows header/line scope, type, label, usage, default a
 
 ## Commands, Command Palette & Context Menus
 
-- Review every `argano.bml.*` command and decide, for each one, whether it belongs in the Command Palette, the right-click menu, or both. Several environment commands (`downloadEnvironment`, `fetchCommerceAttributes`, `fetchDataTables`, `analyzeCode`, `manageEnvironments`) show in the palette in every workspace. `commentAllPrints` and `prePublishCheck` act on the open `.bml` file and are palette-only.
-- Remove commands that are not used or duplicate another command, or merge them into one command with a picker.
-- Group the menu entries into named sections (for example "BML: Validate", "BML: Environment", "BML: Edit") with `group` values and `submenus` so the right-click menu stays short.
+- Remove commands that are not used or duplicate another command, or merge them into one command with a picker. None has been removed yet. The palette was trimmed by hiding 14 commands, so they still exist for buttons, menus and shortcuts.
 - Check that each command's `when` clause matches the file or folder it acts on, so none of them show up for the wrong file types.
-- Update the user guide command table after the changes, and make sure `guide.test.ts` still passes.
+- Update the user guide. Its command table still says Validate, Save and Deploy are in the Command Palette, and it does not mention the palette hiding or the BML right-click submenu. Keep `guide.test.ts` passing.
+- Decide whether `Sync AI Rules` should be hidden in VS Code, where it does nothing useful.
 
 ## Diagnostics Suppression & False Positives
 
