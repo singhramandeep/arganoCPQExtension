@@ -83,7 +83,7 @@ function registerVsCodeTools(context: vscode.ExtensionContext, resourcesPath: st
 
 const PROMPT_SETTING = "argano.bml.ai.includePromptComment";
 
-function syncIdeRules(context: vscode.ExtensionContext, resourcesPath: string, ide: "cursor" | "antigravity", output: vscode.OutputChannel): void {
+function syncIdeRules(context: vscode.ExtensionContext, resourcesPath: string, ide: "cursor" | "antigravity", output: vscode.OutputChannel): boolean {
   try {
     const baseRules = readFileSync(join(resourcesPath, "ai", "bml.instructions.md"), "utf8");
     const promptRules = readFileSync(join(resourcesPath, "ai", "bml-prompt-comment.instructions.md"), "utf8");
@@ -94,14 +94,35 @@ function syncIdeRules(context: vscode.ExtensionContext, resourcesPath: string, i
     } else {
       syncUserFile(join(homedir(), ".gemini", "config", "rules", "argano-bml.md"), buildAntigravityRule(context.extensionPath, rules), output);
     }
+    return true;
   } catch (error) {
     log(output, "Could not configure bundled AI knowledge", error);
+    return false;
   }
+}
+
+/** Forces a rewrite of the Cursor skill / Antigravity rule so upgrades do not leave a stale path. */
+export async function syncAiRulesCommand(context: vscode.ExtensionContext, output: vscode.OutputChannel): Promise<void> {
+  const resourcesPath = context.asAbsolutePath("resources");
+  const ide = detectIde(vscode.env.appName);
+  if (ide === "cursor" || ide === "antigravity") {
+    const ok = syncIdeRules(context, resourcesPath, ide, output);
+    await vscode.window.showInformationMessage(ok ? `Argano BML AI rules synced for ${ide}.` : "Could not sync Argano BML AI rules — see Output > Argano BML.");
+    return;
+  }
+  if (ide === "vscode") {
+    await vscode.window.showInformationMessage("VS Code uses bundled chatInstructions; no user skill file to sync.");
+    return;
+  }
+  await vscode.window.showWarningMessage(`Argano BML AI sync is not supported in this IDE (${vscode.env.appName}).`);
 }
 
 export function registerAiKnowledge(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
   const resourcesPath = context.asAbsolutePath("resources");
   const ide = detectIde(vscode.env.appName);
+  context.subscriptions.push(
+    vscode.commands.registerCommand("argano.bml.syncAiRules", () => syncAiRulesCommand(context, output)),
+  );
   if (ide === "vscode") {
     registerVsCodeTools(context, resourcesPath, output);
     return;

@@ -39,13 +39,17 @@ test("buildCursorSkill produces a valid SKILL.md pointing at the extension path"
   assert.match(md, /^---\r?\nname: argano-bml\r?\ndescription: /);
   assert.ok(md.includes("C:/ext/argano-bml/resources/ai/INDEX.md"));
   assert.ok(md.includes("Rule 1."));
+  assert.match(md, /First action for commerce attribute names/);
+  assert.match(md, /Do \*\*not\*\* open other workspace `\.bml` files/);
 });
+
 
 test("buildAntigravityRule produces an always_on rule pointing at the extension path", () => {
   const md = buildAntigravityRule("C:\\ext\\argano-bml", "Rule 1.");
   assert.match(md, /^---\r?\ntrigger: always_on\r?\n---/);
   assert.ok(md.includes("C:/ext/argano-bml/resources/ai/INDEX.md"));
   assert.ok(md.includes("Rule 1."));
+  assert.match(md, /First action for commerce attribute names/);
 });
 
 test("lookupBmlFunction finds exact and partial matches from the bundled catalog", () => {
@@ -101,8 +105,8 @@ test("INDEX and instructions require common-variables.md over guessing from exis
   const rules = read("resources/ai/bml.instructions.md");
   assert.match(index, /common-variables\.md/);
   assert.match(index, /attributes\.json/);
-  assert.match(index, /do not guess|Do not guess/i);
+  assert.match(index, /do not open other workspace `\.bml`/i);
   assert.match(index, /Analyze Code/);
   assert.match(rules, /common-variables\.md/);
-  assert.match(rules, /Do not infer or copy attribute names from other/);
+  assert.match(rules, /Do not open other workspace `\.bml` files to discover names/i);
 });

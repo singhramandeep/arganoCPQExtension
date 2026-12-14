@@ -31,6 +31,13 @@ export function composeAiRules(baseRules: string, promptRules: string, includePr
   return `${base}\n\n${stripFrontmatter(promptRules)}`;
 }
 
+const ATTRIBUTE_LOOKUP_BANNER = [
+  "## First action for commerce attribute names",
+  "Open `<customer>/<environment>/metadata/<process>/common-variables.md` (from **BML: Analyze Code**), sorted by usage.",
+  "Do **not** open other workspace `.bml` files to discover `_t`/`_l` names or to find “similar” naming — use that metadata (or `attributes.json`) instead.",
+  "",
+].join("\n");
+
 export function buildCursorSkill(extensionPath: string, rulesMarkdown: string): string {
   const base = forwardSlash(extensionPath);
   const body = stripFrontmatter(rulesMarkdown);
@@ -44,6 +51,7 @@ export function buildCursorSkill(extensionPath: string, rulesMarkdown: string): 
     `Topics folder: \`${base}/resources/topics/\``,
     `Function catalog: \`${base}/resources/catalog.json\``,
     "",
+    ATTRIBUTE_LOOKUP_BANNER,
     body,
     "",
   ].join("\n");
@@ -61,6 +69,7 @@ export function buildAntigravityRule(extensionPath: string, rulesMarkdown: strin
     `Topics folder: \`${base}/resources/topics/\``,
     `Function catalog: \`${base}/resources/catalog.json\``,
     "",
+    ATTRIBUTE_LOOKUP_BANNER,
     body,
     "",
   ].join("\n");

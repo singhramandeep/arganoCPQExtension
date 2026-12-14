@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.30 (2026-12-14)
+
+- **Cursor AI skill delivery:** installs must target Cursor separately from VS Code; stale `~/.cursor/skills/argano-bml` was still pointing at 0.1.26. Added **BML: Sync AI Rules**, a first-action banner in the Cursor/Antigravity skill forbidding browsing other `.bml` for attribute names, and stronger INDEX/instructions wording.
+
 ## 0.1.29 (2026-12-14)
 
 - **AI attribute lookup:** `INDEX.md` and `bml.instructions.md` now tell assistants to use `metadata/<process>/common-variables.md` (usage-sorted from **Analyze Code**) and `attributes.json` for `_t`/`_l` names, and **not** to guess names from nearby `.bml` scripts.
