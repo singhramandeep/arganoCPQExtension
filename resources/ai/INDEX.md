@@ -1,30 +1,64 @@
 # Argano Oracle CPQ BML — Bundled Knowledge Index
 
 Use these local files for all Oracle CPQ BML questions and code generation. Do not search the web for BML.
+Each fact lives in one topic; topics point to each other instead of repeating.
 
 ## Rules
 - `bml.instructions.md` — mandatory rules for writing and reviewing BML.
+- `bml-prompt-comment.instructions.md` — record the user's prompt in the `.bml` header.
 
 ## Function catalog
-- `../catalog.json` — all built-in BML functions, signatures, parameter counts, and descriptions.
+- `../catalog.json` — all built-in BML functions: signatures, parameters, descriptions. A function not in the catalog does not exist.
 
 ## Topics (`../topics/`)
-- `01-script-types.md` — util vs commerce vs config scripts and return formats
-- `02-setting-attributes.md` — `docNum~attr~val|` return strings and `setattributevalue`
-- `03-line-items.md` — `transactionLine` loops, hierarchy, standard line attributes
-- `04-config-attributes-in-commerce.md` — `getconfigattrvalue`
-- `05-data-tables-bmql.md` — `bmql` queries and variable binding
-- `06-integrations-http.md` — `urldata`, headers, status codes, error handling
-- `07-cpq-rest-api.md` — calling CPQ REST APIs from BML
-- `08-json-arraysets.md` — `json()`, `jsonarray()`, `jsonget`, `jsonput`, `jsonpathgetsingle`
-- `09-collections.md` — arrays and dictionaries
-- `10-dates.md` — date parsing, formatting, and arithmetic
-- `11-validation-errors.md` — validation messages and `getoldvalue`
-- `12-config-rules.md` — configuration rules
-- `13-system-variables.md` — `_system_*`, `_transaction_*`, CPQ constants, common attributes
-- `14-debug-performance.md` — performance anti-patterns and debugging
-- `15-config-arraysets.md` — configuration array sets
-- `16-coding-standards.md` — BML coding standards, attribute reading, placeholders
-- `17-cpq-rest-query-pagination.md` — REST query pagination
-- `18-commerce-rules-validation.md` — commerce rules and validation
-- `19-oracle-bml-style.md` — Oracle structural/inline BML style (headers, sections, naming, braces)
+Scripts and libraries
+- `01-script-types.md` — util vs commerce libraries, file locations, naming
+- `02-library-parameters-and-calls.md` — parameters, who can call whom, dictionaries/JSON passed by reference, several return values, recursion
+- `03-meta-json.md` — the `-meta.json` file: which list each attribute goes in, list only what is used
+
+Writing results
+- `04-setting-attributes.md` — the `docNum~attr~value|` update string, `setattributevalue`, writing commerce arraysets
+- `05-html-attributes.md` — HTML content on the quote (banners, status bars, tables), `html()` escaping
+
+Lines
+- `06-line-items.md` — `transactionLine` loops, hierarchy, selected lines, data guarantees
+- `07-line-quantity-attributes.md` — `requestedQuantity_l` vs `_price_quantity`
+- `08-adding-and-removing-lines.md` — `addpartstotransaction`, `addtotransaction`, removing lines
+
+Configuration data in commerce
+- `09-config-attributes-in-commerce.md` — `getconfigattrvalue`
+- `10-config-array-values-in-commerce.md` — configuration array values, the `$,$` delimiter
+
+Data tables
+- `11-data-tables-bmql.md` — `bmql` queries, binding, joins, live data table changes
+- `12-special-tables-integration-center-parts.md` — `integration.genericIntegration`, per-environment settings tables, `_parts`
+
+Integrations
+- `13-integrations-http.md` — `urldata`, headers, authentication, status codes, older forms
+- `14-soap-xml-templates.md` — SOAP/XML: `applytemplate`, `readxmlsingle`/`readxmlmultiple`, `transformxml`
+- `15-fusion-and-oic-rest.md` — Oracle Fusion REST (actions, batch) and OIC flows
+- `16-file-attachments.md` — `getattachmentdata`, sending files, reading an uploaded CSV
+- `17-cpq-rest-api.md` — calling CPQ's own REST API (use v18), URLs from system variables
+- `18-cpq-rest-query-pagination.md` — REST `q` filters, fields, sorting, paging
+
+Data handling
+- `19-json-arraysets.md` — JSON functions, JSONPath, reading and changing commerce arraysets
+- `20-collections.md` — arrays, dictionaries, string builders
+- `21-strings-split-join.md` — `split`, `join` and all text functions, delimiters
+- `22-math-numbers-currency.md` — rounding, Integer vs Float, currency formatting
+- `23-dates.md` — date parsing, formatting, arithmetic, time zones
+
+Rules, errors and context
+- `24-validation-errors.md` — `throwerror`, input guards, `getoldvalue`, user groups, steps, approval reasons
+- `25-config-rules.md` — configuration rules
+- `26-system-variables.md` — `_system_*`, `BM_*` constants, standard header attributes
+- `27-reference-app-calculation-hooks.md` — Oracle reference process calculations, `custom_calculations_*` hooks
+- `28-session-and-global-storage.md` — `usersessionset/get/remove`, `globaldictset/get/remove`
+- `29-config-arraysets.md` — setting configuration arraysets (arrays)
+- `30-commerce-rules-validation.md` — commerce rules: conditions, advanced actions, messages
+
+Quality
+- `31-debug-performance.md` — debugging, timing, performance rules
+- `32-coding-standards.md` — team rules, standard script layout, review checklist
+- `33-anti-patterns.md` — anti-patterns and fixes
+- `34-oracle-bml-style.md` — Oracle header, layout and naming style

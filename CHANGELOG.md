@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.28 (2026-12-14)
+
+- **Expanded BML topics**: reorganized and expanded `resources/topics/` (`01`–`34`) with a matching `resources/ai/INDEX.md`. Offline AI search loads every `topics/*.md`; INDEX must stay in sync (enforced by test). Scratch notes file `topics/others` is not packaged.
+
 ## 0.1.27 (2026-12-12)
 
 - **Convert to stringbuilder**: in a `.bml` editor, right-click a string `+` concatenation (assignment or `return`) for **Convert to stringbuilder**, or **Convert all string concatenations to stringbuilder** for the whole file. Menus hide when not applicable. Skips numeric `+` and existing `stringbuilder` / `sbappend` / `sbtostring` usage. Loop `string-concat-in-loop` quick fix still works via the same engine family.

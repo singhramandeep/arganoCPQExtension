@@ -21,7 +21,7 @@ The Welcome page **Get Started with Oracle CPQ BML** walkthrough already ships (
 ## AI & Variable Verification
 
 - Add `//VERIFY_VARIABLE` comment tag support for AI-generated BML: when a line ends with `//VERIFY_VARIABLE`, suppress the `undefined-variable` error on that line, show an Information diagnostic ("Variable needs verification") in the Problems panel, dim the line in the editor (VS Code cannot change font size per line), and provide a **Mark variable as verified** quick fix and editor context-menu action that removes the tag. Also add a view/list of all unverified variables across files. Pre-publish already counts leftover tags. It does not suppress the error or offer the quick fix.
-- One-time attribute discovery: identify which common header (`_t`) and line (`_l`) attributes are standard vs custom from a real commerce environment (via CPQ API or export), update the `TODO` section in `resources/topics/13-system-variables.md` and `resources/topics/03-line-items.md` with the verified names, and feed them into undefined-attribute checks.
+- One-time attribute discovery: identify which common header (`_t`) and line (`_l`) attributes are standard vs custom from a real commerce environment (via CPQ API or export), update the `TODO` section in `resources/topics/26-system-variables.md` and `resources/topics/06-line-items.md` with the verified names, and feed them into undefined-attribute checks.
 
 ## Code Analysis & Stats
 
@@ -37,6 +37,30 @@ Commerce `_t` / `_l` attribute hover (label, type, usage, default, description) 
 - Attributes that are used in code but are missing from `attributes.json` (for example after a fetch that has not run yet): show a clear "not in attributes.json, run Fetch Commerce Attributes" message with a link to the command.
 - An optional expandable table in the tooltip for long descriptions, with a link to open the full `attributes.json` entry.
 - Decide how much of the JSON to show in the tooltip so it stays readable, and whether to keep the raw JSON view as a separate command.
+
+### Data table hover (richer)
+
+Today the data table hover shows state, column count, dates, folder, key columns and description. Still to do:
+
+- List every column in the tooltip as a compact table: name, type, and flags for **Key** and **Indexed**. Cap long tables (for example the first 25 columns plus "and N more") with a link to the full `dataTables.json` entry.
+- Show the indexes explicitly: a separate **Indexes** line listing indexed columns, and mark tables that have no index at all (a performance hint for `bmql` lookups).
+- Show the **row count**. The current `dataTables.json` has no row count, so this needs a new REST fetch per table (candidate: `GET /rest/v19/adminCustom<TableName>?limit=1`, reading `totalResults`) and a new field in the data table schema. Make it opt-in or refresh-on-demand because it adds one call per table, and show "as of <fetched time>".
+- Show when the data was last fetched, with a "stale, run Fetch Data Tables" hint when it is old.
+- List the scripts that read the table (reverse references from `bmql` / data table calls) with a count and links.
+- Warn in the hover when a `bmql` query filters on a column that is not indexed.
+- Show the column's position (`order`) and flag columns that are referenced in code but do not exist in the table.
+
+### Commerce attribute hover (richer)
+
+Today the attribute hover shows header/line scope, type, label, usage, default and description. Still to do:
+
+- Make the header vs line scope more prominent (for example a badge in the first line) and show the document or process the attribute belongs to.
+- Show more fields from `attributes.json`: required, read-only, hidden, valid values or menu options, and last modified date when the API provides them.
+- For menu or enum attributes, list the allowed values with their display labels.
+- Show where the attribute is used: count of scripts that read or write it, with links (reuses the analysis data behind `common-variables.md`).
+- Show whether the same variable name exists as both a header and a line attribute, and which one a given script context resolves to.
+- Show the attribute's `_t` / `_l` sibling forms (for example `_t` vs `_l`) when both exist.
+- Show whether it is declared in the script's `-meta.json`, with a quick fix to add it (extends the existing "Not yet declared" note).
 
 ## Commands, Command Palette & Context Menus
 

@@ -1,73 +1,54 @@
-# Script types: util libraries vs commerce libraries
-tags: util library commerce library function parameter return type attributes used meta script kind
+# Script types: util libraries and commerce libraries
+tags: util library commerce library function parameter return type attributes used meta script kind location folder naming suffix _t _l _c
 
-There are two kinds of BML library scripts. Each has a name, a variable name, parameters with types and a return type, all set in CPQ (not in the code).
+Every BML library has a name, a variable name, parameters with types and a return type. These are set in CPQ (stored in the companion `-meta.json`, see `03-meta-json.md`), not in the code.
 
-## Util library (`util.<varName>`)
-- Lives in Developer Tools > BML Library. Called from anywhere as `util.<varName>(args)`.
-- Can only see its **parameters** and system variables (`_system_*`). It cannot read quote attributes directly: pass them in.
-- Typical return types: String, Boolean, String Dictionary, Json, Float, String[].
+## Util library: `util.<varName>`
+- Lives in Developer Tools > BML Library. Callable from anywhere: `util.<varName>(args)`.
+- Sees only its **parameters** and system variables (`_system_*`). It cannot read quote attributes: the caller passes them in.
+- Cannot call commerce libraries.
+- File: `<customer>/<environment>/developerTools/bmlLibrary/<varName>/<varName>.bml`.
+- Return types: String, Boolean, Integer, Float, Date, String[], Integer[], Float[], Boolean[], 2-D arrays, ByteArray, String Dictionary, Boolean Dictionary, Anytype Dictionary, Dictionary of String Dictionaries, Json, JsonArray.
 
-## Commerce library (`commerce.<varName>`)
-- Belongs to a commerce process (usually `oraclecpqo`), at Transaction (header) or Transaction Line level.
-- Reads quote attributes **directly by variable name**, without parameters, once they are ticked in the script's "attributes used" list:
-  - header (main document) attributes: `quoteStatus_t`, `_transaction_customer_id`
-  - line (sub document) attributes: through a loop over `transactionLine`, e.g. `line.listPrice_l`
-- A **modify** script (the kind run by an action or modify function) returns a String in the attribute update format (see "Setting attributes"). This is by far the most common commerce return type.
-- Commerce libraries can call each other: `commerce.<varName>(args)`.
+## Commerce library: `commerce.<varName>`
+- Belongs to one commerce process (default `oraclecpqo`), at Transaction (header) level. It cannot be defined at Transaction Line level.
+- Reads quote attributes **directly by variable name** once they are listed in its "attributes used":
+  - header (main document): `quoteStatus_t`, `_transaction_customer_id`
+  - line (sub-document): through a loop over `transactionLine`: `line.listPrice_l`
+- Can call util libraries and other commerce libraries of the same process.
+- A **modify** library (run by an action) returns the attribute update String (`04-setting-attributes.md`). This is the most common return type. Commerce libraries can also take parameters and return other types (`02-library-parameters-and-calls.md`).
+- File: `<customer>/<environment>/commerceAndDocuments/processDefinition/<process>/transaction/libraries/<varName_c>/<varName_c>.bml`. New commerce library variable names end with `_c`.
 
-## Naming conventions seen in the codebase
-- Attribute variable names end with a type suffix: `_t` = transaction (header), `_l` = line, `_c` = custom (often added on top: `_t_c`, `_l_c`). Arraysets usually contain `arrayset` or `Arrayset` in the name.
-- Libraries are named in lowerCamelCase with a verb: `calculateMarginDetails_c`, `getIntegrationParameters`, `buildLineItemJson_c`.
+## Naming conventions
+- Attribute suffixes: `_t` = transaction (header), `_l` = line, `_c` = custom, often combined (`_t_c`, `_l_c`). Arraysets usually contain `arrayset` in the name.
 - Standard Oracle attributes and system variables start with `_` (`_document_number`, `_system_buyside_id`).
+- Libraries: lowerCamelCase, starting with a verb: `calculateMarginDetails_c`, `getIntegrationParameters`, `buildLineItemJson_c`.
+- Oracle-delivered libraries start with `oRCL_`, `_s_`, `system_` or `custom_calculations_`: do not edit them (`27-reference-app-calculation-hooks.md`).
 
-## Calling a library whose result you do not need
+## Example: a util library
+CPQ setup: parameters `partNumber` (String), `description` (String), `maxLength` (Integer); returns String.
 ```bml
-null = commerce.logStep("Pricing", "start");
-dummy = util.insertDebugMessages("label", "type", value);
-```
-Assigning to `null` or `dummy` is the house idiom for ignoring a return value.
-
-## Worked example 1: a util library (complete script)
-A util only sees its parameters, so the caller passes everything in. Set up in CPQ as: name `formatPartLabel`, parameters `partNumber` (String), `description` (String), `maxLength` (Integer), return type String.
-```bml
-/*
- * Name:        formatPartLabel
- * Location:    Developer Tools > BML Library (util)
- * Description: Builds "PART - Description", cut to maxLength characters.
- * Parameters:  partNumber (String), description (String), maxLength (Integer)
- * Returns:     String
- */
 if (isnull(partNumber) or partNumber == "") {
 	return "";
 }
-label = stringbuilder();
-sbappend(label, partNumber);
+labelSb = stringbuilder();
+sbappend(labelSb, partNumber);
 if (not(isnull(description)) and description <> "") {
-	sbappend(label, " - ", description);
+	sbappend(labelSb, " - ", description);
 }
-labelText = sbtostring(label);
+labelText = sbtostring(labelSb);
 if (maxLength > 0 and len(labelText) > maxLength) {
 	labelText = substring(labelText, 0, maxLength);
 }
 return labelText;
 ```
-Called from any script: `label = util.formatPartLabel(line._part_number, line._part_desc, 40);`
 
-## Worked example 2: a commerce library (complete script)
-A Transaction-level commerce library that reads header and line attributes directly (tick them in "attributes used") and returns an update string.
+## Example: a commerce library that uses it
 ```bml
-/*
- * Name:        setLineLabels
- * Location:    Commerce > Transaction > Library Functions
- * Description: Sets lineLabel_l on every line and lineCount_t on the header.
- * Parameters:  none
- * Returns:     String (attribute update string)
- */
 result = stringbuilder();
 lineCount = 0;
 for line in transactionLine {
-	label = util.formatPartLabel(line._part_number, line._part_desc, 40);   // header/line values passed in
+	label = util.formatPartLabel(line._part_number, line._part_desc, 40);
 	sbappend(result, line._document_number, "~lineLabel_l~", label, "|");
 	lineCount = lineCount + 1;
 }
@@ -75,12 +56,10 @@ sbappend(result, "1~lineCount_t~", string(lineCount), "|");
 return sbtostring(result);
 ```
 
-## Worked example 3: one commerce library calling others
-A main "on save" library often just combines smaller ones:
+## Example: a main library combining others
 ```bml
 result = stringbuilder();
-sbappend(result, commerce.setLineLabels());
-sbappend(result, commerce.calculateLineDiscounts());
-null = commerce.logStep("Save", "done");          // result not needed
+sbappend(result, commerce.setLineLabels_c());
+sbappend(result, commerce.calculateLineDiscounts_c());
 return sbtostring(result);
 ```

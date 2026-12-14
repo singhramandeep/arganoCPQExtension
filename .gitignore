@@ -8,3 +8,6 @@ scan-report/
 scripts/catalog/cache/
 dist-test/
 .vscode-test/
+
+# Local scratch notes for topic ideas; not part of bundled AI knowledge.
+resources/topics/others

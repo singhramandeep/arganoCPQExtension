@@ -2,13 +2,28 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../../src/shared/ai-knowledge.ts";
 import { createCatalog } from "../../src/shared/catalog.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (relative: string): string => readFileSync(`${root}${relative}`, "utf8");
+
+function topicMarkdownFiles(): string[] {
+  return readdirSync(join(root, "resources", "topics"))
+    .filter((name) => name.endsWith(".md"))
+    .sort();
+}
+
+function topicFilesListedInIndex(index: string): string[] {
+  const names = new Set<string>();
+  for (const match of index.matchAll(/`(\d{2}-[a-z0-9-]+\.md)`/g)) {
+    names.add(match[1]);
+  }
+  return [...names].sort();
+}
 
 test("detectIde identifies VS Code, Cursor and Antigravity from appName", () => {
   assert.equal(detectIde("Visual Studio Code"), "vscode");
@@ -42,11 +57,18 @@ test("lookupBmlFunction finds exact and partial matches from the bundled catalog
 });
 
 test("searchBmlTopics finds relevant topic excerpts", () => {
-  const topics = [{ name: "13-system-variables.md", content: "# Standard system variables\n_transaction_customer_id is the customer id." }];
+  const topics = [{ name: "26-system-variables.md", content: "# Standard system variables\n_transaction_customer_id is the customer id." }];
   const hit = searchBmlTopics(topics, "customer_id");
-  assert.match(hit, /13-system-variables\.md/);
+  assert.match(hit, /26-system-variables\.md/);
   assert.match(hit, /_transaction_customer_id/);
   assert.match(searchBmlTopics(topics, "zzzz_no_match"), /No matching/i);
+});
+
+test("searchBmlTopics finds split/join content from the bundled topics folder", () => {
+  const topics = topicMarkdownFiles().map((name) => ({ name, content: read(`resources/topics/${name}`) }));
+  const hit = searchBmlTopics(topics, "split join");
+  assert.match(hit, /21-strings-split-join\.md|20-collections\.md/);
+  assert.doesNotMatch(hit, /No matching/i);
 });
 
 test("composeAiRules includes or omits optional prompt-comment rules based on the setting", () => {
@@ -58,16 +80,17 @@ test("composeAiRules includes or omits optional prompt-comment rules based on th
   assert.ok(!withoutPrompt.includes("Prompt rule."));
 });
 
-test("bundled AI files exist and INDEX.md lists the topics", () => {
+test("bundled AI files exist and INDEX.md matches every topics/*.md file", () => {
   assert.ok(existsSync(`${root}resources/ai/bml.instructions.md`));
   assert.ok(existsSync(`${root}resources/ai/bml-prompt-comment.instructions.md`));
   const promptRule = read("resources/ai/bml-prompt-comment.instructions.md");
   assert.match(promptRule, /Prompt History/i);
   assert.match(promptRule, /timestamp/i);
-  const index = read("resources/ai/INDEX.md");
-  assert.ok(index.includes("13-system-variables.md"));
-  assert.ok(index.includes("03-line-items.md"));
-  assert.ok(index.includes("16-coding-standards.md"));
-  assert.ok(index.includes("19-oracle-bml-style.md"));
-  assert.ok(existsSync(`${root}resources/topics/19-oracle-bml-style.md`));
+
+  const onDisk = topicMarkdownFiles();
+  const inIndex = topicFilesListedInIndex(read("resources/ai/INDEX.md"));
+  assert.deepEqual(inIndex, onDisk, "INDEX.md topic list must match resources/topics/*.md exactly");
+  assert.ok(onDisk.includes("21-strings-split-join.md"));
+  assert.ok(onDisk.includes("34-oracle-bml-style.md"));
+  assert.ok(!onDisk.includes("others"), "scratch notes file must not be a .md topic");
 });
