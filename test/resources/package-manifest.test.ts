@@ -78,6 +78,25 @@ test("the command palette hides exactly the agreed commands and keeps them regis
   for (const command of hidden) assert.ok(contributed.has(command), `${command} must stay contributed for buttons and keys`);
 });
 
+test("right-click BML operations are grouped under one BML submenu in the explorer and editor", () => {
+  const { menus, submenus } = manifest.contributes;
+  assert.deepEqual(submenus, [{ id: "argano.bml.contextMenu", label: "BML" }]);
+  const submenuEntries = menus["argano.bml.contextMenu"].map((m: { command: string }) => m.command).sort();
+  assert.deepEqual(submenuEntries, [
+    "argano.bml.convertAllStringConcats",
+    "argano.bml.convertSelectionToStringBuilder",
+    "argano.bml.deployToServer",
+    "argano.bml.moveToLibrary",
+    "argano.bml.regenerateMetadata",
+    "argano.bml.saveToServer",
+    "argano.bml.validateOnServer",
+  ]);
+  for (const context of ["explorer/context", "editor/context"]) {
+    const entries = menus[context];
+    assert.deepEqual(entries.map((m: { submenu?: string }) => m.submenu), ["argano.bml.contextMenu"], `${context} must hold only the BML submenu`);
+  }
+});
+
 test("the TextMate grammar and snippets are valid, and every grammar regex compiles", () => {
   const grammar = readJson("resources/bml.tmLanguage.json");
   const patterns: string[] = [];

@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.34 (2026-12-14)
+
+- **Right-click menu:** Validate, Save, Deploy, Move to CPQ Library, Regenerate Metadata File and the two stringbuilder conversions now sit under one **BML** submenu in the Explorer and editor context menus, with separators between server, file and code actions. Pinned by the manifest test.
+
 ## 0.1.33 (2026-12-14)
 
 - **Command palette:** nine more commands hidden from `BML:` palette search; they stay available from menus, the Explorer, title bar and shortcuts: Refresh Argano BML Explorer, Pre-Publish Check, Convert to stringbuilder, Deploy to CPQ Server, Move to CPQ Library, Save to CPQ Server, Validate on CPQ Server, Generate Metadata File, Regenerate Metadata File. Pinned by the manifest test.
