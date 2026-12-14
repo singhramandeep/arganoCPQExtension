@@ -3,6 +3,14 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.39 (2026-12-14)
+
+- **Fix:** saving a commerce script, **Generate Metadata File** and **Regenerate Metadata File** added `_document_number` to `mainDocAttributes` when the script only read `line._document_number`.
+  - **Cause:** `attributes.json` lists system attributes such as `_document_number` for both the header and the line, and the header list was always checked first.
+  - **Now:** when `attributes.json` is available, the way the code reads a name decides the list. A bare name is a header attribute (`mainDocAttributes`), and a member read such as `line.<name>` is a line attribute (`subDocAttributes`). Without `attributes.json`, the `_t` / `_l` suffix still decides.
+  - Generated metadata never lists `_document_number` in `mainDocAttributes`. Generate, Regenerate, save sync and the add-attribute quick fix all leave it out, and save sync and Regenerate remove an entry that is already there. It goes in `subDocAttributes` when the code reads `line._document_number`. Without `attributes.json`, only Generate and Regenerate add it, because save sync adds attributes only when `attributes.json` exists. Hand edits, including the metadata form, are not filtered; the next save sync removes the entry.
+  - The AI topic `03-meta-json.md` states the same rule.
+
 ## 0.1.38 (2026-12-14)
 
 - **AI rules:** generated BML was making one `urldata` call per line, checking `isnull` and `isempty(trim())` on every header attribute in a separate `if`, returning `"ERROR: ..."` text from a commerce library, and computing margin percent on list price. The always-loaded rules in `bml.instructions.md` (also synced into the Cursor and Antigravity skill) now say:

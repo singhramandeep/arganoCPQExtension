@@ -19,6 +19,10 @@ export interface BuildMetadataInput {
   knownAttributes?: KnownCommerceAttributes;
 }
 
+/** Line-only system attributes: CPQ lists them on the header too, but the metadata must declare them as line attributes. */
+const LINE_ONLY_ATTRIBUTES: ReadonlySet<string> = new Set(["_document_number"]);
+
+/** A bare name is a header attribute and `<loopVar>.name` a line attribute; attributes.json decides only when the name is in both lists. */
 function collectCommerceAttributeNames(
   program: Program,
   parameters: readonly MetaParameter[],
@@ -26,29 +30,35 @@ function collectCommerceAttributeNames(
 ): { mainDoc: string[]; subDoc: string[] } {
   const paramNames = new Set(parameters.map((p) => p.name));
   const localAssigned = assignedNames(program);
-  const candidates = new Set<string>();
+  const bare = new Set<string>();
+  const onLine = new Set<string>();
   for (const id of readIdentifiers(program)) {
-    if (!localAssigned.has(id.name) && !paramNames.has(id.name)) candidates.add(id.name);
+    if (!localAssigned.has(id.name) && !paramNames.has(id.name)) bare.add(id.name);
   }
   walk(program, (node) => {
     if (node.kind === "Assign" && node.target.kind === "Identifier") {
-      candidates.add(node.target.name);
+      bare.add(node.target.name);
     } else if (node.kind === "Member" && node.object.kind === "Identifier" && node.object.name !== "util" && node.object.name !== "commerce") {
-      candidates.add(node.property.name);
+      onLine.add(node.property.name);
     }
   });
-  const mainDoc: string[] = [];
-  const subDoc: string[] = [];
-  for (const name of candidates) {
-    if (knownAttributes !== undefined) {
-      if (knownAttributes.mainDoc.has(name)) mainDoc.push(name);
-      else if (knownAttributes.subDoc.has(name)) subDoc.push(name);
-    } else if (!name.startsWith("_")) {
-      if (name.endsWith("_t")) mainDoc.push(name);
-      else if (name.endsWith("_l")) subDoc.push(name);
+  const mainDoc = new Set<string>();
+  const subDoc = new Set<string>();
+  const place = (name: string, preferred: ReadonlySet<string>, other: ReadonlySet<string>, preferredOut: Set<string>, otherOut: Set<string>): void => {
+    if (preferred.has(name)) preferredOut.add(name);
+    else if (other.has(name)) otherOut.add(name);
+  };
+  if (knownAttributes !== undefined) {
+    for (const name of bare) place(name, knownAttributes.mainDoc, knownAttributes.subDoc, mainDoc, subDoc);
+    for (const name of onLine) place(name, knownAttributes.subDoc, knownAttributes.mainDoc, subDoc, mainDoc);
+  } else {
+    for (const name of [...bare, ...onLine].filter((n) => !n.startsWith("_"))) {
+      if (name.endsWith("_t")) mainDoc.add(name);
+      else if (name.endsWith("_l")) subDoc.add(name);
     }
+    for (const name of onLine) if (LINE_ONLY_ATTRIBUTES.has(name)) subDoc.add(name);
   }
-  return { mainDoc, subDoc };
+  return { mainDoc: [...mainDoc], subDoc: [...subDoc] };
 }
 
 /** Metadata for a script that has none: header first, then what the code reveals, then defaults. */
@@ -60,17 +70,22 @@ export function buildMetadata(input: BuildMetadataInput): ScriptMeta {
   const derived = syncDerivedFields({ ...template, parameters, returnType: header.returnType ?? template.returnType }, program);
   if (input.kind === "commerce") {
     const attrs = collectCommerceAttributeNames(program, parameters, input.knownAttributes);
-    return {
+    return withoutLineOnlyOnHeader({
       ...derived,
       mainDocAttributes: union(derived.mainDocAttributes, attrs.mainDoc),
       subDocAttributes: union(derived.subDocAttributes, attrs.subDoc),
-    };
+    });
   }
   return derived;
 }
 
 function union(existing: readonly string[] | undefined, added: readonly string[]): string[] {
   return [...new Set([...(existing ?? []), ...added])];
+}
+
+function withoutLineOnlyOnHeader(meta: ScriptMeta): ScriptMeta {
+  if (meta.mainDocAttributes === undefined) return meta;
+  return { ...meta, mainDocAttributes: meta.mainDocAttributes.filter((name) => !LINE_ONLY_ATTRIBUTES.has(name)) };
 }
 
 function edit(text: string, change: (meta: ScriptMeta) => ScriptMeta): string | null {
@@ -92,10 +107,10 @@ export function addParameterToMetaText(text: string, name: string): string | nul
 export type AttributeList = "mainDocAttributes" | "subDocAttributes";
 
 export function addAttributeToMetaText(text: string, name: string, list: AttributeList): string | null {
-  return edit(text, (meta) => ({ ...meta, [list]: union(meta[list], [name]) }));
+  return edit(text, (meta) => withoutLineOnlyOnHeader({ ...meta, [list]: union(meta[list], [name]) }));
 }
 
-/** On-save sync: adds library calls, system attributes, and known CPQ header/line attributes found in code, never removes anything. Null when nothing changes. */
+/** On-save sync: adds library calls, system attributes, and known CPQ header/line attributes found in code. It removes nothing except a line-only attribute declared on the header. Null when nothing changes. */
 export function syncMetaText(metaText: string, source: string, knownAttributes?: KnownCommerceAttributes): string | null {
   const { meta } = parseMeta(metaText);
   if (meta === null) return null;
@@ -109,7 +124,7 @@ export function syncMetaText(metaText: string, source: string, knownAttributes?:
     if (attrs.mainDoc.length > 0) merged.mainDocAttributes = union(meta.mainDocAttributes, attrs.mainDoc);
     if (attrs.subDoc.length > 0) merged.subDocAttributes = union(meta.subDocAttributes, attrs.subDoc);
   }
-  const result = serializeMeta(merged);
+  const result = serializeMeta(withoutLineOnlyOnHeader(merged));
   return result === serializeMeta(meta) ? null : result;
 }
 
@@ -151,5 +166,5 @@ export function regenerateMetaText(
   if (existing.systemAttributes !== undefined || fresh.systemAttributes !== undefined) {
     merged.systemAttributes = union(existing.systemAttributes, fresh.systemAttributes ?? []);
   }
-  return serializeMeta(merged);
+  return serializeMeta(withoutLineOnlyOnHeader(merged));
 }

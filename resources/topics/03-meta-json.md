@@ -47,7 +47,7 @@ One `attributes` list (normally empty) replaces the three commerce lists:
 | process flags | `systemAttributes` | `_standard_abo_enabled`, `_primary_charge_enabled`, `_system_subscription_order_enabled` |
 | `util.x()` / `commerce.x()` | `libraryFunctions` | `"util.getIntegrationDetail"`, `"commerce.calculateContractPeriods"` |
 
-- `_document_number` **is listed** whenever the code reads `line._document_number`.
+- `_document_number` **is listed** in `subDocAttributes` whenever the code reads `line._document_number`, and **never** in `mainDocAttributes`, even though `attributes.json` lists it for the header too.
 - `_transaction_document_number` is a header attribute, not a system variable.
 - An arrayset is listed by its arrayset variable name, not its column names.
 - Each name is listed once, however often it is used.

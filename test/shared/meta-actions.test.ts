@@ -80,6 +80,62 @@ test("buildMetadata populates mainDocAttributes and subDocAttributes from reads,
   assert.deepEqual(meta.subDocAttributes?.sort(), ["_document_number", "netPrice_l"]);
 });
 
+// attributes.json lists system attributes such as _document_number for both the header and the line.
+const BOTH_LEVELS = { mainDoc: new Set(["_document_number", "orderType_t"]), subDoc: new Set(["_document_number", "netPrice_l"]) };
+const LINE_ONLY_SOURCE = [
+  "result = stringbuilder();",
+  "for line in transactionLine {",
+  "  sbappend(result, line._document_number, \"~netPrice_l~\", string(line.netPrice_l), \"|\");",
+  "}",
+  "return orderType_t + sbtostring(result);",
+].join("\n");
+
+test("an attribute in both lists that is only read as line.<attr> goes to subDocAttributes", () => {
+  const meta = buildMetadata({ kind: "commerce", variableName: "price_c", source: LINE_ONLY_SOURCE, knownAttributes: BOTH_LEVELS });
+  assert.deepEqual(meta.mainDocAttributes?.sort(), ["orderType_t"]);
+  assert.deepEqual(meta.subDocAttributes?.sort(), ["_document_number", "netPrice_l"]);
+});
+
+test("on-save sync does not add a line-only _document_number to mainDocAttributes", () => {
+  const meta = serializeMeta({ ...createMetaTemplate("commerce", "price_c", "Price"), subDocAttributes: ["_document_number"] });
+  const result = parseMeta(syncMetaText(meta, LINE_ONLY_SOURCE, BOTH_LEVELS) ?? meta).meta;
+  assert.ok(!(result?.mainDocAttributes ?? []).includes("_document_number"), "line._document_number must not be declared on the header");
+});
+
+test("an attribute in both lists that is read bare (the header) goes to mainDocAttributes", () => {
+  const known = { mainDoc: new Set(["_shared_attr"]), subDoc: new Set(["_shared_attr"]) };
+  const meta = buildMetadata({ kind: "commerce", variableName: "hdr_c", source: "return string(_shared_attr);", knownAttributes: known });
+  assert.deepEqual(meta.mainDocAttributes, ["_shared_attr"]);
+  assert.deepEqual(meta.subDocAttributes, []);
+});
+
+test("_document_number is never generated into mainDocAttributes, even when read bare", () => {
+  const meta = buildMetadata({ kind: "commerce", variableName: "hdr_c", source: "return string(_document_number);", knownAttributes: BOTH_LEVELS });
+  assert.deepEqual(meta.mainDocAttributes, []);
+  assert.deepEqual(meta.subDocAttributes, []);
+});
+
+test("line._document_number goes to subDocAttributes even without attributes.json", () => {
+  const meta = buildMetadata({ kind: "commerce", variableName: "price_c", source: LINE_ONLY_SOURCE });
+  assert.ok(meta.subDocAttributes?.includes("_document_number"));
+  assert.ok(!(meta.mainDocAttributes ?? []).includes("_document_number"));
+});
+
+test("save sync and Regenerate remove an existing _document_number from mainDocAttributes", () => {
+  const existing = serializeMeta({ ...createMetaTemplate("commerce", "price_c", "Price"), mainDocAttributes: ["orderType_t", "_document_number"], subDocAttributes: ["_document_number"] });
+  const synced = parseMeta(syncMetaText(existing, LINE_ONLY_SOURCE, BOTH_LEVELS) ?? existing).meta;
+  assert.deepEqual(synced?.mainDocAttributes, ["orderType_t"]);
+  assert.ok(synced?.subDocAttributes?.includes("_document_number"));
+  const regenerated = parseMeta(regenerateMetaText(existing, LINE_ONLY_SOURCE, "commerce", "price_c", BOTH_LEVELS)).meta;
+  assert.deepEqual(regenerated?.mainDocAttributes, ["orderType_t"]);
+  assert.ok(regenerated?.subDocAttributes?.includes("_document_number"));
+});
+
+test("the add-attribute quick fix never puts _document_number in mainDocAttributes", () => {
+  const text = serializeMeta(createMetaTemplate("commerce", "s", "S"));
+  assert.deepEqual(parseMeta(addAttributeToMetaText(text, "_document_number", "mainDocAttributes") ?? text).meta?.mainDocAttributes, []);
+});
+
 test("regenerateMetaText merges and preserves manual name, description, returnType, and parameter types", () => {
   const existing = serializeMeta({
     ...createMetaTemplate("util", "calc", "Custom Calc"),
