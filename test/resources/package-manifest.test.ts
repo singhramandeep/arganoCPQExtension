@@ -60,10 +60,19 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     .sort();
   assert.deepEqual(hidden, [
     "argano.bml.analyzeCode",
+    "argano.bml.convertSelectionToStringBuilder",
+    "argano.bml.deployToServer",
     "argano.bml.downloadEnvironment",
     "argano.bml.fetchCommerceAttributes",
     "argano.bml.fetchDataTables",
+    "argano.bml.generateMetadata",
+    "argano.bml.moveToLibrary",
     "argano.bml.openDataTable",
+    "argano.bml.prePublishCheck",
+    "argano.bml.refreshExplorer",
+    "argano.bml.regenerateMetadata",
+    "argano.bml.saveToServer",
+    "argano.bml.validateOnServer",
   ]);
   const contributed = new Set(manifest.contributes.commands.map((c: { command: string }) => c.command));
   for (const command of hidden) assert.ok(contributed.has(command), `${command} must stay contributed for buttons and keys`);
