@@ -106,6 +106,10 @@ async function webviewShots(): Promise<void> {
   await cmd("argano.bml.editMetadata");
   await shot("metadata-editor", 2000);
   await cleanUp();
+  await open(vscode.Uri.file(join(workspaceRoot, "Acme", "DEV", "commerceAndDocuments", "processDefinition", "oraclecpqo", "transaction", "libraries", "pricing", "pricing.bml")));
+  await cmd("argano.bml.editMetadata");
+  await shot("metadata-panel", 2500);
+  await cleanUp();
   await cmd("argano.bml.manageEnvironments");
   await shot("environments", 2000);
   await cleanUp();
@@ -175,12 +179,46 @@ async function prePublishShot(): Promise<void> {
   await open(library("DEV", "report"));
   void cmd("argano.bml.prePublishCheck");
   await shot("pre-publish-check", 2500);
+  await cmd("workbench.action.closePanel");
   await cleanUp();
 }
 
 async function editorTitleShot(): Promise<void> {
   await open(library("DEV", "caller"));
   await shot("editor-title-buttons", 1000);
+  await cleanUp();
+}
+
+async function dataTableHoverShot(): Promise<void> {
+  const editor = await open(library("DEV", "rates"));
+  editor.selection = new vscode.Selection(0, 38, 0, 38);
+  await cmd("editor.action.showHover");
+  await shot("data-table-hover", 2500);
+  await cleanUp();
+}
+
+async function ignoreShot(): Promise<void> {
+  const editor = await open(library("DEV", "legacy"));
+  await waitForDiagnostics(editor.document.uri, "undefined-variable");
+  editor.selection = new vscode.Selection(2, 0, 2, 0);
+  await shot("bml-ignore", 1500);
+  await cleanUp();
+}
+
+async function explorerShot(): Promise<void> {
+  await open(library("DEV", "caller"));
+  await cmd("workbench.view.extension.argano-cpq");
+  await cmd("argano.bml.explorer.focus");
+  await sleep(1000);
+  await cmd("list.focusFirst");
+  for (let step = 0; step < 4; step++) {
+    await cmd("list.expand");
+    await sleep(500);
+    await cmd("list.focusDown");
+  }
+  await cmd("list.focusFirst");
+  await shot("explorer", 2500);
+  await cmd("workbench.action.closeSidebar");
   await cleanUp();
 }
 
@@ -210,5 +248,9 @@ export async function run(): Promise<void> {
   await prompt("new-library", "argano.bml.newLibrary");
   await open(library("DEV", "caller"));
   await prompt("insert-example", "argano.bml.insertExample");
+  await dataTableHoverShot();
+  await ignoreShot();
+  await explorerShot();
+  await prompt("get-started", "argano.bml.getStarted");
   await settingsShot();
 }

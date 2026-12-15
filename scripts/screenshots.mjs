@@ -35,7 +35,7 @@ function seedWorkspace() {
     write(workspace, `${lib}/helper/helper.bml`, "return p;\n");
     write(workspace, `${lib}/helper/helper-meta.json`, meta("helper", "Returns its input.", [{ name: "p", type: "String" }]));
     write(workspace, `${lib}/caller/caller.bml`, 'x = util.helper("a");\nreturn x + util.missing(1);\n');
-    write(workspace, `${lib}/caller/caller-meta.json`, meta("caller", "Calls the helper."));
+    write(workspace, `${lib}/caller/caller-meta.json`, JSON.stringify({ ...JSON.parse(meta("caller", "Calls the helper.")), libraryFunctions: ["util.helper"] }, null, 2));
     write(workspace, `${lib}/calc/calc.bml`, "return price * qty;\n");
     write(workspace, `${lib}/messy/messy.bml`, "x=1;y=2;\n");
   }
@@ -49,6 +49,7 @@ function seedWorkspace() {
   const calc = "Acme/DEV/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/calc";
   write(workspace, `${calc}/calc.bml`, "total = netPrice_t * 2;\nreturn total;\n");
   write(workspace, `${calc}/calc-meta.json`, JSON.stringify({ name: "calc", variableName: "calc", description: "Doubles the net price.", returnType: "String", parameters: [], libraryFunctions: [], mainDocAttributes: [], subDocAttributes: [], systemAttributes: [] }, null, 2));
+  seedFeatureScripts(meta);
   const attribute = (variableName, label, type, description) => ({ variableName, label, description, userDefault: "0.0", type, usageType: "Standard", dateModified: "2026-01-01" });
   write(workspace, "Acme/DEV/metadata/oraclecpqo/attributes.json", JSON.stringify({
     processVarName: "oraclecpqo",
@@ -59,12 +60,38 @@ function seedWorkspace() {
   }, null, 2));
 }
 
+/** Scripts for the data table hover, the `//bml-ignore` comment and the Metadata panel. */
+function seedFeatureScripts(meta) {
+  const lib = "Acme/DEV/developerTools/bmlLibrary";
+  write(workspace, `${lib}/rates/rates.bml`, `rows = bmql("SELECT UnitPrice FROM Pricing_Lookup WHERE Region = 'EU'");\nreturn rows;\n`);
+  write(workspace, `${lib}/rates/rates-meta.json`, meta("rates", "Reads the regional price.", []));
+  write(workspace, `${lib}/legacy/legacy.bml`, "a = totals;\nb = rounding; //bml-ignore undefined-variable\nreturn a + b;\n");
+  const column = (name, type, key, index, order) => ({ name, type, description: "", key, index, order });
+  write(workspace, "Acme/DEV/metadata/dataTables.json", JSON.stringify({
+    fetchedAt: new Date().toISOString(),
+    environment: "DEV",
+    tables: [{
+      name: "Pricing_Lookup", description: "Regional pricing tiers", isLive: true, hasUndeployedChanges: false, folder: null,
+      rowCount: 1250, rowCountAt: new Date().toISOString(),
+      columns: [column("Tier", "String", true, true, 1), column("Region", "String", false, false, 2), column("UnitPrice", "Float", false, false, 3)],
+    }],
+  }, null, 2));
+
+  const pricing = "Acme/DEV/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/pricing";
+  write(workspace, `${pricing}/pricing.bml`, "total = 0;\nfor line in transactionLine {\n  total = total + line.requestedQuantity_l;\n}\nreturn netPrice_t * total;\n");
+  write(workspace, `${pricing}/pricing-meta.json`, JSON.stringify({
+    name: "pricing", variableName: "pricing", description: "Extends the net price by quantity.", returnType: "Float", parameters: [], libraryFunctions: [],
+    mainDocAttributes: ["netPrice_t", "discount_t"], subDocAttributes: ["requestedQuantity_l"], systemAttributes: [],
+  }, null, 2));
+}
+
 function seedUserSettings() {
   const environment = (name, type, host) => ({ name, type, url: `https://${host}.bigmachines.com`, username: `${name.toLowerCase()}.user` });
   const settings = {
     "argano.bml.customers": [{ name: "Acme", environments: [environment("DEV", "non-prod", "acme-dev"), environment("PROD", "prod", "acme")] }],
     "workbench.colorTheme": "Default Light Modern",
     "workbench.startupEditor": "none",
+    "argano.bml.showMetadataBeside": false,
     "workbench.tips.enabled": false,
     "explorer.autoReveal": false,
     "window.title": "${rootName}",
@@ -105,7 +132,30 @@ async function cdp(method, params = {}, targetFilter) {
 
 const isWorkbench = (target) => /workbench/.test(target.url);
 
+/** Centre of the n-th row of the sidebar tree, in CSS pixels. */
+async function rowCentre(index) {
+  const expression = `(() => { const r = document.querySelectorAll(".sidebar .monaco-list-row")[${index}]?.getBoundingClientRect(); return r ? [r.x + 60, r.y + r.height / 2] : null; })()`;
+  const { result } = await cdp("Runtime.evaluate", { expression, returnByValue: true }, isWorkbench);
+  return result.value;
+}
+
+async function clickRow(index) {
+  const point = await rowCentre(index);
+  if (!point) {
+    console.warn(`  explorer row ${index} not found; the tree may be collapsed in the screenshot`);
+    return;
+  }
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await cdp("Input.dispatchMouseEvent", { type, x: point[0], y: point[1], button: "left", clickCount: 1 }, isWorkbench);
+  }
+  await sleep(700);
+}
+
+/** The Argano CPQ tree opens collapsed and has no expand command, so click the rows (bottom-up keeps the upper rows in place). */
+const EXPLORER_ROWS = [0, 1, 4, 3, 2];
+
 async function capture(name) {
+  if (name === "explorer") for (const row of EXPLORER_ROWS) await clickRow(row);
   const { data } = await cdp("Page.captureScreenshot", { format: "png" }, isWorkbench);
   writeFileSync(join(imagesDir, `${name}.png`), Buffer.from(data, "base64"));
   console.log(`  captured ${name}`);

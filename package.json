@@ -8,6 +8,10 @@
     "name": "Ramandeep Singh"
   },
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/singhramandeep/arganoCPQExtension.git"
+  },
   "private": true,
   "type": "module",
   "engines": {
