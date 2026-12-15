@@ -3,6 +3,12 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.42 (2026-12-15)
+
+- **Library Directory rework**: compact 6-column table (`Library`, `Summary`, `LOC`, `Called By`, `Calls`, `User Notes`) sorted by usage count (most-used first), verb-first summaries up to 50 words without mid-word truncation, clickable relative links (capped at 5 + `+N more`), 5x parallel `vscode.lm` worker pool, and **AI Summary** shown on hover over `util.*` / `commerce.*` calls.
+- **What's New fix**: bundled `CHANGELOG.md` inside the `.vsix` so the update onboarding webview always renders release notes, and added the mandatory version bump, changelog, `.vsix` packaging, and VS Code deploy workflow to `AGENTS.md`.
+- **README**: added screenshots including AI chat BML code generation.
+
 ## 0.1.41 (2026-12-15)
 
 - **Commerce Attributes Explorer**: added a Commerce Attributes node under each environment (Transaction / Transaction Line -> usageType -> data type -> attributes, with Menu items as children), an inline Date Modified sort toggle, and **Fetch attribute details** in Manage Customer Environments.

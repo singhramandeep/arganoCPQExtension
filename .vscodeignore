@@ -4,6 +4,7 @@
 !language-configuration.json
 !package.json
 !README.md
+!CHANGELOG.md
 !LICENSE
 **/*.map
 resources/topics/others

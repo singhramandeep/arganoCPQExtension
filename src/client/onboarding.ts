@@ -36,8 +36,10 @@ function showWelcomePanel(
   output: vscode.OutputChannel,
 ): void {
   try {
-    const changelogPath = context.asAbsolutePath("CHANGELOG.md");
-    const changelog = existsSync(changelogPath) ? readFileSync(changelogPath, "utf8") : "";
+    const changelogPath = ["CHANGELOG.md", "changelog.md"]
+      .map((name) => context.asAbsolutePath(name))
+      .find((p) => existsSync(p));
+    const changelog = changelogPath ? readFileSync(changelogPath, "utf8") : "";
     const sections = mode === "update" ? extractChangelogSince(changelog, lastSeenVersion) : [];
     const title = mode === "install" ? "Welcome to Argano BML" : `What's New in Argano BML v${currentVersion}`;
     const panel = vscode.window.createWebviewPanel("argano.bml.welcome", title, vscode.ViewColumn.Active, { enableScripts: true });
