@@ -1,6 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyScriptFile, environmentRoot, isInsideEnvironment, normalizePath } from "../../src/shared/pathing.ts";
+import { classifyScriptFile, environmentRoot, isInsideEnvironment, isScriptFileOf, normalizePath, scriptTargetOf } from "../../src/shared/pathing.ts";
+
+test("scriptTargetOf maps a script's code or meta file to the script, and null outside a library folder", () => {
+  assert.deepEqual(scriptTargetOf("c:/ws/A/DEV/developerTools/bmlLibrary/calc/calc-meta.json"), {
+    codePath: "c:/ws/A/DEV/developerTools/bmlLibrary/calc/calc.bml",
+    kind: "util",
+    process: null,
+    varName: "calc",
+  });
+  const commerce = scriptTargetOf("c:/ws/A/DEV/commerceAndDocuments/processDefinition/quote/transaction/libraries/pricing/pricing.bml");
+  assert.equal(commerce?.kind, "commerce");
+  assert.equal(commerce?.process, "quote");
+  assert.equal(scriptTargetOf("c:/ws/A/DEV/scratch/loose.bml"), null);
+});
+
+test("isScriptFileOf matches the script's code and meta files whatever the separators or drive case", () => {
+  const target = scriptTargetOf("C:\\ws\\A\\DEV\\developerTools\\bmlLibrary\\calc\\calc.bml");
+  assert.ok(target);
+  assert.equal(isScriptFileOf(target, "c:/ws/A/DEV/developerTools/bmlLibrary/calc/calc-meta.json"), true);
+  assert.equal(isScriptFileOf(target, "c:/ws/A/DEV/developerTools/bmlLibrary/calc/calc.bml"), true);
+  assert.equal(isScriptFileOf(target, "c:/ws/A/DEV/developerTools/bmlLibrary/other/other.bml"), false);
+});
 
 test("isInsideEnvironment is true under a marker or a CPQ layout folder, false for loose files", () => {
   assert.equal(isInsideEnvironment("/ws/cust/dev/util/x/x.bml", new Set(["/ws/cust/dev"])), true);

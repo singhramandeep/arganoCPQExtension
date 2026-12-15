@@ -26,7 +26,12 @@ Open it from the Command Palette (`Ctrl+Shift+P`): **BML: Open User Guide**.
 
 - **BML: New Library** creates a util or commerce library folder with its script and `-meta.json`.
 - **BML: Move to CPQ Library** moves a loose `.bml` file into the right util or commerce library folder of an environment.
-- **BML: Generate Metadata File** (quick fix), **BML: Regenerate Metadata File** and **BML: Edit Metadata** create, refresh and edit `-meta.json` in a form. Opening a `-meta.json` file shows the same form; **Reopen Editor With...** gives the raw JSON. New library calls and attributes are added on save.
+- **BML: Generate Metadata File** (quick fix) and **BML: Regenerate Metadata File** create and refresh `-meta.json`. New library calls and attributes are added on save.
+- The **Metadata panel** shows a library script's `-meta.json` as a form beside the script and follows whichever script is active. Turn this off with `argano.bml.showMetadataBeside`. After you close the panel, **BML: Edit Metadata** (or its editor-title button) opens it again.
+  - Changes are saved as you make them.
+  - Add Header attributes, Line attributes and libraries from dropdowns filled from `attributes.json` and the library folders, or type a name. `_document_number` is never added to the header.
+  - Entries the code uses are marked **used in code** and can't be removed.
+  - Opening a `-meta.json` file shows the same form; **Reopen Editor With...** gives the raw JSON.
 
 ### Oracle CPQ environments
 

@@ -7,6 +7,7 @@ import { checkBmlAssociations } from "./association-check.ts";
 import { registerBmlTasks } from "./bml-tasks.ts";
 import { BmlTreeDataProvider } from "./bml-tree-view.ts";
 import { registerMetadataEditor } from "./metadata-editor.ts";
+import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerOnboarding } from "./onboarding.ts";
 import { analyzeCodeCommand } from "./commands/analyze-code.ts";
 import { commentAllPrintsCommand, registerCodeActionCommands } from "./commands/code-actions.ts";
@@ -70,6 +71,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerLanguageStatus(context, environments);
   registerAiKnowledge(context, output);
   registerMetadataEditor(context, output);
+  registerMetadataPanel(context, output);
   registerOnboarding(context, environments, output);
   registerBmlTasks(context, output);
   void checkBmlAssociations(output);

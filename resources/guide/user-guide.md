@@ -136,7 +136,7 @@ When a file belongs to a known customer and environment, the status bar shows it
 | **Go to definition, references, rename** | `F12`, `Shift+F12` and `F2` on local variables. `F12` on `util.<name>` opens that script. |
 | **Quick fixes** | `Ctrl+.` on a problem (`Cmd+.` on macOS). Offers: generate the metadata file, add a library to `libraryFunctions`, add an attribute to the attribute lists, add a variable as a parameter. |
 | **Formatting** | `Shift+Alt+F` (`Shift+Option+F` on macOS). To format on every save, set `"[bml]": { "editor.formatOnSave": true }`. |
-| **Metadata** | **BML: Generate Metadata File** (quick fix on a script that has no metadata) creates the `-meta.json` for a script. **BML: Regenerate Metadata File** (right-click **BML** submenu) refreshes `-meta.json` from the `.bml` code and `attributes.json` while preserving manual `name`, `description`, `returnType`, and parameter types. **BML: Edit Metadata** opens a form, and opening any `-meta.json` file shows the same form (use **Reopen Editor With... > Text Editor** for the raw JSON; an invalid file offers **Open as JSON**). On save, library calls and system attributes the script uses are added to the metadata automatically (nothing is ever removed). |
+| **Metadata** | **BML: Generate Metadata File** (quick fix on a script that has no metadata) creates the `-meta.json` for a script. **BML: Regenerate Metadata File** (right-click **BML** submenu) refreshes `-meta.json` from the `.bml` code and `attributes.json` while preserving manual `name`, `description`, `returnType`, and parameter types. The **Metadata panel** opens beside a library script when it becomes the active editor (setting `argano.bml.showMetadataBeside`) and follows whichever script is active. Closing it stops that until you run **BML: Edit Metadata** or click its editor-title button. Opening any `-meta.json` file shows the same form (use **Reopen Editor With... > Text Editor** for the raw JSON; an invalid file offers **Open as JSON**). Every change in the form is saved at once. Add Header attributes, Line attributes and libraries from dropdowns (filled from `attributes.json` and the library folders), or type a name; the form refuses a name `attributes.json` lists only on the other level, and never adds `_document_number` to the header. Entries the code uses are marked **used in code** and cannot be removed. System attributes are read from the code and not editable. A script without metadata shows a **Generate metadata file** button. On save, library calls and system attributes the script uses are added to the metadata automatically (nothing is ever removed). |
 | **BML: New Library** | Creates a util or commerce library folder with its script and metadata. |
 | **BML: Insert Example** | Pick from real BML examples and insert one at the cursor. |
 | **BML: Search Docs** | Search the bundled BML function and topic reference. |
@@ -278,7 +278,7 @@ Undo again (`Ctrl+Z`) so `calc.bml` reads `return price * qty;`.
 2. Choose it. **Expect:** `calc-meta.json` appears next to the script and lists `price` and `qty` as parameters (the extension takes them from the variables the script reads but never assigns). The errors disappear.
    Now change the script to `return price * qty * tax;`. **Expect:** an error on `tax` with the quick fix **Add 'tax' as a parameter**. Choose it; the error goes away and `calc-meta.json` lists `tax`.
 3. In `caller.bml`, put the cursor on `util.helper` and use **Add 'util.helper' to libraryFunctions**. **Expect:** the yellow squiggle disappears and `caller-meta.json` lists `util.helper`.
-4. With `caller.bml` open, run **BML: Edit Metadata**. **Expect:** a form with the display name, description, return type, parameters and attributes. Change the description, click **Save**, and check the `-meta.json` file changed.
+4. Click into `caller.bml`. **Expect:** the **Metadata panel** opens on the right with the display name, description, return type, parameters, libraries and attributes, and the cursor stays in `caller.bml`. `util.helper` is marked **used in code** and its **Remove** button is disabled. Change the description and click elsewhere; the `-meta.json` file changes at once. If you closed the panel, run **BML: Edit Metadata** to bring it back.
 
    ![Edit metadata form](images/metadata-editor.png)
 
@@ -349,6 +349,7 @@ All settings are under **Settings > Extensions > Argano BML** (or search `argano
 | --- | --- | --- |
 | `argano.bml.customers` | empty | Customers and their environments. Edit it with **BML: Manage Customer Environments**. Synced by Settings Sync. Passwords are never stored here. |
 | `argano.bml.syncMetadataOnSave` | on | On save, adds the library calls and system attributes a script uses to its metadata file. Never removes anything. |
+| `argano.bml.showMetadataBeside` | on | Shows the Metadata panel beside a library script when it becomes the active editor. Closing the panel stops this until you run **BML: Edit Metadata**. |
 | `argano.bml.diagnostics.undefinedVariablesWithoutMetadata` | on | In util scripts with no `-meta.json`, reports variables that are read but never assigned. |
 | `argano.bml.diagnostics.commerceUndefinedAttributes` | on | In commerce scripts with a `-meta.json`, warns about transaction/line attributes (reads, writes, and `line.<attr>`) that are not declared in the metadata attribute lists. |
 | `argano.bml.diagnostics.bmqlSchema` | on | Warns when a static `bmql("...")` query references a data table or column not found in `metadata/dataTables.json` (silent if `dataTables.json` has not been fetched). |
@@ -437,7 +438,7 @@ Use this checklist to explore or verify every feature in the extension after ins
 - **Move Loose `.bml` to CPQ Library (`BML: Move to CPQ Library`)**:
   - Right-click any loose `.bml` file in Explorer or Editor (or click its top CodeLens). The extension detects whether it uses commerce attributes from `attributes.json` (Commerce `transaction` library) or not (Util library), moves the file, generates `-meta.json` if missing, and opens it ready for baselining.
 - **Edit / Generate Metadata (`BML: Edit Metadata`, `BML: Generate Metadata File`)**:
-  - Opens a clean form editor for `-meta.json` or generates one from the script. On save, `argano.bml.syncMetadataOnSave` automatically adds newly used libraries and attributes.
+  - Opens the Metadata panel beside the script (it opens by itself when `argano.bml.showMetadataBeside` is on) or generates the `-meta.json` from the script. On save, `argano.bml.syncMetadataOnSave` automatically adds newly used libraries and attributes.
 
 ### 6. CPQ Server Validation, Save, Deploy & Pre-Publish Check
 - **Validate on CPQ Server (`BML: Validate on CPQ Server` / `Ctrl+Alt+V`)**:

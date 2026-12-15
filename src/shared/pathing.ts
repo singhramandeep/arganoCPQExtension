@@ -68,6 +68,28 @@ export function classifyScriptFile(rawPath: string): ClassifiedFile | null {
   return null;
 }
 
+export interface ScriptTarget {
+  codePath: string;
+  kind: ScriptKind;
+  process: string | null;
+  varName: string;
+}
+
+/** The library script a `.bml` or `-meta.json` path belongs to; null outside a library folder. */
+export function scriptTargetOf(path: string): ScriptTarget | null {
+  const classified = classifyScriptFile(path);
+  if (classified === null) return null;
+  const codePath = classified.file === "code" ? path : path.replace(/-meta\.json$/, ".bml");
+  const { kind, process, varName } = classified.location;
+  return { codePath, kind, process, varName };
+}
+
+export function isScriptFileOf(target: ScriptTarget, path: string): boolean {
+  const normalized = normalizePath(path);
+  const code = normalizePath(target.codePath);
+  return normalized === code || normalized === code.replace(/\.bml$/, "-meta.json");
+}
+
 /**
  * The environment (index root) a file belongs to: the nearest marker directory (`.bmlenv.json`),
  * otherwise the folder above `developerTools` / `commerceAndDocuments`, otherwise the file's own folder.

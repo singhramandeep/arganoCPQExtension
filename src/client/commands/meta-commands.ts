@@ -1,15 +1,14 @@
 // Commands that create or change a script's `-meta.json`: generate, quick fixes, form, and on-save sync.
 
-import { join } from "node:path";
 import * as vscode from "vscode";
-import type { ProcessAttributesFile } from "../../shared/attributes.ts";
 import { addAttributeToMetaText, addLibraryToMetaText, addParameterToMetaText, buildMetadata, regenerateMetaText, syncMetaText } from "../../shared/meta-actions.ts";
-import type { AttributeList, KnownCommerceAttributes } from "../../shared/meta-actions.ts";
-import { parseMeta, serializeMeta } from "../../shared/meta.ts";
-import { classifyScriptFile, environmentRoot } from "../../shared/pathing.ts";
+import type { AttributeList } from "../../shared/meta-actions.ts";
+import { serializeMeta } from "../../shared/meta.ts";
+import { classifyScriptFile, scriptTargetOf } from "../../shared/pathing.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { fileExists, log, metaPathOf, readTextFile, replaceTextFile, writeTextFile } from "../files.ts";
-import { METADATA_EDITOR_VIEW_TYPE } from "../metadata-editor.ts";
+import { loadKnownCommerceAttributes } from "../meta-context.ts";
+import { showMetadataPanel } from "../metadata-panel.ts";
 
 type Transform = (text: string) => string | null;
 
@@ -93,36 +92,15 @@ async function regenerateMetadata(target: vscode.Uri | string | undefined, outpu
   }
 }
 
-async function openMetadataForm(): Promise<void> {
+/** Opens the Metadata panel for the active script; it shows a Generate button when the script has no metadata file. */
+function openMetadataForm(): void {
   const codePath = activeScriptPath();
-  const metaUri = codePath === undefined ? undefined : vscode.Uri.file(metaPathOf(codePath));
-  if (codePath === undefined || metaUri === undefined || classifyScriptFile(codePath) === null || !(await fileExists(metaUri))) {
-    void vscode.window.showErrorMessage("Open a script that has a metadata file (use 'Generate metadata file' if it has none).");
+  const target = codePath === undefined ? null : scriptTargetOf(codePath);
+  if (target === null) {
+    void vscode.window.showErrorMessage("Open a script inside developerTools/bmlLibrary/<name>/ or a commerce libraries/<name>/ folder first.");
     return;
   }
-  await vscode.commands.executeCommand("vscode.openWith", metaUri, METADATA_EDITOR_VIEW_TYPE, vscode.ViewColumn.Beside);
-}
-
-async function loadKnownCommerceAttributes(
-  bmlPath: string,
-  processVarName: string | null,
-  output: vscode.OutputChannel,
-): Promise<KnownCommerceAttributes | undefined> {
-  if (processVarName === null) return undefined;
-  const attributesPath = join(environmentRoot(bmlPath, new Set()), "metadata", processVarName, "attributes.json");
-  const raw = await readTextFile(attributesPath);
-  if (raw === null) return undefined;
-  try {
-    const parsed = JSON.parse(raw) as Partial<ProcessAttributesFile>;
-    if (!Array.isArray(parsed.transaction) || !Array.isArray(parsed.transactionLine)) return undefined;
-    return {
-      mainDoc: new Set(parsed.transaction.map((a) => a.variableName)),
-      subDoc: new Set(parsed.transactionLine.map((a) => a.variableName)),
-    };
-  } catch (error) {
-    log(output, `Could not parse ${attributesPath}`, error);
-    return undefined;
-  }
+  showMetadataPanel(target);
 }
 
 async function syncOnSave(document: vscode.TextDocument, output: vscode.OutputChannel): Promise<void> {

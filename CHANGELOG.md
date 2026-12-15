@@ -3,6 +3,20 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.40 (2026-12-14)
+
+- **Metadata panel:** a library script's `-meta.json` now opens as a form beside the script whenever the script becomes the active editor. One panel follows the active script.
+  - It skips diff views and loose scripts and never takes the cursor. When you switch to a file that is not a script, it keeps showing the last script.
+  - Closing the panel stops it from opening until you run **BML: Edit Metadata** or click the new editor-title button. The new setting `argano.bml.showMetadataBeside` (on by default) turns automatic opening off.
+  - A script without metadata shows a **Generate metadata file** button.
+- **Metadata form** (the panel and any opened `-meta.json` file):
+  - Every change is saved at once, and the Save button is gone. Saving updates the page in place, so a text or parameter field you are typing in keeps its focus and text, and metadata changed elsewhere (a quick fix, the JSON) shows up in the fields you are not editing. Each save writes only the field you changed, so it never undoes those other changes.
+  - Header attributes, Line attributes and libraries are lists with **Add** and **Remove**. The add box searches the process's `attributes.json` or the environment's library folders (util libraries, plus the process's commerce libraries for a commerce script), or takes a typed name. Without `attributes.json` it shows how to fetch it.
+  - The form refuses a name that `attributes.json` lists only on the other level, and never adds `_document_number` to the header.
+  - Entries the code uses, as currently typed in the editor, are marked **used in code** and cannot be removed.
+  - System attributes (commerce) and `attributes` (util) are read from the code and shown read-only.
+- **Glossary:** added Header attribute, Line attribute and Metadata panel.
+
 ## 0.1.39 (2026-12-14)
 
 - **Fix:** saving a commerce script, **Generate Metadata File** and **Regenerate Metadata File** added `_document_number` to `mainDocAttributes` when the script only read `line._document_number`.

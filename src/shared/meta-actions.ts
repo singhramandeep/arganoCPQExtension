@@ -20,14 +20,10 @@ export interface BuildMetadataInput {
 }
 
 /** Line-only system attributes: CPQ lists them on the header too, but the metadata must declare them as line attributes. */
-const LINE_ONLY_ATTRIBUTES: ReadonlySet<string> = new Set(["_document_number"]);
+export const LINE_ONLY_ATTRIBUTES: ReadonlySet<string> = new Set(["_document_number"]);
 
-/** A bare name is a header attribute and `<loopVar>.name` a line attribute; attributes.json decides only when the name is in both lists. */
-function collectCommerceAttributeNames(
-  program: Program,
-  parameters: readonly MetaParameter[],
-  knownAttributes?: KnownCommerceAttributes,
-): { mainDoc: string[]; subDoc: string[] } {
+/** Names a commerce script may use as attributes: `bare` (not a local or parameter) and `onLine` (`<loopVar>.name`). */
+export function attributeReads(program: Program, parameters: readonly MetaParameter[]): { bare: Set<string>; onLine: Set<string> } {
   const paramNames = new Set(parameters.map((p) => p.name));
   const localAssigned = assignedNames(program);
   const bare = new Set<string>();
@@ -42,6 +38,16 @@ function collectCommerceAttributeNames(
       onLine.add(node.property.name);
     }
   });
+  return { bare, onLine };
+}
+
+/** A bare name is a header attribute and `<loopVar>.name` a line attribute; attributes.json decides only when the name is in both lists. */
+function collectCommerceAttributeNames(
+  program: Program,
+  parameters: readonly MetaParameter[],
+  knownAttributes?: KnownCommerceAttributes,
+): { mainDoc: string[]; subDoc: string[] } {
+  const { bare, onLine } = attributeReads(program, parameters);
   const mainDoc = new Set<string>();
   const subDoc = new Set<string>();
   const place = (name: string, preferred: ReadonlySet<string>, other: ReadonlySet<string>, preferredOut: Set<string>, otherOut: Set<string>): void => {

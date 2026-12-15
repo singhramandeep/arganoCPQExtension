@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.39",
+  "version": "0.1.40",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -121,7 +121,8 @@
       {
         "command": "argano.bml.editMetadata",
         "title": "Edit Metadata",
-        "category": "BML"
+        "category": "BML",
+        "icon": "$(symbol-property)"
       },
       {
         "command": "argano.bml.generateMetadata",
@@ -427,6 +428,11 @@
           "command": "argano.bml.deployToServer",
           "when": "editorLangId == bml",
           "group": "navigation@3"
+        },
+        {
+          "command": "argano.bml.editMetadata",
+          "when": "editorLangId == bml",
+          "group": "navigation@4"
         }
       ],
       "commandPalette": [
@@ -605,6 +611,11 @@
           "type": "boolean",
           "default": true,
           "description": "When a script is saved, add the library calls and system attributes it uses to its metadata file. Nothing is ever removed."
+        },
+        "argano.bml.showMetadataBeside": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the Metadata panel beside a library script when it becomes the active editor. Closing the panel stops this until you run BML: Edit Metadata."
         },
         "argano.bml.diagnostics.commerceUndefinedAttributes": {
           "type": "boolean",

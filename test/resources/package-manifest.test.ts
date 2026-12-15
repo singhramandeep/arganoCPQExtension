@@ -133,6 +133,16 @@ test("-meta.json opens in the metadata form by default and the form is registere
   assert.match(readFileSync(`${root}src/client/metadata-editor.ts`, "utf8"), /METADATA_EDITOR_VIEW_TYPE = "argano\.bml\.metadataEditor"/);
 });
 
+test("the Metadata panel opens beside scripts by default and has an editor-title button", () => {
+  const setting = manifest.contributes.configuration.properties["argano.bml.showMetadataBeside"];
+  assert.equal(setting.type, "boolean");
+  assert.equal(setting.default, true);
+  const title = manifest.contributes.menus["editor/title"].find((m: { command: string }) => m.command === "argano.bml.editMetadata");
+  assert.ok(title, "Edit Metadata needs an editor-title button");
+  assert.equal(title.when, "editorLangId == bml");
+  assert.ok(manifest.contributes.commands.find((c: { command: string }) => c.command === "argano.bml.editMetadata").icon);
+});
+
 test("Validate and Pre-Publish Check are offered as bml tasks", () => {
   const [definition] = manifest.contributes.taskDefinitions;
   assert.equal(definition.type, "bml");
