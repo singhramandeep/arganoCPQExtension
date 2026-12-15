@@ -3,8 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  buildLibrarySignature,
+  countLines,
   detectCallsAndEffects,
+  formatLinkList,
   hashScriptInputs,
   lookupAiSummary,
   normalizeSummary,
@@ -33,17 +34,6 @@ function sampleMeta(overrides: Partial<ScriptMeta> = {}): ScriptMeta {
   };
 }
 
-test("buildLibrarySignature formats util and commerce signatures with parameters and return type", () => {
-  assert.equal(
-    buildLibrarySignature("util", sampleMeta()),
-    "util.calcMargin(netPrice: Float, unitCost: Float) -> Float",
-  );
-  assert.equal(
-    buildLibrarySignature("commerce", sampleMeta({ variableName: "applyDiscount_c", parameters: [], returnType: "String" })),
-    "commerce.applyDiscount_c() -> String",
-  );
-});
-
 test("detectCallsAndEffects finds bmql, urldata, and util/commerce library calls", () => {
   const bml = `
     rs = bmql("SELECT val FROM cfg");
@@ -52,16 +42,33 @@ test("detectCallsAndEffects finds bmql, urldata, and util/commerce library calls
     y = commerce.applyDiscount_c();
     z = util.helperA(2);
   `;
-  assert.deepEqual(detectCallsAndEffects(bml), ["bmql", "urldata", "util.helperA", "commerce.applyDiscount_c"]);
+  assert.deepEqual(detectCallsAndEffects(bml), {
+    effects: ["bmql", "urldata"],
+    calls: [
+      { kind: "util", name: "helperA" },
+      { kind: "commerce", name: "applyDiscount_c" },
+    ],
+  });
 });
 
-test("normalizeSummary flattens whitespace and caps at 160 characters", () => {
-  const long = "  Line one\nwith   spaces   " + "a".repeat(200);
-  const out = normalizeSummary(long);
-  assert.ok(out.length <= 160);
+test("normalizeSummary caps at 50 words on a word boundary without mid-word cutoffs", () => {
+  const words = Array.from({ length: 65 }, (_, i) => `word${i + 1}`).join(" ");
+  const out = normalizeSummary(`  ${words}\nnext  `);
+  const outWords = out.replace(/\.\.\.$/, "").trim().split(/\s+/);
+  assert.equal(outWords.length, 50);
   assert.ok(!out.includes("\n"));
-  assert.ok(!out.includes("  "));
   assert.ok(out.endsWith("..."));
+});
+
+test("countLines counts non-empty script lines accurately", () => {
+  assert.equal(countLines(""), 0);
+  assert.equal(countLines("a = 1;\nreturn a;"), 2);
+});
+
+test("formatLinkList caps inline links at 5 and appends +N more", () => {
+  const links = Array.from({ length: 7 }, (_, i) => ({ label: `fn${i + 1}`, relPath: `../fn${i + 1}.bml` }));
+  const formatted = formatLinkList(links, 5);
+  assert.match(formatted, /^7: \[fn1\]\(\.\.\/fn1\.bml\), .*, \[fn5\]\(\.\.\/fn5\.bml\) \+2 more$/);
 });
 
 test("staticSummaryForScript prefers meta description and falls back to doc comment", () => {
@@ -76,15 +83,35 @@ test("staticSummaryForScript prefers meta description and falls back to doc comm
   );
 });
 
-test("renderLibraryDirectory and parseExistingDirectory round-trip summaries, hashes, and user notes", () => {
+test("renderLibraryDirectory sorts most-used first and round-trips summaries, v2 hashes, and user notes", () => {
   const hash = hashScriptInputs("return 1;", "{}");
+  assert.ok(hash.startsWith("v2:"));
+
   const md = renderLibraryDirectory([
     {
       kind: "util",
+      variableName: "rareUtil",
+      relPath: "../developerTools/bmlLibrary/rareUtil/rareUtil.bml",
+      summary: "Formats legacy dates for export.",
+      loc: 12,
+      calledBy: [],
+      calls: [],
+      effects: [],
+      userNotes: "",
+      hash: "v2:1111111111111111",
+    },
+    {
+      kind: "util",
       variableName: "calcMargin",
-      signature: "util.calcMargin(netPrice: Float) -> Float",
+      relPath: "../developerTools/bmlLibrary/calcMargin/calcMargin.bml",
       summary: "Computes margin percent for a quote line.",
-      calls: ["bmql"],
+      loc: 45,
+      calledBy: [
+        { label: "applyDiscount_c", relPath: "../commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/applyDiscount_c/applyDiscount_c.bml" },
+        { label: "priceQuote_c", relPath: "../commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/priceQuote_c/priceQuote_c.bml" },
+      ],
+      calls: [{ label: "rareUtil", relPath: "../developerTools/bmlLibrary/rareUtil/rareUtil.bml" }],
+      effects: ["bmql"],
       userNotes: "Preferred over legacyCalc",
       hash,
     },
@@ -92,17 +119,19 @@ test("renderLibraryDirectory and parseExistingDirectory round-trip summaries, ha
       kind: "commerce",
       process: "oraclecpqo",
       variableName: "applyDiscount_c",
-      signature: "commerce.applyDiscount_c() -> String",
+      relPath: "../commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/applyDiscount_c/applyDiscount_c.bml",
       summary: "Applies partner discount rules to transaction lines.",
-      calls: ["util.calcMargin"],
+      loc: 80,
+      calledBy: [],
+      calls: [{ label: "calcMargin", relPath: "../developerTools/bmlLibrary/calcMargin/calcMargin.bml" }],
+      effects: [],
       userNotes: "",
-      hash: "abcd1234abcd1234",
+      hash: "v2:abcd1234abcd1234",
     },
   ]);
 
-  assert.match(md, /catalog\.json/);
-  assert.match(md, /## Util Libraries/);
-  assert.match(md, /## Commerce Libraries \(oraclecpqo\)/);
+  assert.match(md, /\| Library \| Summary \| LOC \| Called By \| Calls \| User Notes \|/);
+  assert.ok(md.indexOf("[calcMargin]") < md.indexOf("[rareUtil]"), "most-used util should appear first");
 
   const parsed = parseExistingDirectory(md);
   assert.deepEqual(parsed.get("util.calcMargin"), {
@@ -113,7 +142,7 @@ test("renderLibraryDirectory and parseExistingDirectory round-trip summaries, ha
   assert.deepEqual(parsed.get("commerce.oraclecpqo.applyDiscount_c"), {
     summary: "Applies partner discount rules to transaction lines.",
     userNotes: "",
-    hash: "abcd1234abcd1234",
+    hash: "v2:abcd1234abcd1234",
   });
 
   assert.equal(lookupAiSummary(md, "util", "calcMargin"), "Computes margin percent for a quote line.");

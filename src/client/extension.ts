@@ -8,6 +8,7 @@ import { registerBmlTasks } from "./bml-tasks.ts";
 import { BmlTreeDataProvider } from "./bml-tree-view.ts";
 import { registerMetadataEditor } from "./metadata-editor.ts";
 import { registerMetadataPanel } from "./metadata-panel.ts";
+import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
 import { registerTopicsBrowser } from "./topics-tree-view.ts";
 import { analyzeCodeCommand } from "./commands/analyze-code.ts";
@@ -74,6 +75,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerMetadataEditor(context, output);
   registerMetadataPanel(context, output);
   registerOnboarding(context, environments, output);
+  registerLibrarySummaryHover(context);
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);
   registerServerActionButtons(context);

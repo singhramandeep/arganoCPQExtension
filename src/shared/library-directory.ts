@@ -4,13 +4,21 @@ import { createHash } from "node:crypto";
 import type { ScriptMeta } from "./meta.ts";
 import type { ScriptKind } from "./pathing.ts";
 
+export interface LibraryLink {
+  label: string;
+  relPath: string;
+}
+
 export interface LibraryDirectoryEntry {
   kind: ScriptKind;
   process?: string;
   variableName: string;
-  signature: string;
+  relPath: string;
   summary: string;
-  calls: readonly string[];
+  loc: number;
+  calledBy: readonly LibraryLink[];
+  calls: readonly LibraryLink[];
+  effects: readonly string[];
   userNotes: string;
   hash: string;
 }
@@ -21,41 +29,45 @@ export interface ExistingDirectoryEntry {
   hash: string;
 }
 
-const MAX_SUMMARY_LEN = 160;
-const HASH_TAG_RE = /\s*<!--\s*h:([a-f0-9]+)\s*-->\s*$/i;
+const MAX_SUMMARY_WORDS = 50;
+const MAX_INLINE_LINKS = 5;
+const HASH_VERSION = "v2";
+const HASH_TAG_RE = /\s*<!--\s*h:([a-z0-9:]+)\s*-->\s*$/i;
 
 export function directoryKey(kind: ScriptKind, variableName: string, process?: string): string {
   return kind === "commerce" ? `commerce.${process ?? ""}.${variableName}` : `util.${variableName}`;
 }
 
-export function buildLibrarySignature(kind: ScriptKind, meta: Pick<ScriptMeta, "variableName" | "parameters" | "returnType">): string {
-  const prefix = kind === "commerce" ? "commerce" : "util";
-  const params = meta.parameters.map((p) => `${p.name}: ${p.type}`).join(", ");
-  const ret = meta.returnType || "String";
-  return `${prefix}.${meta.variableName}(${params}) -> ${ret}`;
+export function countLines(bmlText: string): number {
+  if (!bmlText) return 0;
+  return bmlText.split(/\r?\n/).length;
 }
 
-export function detectCallsAndEffects(bmlText: string): string[] {
+export function detectCallsAndEffects(bmlText: string): { effects: string[]; calls: { kind: ScriptKind; name: string }[] } {
   const effects: string[] = [];
+  if (/\bbmql\s*\(/i.test(bmlText)) effects.push("bmql");
+  if (/\burldata\s*\(/i.test(bmlText)) effects.push("urldata");
+
+  const calls: { kind: ScriptKind; name: string }[] = [];
   const seen = new Set<string>();
-  const add = (tag: string): void => {
-    if (!seen.has(tag)) {
-      seen.add(tag);
-      effects.push(tag);
-    }
-  };
-  if (/\bbmql\s*\(/i.test(bmlText)) add("bmql");
-  if (/\burldata\s*\(/i.test(bmlText)) add("urldata");
   for (const match of bmlText.matchAll(/\b(util|commerce)\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/gi)) {
-    add(`${match[1].toLowerCase()}.${match[2]}`);
+    const kind = match[1].toLowerCase() as ScriptKind;
+    const name = match[2];
+    const key = `${kind}.${name}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      calls.push({ kind, name });
+    }
   }
-  return effects;
+  return { effects, calls };
 }
 
 export function normalizeSummary(text: string): string {
   const cleaned = text.replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
-  if (cleaned.length <= MAX_SUMMARY_LEN) return cleaned;
-  return `${cleaned.slice(0, MAX_SUMMARY_LEN - 3).trimEnd()}...`;
+  if (!cleaned) return "";
+  const words = cleaned.split(" ");
+  if (words.length <= MAX_SUMMARY_WORDS) return cleaned;
+  return `${words.slice(0, MAX_SUMMARY_WORDS).join(" ")}...`;
 }
 
 function firstCommentLine(bmlText: string): string {
@@ -78,7 +90,15 @@ export function staticSummaryForScript(meta: Pick<ScriptMeta, "description" | "n
 }
 
 export function hashScriptInputs(bmlText: string, metaText: string): string {
-  return createHash("sha256").update(bmlText).update("\0").update(metaText).digest("hex").slice(0, 16);
+  const digest = createHash("sha256").update(bmlText).update("\0").update(metaText).digest("hex").slice(0, 16);
+  return `${HASH_VERSION}:${digest}`;
+}
+
+export function formatLinkList(links: readonly LibraryLink[], maxLinks = MAX_INLINE_LINKS): string {
+  if (links.length === 0) return "0";
+  const shown = links.slice(0, maxLinks).map((l) => `[${escapeCell(l.label)}](${l.relPath})`);
+  const extra = links.length > maxLinks ? ` +${links.length - maxLinks} more` : "";
+  return `${links.length}: ${shown.join(", ")}${extra}`;
 }
 
 function escapeCell(text: string): string {
@@ -110,9 +130,11 @@ function splitRowCells(line: string): string[] {
   return cells;
 }
 
-function extractVarNameFromSignature(sigCell: string): string | null {
-  const match = sigCell.replace(/`/g, "").trim().match(/^(?:util|commerce)\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/i);
-  return match ? match[1] : null;
+function extractVarNameFromCell(cell: string): string | null {
+  const linkMatch = cell.trim().match(/^\[([A-Za-z_][A-Za-z0-9_]*)\]\(/);
+  if (linkMatch) return linkMatch[1];
+  const legacyMatch = cell.replace(/`/g, "").trim().match(/^(?:util|commerce)\.([A-Za-z_][A-Za-z0-9_]*)\s*\(/i);
+  return legacyMatch ? legacyMatch[1] : null;
 }
 
 export function parseExistingDirectory(markdown: string): Map<string, ExistingDirectoryEntry> {
@@ -133,13 +155,13 @@ export function parseExistingDirectory(markdown: string): Map<string, ExistingDi
       sectionProcess = commMatch[1].trim();
       continue;
     }
-    if (!sectionKind || !trimmed.startsWith("|") || trimmed.startsWith("| ---") || trimmed.startsWith("| Signature")) continue;
+    if (!sectionKind || !trimmed.startsWith("|") || trimmed.startsWith("| ---") || trimmed.startsWith("| Library") || trimmed.startsWith("| Signature")) continue;
     const cells = splitRowCells(trimmed);
     if (cells.length < 4) continue;
-    const varName = extractVarNameFromSignature(cells[0]);
+    const varName = extractVarNameFromCell(cells[0]);
     if (!varName) continue;
     const summary = unescapeCell(cells[1]);
-    const rawNotes = cells[3];
+    const rawNotes = cells[cells.length - 1];
     const hashMatch = rawNotes.match(HASH_TAG_RE);
     const hash = hashMatch ? hashMatch[1] : "";
     const userNotes = unescapeCell(rawNotes.replace(HASH_TAG_RE, ""));
@@ -153,17 +175,26 @@ export function lookupAiSummary(markdown: string, kind: ScriptKind, variableName
   return entry && entry.summary ? entry.summary : null;
 }
 
+function renderCallsCell(calls: readonly LibraryLink[], effects: readonly string[]): string {
+  const parts: string[] = [];
+  if (calls.length > 0) parts.push(formatLinkList(calls));
+  if (effects.length > 0) parts.push(effects.map((e) => `\`${escapeCell(e)}\``).join(", "));
+  return parts.length > 0 ? parts.join(" · ") : "0";
+}
+
 function renderTable(entries: readonly LibraryDirectoryEntry[]): string[] {
-  const sorted = [...entries].sort((a, b) => a.variableName.localeCompare(b.variableName));
+  const sorted = [...entries].sort((a, b) => b.calledBy.length - a.calledBy.length || a.variableName.localeCompare(b.variableName));
   const lines = [
-    "| Signature | AI Summary | Calls / Effects | User Notes |",
-    "| --- | --- | --- | --- |",
+    "| Library | Summary | LOC | Called By | Calls | User Notes |",
+    "| --- | --- | ---: | --- | --- | --- |",
   ];
   for (const e of sorted) {
-    const calls = e.calls.length > 0 ? e.calls.map((c) => `\`${escapeCell(c)}\``).join(", ") : "";
+    const libCell = `[${escapeCell(e.variableName)}](${e.relPath})`;
+    const calledByCell = formatLinkList(e.calledBy);
+    const callsCell = renderCallsCell(e.calls, e.effects);
     const notes = escapeCell(e.userNotes);
     const hashTag = e.hash ? ` <!-- h:${e.hash} -->` : "";
-    lines.push(`| \`${escapeCell(e.signature)}\` | ${escapeCell(e.summary)} | ${calls} | ${notes}${hashTag} |`);
+    lines.push(`| ${libCell} | ${escapeCell(e.summary)} | ${e.loc} | ${calledByCell} | ${callsCell} | ${notes}${hashTag} |`);
   }
   return lines;
 }
@@ -172,9 +203,7 @@ export function renderLibraryDirectory(entries: readonly LibraryDirectoryEntry[]
   const lines: string[] = [
     "# Library Directory",
     "",
-    "Reusable **Util libraries** and **Commerce libraries** in this environment. For built-in BML functions (~190), use the bundled function catalog (`resources/catalog.json` / `argano_bml_lookup_function`).",
-    "",
-    "Edit the **User Notes** column to add team guidance — it is preserved when this file is refreshed.",
+    "Sorted by usage (most-used first). Open `-meta.json` for parameter signatures; for built-in BML functions use `resources/catalog.json`.",
     "",
   ];
 

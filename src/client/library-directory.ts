@@ -1,10 +1,10 @@
-// Generates <envRoot>/metadata/library-directory.md (using vscode.lm when available, with static fallback) and reads AI summaries for the Metadata editor.
+// Generates <envRoot>/metadata/library-directory.md (using vscode.lm in parallel when available, with static fallback) and provides AI summary lookup & hover.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import * as vscode from "vscode";
 import {
-  buildLibrarySignature,
+  countLines,
   detectCallsAndEffects,
   directoryKey,
   hashScriptInputs,
@@ -14,7 +14,7 @@ import {
   renderLibraryDirectory,
   staticSummaryForScript,
 } from "../shared/library-directory.ts";
-import type { LibraryDirectoryEntry } from "../shared/library-directory.ts";
+import type { LibraryDirectoryEntry, LibraryLink } from "../shared/library-directory.ts";
 import { parseMeta } from "../shared/meta.ts";
 import { classifyScriptFile, environmentRoot } from "../shared/pathing.ts";
 import type { ScriptKind, ScriptTarget } from "../shared/pathing.ts";
@@ -22,13 +22,18 @@ import { log, writeTextFile } from "./files.ts";
 
 const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
 const DIRECTORY_FILE = "library-directory.md";
+const CONCURRENCY = 5;
 
 interface DiscoveredLibrary {
+  key: string;
   kind: ScriptKind;
   process?: string;
   variableName: string;
+  relPath: string;
   bmlText: string;
   metaText: string;
+  effects: string[];
+  rawCalls: { kind: ScriptKind; name: string }[];
 }
 
 interface LmChatModel {
@@ -54,6 +59,7 @@ function collectBmlFiles(dir: string, out: string[]): void {
 function discoverLibraries(envRoot: string): DiscoveredLibrary[] {
   const bmlFiles: string[] = [];
   collectBmlFiles(envRoot, bmlFiles);
+  const metaDir = join(envRoot, "metadata");
   const libraries: DiscoveredLibrary[] = [];
   for (const bmlPath of bmlFiles) {
     const info = classifyScriptFile(bmlPath);
@@ -62,9 +68,47 @@ function discoverLibraries(envRoot: string): DiscoveredLibrary[] {
     const metaPath = `${bmlPath.slice(0, -".bml".length)}-meta.json`;
     const bmlText = readFileSync(bmlPath, "utf8");
     const metaText = existsSync(metaPath) ? readFileSync(metaPath, "utf8") : "";
-    libraries.push({ kind, process: process ?? undefined, variableName: varName, bmlText, metaText });
+    const { effects, calls } = detectCallsAndEffects(bmlText);
+    const relPath = relative(metaDir, bmlPath).replace(/\\/g, "/");
+    libraries.push({
+      key: directoryKey(kind, varName, process ?? undefined),
+      kind,
+      process: process ?? undefined,
+      variableName: varName,
+      relPath,
+      bmlText,
+      metaText,
+      effects,
+      rawCalls: calls,
+    });
   }
   return libraries;
+}
+
+function buildCallGraph(libraries: readonly DiscoveredLibrary[]): {
+  callsMap: Map<string, LibraryLink[]>;
+  calledByMap: Map<string, LibraryLink[]>;
+} {
+  const byKey = new Map<string, DiscoveredLibrary>();
+  for (const lib of libraries) byKey.set(lib.key, lib);
+
+  const callsMap = new Map<string, LibraryLink[]>();
+  const calledByMap = new Map<string, LibraryLink[]>();
+
+  for (const lib of libraries) {
+    const outgoing: LibraryLink[] = [];
+    for (const call of lib.rawCalls) {
+      const targetKey = call.kind === "commerce" ? directoryKey("commerce", call.name, lib.process) : directoryKey("util", call.name);
+      const target = byKey.get(targetKey);
+      if (!target) continue;
+      outgoing.push({ label: target.variableName, relPath: target.relPath });
+      const incoming = calledByMap.get(target.key) ?? [];
+      incoming.push({ label: lib.variableName, relPath: lib.relPath });
+      calledByMap.set(target.key, incoming);
+    }
+    callsMap.set(lib.key, outgoing);
+  }
+  return { callsMap, calledByMap };
 }
 
 async function selectLmModel(output: vscode.OutputChannel): Promise<LmChatModel | null> {
@@ -81,7 +125,7 @@ async function selectLmModel(output: vscode.OutputChannel): Promise<LmChatModel 
 
 async function summarizeWithLm(
   model: LmChatModel,
-  signature: string,
+  variableName: string,
   metaDescription: string,
   bmlText: string,
   token: vscode.CancellationToken,
@@ -90,9 +134,9 @@ async function summarizeWithLm(
   const ChatMessage = (vscode as unknown as { LanguageModelChatMessage?: { User: (text: string) => unknown } }).LanguageModelChatMessage;
   if (!ChatMessage?.User) return null;
   const prompt = [
-    "Summarize this Oracle CPQ BML library in ONE concise sentence of 120-160 characters.",
-    "Explain what it does and when to reuse it. Return only the sentence, no markdown or quotes.",
-    `Signature: ${signature}`,
+    "Summarize what this BML script does and when to reuse it in 1-2 complete sentences (up to 50 words).",
+    "Start directly with an action verb (e.g. 'Computes...', 'Converts...', 'Validates...').",
+    "Do NOT repeat the function name, 'Oracle CPQ', or 'BML library'. Return only plain text, no markdown or quotes.",
     metaDescription ? `Existing description: ${metaDescription}` : "",
     "Code:",
     bmlText.slice(0, 6000),
@@ -106,7 +150,7 @@ async function summarizeWithLm(
     const cleaned = normalizeSummary(text.replace(/^["']|["']$/g, ""));
     return cleaned || null;
   } catch (error) {
-    log(output, `AI summary failed for ${signature}; using static fallback`, error);
+    log(output, `AI summary failed for ${variableName}; using static fallback`, error);
     return null;
   }
 }
@@ -121,57 +165,69 @@ export async function generateLibraryDirectory(
 
   const dirPath = join(envRoot, "metadata", DIRECTORY_FILE);
   const existing = existsSync(dirPath) ? parseExistingDirectory(readFileSync(dirPath, "utf8")) : new Map();
+  const { callsMap, calledByMap } = buildCallGraph(libraries);
   const model = await selectLmModel(output);
   if (!model) {
     log(output, `No vscode.lm chat model available for ${label}; generating library-directory.md with static summaries.`);
   }
 
-  const entries: LibraryDirectoryEntry[] = [];
+  const entries: (LibraryDirectoryEntry | null)[] = new Array(libraries.length).fill(null);
+  let nextIndex = 0;
+  let completed = 0;
   let aiCount = 0;
   let reusedCount = 0;
 
   await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: `Building Library Directory for ${label}...`, cancellable: true },
     async (progress, token) => {
-      for (let i = 0; i < libraries.length; i++) {
-        if (token.isCancellationRequested) break;
-        const lib = libraries[i];
-        progress.report({ message: `${i + 1}/${libraries.length}: ${lib.variableName}`, increment: 100 / libraries.length });
-        const parsed = lib.metaText ? parseMeta(lib.metaText).meta : null;
-        const signature = parsed ? buildLibrarySignature(lib.kind, parsed) : `${lib.kind}.${lib.variableName}() -> String`;
-        const hash = hashScriptInputs(lib.bmlText, lib.metaText);
-        const key = directoryKey(lib.kind, lib.variableName, lib.process);
-        const prev = existing.get(key);
+      const worker = async (): Promise<void> => {
+        while (!token.isCancellationRequested) {
+          const i = nextIndex++;
+          if (i >= libraries.length) return;
+          const lib = libraries[i];
+          const parsed = lib.metaText ? parseMeta(lib.metaText).meta : null;
+          const hash = hashScriptInputs(lib.bmlText, lib.metaText);
+          const prev = existing.get(lib.key);
 
-        let summary: string;
-        if (prev && prev.hash === hash && prev.summary) {
-          summary = prev.summary;
-          reusedCount++;
-        } else {
-          const ai = model ? await summarizeWithLm(model, signature, parsed?.description ?? "", lib.bmlText, token, output) : null;
-          if (ai) aiCount++;
-          summary = ai ?? staticSummaryForScript(parsed, lib.bmlText);
+          let summary: string;
+          if (prev && prev.hash === hash && prev.summary) {
+            summary = prev.summary;
+            reusedCount++;
+          } else {
+            const ai = model ? await summarizeWithLm(model, lib.variableName, parsed?.description ?? "", lib.bmlText, token, output) : null;
+            if (ai) aiCount++;
+            summary = ai ?? staticSummaryForScript(parsed, lib.bmlText);
+          }
+
+          entries[i] = {
+            kind: lib.kind,
+            process: lib.process,
+            variableName: lib.variableName,
+            relPath: lib.relPath,
+            summary,
+            loc: countLines(lib.bmlText),
+            calledBy: calledByMap.get(lib.key) ?? [],
+            calls: callsMap.get(lib.key) ?? [],
+            effects: lib.effects,
+            userNotes: prev?.userNotes ?? "",
+            hash,
+          };
+          completed++;
+          progress.report({ message: `${completed}/${libraries.length}: ${lib.variableName}`, increment: 100 / libraries.length });
         }
+      };
 
-        entries.push({
-          kind: lib.kind,
-          process: lib.process,
-          variableName: lib.variableName,
-          signature,
-          summary,
-          calls: detectCallsAndEffects(lib.bmlText),
-          userNotes: prev?.userNotes ?? "",
-          hash,
-        });
-      }
+      const workers = Array.from({ length: Math.min(CONCURRENCY, libraries.length) }, () => worker());
+      await Promise.all(workers);
     },
   );
 
-  if (entries.length > 0) {
-    await writeTextFile(dirPath, renderLibraryDirectory(entries));
-    log(output, `Updated ${dirPath}: ${entries.length} libraries (${aiCount} AI-summarized, ${reusedCount} unchanged).`);
+  const built = entries.filter((e): e is LibraryDirectoryEntry => e !== null);
+  if (built.length > 0) {
+    await writeTextFile(dirPath, renderLibraryDirectory(built));
+    log(output, `Updated ${dirPath}: ${built.length} libraries (${aiCount} AI-summarized, ${reusedCount} unchanged).`);
   }
-  return entries.length;
+  return built.length;
 }
 
 export function readAiSummaryForTarget(target: ScriptTarget): string | null {
@@ -183,4 +239,31 @@ export function readAiSummaryForTarget(target: ScriptTarget): string | null {
   } catch {
     return null;
   }
+}
+
+export function registerLibrarySummaryHover(context: vscode.ExtensionContext): void {
+  context.subscriptions.push(
+    vscode.languages.registerHoverProvider("bml", {
+      provideHover(document, position) {
+        const range = document.getWordRangeAtPosition(position, /\b(?:util|commerce)\.[A-Za-z_][A-Za-z0-9_]*/i);
+        if (!range) return null;
+        const text = document.getText(range);
+        const dot = text.indexOf(".");
+        const kind = text.slice(0, dot).toLowerCase() as ScriptKind;
+        const name = text.slice(dot + 1);
+        const root = environmentRoot(document.uri.fsPath, new Set());
+        const dirPath = join(root, "metadata", DIRECTORY_FILE);
+        if (!existsSync(dirPath)) return null;
+        const info = classifyScriptFile(document.uri.fsPath);
+        const process = kind === "commerce" ? (info?.location.process ?? undefined) : undefined;
+        try {
+          const summary = lookupAiSummary(readFileSync(dirPath, "utf8"), kind, name, process);
+          if (!summary) return null;
+          return new vscode.Hover(new vscode.MarkdownString(`**AI Summary:** ${summary}`), range);
+        } catch {
+          return null;
+        }
+      },
+    }),
+  );
 }
