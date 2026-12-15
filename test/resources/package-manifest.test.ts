@@ -18,11 +18,16 @@ test("the manifest has the confirmed identity", () => {
 
 test("every file the manifest points at exists", () => {
   const { contributes } = manifest;
+  const iconPaths = contributes.languages.flatMap((l: { icon?: { light: string; dark: string } }) =>
+    l.icon ? [l.icon.light, l.icon.dark] : [],
+  );
   const paths = [
     contributes.languages[0].configuration,
+    ...iconPaths,
     ...contributes.grammars.map((g: { path: string }) => g.path),
     ...contributes.snippets.map((s: { path: string }) => s.path),
   ];
+  assert.equal(iconPaths.length, 4, "bml and bml-meta should each contribute light and dark icons");
   for (const path of paths) assert.ok(existsSync(`${root}${path}`), `${path} is missing`);
 });
 
@@ -45,7 +50,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/onboarding.ts", "shared/quick-fixes.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/metadata-editor.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "shared/quick-fixes.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");
@@ -63,15 +68,19 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.convertSelectionToStringBuilder",
     "argano.bml.deployToServer",
     "argano.bml.downloadEnvironment",
+    "argano.bml.fetchAttributeDetails",
     "argano.bml.fetchCommerceAttributes",
     "argano.bml.fetchDataTables",
     "argano.bml.generateMetadata",
     "argano.bml.moveToLibrary",
     "argano.bml.openDataTable",
+    "argano.bml.openMetadataUi",
+    "argano.bml.openTopic",
     "argano.bml.prePublishCheck",
     "argano.bml.refreshExplorer",
     "argano.bml.regenerateMetadata",
     "argano.bml.saveToServer",
+    "argano.bml.toggleAttributesSort",
     "argano.bml.validateOnServer",
   ]);
   const contributed = new Set(manifest.contributes.commands.map((c: { command: string }) => c.command));
@@ -92,10 +101,12 @@ test("every command hidden from the palette still has another entry point", () =
   ]);
   const fromCode: Record<string, string> = {
     "argano.bml.downloadEnvironment": "Manage Customer Environments button",
-    "argano.bml.fetchCommerceAttributes": "Manage Customer Environments button",
+    "argano.bml.fetchCommerceAttributes": "Manage Customer Environments button and Explorer tree",
+    "argano.bml.fetchAttributeDetails": "Manage Customer Environments button",
     "argano.bml.fetchDataTables": "Manage Customer Environments button and Explorer tree",
     "argano.bml.analyzeCode": "Manage Customer Environments button",
     "argano.bml.openDataTable": "Explorer tree data table node",
+    "argano.bml.openTopic": "BML Topics sidebar view",
     "argano.bml.generateMetadata": "missing-metadata quick fix",
   };
   const hidden = menus.commandPalette.filter((m: { when?: string }) => m.when === "false").map((m: { command: string }) => m.command);

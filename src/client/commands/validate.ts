@@ -2,7 +2,7 @@
 // Save and Deploy reuse the same upload and log handling through runServerAction with their own copy.
 
 import * as vscode from "vscode";
-import { cpqRelativePath, parseValidationLog } from "../../shared/validate.ts";
+import { cpqRelativePath, formatValidationSummary, parseValidationLog } from "../../shared/validate.ts";
 import type { ValidationResult } from "../../shared/validate.ts";
 import { createZip, extractZip } from "../../shared/zip.ts";
 import type { ZipFileEntry } from "../../shared/zip.ts";
@@ -271,7 +271,8 @@ export async function runServerAction(
     const combinedLog = combinedLogOf(responseZip);
     const result = parseValidationLog(combinedLog);
 
-    log(deps.output, `CPQ ${copy.logName} (${label}) for ${relBml}:\n${combinedLog}`);
+    log(deps.output, formatValidationSummary(relBml, label, result));
+    deps.output.show(true);
     publishDiagnostics(deps.diagnostics, uri, result.errors);
     await deps.tracker.recordValidated(uri.fsPath, upload.bmlText, upload.metaText, selected.environment.name, result.valid);
     notifyValidationResult(result, label, selected.environment.name, uri, deps.output, deps.statusBar, copy);
@@ -287,6 +288,43 @@ export async function validateBmlCommand(deps: ServerActionDeps, targetArg?: vsc
   const target = await resolveServerTarget(deps.service, targetArg);
   if (target === null) return;
   await runServerAction("validate", VALIDATE_COPY, target, deps);
+}
+
+/** Shows prominent Validate, Save, and Deploy buttons in the status bar whenever a .bml editor is active. */
+export function registerServerActionButtons(context: vscode.ExtensionContext): void {
+  const buttons: vscode.StatusBarItem[] = [
+    createActionButton("$(verified) Validate", "Validate on CPQ Server (Ctrl+Alt+V)", "argano.bml.validateOnServer", 99),
+    createActionButton("$(cloud-upload) Save", "Save to CPQ Server (Ctrl+Alt+S)", "argano.bml.saveToServer", 98),
+    createActionButton("$(rocket) Deploy", "Deploy to CPQ Server (Ctrl+Alt+D)", "argano.bml.deployToServer", 97),
+  ];
+  const update = (editor: vscode.TextEditor | undefined): void => {
+    const show = editor?.document.languageId === "bml";
+    for (const btn of buttons) {
+      if (show) btn.show();
+      else btn.hide();
+    }
+  };
+  update(vscode.window.activeTextEditor);
+  context.subscriptions.push(...buttons, vscode.window.onDidChangeActiveTextEditor(update));
+}
+
+function createActionButton(text: string, tooltip: string, command: string, priority: number): vscode.StatusBarItem {
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, priority);
+  item.text = text;
+  item.tooltip = tooltip;
+  item.command = command;
+  return item;
+}
+
+/** Silently validates a .bml file on non-prod when autoValidateOnChange is enabled and a password is stored. */
+export async function autoValidateBmlFile(deps: ServerActionDeps, uri: vscode.Uri): Promise<void> {
+  if (!vscode.workspace.getConfiguration("argano.bml").get<boolean>("autoValidateOnChange", true)) return;
+  if (cpqRelativePath(uri.fsPath) === null) return;
+  const selected = await resolveEnvironment(deps.service, uri.fsPath);
+  if (selected === null || selected.environment.type === "prod") return;
+  const password = await deps.service.getPassword(selected.customer, selected.environment.name);
+  if (password === undefined || password === "") return;
+  await runServerAction("validate", VALIDATE_COPY, { uri, selected, password }, deps);
 }
 
 export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<void> {

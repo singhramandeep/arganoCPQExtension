@@ -1,10 +1,12 @@
 // "BML: Manage Customer Environments" - the webview that edits `argano.bml.customers` and stores passwords securely.
 
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { ENV_MARKER, environmentFolderName, markerFor, validateEnvironment } from "../../shared/environments.ts";
+import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, markerFor, validateEnvironment } from "../../shared/environments.ts";
 import type { Customer, Environment } from "../../shared/environments.ts";
+import type { EnvironmentSetupProgress } from "../../shared/onboarding-release.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
 import { ENVIRONMENT_ACTION_COMMANDS } from "../environment-actions.ts";
@@ -59,10 +61,33 @@ class EnvironmentsPanel {
     this.output = output;
   }
 
+  private computeProgress(customers: readonly Customer[]): Map<string, EnvironmentSetupProgress> {
+    const progress = new Map<string, EnvironmentSetupProgress>();
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    for (const c of customers) {
+      for (const e of c.environments) {
+        const key = environmentKey(c.name, e.name);
+        if (!workspace) {
+          progress.set(key, { hasDownload: false, hasAttributes: false });
+          continue;
+        }
+        const root = join(workspace, environmentFolderName(c.name), environmentFolderName(e.name));
+        const hasDownload = existsSync(join(root, ENV_MARKER));
+        const hasAttributes = commerceProcessesOf(e).some((p) =>
+          existsSync(join(root, "metadata", environmentFolderName(p.processVarName), "attributes.json")),
+        );
+        progress.set(key, { hasDownload, hasAttributes });
+      }
+    }
+    return progress;
+  }
+
   async render(): Promise<void> {
+    const customers = this.service.customers();
     this.panel.webview.html = environmentsHtml({
-      customers: this.service.customers(),
+      customers,
       passwordsSet: await this.service.passwordKeys(),
+      envProgress: this.computeProgress(customers),
       nonce: randomBytes(16).toString("hex"),
       cspSource: this.panel.webview.cspSource,
     });
@@ -101,6 +126,7 @@ class EnvironmentsPanel {
       }
       case "downloadEnvironment":
       case "fetchAttributes":
+      case "fetchAttributeDetails":
       case "fetchDataTables":
       case "analyzeCode": {
         const env = customer?.environments.find((e) => e.name === message.environment?.name);

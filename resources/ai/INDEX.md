@@ -15,6 +15,9 @@ When writing or editing commerce BML, **do not open other workspace `.bml` files
 3. Match the user's business term to `variableName` / Label / User Description in those files. Only if it is still not found, ask the user — never invent a name and never copy an unverified name from another script.
 4. Open another `.bml` only when the user asked to edit that file, or after metadata lookup when you need a control-flow pattern — never as a source of attribute names.
 
+## Workspace library directory (reuse existing helpers first)
+- Open `<customer>/<environment>/metadata/library-directory.md` (produced by **BML: Download Environment Code** and **BML: Analyze Code**) to see every **Util library** and **Commerce library** in the environment with its signature, concise AI summary, and calls/effects before writing duplicate helper logic or scanning `.bml` files.
+
 ## Function catalog
 - `../catalog.json` — all built-in BML functions: signatures, parameters, descriptions. A function not in the catalog does not exist.
 
@@ -70,3 +73,4 @@ Quality
 - `32-coding-standards.md` — team rules, standard script layout, review checklist
 - `33-anti-patterns.md` — anti-patterns and fixes
 - `34-oracle-bml-style.md` — Oracle header, layout and naming style
+- `35-conditionals-and-loops.md` — `if` / `elif` / `else` (never `else if`), `for ... in`, `break`, `continue`, `NULL` vs blank

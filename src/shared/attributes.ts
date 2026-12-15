@@ -1,5 +1,10 @@
 // Pure parser for Oracle CPQ commerce attribute metadata (/rest/v19/commerceProcesses/.../attributes).
 
+export interface ParsedMenuItem {
+  displayText: string;
+  value: string;
+}
+
 export interface ParsedAttribute {
   label: string;
   description: string;
@@ -8,6 +13,7 @@ export interface ParsedAttribute {
   type: string | null;
   usageType: string | null;
   dateModified: string | null;
+  menuItems?: ParsedMenuItem[];
 }
 
 export interface ProcessAttributesFile {
@@ -32,10 +38,29 @@ function optionalString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-/** Extracts the 7 curated fields from a raw CPQ attribute object. */
+export function parseMenuItem(raw: unknown): ParsedMenuItem | null {
+  if (!isRecord(raw)) return null;
+  const displayText = typeof raw.displayText === "string"
+    ? raw.displayText
+    : typeof raw.label === "string"
+      ? raw.label
+      : null;
+  const value = typeof raw.value === "string"
+    ? raw.value
+    : typeof raw.variableName === "string"
+      ? raw.variableName
+      : null;
+  if (displayText === null && value === null) return null;
+  return {
+    displayText: displayText ?? value ?? "",
+    value: value ?? displayText ?? "",
+  };
+}
+
+/** Extracts the curated fields from a raw CPQ attribute object. */
 export function parseAttributeItem(raw: unknown): ParsedAttribute | null {
   if (!isRecord(raw) || typeof raw.variableName !== "string" || raw.variableName.trim() === "") return null;
-  return {
+  const item: ParsedAttribute = {
     label: typeof raw.label === "string" ? raw.label : "",
     description: typeof raw.description === "string" ? raw.description : "",
     userDefault: optionalString(raw.userDefault),
@@ -44,6 +69,38 @@ export function parseAttributeItem(raw: unknown): ParsedAttribute | null {
     usageType: displayValueOf(raw.usageType),
     dateModified: optionalString(raw.dateModified),
   };
+  if (Array.isArray(raw.menuItems)) {
+    item.menuItems = raw.menuItems
+      .map(parseMenuItem)
+      .filter((m): m is ParsedMenuItem => m !== null);
+  }
+  return item;
+}
+
+export function parseProcessAttributesJson(text: string): ProcessAttributesFile | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (
+    !isRecord(raw) ||
+    typeof raw.processVarName !== "string" ||
+    typeof raw.transactionVarName !== "string" ||
+    typeof raw.transactionLineVarName !== "string" ||
+    !Array.isArray(raw.transaction) ||
+    !Array.isArray(raw.transactionLine)
+  ) {
+    return null;
+  }
+  return buildProcessAttributes(
+    raw.processVarName,
+    raw.transactionVarName,
+    raw.transactionLineVarName,
+    raw.transaction,
+    raw.transactionLine,
+  );
 }
 
 export function buildProcessAttributes(

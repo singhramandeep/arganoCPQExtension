@@ -60,6 +60,21 @@ export function commerceAttributesUrl(
   return `${base}/rest/v19/commerceProcesses/${proc}/documents/${doc}/attributes?offset=${offset}&limit=${limit}`;
 }
 
+export function commerceAttributeMenuItemsUrl(
+  baseUrl: string,
+  processVarName: string,
+  docVarName: string,
+  attributeVarName: string,
+  offset: number,
+  limit: number,
+): string {
+  const base = baseUrl.replace(/\/+$/, "");
+  const proc = encodeURIComponent(processVarName);
+  const doc = encodeURIComponent(docVarName);
+  const attr = encodeURIComponent(attributeVarName);
+  return `${base}/rest/v19/commerceProcesses/${proc}/documents/${doc}/attributes/${attr}/menuItems?offset=${offset}&limit=${limit}`;
+}
+
 export async function fetchAllPages<T>(
   loadPage: (offset: number, limit: number) => Promise<PaginatedResponse<T>>,
   limit = 1000,
@@ -86,6 +101,25 @@ export async function fetchCommerceAttributes(
   const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
   return fetchAllPages(async (offset, limit) => {
     const url = commerceAttributesUrl(env.url, processVarName, docVarName, offset, limit);
+    const response = await fetch(url, { method: "GET", headers, signal });
+    if (!response.ok) {
+      throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);
+    }
+    return (await response.json()) as PaginatedResponse;
+  });
+}
+
+export async function fetchCommerceAttributeMenuItems(
+  env: { url: string; username: string },
+  password: string,
+  processVarName: string,
+  docVarName: string,
+  attributeVarName: string,
+  signal?: AbortSignal,
+): Promise<unknown[]> {
+  const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
+  return fetchAllPages(async (offset, limit) => {
+    const url = commerceAttributeMenuItemsUrl(env.url, processVarName, docVarName, attributeVarName, offset, limit);
     const response = await fetch(url, { method: "GET", headers, signal });
     if (!response.ok) {
       throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);

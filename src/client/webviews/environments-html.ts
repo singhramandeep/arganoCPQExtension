@@ -2,12 +2,16 @@
 
 import { commerceProcessesOf, DEFAULT_COMMERCE_PROCESS, environmentKey } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
+import { environmentStepState } from "../../shared/onboarding-release.ts";
+import type { EnvironmentSetupProgress, SetupStepAction } from "../../shared/onboarding-release.ts";
 import { escapeHtml, page } from "./html.ts";
 
 export interface EnvironmentsPageInput {
   customers: readonly Customer[];
   /** Keys (`customer/environment`) that have a password in secret storage. */
   passwordsSet: ReadonlySet<string>;
+  /** Optional per-environment setup progress (`customer/environment`) for progressive Step 1–6 unlocking. */
+  envProgress?: ReadonlyMap<string, EnvironmentSetupProgress>;
   nonce: string;
   cspSource: string;
 }
@@ -44,23 +48,47 @@ ${passwordNote}
 <button type="button" class="secondary" data-action="addProcess">+ Add commerce process</button>`;
 }
 
-function environmentBlock(customer: Customer, env: Environment, hasPassword: boolean): string {
+function stepButton(action: SetupStepAction, label: string, gate: { enabled: boolean; reason?: string }, primary = false): string {
+  const cls = primary ? "" : ` class="secondary"`;
+  const disabled = gate.enabled ? "" : ` disabled title="${escapeHtml(gate.reason ?? "")}"`;
+  return `<button type="button"${cls} data-action="${action}"${disabled}>${escapeHtml(label)}</button>`;
+}
+
+function environmentBlock(
+  customer: Customer,
+  env: Environment,
+  hasPassword: boolean,
+  progress?: EnvironmentSetupProgress,
+): string {
   const badge = env.type === "prod" ? `<span class="badge prod">PROD</span>` : `<span class="badge">non-prod</span>`;
+  const gates = environmentStepState(progress ?? { hasDownload: true, hasAttributes: true });
   return `<div class="env ${env.type}" data-customer="${escapeHtml(customer.name)}">
 <strong>${escapeHtml(env.name)}</strong> ${badge}
 ${environmentFields(customer.name, env, hasPassword)}
 <div style="margin-top:8px">
-<button type="button" data-action="saveEnvironment">Save</button>
-<button type="button" class="secondary" data-action="downloadEnvironment">Download code</button>
-<button type="button" class="secondary" data-action="fetchAttributes">Fetch attributes</button>
-<button type="button" class="secondary" data-action="fetchDataTables">Fetch data tables</button>
-<button type="button" class="secondary" data-action="analyzeCode">Analyze code</button>
+${stepButton("saveEnvironment", "Step 1: Save", gates.saveEnvironment, true)}
+${stepButton("downloadEnvironment", "Step 2: Download code", gates.downloadEnvironment)}
+${stepButton("fetchAttributes", "Step 3: Fetch attributes", gates.fetchAttributes)}
+${stepButton("fetchAttributeDetails", "Step 4: Fetch attribute details", gates.fetchAttributeDetails)}
+${stepButton("fetchDataTables", "Step 5: Fetch data tables", gates.fetchDataTables)}
+${stepButton("analyzeCode", "Step 6: Analyze code", gates.analyzeCode)}
+</div>
+<div style="margin-top:6px">
 <button type="button" class="secondary" data-action="createFolder">Create workspace folder</button>
 <button type="button" class="danger" data-action="deleteEnvironment">Delete</button></div></div>`;
 }
 
-function customerBlock(customer: Customer, passwordsSet: ReadonlySet<string>): string {
-  const envs = customer.environments.map((e) => environmentBlock(customer, e, passwordsSet.has(environmentKey(customer.name, e.name)))).join("");
+function customerBlock(
+  customer: Customer,
+  passwordsSet: ReadonlySet<string>,
+  envProgress?: ReadonlyMap<string, EnvironmentSetupProgress>,
+): string {
+  const envs = customer.environments
+    .map((e) => {
+      const key = environmentKey(customer.name, e.name);
+      return environmentBlock(customer, e, passwordsSet.has(key), envProgress?.get(key));
+    })
+    .join("");
   return `<section><h2>${escapeHtml(customer.name)}</h2>${envs}
 <details><summary>Add environment</summary><div class="env non-prod" data-customer="${escapeHtml(customer.name)}">
 ${environmentFields(customer.name, null, false)}<div style="margin-top:8px"><button type="button" data-action="saveEnvironment">Add environment</button></div></div></details>
@@ -134,7 +162,7 @@ document.addEventListener('click', (e) => {
 export function environmentsHtml(input: EnvironmentsPageInput): string {
   const body = `<h1>Customer environments</h1>
 <p class="hint">URLs, user names and commerce processes are saved in your user settings (argano.bml.customers). Passwords are kept in the operating system's secure storage and are never written to settings or files.</p>
-${input.customers.map((c) => customerBlock(c, input.passwordsSet)).join("")}
+${input.customers.map((c) => customerBlock(c, input.passwordsSet, input.envProgress)).join("")}
 <h2>Add customer</h2>
 <div class="row"><input id="new-customer" placeholder="Customer name"><button type="button" data-action="addCustomer">Add customer</button></div>`;
   return page({ title: "Customer environments", body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });

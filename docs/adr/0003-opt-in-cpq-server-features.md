@@ -1,0 +1,3 @@
+# Live features and read-only server features are opt-in
+
+Live features may call an **Environment**'s CPQ server only when that environment opts in with `liveFeatures` in `argano.bml.customers`, which is off by default. The explicit commands the user runs (validate, save, deploy, download, fetch attributes, fetch data tables) were already user-triggered and stay as they are. Non-prod auto-validation on `.bml` file create/change (`argano.bml.autoValidateOnChange`) is enabled by default for environments with a stored password and is strictly read-only (never runs against prod). New server features are read-only, and prod writes still need `argano.bml.publish.allowProd`. This supersedes [0001](./0001-no-network-for-bml-knowledge.md) for CPQ server calls.

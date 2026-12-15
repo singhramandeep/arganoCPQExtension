@@ -54,5 +54,13 @@ export function registerMetadataEditor(context: vscode.ExtensionContext, output:
     vscode.window.registerCustomEditorProvider(METADATA_EDITOR_VIEW_TYPE, new MetadataEditorProvider(output), {
       webviewOptions: { retainContextWhenHidden: true },
     }),
+    vscode.commands.registerCommand("argano.bml.openMetadataUi", async (uri?: vscode.Uri) => {
+      const targetUri = uri ?? vscode.window.activeTextEditor?.document.uri;
+      if (targetUri === undefined || !targetUri.fsPath.endsWith("-meta.json")) {
+        void vscode.window.showInformationMessage("Open a -meta.json file to switch to the Metadata UI.");
+        return;
+      }
+      await vscode.commands.executeCommand("vscode.openWith", targetUri, METADATA_EDITOR_VIEW_TYPE);
+    }),
   );
 }

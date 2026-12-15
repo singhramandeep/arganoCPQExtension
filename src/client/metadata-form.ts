@@ -9,6 +9,7 @@ import type { EditResult, MetadataFormMessage } from "../shared/meta-panel-model
 import type { ScriptTarget } from "../shared/pathing.ts";
 import { COMMANDS } from "../shared/quick-fixes.ts";
 import { fileExists, log, metaPathOf, replaceTextFile } from "./files.ts";
+import { readAiSummaryForTarget } from "./library-directory.ts";
 import { loadKnownCommerceAttributes, loadLibraries } from "./meta-context.ts";
 import { metadataErrorHtml, metadataFormHtml, metadataListsHtml, metadataMissingHtml } from "./webviews/metadata-html.ts";
 import type { MetadataView } from "./webviews/metadata-presenter.ts";
@@ -32,9 +33,10 @@ export async function buildMetadataView(target: ScriptTarget, webview: vscode.We
     loadLibraries(target),
   ]);
   const model = buildMetaPanelModel({ meta, kind: target.kind, source, knownAttributes, libraries });
+  const aiSummary = readAiSummaryForTarget(target);
   const fields = { name: meta.name, description: meta.description, returnType: meta.returnType, parameters: meta.parameters };
   return {
-    html: metadataFormHtml({ meta, kind: target.kind, model, nonce, cspSource }),
+    html: metadataFormHtml({ meta, kind: target.kind, model, aiSummary, nonce, cspSource }),
     update: { type: "update", lists: metadataListsHtml({ kind: target.kind, model }), fields },
   };
 }
@@ -45,7 +47,10 @@ async function editMeta(target: ScriptTarget, webview: vscode.Webview, change: (
   const { meta, errors } = parseMeta((await vscode.workspace.openTextDocument(vscode.Uri.file(metaPath))).getText());
   const result: EditResult = meta === null ? { error: errors[0] ?? "The metadata file is not valid." } : await change(meta);
   if ("error" in result) await webview.postMessage({ type: "error", message: result.error });
-  else await replaceTextFile(metaPath, serializeMeta(result.meta));
+  else {
+    await replaceTextFile(metaPath, serializeMeta(result.meta));
+    await webview.postMessage({ type: "saved" });
+  }
 }
 
 async function applyMessage(target: ScriptTarget, message: MetadataFormMessage, webview: vscode.Webview, output: vscode.OutputChannel): Promise<void> {

@@ -5,6 +5,7 @@ import {
   adminMetaUrl,
   adminMetaValidateUrl,
   basicAuthHeader,
+  commerceAttributeMenuItemsUrl,
   commerceAttributesUrl,
   dataTableFieldsUrl,
   dataTableRowCountUrl,
@@ -45,6 +46,13 @@ test("commerceAttributesUrl builds the v19 attributes endpoint with pagination",
   assert.equal(
     commerceAttributesUrl("https://site.bigmachines.com", "oraclecpqo", "transactionLine", 1000, 500),
     "https://site.bigmachines.com/rest/v19/commerceProcesses/oraclecpqo/documents/transactionLine/attributes?offset=1000&limit=500",
+  );
+});
+
+test("commerceAttributeMenuItemsUrl builds the v19 menuItems endpoint with pagination", () => {
+  assert.equal(
+    commerceAttributeMenuItemsUrl("https://site.bigmachines.com/", "oraclecpqo", "transaction", "status_t", 0, 1000),
+    "https://site.bigmachines.com/rest/v19/commerceProcesses/oraclecpqo/documents/transaction/attributes/status_t/menuItems?offset=0&limit=1000",
   );
 });
 

@@ -70,8 +70,9 @@ function knownChoices(list: EditableList, input: MetaPanelInput): Iterable<strin
     const self = `${input.kind}.${input.meta.variableName}`;
     return input.libraries.filter((name) => name !== self && (input.kind === "commerce" || name.startsWith("util.")));
   }
-  if (list === "subDocAttributes") return input.knownAttributes?.subDoc ?? [];
-  return [...(input.knownAttributes?.mainDoc ?? [])].filter((name) => !LINE_ONLY_ATTRIBUTES.has(name));
+  const system = input.knownAttributes?.system;
+  if (list === "subDocAttributes") return [...(input.knownAttributes?.subDoc ?? [])].filter((name) => !system?.has(name));
+  return [...(input.knownAttributes?.mainDoc ?? [])].filter((name) => !LINE_ONLY_ATTRIBUTES.has(name) && !system?.has(name));
 }
 
 export function buildMetaPanelModel(input: MetaPanelInput): MetaPanelModel {
@@ -82,9 +83,15 @@ export function buildMetaPanelModel(input: MetaPanelInput): MetaPanelModel {
     const choices = sortedUnique(knownChoices(list, input)).filter((name) => !listed.includes(name));
     return { list, entries, choices };
   });
-  const derived = syncDerivedFields(input.meta, parse(input.source).program);
+  const program = parse(input.source).program;
+  const derived = syncDerivedFields(input.meta, program);
   const derivedList: DerivedList = input.kind === "commerce" ? "systemAttributes" : "attributes";
-  const names = (input.kind === "commerce" ? derived.systemAttributes : derived.attributes) ?? [];
+  let names = (input.kind === "commerce" ? derived.systemAttributes : derived.attributes) ?? [];
+  if (input.kind === "commerce" && input.knownAttributes?.system !== undefined) {
+    const { bare, onLine } = attributeReads(program, input.meta.parameters);
+    const extra = [...bare, ...onLine].filter((n) => input.knownAttributes?.system?.has(n));
+    names = sortedUnique([...names, ...extra]);
+  }
   return { sections, derived: { list: derivedList, names }, attributesKnown: input.knownAttributes !== undefined };
 }
 

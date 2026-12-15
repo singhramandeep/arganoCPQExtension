@@ -84,6 +84,21 @@ test("composeAiRules includes or omits optional prompt-comment rules based on th
   assert.ok(!withoutPrompt.includes("Prompt rule."));
 });
 
+test("composeAiRules applies configured maxValidateRetries to the retry limit", () => {
+  const base = "Attempt at most **3** validate-and-fix retries (configured via `argano.bml.ai.maxValidateRetries`).";
+  const custom = composeAiRules(base, "", false, 5);
+  assert.ok(custom.includes("**5** validate-and-fix retries"));
+  const clamped = composeAiRules(base, "", false, 0);
+  assert.ok(clamped.includes("**1** validate-and-fix retries"));
+});
+
+test("instructions cap validate-and-fix retries and require asking the user to intervene", () => {
+  const rules = read("resources/ai/bml.instructions.md");
+  assert.match(rules, /at most \*\*3\*\* validate-and-fix retries/i);
+  assert.match(rules, /argano\.bml\.ai\.maxValidateRetries/);
+  assert.match(rules, /ask the user to intervene/i);
+});
+
 test("bundled AI files exist and INDEX.md matches every topics/*.md file", () => {
   assert.ok(existsSync(`${root}resources/ai/bml.instructions.md`));
   assert.ok(existsSync(`${root}resources/ai/bml-prompt-comment.instructions.md`));

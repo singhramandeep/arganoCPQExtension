@@ -25,8 +25,14 @@ function stripFrontmatter(markdown: string): string {
   return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "").trim();
 }
 
-export function composeAiRules(baseRules: string, promptRules: string, includePromptComment: boolean): string {
-  const base = stripFrontmatter(baseRules);
+export function composeAiRules(
+  baseRules: string,
+  promptRules: string,
+  includePromptComment: boolean,
+  maxValidateRetries = 3,
+): string {
+  const retries = Math.max(1, Math.floor(Number.isFinite(maxValidateRetries) ? maxValidateRetries : 3));
+  const base = stripFrontmatter(baseRules).replace(/\*\*\d+\*\* validate-and-fix retries/, `**${retries}** validate-and-fix retries`);
   if (!includePromptComment) return base;
   return `${base}\n\n${stripFrontmatter(promptRules)}`;
 }

@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.40",
+  "version": "0.1.41",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -89,7 +89,24 @@
         "extensions": [
           ".bml"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./resources/icons/bml-light.svg",
+          "dark": "./resources/icons/bml-dark.svg"
+        }
+      },
+      {
+        "id": "bml-meta",
+        "aliases": [
+          "BML Metadata"
+        ],
+        "filenamePatterns": [
+          "*-meta.json"
+        ],
+        "icon": {
+          "light": "./resources/icons/meta-light.svg",
+          "dark": "./resources/icons/meta-dark.svg"
+        }
       }
     ],
     "grammars": [
@@ -129,6 +146,12 @@
         "icon": "$(symbol-property)"
       },
       {
+        "command": "argano.bml.openMetadataUi",
+        "title": "Open Metadata UI",
+        "category": "BML",
+        "icon": "$(preview)"
+      },
+      {
         "command": "argano.bml.generateMetadata",
         "title": "Generate Metadata File",
         "category": "BML"
@@ -164,6 +187,17 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.fetchAttributeDetails",
+        "title": "Fetch Commerce Attribute Details",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.toggleAttributesSort",
+        "title": "Toggle Commerce Attributes Sort",
+        "category": "BML",
+        "icon": "$(sort-precedence)"
+      },
+      {
         "command": "argano.bml.fetchDataTables",
         "title": "Fetch Data Tables Metadata",
         "category": "BML"
@@ -171,6 +205,11 @@
       {
         "command": "argano.bml.openDataTable",
         "title": "Open Data Table",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.openTopic",
+        "title": "Open BML Topic",
         "category": "BML"
       },
       {
@@ -300,6 +339,10 @@
         {
           "id": "argano.bml.explorer",
           "name": "Explorer"
+        },
+        {
+          "id": "argano.bml.topics",
+          "name": "BML Topics"
         }
       ]
     },
@@ -334,7 +377,7 @@
           {
             "id": "firstScript",
             "title": "Create or validate a BML script",
-            "description": "Create a new library script or open an existing one and validate it on the CPQ server.\n[New Library](command:argano.bml.newLibrary)",
+            "description": "Create a new library script or open an existing one and validate it on the CPQ server. Shortcuts on .bml files: Ctrl+Alt+V (Validate), Ctrl+Alt+S (Save), Ctrl+Alt+D (Deploy).\n[New Library](command:argano.bml.newLibrary)",
             "media": {
               "markdown": "resources/walkthrough/03-first-script.md"
             }
@@ -354,6 +397,13 @@
           "command": "argano.bml.refreshExplorer",
           "when": "view == argano.bml.explorer",
           "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "argano.bml.toggleAttributesSort",
+          "when": "view == argano.bml.explorer && viewItem == commerceAttributesGroup",
+          "group": "inline"
         }
       ],
       "explorer/context": [
@@ -437,6 +487,11 @@
           "command": "argano.bml.editMetadata",
           "when": "editorLangId == bml",
           "group": "navigation@4"
+        },
+        {
+          "command": "argano.bml.openMetadataUi",
+          "when": "resourceFilename =~ /-meta\\.json$/",
+          "group": "navigation@1"
         }
       ],
       "commandPalette": [
@@ -461,6 +516,14 @@
           "when": "false"
         },
         {
+          "command": "argano.bml.fetchAttributeDetails",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.toggleAttributesSort",
+          "when": "false"
+        },
+        {
           "command": "argano.bml.fetchDataTables",
           "when": "false"
         },
@@ -470,6 +533,14 @@
         },
         {
           "command": "argano.bml.openDataTable",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.openMetadataUi",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.openTopic",
           "when": "false"
         },
         {
@@ -515,6 +586,18 @@
         "command": "argano.bml.validateOnServer",
         "key": "ctrl+alt+v",
         "mac": "cmd+alt+v",
+        "when": "editorLangId == bml"
+      },
+      {
+        "command": "argano.bml.saveToServer",
+        "key": "ctrl+alt+s",
+        "mac": "cmd+alt+s",
+        "when": "editorLangId == bml"
+      },
+      {
+        "command": "argano.bml.deployToServer",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+alt+d",
         "when": "editorLangId == bml"
       }
     ],
@@ -677,10 +760,22 @@
           "default": true,
           "description": "Instruct AI assistants to record the user's verbatim prompt with timestamps in a Prompt History header comment when creating or editing .bml files."
         },
+        "argano.bml.ai.maxValidateRetries": {
+          "type": "integer",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Maximum number of validate-and-fix retries AI assistants should attempt after generating or editing .bml files before stopping and asking the user to intervene."
+        },
         "argano.bml.publish.allowProd": {
           "type": "boolean",
           "default": false,
           "description": "Allow Save to CPQ Server and Deploy to CPQ Server on prod environments. Off by default; when on, each prod save or deploy asks for confirmation first."
+        },
+        "argano.bml.autoValidateOnChange": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically validate .bml files on non-prod CPQ environments when created or modified on disk (requires a stored password)."
         }
       }
     }

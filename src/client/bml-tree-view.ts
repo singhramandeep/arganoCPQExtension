@@ -4,24 +4,52 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import {
+  attributeMetadataStatus,
+  formatAttributeTooltip,
+  isMenuAttribute,
+  typeGroups,
+  usageTypeGroups,
+} from "../shared/attributes-explorer.ts";
+import type { AttributeMetadataStatus, AttributeSortMode } from "../shared/attributes-explorer.ts";
+import type { ParsedAttribute, ParsedMenuItem } from "../shared/attributes.ts";
+import {
   dataTablesExplorerChildren,
   dataTablesMetadataStatus,
 } from "../shared/data-tables-explorer.ts";
-import { environmentFolderName } from "../shared/environments.ts";
+import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 
 interface BmlTreeNode {
-  kind: "customer" | "environment" | "group" | "script" | "dataTable" | "notFetched" | "invalidDataTables";
+  kind:
+    | "customer"
+    | "environment"
+    | "group"
+    | "script"
+    | "dataTable"
+    | "notFetched"
+    | "invalidDataTables"
+    | "notFetchedAttributes"
+    | "invalidAttributes"
+    | "attributeProcess"
+    | "attributeLevel"
+    | "attributeUsageType"
+    | "attributeType"
+    | "attribute"
+    | "menuItem";
   label: string;
   description?: string;
+  tooltip?: string;
   path?: string;
   customerName?: string;
   environmentName?: string;
   envPath?: string;
-  groupKind?: "util" | "commerce" | "dataTables";
+  groupKind?: "util" | "commerce" | "dataTables" | "commerceAttributes";
   tableName?: string;
+  processVarName?: string;
+  attributes?: ParsedAttribute[];
+  menuItems?: ParsedMenuItem[];
 }
 
 function listBmlScripts(dir: string): { label: string; path: string }[] {
@@ -72,10 +100,66 @@ function fetchDataTablesCommandArgs(
     : { title: "Fetch Data Tables Metadata", command: "argano.bml.fetchDataTables", arguments: [selected] };
 }
 
+function loadAttributesStatus(envPath: string, processVarName: string, output: vscode.OutputChannel): AttributeMetadataStatus {
+  const path = join(envPath, "metadata", environmentFolderName(processVarName), "attributes.json");
+  if (!existsSync(path)) return attributeMetadataStatus(null);
+  try {
+    return attributeMetadataStatus(readFileSync(path, "utf8"));
+  } catch (error) {
+    log(output, `Could not read ${path}`, error);
+    return attributeMetadataStatus("{");
+  }
+}
+
+function fetchAttributesCommandArgs(
+  service: EnvironmentService,
+  customerName: string | undefined,
+  environmentName: string | undefined,
+) {
+  if (customerName === undefined || environmentName === undefined) return undefined;
+  const selected = service.findEnvironment(customerName, environmentName);
+  return selected === null
+    ? undefined
+    : { title: "Fetch Commerce Attributes", command: "argano.bml.fetchCommerceAttributes", arguments: [selected] };
+}
+
+function attributeProcessChildren(
+  status: AttributeMetadataStatus,
+  customerName: string | undefined,
+  environmentName: string | undefined,
+  envPath: string,
+): BmlTreeNode[] {
+  if (status.status === "missing") {
+    return [{
+      kind: "notFetchedAttributes",
+      label: "Not fetched",
+      description: "Fetch commerce attributes metadata",
+      customerName,
+      environmentName,
+      envPath,
+    }];
+  }
+  if (status.status === "invalid") {
+    return [{
+      kind: "invalidAttributes",
+      label: "Invalid metadata",
+      description: "Re-fetch commerce attributes metadata",
+      customerName,
+      environmentName,
+      envPath,
+    }];
+  }
+  return [
+    { kind: "attributeLevel", label: "Transaction", description: String(status.file.transaction.length), attributes: status.file.transaction },
+    { kind: "attributeLevel", label: "Transaction Line", description: String(status.file.transactionLine.length), attributes: status.file.transactionLine },
+  ];
+}
+
 export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode> {
   private readonly emitter = new vscode.EventEmitter<BmlTreeNode | undefined>();
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
+  private attributesSortMode: AttributeSortMode = "name";
   readonly onDidChangeTreeData = this.emitter.event;
 
   constructor(service: EnvironmentService, output: vscode.OutputChannel) {
@@ -87,21 +171,38 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     this.emitter.fire(undefined);
   }
 
+  toggleAttributesSort(): void {
+    this.attributesSortMode = this.attributesSortMode === "name" ? "dateModified" : "name";
+    this.refresh();
+  }
+
   getTreeItem(node: BmlTreeNode): vscode.TreeItem {
+    const expandableAttribute = node.kind === "attribute" && node.menuItems !== undefined && node.menuItems.length > 0;
     const leaf =
       node.kind === "script" ||
       node.kind === "dataTable" ||
       node.kind === "notFetched" ||
-      node.kind === "invalidDataTables";
+      node.kind === "invalidDataTables" ||
+      node.kind === "notFetchedAttributes" ||
+      node.kind === "invalidAttributes" ||
+      node.kind === "menuItem" ||
+      (node.kind === "attribute" && !expandableAttribute);
     const item = new vscode.TreeItem(
       node.label,
       leaf ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Collapsed,
     );
     item.description = node.description;
+    if (node.tooltip !== undefined) item.tooltip = node.tooltip;
     if (node.kind === "customer") item.iconPath = new vscode.ThemeIcon("organization");
     else if (node.kind === "environment") item.iconPath = new vscode.ThemeIcon("server-environment");
     else if (node.kind === "group") {
-      item.iconPath = new vscode.ThemeIcon(node.groupKind === "dataTables" ? "table" : "folder-library");
+      const icon = node.groupKind === "dataTables"
+        ? "table"
+        : node.groupKind === "commerceAttributes"
+          ? "symbol-property"
+          : "folder-library";
+      item.iconPath = new vscode.ThemeIcon(icon);
+      if (node.groupKind === "commerceAttributes") item.contextValue = "commerceAttributesGroup";
     } else if (node.kind === "script" && node.path !== undefined) {
       item.iconPath = new vscode.ThemeIcon("file-code");
       item.resourceUri = vscode.Uri.file(node.path);
@@ -118,6 +219,19 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     } else if (node.kind === "notFetched" || node.kind === "invalidDataTables") {
       item.iconPath = new vscode.ThemeIcon(node.kind === "invalidDataTables" ? "warning" : "cloud-download");
       item.command = fetchDataTablesCommandArgs(this.service, node.customerName, node.environmentName);
+    } else if (node.kind === "notFetchedAttributes" || node.kind === "invalidAttributes") {
+      item.iconPath = new vscode.ThemeIcon(node.kind === "invalidAttributes" ? "warning" : "cloud-download");
+      item.command = fetchAttributesCommandArgs(this.service, node.customerName, node.environmentName);
+    } else if (node.kind === "attributeProcess" || node.kind === "attributeLevel") {
+      item.iconPath = new vscode.ThemeIcon("symbol-namespace");
+    } else if (node.kind === "attributeUsageType") {
+      item.iconPath = new vscode.ThemeIcon("symbol-class");
+    } else if (node.kind === "attributeType") {
+      item.iconPath = new vscode.ThemeIcon("symbol-type-parameter");
+    } else if (node.kind === "attribute") {
+      item.iconPath = new vscode.ThemeIcon(expandableAttribute ? "symbol-enum" : "symbol-field");
+    } else if (node.kind === "menuItem") {
+      item.iconPath = new vscode.ThemeIcon("symbol-enum-member");
     }
     return item;
   }
@@ -170,6 +284,15 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
           environmentName: element.environmentName,
           groupKind: "dataTables",
         },
+        {
+          kind: "group",
+          label: "Commerce Attributes",
+          description: this.attributesSortMode === "dateModified" ? "by Date Modified" : undefined,
+          envPath: element.envPath,
+          customerName: element.customerName,
+          environmentName: element.environmentName,
+          groupKind: "commerceAttributes",
+        },
       ];
     }
     if (element.kind === "group" && element.envPath !== undefined) {
@@ -221,7 +344,65 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
           };
         });
       }
+      if (element.groupKind === "commerceAttributes") {
+        return this.commerceAttributesChildren(element);
+      }
+    }
+    if (element.kind === "attributeProcess" && element.envPath !== undefined && element.processVarName !== undefined) {
+      const status = loadAttributesStatus(element.envPath, element.processVarName, this.output);
+      return attributeProcessChildren(status, element.customerName, element.environmentName, element.envPath);
+    }
+    if (element.kind === "attributeLevel" && element.attributes !== undefined) {
+      return usageTypeGroups(element.attributes).map((g) => ({
+        kind: "attributeUsageType" as const,
+        label: g.usageType,
+        description: String(g.attributes.length),
+        attributes: g.attributes,
+      }));
+    }
+    if (element.kind === "attributeUsageType" && element.attributes !== undefined) {
+      return typeGroups(element.attributes, this.attributesSortMode).map((g) => ({
+        kind: "attributeType" as const,
+        label: g.type,
+        description: String(g.attributes.length),
+        attributes: g.attributes,
+      }));
+    }
+    if (element.kind === "attributeType" && element.attributes !== undefined) {
+      return element.attributes.map((attr) => ({
+        kind: "attribute" as const,
+        label: attr.variableName,
+        description: attr.label !== "" ? attr.label : undefined,
+        tooltip: formatAttributeTooltip(attr),
+        menuItems: isMenuAttribute(attr) ? attr.menuItems : undefined,
+      }));
+    }
+    if (element.kind === "attribute" && element.menuItems !== undefined) {
+      return element.menuItems.map((m) => ({
+        kind: "menuItem" as const,
+        label: m.displayText,
+        description: m.value !== m.displayText ? m.value : undefined,
+      }));
     }
     return [];
+  }
+
+  private commerceAttributesChildren(element: BmlTreeNode): BmlTreeNode[] {
+    if (element.envPath === undefined || element.customerName === undefined || element.environmentName === undefined) return [];
+    const selected = this.service.findEnvironment(element.customerName, element.environmentName);
+    if (selected === null) return [];
+    const processes = commerceProcessesOf(selected.environment);
+    if (processes.length === 1) {
+      const status = loadAttributesStatus(element.envPath, processes[0].processVarName, this.output);
+      return attributeProcessChildren(status, element.customerName, element.environmentName, element.envPath);
+    }
+    return processes.map((proc) => ({
+      kind: "attributeProcess" as const,
+      label: proc.processVarName,
+      processVarName: proc.processVarName,
+      customerName: element.customerName,
+      environmentName: element.environmentName,
+      envPath: element.envPath,
+    }));
   }
 }

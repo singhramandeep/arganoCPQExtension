@@ -44,3 +44,22 @@ export function parseValidationLog(logText: string): ValidationResult {
   }
   return { valid: errors.length === 0, errors, raw: logText };
 }
+
+/** Formats a clean, human-readable summary for the Output channel, followed by the raw log. */
+export function formatValidationSummary(scriptName: string, envLabel: string, result: ValidationResult): string {
+  if (result.valid) {
+    return `✅ ${scriptName} — No errors (validated on ${envLabel})`;
+  }
+  const lines = [`❌ ${scriptName} — ${result.errors.length} error(s) on ${envLabel}:`];
+  result.errors.forEach((err, idx) => {
+    const cleaned = err.line !== null
+      ? err.message.replace(/^error\s*:\s*/i, "").replace(new RegExp(`^line\\s+${err.line}\\s*:\\s*`, "i"), "")
+      : err.message;
+    const prefix = err.line !== null ? `Line ${err.line}: ` : "";
+    lines.push(`  ${idx + 1}. ${prefix}${cleaned}`);
+  });
+  if (result.raw.trim() !== "") {
+    lines.push("--- Raw server log ---", result.raw.trim());
+  }
+  return lines.join("\n");
+}

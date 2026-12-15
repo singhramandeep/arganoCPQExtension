@@ -10,7 +10,7 @@ const manifest = JSON.parse(read("package.json"));
 
 test("every Manage Environments action maps to a contributed command", () => {
   const contributed = new Set(manifest.contributes.commands.map((c: { command: string }) => c.command));
-  assert.deepEqual(Object.keys(ENVIRONMENT_ACTION_COMMANDS).sort(), ["analyzeCode", "downloadEnvironment", "fetchAttributes", "fetchDataTables"]);
+  assert.deepEqual(Object.keys(ENVIRONMENT_ACTION_COMMANDS).sort(), ["analyzeCode", "downloadEnvironment", "fetchAttributeDetails", "fetchAttributes", "fetchDataTables"]);
   for (const command of Object.values(ENVIRONMENT_ACTION_COMMANDS)) assert.ok(contributed.has(command), `${command} is not contributed`);
 });
 
@@ -25,6 +25,7 @@ test("the environments panel runs actions through commands instead of calling th
 test("the registered commands accept a preselected environment and download keeps the validation tracker", () => {
   const extension = read("src/client/extension.ts");
   assert.match(extension, /"argano\.bml\.downloadEnvironment",\s*\(preselected\?: SelectedEnvironment\) => downloadEnvironmentCode\(environments, output, preselected, validationTracker\)/);
-  assert.match(extension, /"argano\.bml\.fetchCommerceAttributes",\s*\(preselected\?: SelectedEnvironment\) =>/);
+  assert.match(extension, /"argano\.bml\.fetchCommerceAttributes",\s*(?:async\s+)?\(preselected\?: SelectedEnvironment\) =>/);
+  assert.match(extension, /"argano\.bml\.fetchAttributeDetails",\s*(?:async\s+)?\(preselected\?: SelectedEnvironment\) =>/);
   assert.match(extension, /"argano\.bml\.analyzeCode",\s*\(preselected\?: SelectedEnvironment\) =>/);
 });

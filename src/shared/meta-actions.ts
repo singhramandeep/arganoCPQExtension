@@ -2,6 +2,7 @@
 
 import { assignedNames, readIdentifiers, walk } from "./analysis.ts";
 import type { Program } from "./ast.ts";
+import type { ProcessAttributesFile } from "./attributes.ts";
 import { createMetaTemplate, metaFromHeader, parseMeta, serializeMeta, suggestParameters, syncDerivedFields } from "./meta.ts";
 import type { MetaParameter, ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
@@ -10,6 +11,37 @@ import type { ScriptKind } from "./pathing.ts";
 export interface KnownCommerceAttributes {
   mainDoc: ReadonlySet<string>;
   subDoc: ReadonlySet<string>;
+  system?: ReadonlySet<string>;
+}
+
+function isSystemUsage(usageType: string | null | undefined): boolean {
+  return (usageType ?? "").trim().toLowerCase() === "system";
+}
+
+/** Splits an attributes.json payload into mainDoc, subDoc, and system sets based on usageType. */
+export function knownCommerceAttributesFrom(
+  file: Pick<ProcessAttributesFile, "transaction" | "transactionLine">,
+): KnownCommerceAttributes {
+  const mainDoc = new Set<string>();
+  const subDoc = new Set<string>();
+  const system = new Set<string>();
+  for (const attr of file.transaction) {
+    if (isSystemUsage(attr.usageType)) {
+      if (!LINE_ONLY_ATTRIBUTES.has(attr.variableName)) system.add(attr.variableName);
+    } else {
+      mainDoc.add(attr.variableName);
+    }
+  }
+  for (const attr of file.transactionLine) {
+    if (LINE_ONLY_ATTRIBUTES.has(attr.variableName)) {
+      subDoc.add(attr.variableName);
+    } else if (isSystemUsage(attr.usageType)) {
+      system.add(attr.variableName);
+    } else {
+      subDoc.add(attr.variableName);
+    }
+  }
+  return { mainDoc, subDoc, system };
 }
 
 export interface BuildMetadataInput {
@@ -41,16 +73,22 @@ export function attributeReads(program: Program, parameters: readonly MetaParame
   return { bare, onLine };
 }
 
-/** A bare name is a header attribute and `<loopVar>.name` a line attribute; attributes.json decides only when the name is in both lists. */
+/** A bare name is a header attribute and `<loopVar>.name` a line attribute; usageType "System" attributes go to systemAttributes. */
 function collectCommerceAttributeNames(
   program: Program,
   parameters: readonly MetaParameter[],
   knownAttributes?: KnownCommerceAttributes,
-): { mainDoc: string[]; subDoc: string[] } {
+): { mainDoc: string[]; subDoc: string[]; system: string[] } {
   const { bare, onLine } = attributeReads(program, parameters);
   const mainDoc = new Set<string>();
   const subDoc = new Set<string>();
+  const system = new Set<string>();
+  const knownSystem = knownAttributes?.system;
   const place = (name: string, preferred: ReadonlySet<string>, other: ReadonlySet<string>, preferredOut: Set<string>, otherOut: Set<string>): void => {
+    if (knownSystem?.has(name)) {
+      system.add(name);
+      return;
+    }
     if (preferred.has(name)) preferredOut.add(name);
     else if (other.has(name)) otherOut.add(name);
   };
@@ -64,7 +102,7 @@ function collectCommerceAttributeNames(
     }
     for (const name of onLine) if (LINE_ONLY_ATTRIBUTES.has(name)) subDoc.add(name);
   }
-  return { mainDoc: [...mainDoc], subDoc: [...subDoc] };
+  return { mainDoc: [...mainDoc], subDoc: [...subDoc], system: [...system] };
 }
 
 /** Metadata for a script that has none: header first, then what the code reveals, then defaults. */
@@ -80,6 +118,7 @@ export function buildMetadata(input: BuildMetadataInput): ScriptMeta {
       ...derived,
       mainDocAttributes: union(derived.mainDocAttributes, attrs.mainDoc),
       subDocAttributes: union(derived.subDocAttributes, attrs.subDoc),
+      systemAttributes: union(derived.systemAttributes, attrs.system).sort(),
     });
   }
   return derived;
@@ -129,6 +168,7 @@ export function syncMetaText(metaText: string, source: string, knownAttributes?:
     const attrs = collectCommerceAttributeNames(program, meta.parameters, knownAttributes);
     if (attrs.mainDoc.length > 0) merged.mainDocAttributes = union(meta.mainDocAttributes, attrs.mainDoc);
     if (attrs.subDoc.length > 0) merged.subDocAttributes = union(meta.subDocAttributes, attrs.subDoc);
+    if (attrs.system.length > 0) merged.systemAttributes = union(merged.systemAttributes, attrs.system).sort();
   }
   const result = serializeMeta(withoutLineOnlyOnHeader(merged));
   return result === serializeMeta(meta) ? null : result;

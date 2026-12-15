@@ -9,6 +9,7 @@ import type { ProcessAttributesFile } from "../../shared/attributes.ts";
 import { commerceProcessesOf, environmentFolderName } from "../../shared/environments.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
+import { generateLibraryDirectory } from "../library-directory.ts";
 import { pickEnvironment } from "./download.ts";
 import type { SelectedEnvironment } from "./download.ts";
 
@@ -78,12 +79,14 @@ export async function analyzeCodeCommand(
       summaries.push(`${proc.processVarName} (${result.header.length} header, ${result.line.length} line)`);
     }
 
-    if (summaries.length === 0) {
+    const libCount = await generateLibraryDirectory(envRoot, label, output);
+    if (summaries.length === 0 && libCount === 0) {
       void vscode.window.showWarningMessage(`No attributes.json found for ${label}. Run 'BML: Fetch Commerce Attributes' first.`);
       return;
     }
-    log(output, `Analyzed ${scripts.length} scripts in ${label}: ${summaries.join(", ")}`);
-    void vscode.window.showInformationMessage(`Analyzed ${scripts.length} scripts in ${label}: ${summaries.join(", ")}.`);
+    const extra = libCount > 0 ? `, ${libCount} libraries indexed` : "";
+    log(output, `Analyzed ${scripts.length} scripts in ${label}: ${summaries.join(", ")}${extra}`);
+    void vscode.window.showInformationMessage(`Analyzed ${scripts.length} scripts in ${label}${summaries.length > 0 ? `: ${summaries.join(", ")}` : ""}${extra}.`);
   } catch (error) {
     log(output, `Analyze code for ${label} failed`, error);
     void vscode.window.showErrorMessage(`Analyze code failed: ${error instanceof Error ? error.message : String(error)}`);

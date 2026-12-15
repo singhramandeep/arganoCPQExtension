@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpqRelativePath, parseValidationLog } from "../../src/shared/validate.ts";
+import { cpqRelativePath, formatValidationSummary, parseValidationLog } from "../../src/shared/validate.ts";
 
 test("cpqRelativePath extracts paths starting from developerTools or commerceAndDocuments", () => {
   assert.equal(
@@ -32,4 +32,24 @@ test("parseValidationLog ignores zero-error summary lines", () => {
   );
   assert.equal(summary.valid, true);
   assert.equal(summary.errors.length, 0);
+});
+
+test("formatValidationSummary renders a clean pass message and a numbered error list on fail", () => {
+  const pass = formatValidationSummary("calc.bml", "Acme / DEV", { valid: true, errors: [], raw: "OK" });
+  assert.match(pass, /calc\.bml/);
+  assert.match(pass, /No errors/);
+  assert.match(pass, /Acme \/ DEV/);
+
+  const fail = formatValidationSummary("calc.bml", "Acme / DEV", {
+    valid: false,
+    errors: [
+      { line: 12, message: "Error : Line 12: Undefined variable foo" },
+      { line: null, message: "Error : Validation failed" },
+    ],
+    raw: "raw log",
+  });
+  assert.match(fail, /2 error\(s\)/);
+  assert.match(fail, /1\. Line 12: Undefined variable foo/);
+  assert.match(fail, /2\. Error : Validation failed/);
+  assert.match(fail, /raw log/);
 });

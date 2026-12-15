@@ -9,11 +9,12 @@ import { BmlTreeDataProvider } from "./bml-tree-view.ts";
 import { registerMetadataEditor } from "./metadata-editor.ts";
 import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerOnboarding } from "./onboarding.ts";
+import { registerTopicsBrowser } from "./topics-tree-view.ts";
 import { analyzeCodeCommand } from "./commands/analyze-code.ts";
 import { commentAllPrintsCommand, registerCodeActionCommands } from "./commands/code-actions.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
-import { fetchCommerceAttributesCommand } from "./commands/fetch-attributes.ts";
+import { fetchCommerceAttributeDetailsCommand, fetchCommerceAttributesCommand } from "./commands/fetch-attributes.ts";
 import { fetchDataTablesCommand } from "./commands/fetch-data-tables.ts";
 import { moveToCpqLibraryCommand } from "./commands/move-library.ts";
 import { openDataTableCommand } from "./commands/open-data-table.ts";
@@ -24,7 +25,7 @@ import { newLibrary } from "./commands/new-library.ts";
 import { prePublishCheckCommand } from "./commands/pre-publish.ts";
 import { insertExample, searchDocs } from "./commands/resources.ts";
 import { publishBmlCommand } from "./commands/publish.ts";
-import { SHOW_VALIDATION_OUTPUT_CMD, validateAllDirtyCommand, validateBmlCommand, ValidationStatusBar } from "./commands/validate.ts";
+import { SHOW_VALIDATION_OUTPUT_CMD, autoValidateBmlFile, registerServerActionButtons, validateAllDirtyCommand, validateBmlCommand, ValidationStatusBar } from "./commands/validate.ts";
 import type { SelectedEnvironment } from "./commands/download.ts";
 import { EnvironmentService, registerEnvironmentStatusBar } from "./environment-service.ts";
 import { registerLanguageStatus } from "./language-status-item.ts";
@@ -74,6 +75,24 @@ export function activate(context: vscode.ExtensionContext): void {
   registerMetadataPanel(context, output);
   registerOnboarding(context, environments, output);
   registerBmlTasks(context, output);
+  registerTopicsBrowser(context, resources, output);
+  registerServerActionButtons(context);
+  const autoValidateTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const scheduleAutoValidate = (uri: vscode.Uri): void => {
+    const key = uri.fsPath;
+    const prev = autoValidateTimers.get(key);
+    if (prev !== undefined) clearTimeout(prev);
+    autoValidateTimers.set(key, setTimeout(() => {
+      autoValidateTimers.delete(key);
+      void autoValidateBmlFile(serverDeps, uri);
+    }, 1500));
+  };
+  const bmlWatcher = vscode.workspace.createFileSystemWatcher("**/*.bml");
+  context.subscriptions.push(
+    bmlWatcher,
+    bmlWatcher.onDidCreate(scheduleAutoValidate),
+    bmlWatcher.onDidChange(scheduleAutoValidate),
+  );
   void checkBmlAssociations(output);
   const treeProvider = new BmlTreeDataProvider(environments, output);
   context.subscriptions.push(
@@ -99,7 +118,15 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.newLibrary", () => newLibrary(environments, output)),
     vscode.commands.registerCommand("argano.bml.manageEnvironments", () => manageEnvironments(context, environments, output)),
     vscode.commands.registerCommand("argano.bml.downloadEnvironment", (preselected?: SelectedEnvironment) => downloadEnvironmentCode(environments, output, preselected, validationTracker)),
-    vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", (preselected?: SelectedEnvironment) => fetchCommerceAttributesCommand(environments, output, preselected)),
+    vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", async (preselected?: SelectedEnvironment) => {
+      await fetchCommerceAttributesCommand(environments, output, preselected);
+      treeProvider.refresh();
+    }),
+    vscode.commands.registerCommand("argano.bml.fetchAttributeDetails", async (preselected?: SelectedEnvironment) => {
+      await fetchCommerceAttributeDetailsCommand(environments, output, preselected);
+      treeProvider.refresh();
+    }),
+    vscode.commands.registerCommand("argano.bml.toggleAttributesSort", () => treeProvider.toggleAttributesSort()),
     vscode.commands.registerCommand("argano.bml.fetchDataTables", async (preselected?: SelectedEnvironment) => {
       await fetchDataTablesCommand(environments, output, preselected);
       treeProvider.refresh();

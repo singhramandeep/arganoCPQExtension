@@ -9,6 +9,7 @@ import { extractZip } from "../../shared/zip.ts";
 import { downloadAdminMeta } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf, writeTextFile } from "../files.ts";
+import { generateLibraryDirectory } from "../library-directory.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
 
 export interface SelectedEnvironment {
@@ -121,6 +122,7 @@ export async function downloadEnvironmentCode(
       },
     );
     log(output, `Downloaded ${count} files from ${label} into ${root}`);
+    await generateLibraryDirectory(root, label, output);
     void vscode.window.showInformationMessage(`Downloaded ${count} files from ${label} into ${root}.`);
   } catch (error) {
     log(output, `Download from ${label} failed`, error);

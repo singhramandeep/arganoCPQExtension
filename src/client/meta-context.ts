@@ -3,6 +3,7 @@
 import { join } from "node:path";
 import * as vscode from "vscode";
 import type { ProcessAttributesFile } from "../shared/attributes.ts";
+import { knownCommerceAttributesFrom } from "../shared/meta-actions.ts";
 import type { KnownCommerceAttributes } from "../shared/meta-actions.ts";
 import { availableLibraries } from "../shared/meta-panel-model.ts";
 import { environmentRoot } from "../shared/pathing.ts";
@@ -21,10 +22,7 @@ export async function loadKnownCommerceAttributes(
   try {
     const parsed = JSON.parse(raw) as Partial<ProcessAttributesFile>;
     if (!Array.isArray(parsed.transaction) || !Array.isArray(parsed.transactionLine)) return undefined;
-    return {
-      mainDoc: new Set(parsed.transaction.map((a) => a.variableName)),
-      subDoc: new Set(parsed.transactionLine.map((a) => a.variableName)),
-    };
+    return knownCommerceAttributesFrom({ transaction: parsed.transaction, transactionLine: parsed.transactionLine });
   } catch (error) {
     log(output, `Could not parse ${attributesPath}`, error);
     return undefined;

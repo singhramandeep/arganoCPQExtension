@@ -10,6 +10,7 @@ export interface MetadataFormInput {
   meta: ScriptMeta;
   kind: ScriptKind;
   model: MetaPanelModel;
+  aiSummary?: string | null;
   nonce: string;
   cspSource: string;
 }
@@ -33,11 +34,17 @@ function parameterRow(name: string, type: string): string {
   return `<div class="row param"><input class="p-name" value="${escapeHtml(name)}" placeholder="name"><select class="p-type">${typeOptions(type)}</select><button type="button" class="secondary" data-action="remove-param">Remove</button></div>`;
 }
 
-function fieldsHtml(meta: ScriptMeta): string {
+function aiSummaryHtml(aiSummary: string | null | undefined): string {
+  if (!aiSummary) return "";
+  return `<div class="ai-summary"><p class="hint"><strong>AI Summary</strong> (from <code>library-directory.md</code>): <span id="ai-summary-text">${escapeHtml(aiSummary)}</span> <button type="button" class="secondary" data-action="copy-ai-description">Copy to Description</button></p></div>`;
+}
+
+function fieldsHtml(meta: ScriptMeta, aiSummary?: string | null): string {
   return `<div id="fields">
 <label for="name">Display name</label><input id="name" value="${escapeHtml(meta.name)}">
 <label for="variableName">Variable name</label><input id="variableName" value="${escapeHtml(meta.variableName)}" readonly>
 <label for="description">Description</label><textarea id="description">${escapeHtml(meta.description)}</textarea>
+${aiSummaryHtml(aiSummary)}
 <label for="returnType">Return type</label><select id="returnType">${typeOptions(meta.returnType)}</select>
 <h2>Parameters</h2><div id="params">${meta.parameters.map((p) => parameterRow(p.name, p.type)).join("")}</div>
 <template id="param-template">${parameterRow("", "String")}</template>
@@ -105,6 +112,7 @@ const applyUpdate = (data) => {
 };
 window.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'error') { pendingAdd = null; status(e.data.message); }
+  if (e.data && e.data.type === 'saved') { status('Saved.'); }
   if (e.data && e.data.type === 'update') applyUpdate(e.data);
 });
 `;
@@ -127,16 +135,18 @@ document.addEventListener('click', (e) => {
   if (action === 'remove') post({ type: 'remove', list, name });
   if (action === 'add-param') el('params').appendChild(el('param-template').content.cloneNode(true));
   if (action === 'remove-param') { button.closest('.param').remove(); post({ type: 'setFields', fields: { parameters: params() } }); }
+  if (action === 'save') post({ type: 'setFields', fields: { name: el('name').value, description: el('description').value, returnType: el('returnType').value, parameters: params() } });
+  if (action === 'copy-ai-description') { const t = el('ai-summary-text')?.textContent ?? ''; if (t) { el('description').value = t; post({ type: 'setFields', fields: { description: t } }); } }
   if (action === 'open-text') post({ type: 'openText' });
 });
 ${UPDATE_SCRIPT}`;
 
 export function metadataFormHtml(input: MetadataFormInput): string {
-  const { meta, kind, model } = input;
+  const { meta, kind, model, aiSummary } = input;
   const body = `<h1>Metadata: ${escapeHtml(meta.variableName)}</h1>
-<p class="hint">${kind === "util" ? "Util" : "Commerce"} library. Changes are saved as you make them. <button type="button" class="secondary" data-action="open-text">Open as JSON</button></p>
+<p class="hint">${kind === "util" ? "Util" : "Commerce"} library. Changes are saved as you make them. <button type="button" data-action="save">Save / Update</button> <button type="button" class="secondary" data-action="open-text">Edit Raw JSON</button></p>
 <p id="status" class="error" role="status"></p>
-${fieldsHtml(meta)}
+${fieldsHtml(meta, aiSummary)}
 <div id="lists">${metadataListsHtml({ kind, model })}</div>`;
   return page({ title: `Metadata: ${meta.variableName}`, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
 }

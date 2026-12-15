@@ -3,6 +3,15 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.41 (2026-12-15)
+
+- **Commerce Attributes Explorer**: added a Commerce Attributes node under each environment (Transaction / Transaction Line -> usageType -> data type -> attributes, with Menu items as children), an inline Date Modified sort toggle, and **Fetch attribute details** in Manage Customer Environments.
+- **System attribute classification & metadata editor**: `usageType === "System"` attributes are now classified under `systemAttributes`, AI rules respect attribute `type` for `atoi()`/`atof()`/`string()`, and the Metadata editor adds a **Save / Update** button and **Edit Raw JSON** / **Open Metadata UI** toggle.
+- **BML Topics sidebar**: added a read-only **BML Topics** view (`argano.bml.topics`) that opens bundled offline topic guides as read-only Markdown previews.
+- **Auto-validate, shortcuts & status-bar actions**: added automatic validation on `.bml` create/change for non-prod environments (`argano.bml.autoValidateOnChange`, default on), clean pass/fail validation summaries with automatic Output reveal, `Ctrl+Alt+V` / `S` / `D` (`Cmd` on macOS) shortcuts, prominent Validate / Save / Deploy status-bar buttons, and configurable AI validate-and-fix retry limit (`argano.bml.ai.maxValidateRetries`, default `3`).
+- **Library Directory**: **Download code** and **Analyze code** now generate `<customer>/<environment>/metadata/library-directory.md` with signatures, 120–160 character AI summaries (via VS Code LM with static fallback), and calls/effects; the Metadata editor shows each script's AI summary beneath `Description` with a **Copy to Description** button.
+- **Install & Update Onboarding + Guided Setup**: opens a Welcome page on fresh install (linking to GitHub) and a **What's New** page on update; **Manage Customer Environments** now orders workflow buttons as **Step 1–6** and unlocks them progressively on first setup.
+
 ## 0.1.40 (2026-12-14)
 
 - **Metadata panel:** a library script's `-meta.json` now opens as a form beside the script whenever the script becomes the active editor. One panel follows the active script.

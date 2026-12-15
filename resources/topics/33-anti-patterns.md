@@ -12,6 +12,7 @@ Existing site code often works but carries habits that make it slow or fragile. 
 | bare `print` statements | `if (DEBUG) { }`, or remove |
 | large blocks of commented-out code | delete; one history line in the header |
 | `select *` | list the columns used |
+| `else if`, `&&`, `\|\|`, `!`, `!=`, `while` | `elif`, `and`, `or`, `not(...)`, `<>`, `for ... in` (`35-conditionals-and-loops.md`) |
 | `NOT isnull(x)` | `not(isnull(x))` |
 | copy-pasted blocks with one wrong variable (e.g. five attachment blocks all reading the second attachment) | array + loop, or a util |
 | one variable per item (`c1`…`c7` for status colours) | arrays and an index (`05-html-attributes.md`) |

@@ -3,6 +3,7 @@
 export const ENVIRONMENT_ACTION_COMMANDS = {
   downloadEnvironment: "argano.bml.downloadEnvironment",
   fetchAttributes: "argano.bml.fetchCommerceAttributes",
+  fetchAttributeDetails: "argano.bml.fetchAttributeDetails",
   fetchDataTables: "argano.bml.fetchDataTables",
   analyzeCode: "argano.bml.analyzeCode",
 } as const;

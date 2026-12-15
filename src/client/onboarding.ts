@@ -1,12 +1,18 @@
-// A dismissible, never-blocking setup prompt shown the first time a .bml file is active in a session.
+// Install / update Welcome & What's New webview plus dismissible setup prompt.
 
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import * as vscode from "vscode";
+import { classifyLaunch, extractChangelogSince } from "../shared/onboarding-release.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { nextOnboardingStep } from "./onboarding-steps.ts";
 import type { OnboardingState } from "./onboarding-steps.ts";
+import { welcomePageHtml } from "./webviews/welcome-html.ts";
 
 const DISMISSED_KEY = "argano.bml.onboardingDismissed";
+const LAST_VERSION_KEY = "argano.bml.lastSeenVersion";
+const REPO_URL = "https://github.com/singhramandeep/arganoCPQExtension";
 const NOT_NOW = "Not now";
 const NEVER = "Don't show again";
 
@@ -20,6 +26,36 @@ async function onboardingState(environments: EnvironmentService): Promise<Onboar
     hasDownload: await workspaceHas("**/.bmlenv.json"),
     hasAttributes: await workspaceHas("**/metadata/*/attributes.json"),
   };
+}
+
+function showWelcomePanel(
+  context: vscode.ExtensionContext,
+  mode: "install" | "update",
+  currentVersion: string,
+  lastSeenVersion: string,
+  output: vscode.OutputChannel,
+): void {
+  try {
+    const changelogPath = context.asAbsolutePath("CHANGELOG.md");
+    const changelog = existsSync(changelogPath) ? readFileSync(changelogPath, "utf8") : "";
+    const sections = mode === "update" ? extractChangelogSince(changelog, lastSeenVersion) : [];
+    const title = mode === "install" ? "Welcome to Argano BML" : `What's New in Argano BML v${currentVersion}`;
+    const panel = vscode.window.createWebviewPanel("argano.bml.welcome", title, vscode.ViewColumn.Active, { enableScripts: true });
+    panel.webview.html = welcomePageHtml({
+      mode,
+      currentVersion,
+      sections,
+      repoUrl: REPO_URL,
+      nonce: randomBytes(16).toString("hex"),
+      cspSource: panel.webview.cspSource,
+    });
+    panel.webview.onDidReceiveMessage((msg: { type?: string }) => {
+      if (msg?.type === "manageEnvironments") void vscode.commands.executeCommand("argano.bml.manageEnvironments");
+      if (msg?.type === "openRepo") void vscode.env.openExternal(vscode.Uri.parse(REPO_URL));
+    });
+  } catch (error) {
+    log(output, "Could not open Welcome / What's New panel", error);
+  }
 }
 
 /** Offers each missing step in turn; stops when a step is declined or leaves the state unchanged. */
@@ -41,6 +77,14 @@ export async function runOnboarding(context: vscode.ExtensionContext, environmen
 }
 
 export function registerOnboarding(context: vscode.ExtensionContext, environments: EnvironmentService, output: vscode.OutputChannel): void {
+  const currentVersion = String((context.extension.packageJSON as { version?: string }).version ?? "");
+  const lastSeenVersion = context.globalState.get<string>(LAST_VERSION_KEY);
+  const launch = currentVersion ? classifyLaunch(lastSeenVersion, currentVersion) : "none";
+  if (launch === "install" || launch === "update") {
+    void context.globalState.update(LAST_VERSION_KEY, currentVersion);
+    showWelcomePanel(context, launch, currentVersion, lastSeenVersion ?? "", output);
+  }
+
   let shown = false;
   const maybeShow = (editor: vscode.TextEditor | undefined): void => {
     if (shown || editor?.document.languageId !== "bml" || context.globalState.get<boolean>(DISMISSED_KEY, false)) return;
@@ -48,7 +92,10 @@ export function registerOnboarding(context: vscode.ExtensionContext, environment
     void runOnboarding(context, environments, output, false);
   };
   context.subscriptions.push(
-    vscode.commands.registerCommand("argano.bml.getStarted", () => runOnboarding(context, environments, output, true)),
+    vscode.commands.registerCommand("argano.bml.getStarted", () => {
+      showWelcomePanel(context, "install", currentVersion, "", output);
+      void runOnboarding(context, environments, output, true);
+    }),
     vscode.window.onDidChangeActiveTextEditor(maybeShow),
   );
   maybeShow(vscode.window.activeTextEditor);

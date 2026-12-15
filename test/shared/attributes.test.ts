@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildProcessAttributes, parseAttributeItem } from "../../src/shared/attributes.ts";
+import {
+  buildProcessAttributes,
+  parseAttributeItem,
+  parseMenuItem,
+  parseProcessAttributesJson,
+} from "../../src/shared/attributes.ts";
 
 test("parseAttributeItem keeps only the 7 requested fields and extracts displayValue for type and usageType", () => {
   const raw = {
@@ -48,4 +53,44 @@ test("buildProcessAttributes combines transaction and transactionLine attributes
   assert.equal(result.transactionLine.length, 1);
   assert.equal(result.transactionLine[0].variableName, "requestedQuantity_l");
   assert.equal(result.transactionLine[0].usageType, "System");
+});
+
+test("parseMenuItem extracts displayText and value from CPQ menu item responses", () => {
+  assert.deepEqual(parseMenuItem({ displayText: "Approved", value: "approved" }), {
+    displayText: "Approved",
+    value: "approved",
+  });
+  assert.deepEqual(parseMenuItem({ label: "Draft", variableName: "draft" }), {
+    displayText: "Draft",
+    value: "draft",
+  });
+  assert.equal(parseMenuItem(null), null);
+  assert.equal(parseMenuItem({}), null);
+});
+
+test("parseProcessAttributesJson parses valid attributes.json including menuItems and rejects invalid input", () => {
+  const json = JSON.stringify({
+    processVarName: "oraclecpqo",
+    transactionVarName: "transaction",
+    transactionLineVarName: "transactionLine",
+    transaction: [
+      {
+        label: "Status",
+        description: "Quote status",
+        userDefault: "draft",
+        variableName: "status_t",
+        type: "Menu",
+        usageType: "System",
+        dateModified: "2025-02-01",
+        menuItems: [{ displayText: "Draft", value: "draft" }],
+      },
+    ],
+    transactionLine: [],
+  });
+  const parsed = parseProcessAttributesJson(json);
+  assert.notEqual(parsed, null);
+  assert.equal(parsed?.transaction[0].menuItems?.length, 1);
+  assert.deepEqual(parsed?.transaction[0].menuItems?.[0], { displayText: "Draft", value: "draft" });
+  assert.equal(parseProcessAttributesJson("{bad"), null);
+  assert.equal(parseProcessAttributesJson(JSON.stringify({ transaction: [] })), null);
 });
