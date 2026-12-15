@@ -11,6 +11,36 @@ Language support for Oracle CPQ BML (BigMachines Language) in VS Code and Cursor
 - **Offline AI Knowledge & Library Directory**: Bundled BML rules, ~190 built-in function catalog, 35 topic guides, `common-variables.md`, and per-environment `library-directory.md` with concise AI summaries so AI assistants reuse existing libraries and validate with a configurable retry cap.
 - **Install & Update Onboarding**: Welcome page on fresh install and **What's New** release notes on every upgrade.
 
+## Screenshots
+
+**AI-assisted BML generation, metadata, and validation:** describe what you need in Chat to generate a Commerce library and its `-meta.json`, inspect it in the side-by-side Metadata panel, and validate it directly against CPQ.
+
+![AI chat generating a BML commerce library with side-by-side Metadata panel and CPQ validation output](resources/guide/images/ai-chat-generate.png)
+
+**Explorer:** customers, environments, Util and Commerce libraries, and Data Tables in the Argano CPQ activity bar.
+
+![Argano CPQ Explorer with Util Libraries, Commerce Libraries and Data Tables](resources/guide/images/explorer.png)
+
+**Completion:** `util.` lists the Util libraries of the same environment.
+
+![Completion list of util libraries after typing util.](resources/guide/images/completion.png)
+
+**Hover:** the signature and summary of a library call, taken from its metadata.
+
+![Hover showing util.helper(p: String): String](resources/guide/images/hover.png)
+
+**Diagnostics:** unresolved library calls and other problems in the Problems panel.
+
+![Problems panel reporting a missing util script](resources/guide/images/diagnostics.png)
+
+**Commerce attribute hover:** a header attribute with its process, label, usage and a link to add it to the script's metadata.
+
+![Hover on netPrice_t with an Add to mainDocAttributes link](resources/guide/images/attribute-hover.png)
+
+**Pre-Publish Check:** errors and warnings for a script in the Argano BML output channel before you deploy.
+
+![Pre-Publish Check output listing an error and two warnings](resources/guide/images/pre-publish-check.png)
+
 ## Quick Install
 
 1. Download `argano-oracle-cpq-bml-<version>.vsix` from the [Releases](https://github.com/singhramandeep/arganoCPQExtension/releases) page or your extension owner (requires VS Code 1.91+).
