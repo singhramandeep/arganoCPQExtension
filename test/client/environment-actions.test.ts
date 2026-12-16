@@ -22,10 +22,22 @@ test("the environments panel runs actions through commands instead of calling th
   assert.match(panel, /executeCommand\(ENVIRONMENT_ACTION_COMMANDS\[/);
 });
 
-test("the registered commands accept a preselected environment and download keeps the validation tracker", () => {
+test("the registered commands accept a preselected environment and resolve it against configured environments", () => {
   const extension = read("src/client/extension.ts");
-  assert.match(extension, /"argano\.bml\.downloadEnvironment",\s*\(preselected\?: SelectedEnvironment\) => downloadEnvironmentCode\(environments, output, preselected, validationTracker\)/);
-  assert.match(extension, /"argano\.bml\.fetchCommerceAttributes",\s*(?:async\s+)?\(preselected\?: SelectedEnvironment\) =>/);
-  assert.match(extension, /"argano\.bml\.fetchAttributeDetails",\s*(?:async\s+)?\(preselected\?: SelectedEnvironment\) =>/);
-  assert.match(extension, /"argano\.bml\.analyzeCode",\s*\(preselected\?: SelectedEnvironment\) =>/);
+  assert.match(extension, /"argano\.bml\.downloadEnvironment",\s*\(preselected\?: unknown\) => downloadEnvironmentCode\(environments, output, preselected, validationTracker\)/);
+  assert.match(extension, /"argano\.bml\.fetchCommerceAttributes",\s*(?:async\s+)?\(preselected\?: unknown\) =>/);
+  assert.match(extension, /"argano\.bml\.fetchAttributeDetails",\s*(?:async\s+)?\(preselected\?: unknown\) =>/);
+  assert.match(extension, /"argano\.bml\.fetchDataTables",\s*(?:async\s+)?\(preselected\?: unknown\) =>/);
+  assert.match(extension, /"argano\.bml\.analyzeCode",\s*\(preselected\?: unknown\) =>/);
+
+  for (const file of [
+    "src/client/commands/download.ts",
+    "src/client/commands/fetch-data-tables.ts",
+    "src/client/commands/fetch-attributes.ts",
+    "src/client/commands/analyze-code.ts",
+  ]) {
+    const src = read(file);
+    assert.ok(src.includes("resolveSelectedEnvironment("), `${file} must resolve preselected via resolveSelectedEnvironment`);
+    assert.ok(!src.includes("preselected ?? (await pickEnvironment"), `${file} must not trust preselected directly`);
+  }
 });

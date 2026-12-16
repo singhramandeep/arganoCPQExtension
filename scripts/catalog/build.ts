@@ -2,7 +2,7 @@
 // which is git-ignored) and writes resources/catalog.json.
 // Run with: node --use-system-ca scripts/catalog/build.ts
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeName, parseCategoryPage, parseIndexPage } from "./parse.ts";
 import type { CatalogEntry, IndexRow } from "./parse.ts";
@@ -13,9 +13,22 @@ const INDEX_PAGE = "BMLFunctionsList.htm";
 const here = dirname(fileURLToPath(import.meta.url));
 const cacheDir = join(here, "cache");
 const outFile = join(here, "..", "..", "resources", "catalog.json");
+const SAFE_PAGE_NAME = /^[A-Za-z0-9_.-]+\.htm$/i;
+
+export function safeCachePath(dir: string, page: string): string {
+  if (!SAFE_PAGE_NAME.test(page) || page.includes("..")) {
+    throw new Error(`Unsafe catalog page name: ${page}`);
+  }
+  const base = resolve(dir);
+  const target = resolve(base, page);
+  if (!target.startsWith(`${base}${sep}`)) {
+    throw new Error(`Catalog page escapes cache directory: ${page}`);
+  }
+  return target;
+}
 
 async function loadPage(page: string): Promise<string> {
-  const cached = join(cacheDir, page);
+  const cached = safeCachePath(cacheDir, page);
   if (existsSync(cached)) return readFileSync(cached, "utf8").replace(/^\uFEFF/, "");
   const response = await fetch(BASE_URL + page);
   if (!response.ok) throw new Error(`Failed to download ${page}: HTTP ${response.status}`);
@@ -115,7 +128,9 @@ async function main(): Promise<void> {
   if (missingDetail.length > 0) console.warn(`catalog: no detail block for: ${missingDetail.join(", ")}`);
 }
 
-main().catch((error) => {
-  console.error("catalog build failed:", error);
-  process.exitCode = 1;
-});
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error("catalog build failed:", error);
+    process.exitCode = 1;
+  });
+}

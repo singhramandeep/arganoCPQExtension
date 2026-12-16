@@ -2,6 +2,7 @@ import type { CallExpression } from "../ast.ts";
 import type { ScriptContext } from "../script-context.ts";
 import { enclosingCall, libraryPrefix } from "../symbols.ts";
 import { librarySignature } from "./docs.ts";
+import { escapeMarkdown } from "./markdown.ts";
 
 export interface SignatureInfo {
   label: string;
@@ -20,7 +21,8 @@ function libraryHelp(ctx: ScriptContext, call: CallExpression): SignatureInfo[] 
   if (kind === null) return [];
   const target = ctx.index.resolve(ctx.path, kind, call.callee.property.name);
   if (target === undefined) return [];
-  return [{ label: librarySignature(target), documentation: target.meta?.description, parameters: target.meta?.parameters.map((p) => `${p.name}: ${p.type}`) ?? [] }];
+  const description = target.meta?.description;
+  return [{ label: librarySignature(target), documentation: description === undefined ? undefined : escapeMarkdown(description), parameters: target.meta?.parameters.map((p) => `${p.name}: ${p.type}`) ?? [] }];
 }
 
 function builtinHelp(ctx: ScriptContext, call: CallExpression): SignatureInfo[] {

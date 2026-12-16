@@ -111,14 +111,46 @@ export function carryRowCounts(previous: DataTablesFile, next: DataTablesFile): 
   return { ...next, tables };
 }
 
+function parseStoredDataTable(raw: unknown): ParsedDataTable | null {
+  if (!isRecord(raw) || typeof raw.name !== "string" || raw.name.trim() === "") return null;
+  const folder = typeof raw.folder === "string"
+    ? optionalString(raw.folder)
+    : isRecord(raw.folder) && typeof raw.folder.variableName === "string"
+      ? optionalString(raw.folder.variableName)
+      : null;
+  const columns = Array.isArray(raw.columns)
+    ? raw.columns.map(parseDataTableFieldItem).filter((c): c is ParsedDataTableColumn => c !== null)
+    : [];
+  const table: ParsedDataTable = {
+    name: raw.name.trim(),
+    description: typeof raw.description === "string" ? raw.description : "",
+    isLive: Boolean(raw.isLive),
+    folder,
+    columns,
+  };
+  if (typeof raw.hasUndeployedChanges === "boolean") table.hasUndeployedChanges = raw.hasUndeployedChanges;
+  const deployedDate = optionalString(raw.deployedDate);
+  if (deployedDate !== null || raw.deployedDate === null) table.deployedDate = deployedDate;
+  const dateModified = optionalString(raw.dateModified);
+  if (dateModified !== null || raw.dateModified === null) table.dateModified = dateModified;
+  const dateCreated = optionalString(raw.dateCreated);
+  if (dateCreated !== null || raw.dateCreated === null) table.dateCreated = dateCreated;
+  if (typeof raw.rowCount === "number" && Number.isFinite(raw.rowCount)) table.rowCount = raw.rowCount;
+  if (typeof raw.rowCountAt === "string") table.rowCountAt = raw.rowCountAt;
+  return table;
+}
+
 export function parseDataTablesJson(text: string): DataTablesFile | null {
   try {
-    const parsed = JSON.parse(text) as Partial<DataTablesFile>;
-    if (!Array.isArray(parsed.tables)) return null;
+    const parsed: unknown = JSON.parse(text);
+    if (!isRecord(parsed) || !Array.isArray(parsed.tables)) return null;
+    const tables = parsed.tables
+      .map(parseStoredDataTable)
+      .filter((t): t is ParsedDataTable => t !== null);
     return {
       fetchedAt: typeof parsed.fetchedAt === "string" ? parsed.fetchedAt : "",
       environment: typeof parsed.environment === "string" ? parsed.environment : "",
-      tables: parsed.tables as ParsedDataTable[],
+      tables,
     };
   } catch {
     return null;

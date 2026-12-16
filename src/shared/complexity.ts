@@ -15,55 +15,57 @@ export const MAX_CYCLOMATIC_COMPLEXITY = 15;
 export const MAX_NESTING_DEPTH = 4;
 export const MAX_LINE_COUNT = 300;
 
+interface ComplexityFrame {
+  node: AstNode;
+  depth: number;
+  inLoop: boolean;
+}
+
+function pushChildren(stack: ComplexityFrame[], node: AstNode, depth: number, inLoop: boolean): void {
+  const children = childrenOf(node);
+  for (let i = children.length - 1; i >= 0; i--) stack.push({ node: children[i], depth, inLoop });
+}
+
+function pushControlFlow(stack: ComplexityFrame[], node: AstNode, depth: number, inLoop: boolean): { addedComplexity: number; nextDepth: number } | null {
+  if (node.kind === "If") {
+    const nextDepth = depth + 1;
+    if (node.alternate !== null) stack.push({ node: node.alternate, depth: nextDepth, inLoop });
+    for (let i = node.branches.length - 1; i >= 0; i--) {
+      stack.push({ node: node.branches[i].body, depth: nextDepth, inLoop });
+      stack.push({ node: node.branches[i].condition, depth: nextDepth, inLoop });
+    }
+    return { addedComplexity: node.branches.length, nextDepth };
+  }
+  if (node.kind === "For" || node.kind === "While") {
+    const nextDepth = depth + 1;
+    stack.push({ node: node.body, depth: nextDepth, inLoop: true });
+    stack.push({ node: node.kind === "For" ? node.iterable : node.condition, depth, inLoop });
+    return { addedComplexity: 1, nextDepth };
+  }
+  return null;
+}
+
 export function calculateComplexity(program: Program, source: string): ScriptMetrics {
   let cyclomaticComplexity = 1;
   let maxNestingDepth = 0;
   const bmqlInLoopOffsets: { start: number; end: number }[] = [];
+  const stack: ComplexityFrame[] = [{ node: program, depth: 0, inLoop: false }];
 
-  function visit(node: AstNode, depth: number, inLoop: boolean): void {
-    if (node.kind === "If") {
-      cyclomaticComplexity += node.branches.length;
-      const nextDepth = depth + 1;
-      if (nextDepth > maxNestingDepth) maxNestingDepth = nextDepth;
-      for (const branch of node.branches) {
-        visit(branch.condition, nextDepth, inLoop);
-        visit(branch.body, nextDepth, inLoop);
-      }
-      if (node.alternate !== null) visit(node.alternate, nextDepth, inLoop);
-      return;
+  while (stack.length > 0) {
+    const { node, depth, inLoop } = stack.pop()!;
+    const cf = pushControlFlow(stack, node, depth, inLoop);
+    if (cf !== null) {
+      cyclomaticComplexity += cf.addedComplexity;
+      if (cf.nextDepth > maxNestingDepth) maxNestingDepth = cf.nextDepth;
+      continue;
     }
-
-    if (node.kind === "For" || node.kind === "While") {
-      cyclomaticComplexity += 1;
-      const nextDepth = depth + 1;
-      if (nextDepth > maxNestingDepth) maxNestingDepth = nextDepth;
-      if (node.kind === "For") {
-        visit(node.iterable, depth, inLoop);
-        visit(node.body, nextDepth, true);
-      } else {
-        visit(node.condition, depth, inLoop);
-        visit(node.body, nextDepth, true);
-      }
-      return;
-    }
-
-    if (node.kind === "Binary" && (node.operator === "and" || node.operator === "or")) {
-      cyclomaticComplexity += 1;
-    }
-
-    if (
-      inLoop &&
-      node.kind === "Call" &&
-      node.callee.kind === "Identifier" &&
-      node.callee.name.toLowerCase() === "bmql"
-    ) {
+    if (node.kind === "Binary" && (node.operator === "and" || node.operator === "or")) cyclomaticComplexity += 1;
+    if (inLoop && node.kind === "Call" && node.callee.kind === "Identifier" && node.callee.name.toLowerCase() === "bmql") {
       bmqlInLoopOffsets.push({ start: node.start, end: node.end });
     }
-
-    for (const child of childrenOf(node)) visit(child, depth, inLoop);
+    pushChildren(stack, node, depth, inLoop);
   }
 
-  visit(program, 0, false);
   const lineCount = source === "" ? 0 : source.split(/\r?\n/).length;
   return { cyclomaticComplexity, maxNestingDepth, lineCount, bmqlInLoopOffsets };
 }

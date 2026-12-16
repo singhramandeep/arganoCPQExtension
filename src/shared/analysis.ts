@@ -63,8 +63,15 @@ export function childrenOf(node: AstNode): AstNode[] {
 }
 
 export function walk(node: AstNode, visit: (node: AstNode, parent: AstNode | null) => void, parent: AstNode | null = null): void {
-  visit(node, parent);
-  for (const child of childrenOf(node)) walk(child, visit, node);
+  const stack: { node: AstNode; parent: AstNode | null }[] = [{ node, parent }];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    visit(current.node, current.parent);
+    const children = childrenOf(current.node);
+    for (let i = children.length - 1; i >= 0; i--) {
+      stack.push({ node: children[i], parent: current.node });
+    }
+  }
 }
 
 function libraryKind(name: string): ScriptKind | null {
@@ -126,42 +133,42 @@ interface NameBinding {
   scopeEnd: number;
 }
 
-function blockRanges(program: Program): { start: number; end: number }[] {
-  const blocks: { start: number; end: number }[] = [];
-  walk(program, (node) => {
-    if (node.kind === "Block") blocks.push({ start: node.start, end: node.end });
-  });
-  return blocks;
-}
+const bindingCache = new WeakMap<Program, Map<string, NameBinding[]>>();
 
-function innermostBlock(blocks: { start: number; end: number }[], pos: number): { start: number; end: number } | null {
-  let best: { start: number; end: number } | null = null;
-  for (const b of blocks) {
-    if (b.start <= pos && pos < b.end && (best === null || b.start >= best.start)) best = b;
-  }
-  return best;
-}
-
-function nameBindings(program: Program): NameBinding[] {
-  const blocks = blockRanges(program);
-  const out: NameBinding[] = [];
-  walk(program, (node) => {
+function indexNameBindings(program: Program): Map<string, NameBinding[]> {
+  const cached = bindingCache.get(program);
+  if (cached !== undefined) return cached;
+  const byName = new Map<string, NameBinding[]>();
+  const add = (binding: NameBinding): void => {
+    const list = byName.get(binding.name);
+    if (list !== undefined) list.push(binding);
+    else byName.set(binding.name, [binding]);
+  };
+  const rootScope = { start: program.start, end: program.end };
+  const stack: { node: AstNode; scope: { start: number; end: number } }[] = [{ node: program, scope: rootScope }];
+  while (stack.length > 0) {
+    const { node, scope } = stack.pop()!;
     if (node.kind === "Assign" && node.target.kind === "Identifier") {
-      const scope = innermostBlock(blocks, node.start) ?? { start: program.start, end: program.end };
-      out.push({ name: node.target.name, start: node.target.start, scopeStart: scope.start, scopeEnd: scope.end });
+      add({ name: node.target.name, start: node.target.start, scopeStart: scope.start, scopeEnd: scope.end });
     }
     if (node.kind === "For" && node.variable.name !== "") {
-      out.push({ name: node.variable.name, start: node.variable.start, scopeStart: node.body.start, scopeEnd: node.body.end });
+      add({ name: node.variable.name, start: node.variable.start, scopeStart: node.body.start, scopeEnd: node.body.end });
     }
-  });
-  return out;
+    const childScope = node.kind === "Block" ? { start: node.start, end: node.end } : scope;
+    const children = childrenOf(node);
+    for (let i = children.length - 1; i >= 0; i--) {
+      stack.push({ node: children[i], scope: childScope });
+    }
+  }
+  bindingCache.set(program, byName);
+  return byName;
 }
 
 /** True when `name` is assigned (or bound by `for`) in an enclosing scope strictly before `offset`. */
 export function isAssignedBefore(program: Program, name: string, offset: number): boolean {
-  return nameBindings(program).some(
-    (b) => b.name === name && b.start < offset && b.scopeStart <= offset && offset < b.scopeEnd,
-  );
+  const list = indexNameBindings(program).get(name);
+  if (list === undefined) return false;
+  return list.some((b) => b.start < offset && b.scopeStart <= offset && offset < b.scopeEnd);
 }
 
 /** Identifier nodes that are read as variables (not assigned, not called, not a member property or library prefix). */

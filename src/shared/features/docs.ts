@@ -2,11 +2,12 @@
 
 import type { CatalogFunction } from "../catalog.ts";
 import type { ScriptEntry } from "../workspace-index.ts";
+import { codeBlock, escapeMarkdown } from "./markdown.ts";
 
 const MAX_EXAMPLE_LENGTH = 700;
 
 function code(text: string): string {
-  return `\`\`\`bml\n${text}\n\`\`\``;
+  return codeBlock("bml", text);
 }
 
 export function functionMarkdown(fn: CatalogFunction): string {
@@ -39,8 +40,8 @@ export function libraryMarkdown(entry: ScriptEntry): string {
   if (meta === null) {
     parts.push("*No metadata file: parameters and return type are unknown.*");
   } else {
-    if (meta.description !== "") parts.push(meta.description);
-    if (meta.name !== meta.variableName) parts.push(`*Display name: ${meta.name}*`);
+    if (meta.description !== "") parts.push(escapeMarkdown(meta.description));
+    if (meta.name !== meta.variableName) parts.push(`*Display name: ${escapeMarkdown(meta.name)}*`);
   }
   return parts.join("\n\n");
 }

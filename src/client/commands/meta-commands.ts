@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import { addAttributeToMetaText, addLibraryToMetaText, addParameterToMetaText, buildMetadata, regenerateMetaText, syncMetaText } from "../../shared/meta-actions.ts";
 import type { AttributeList } from "../../shared/meta-actions.ts";
 import { serializeMeta } from "../../shared/meta.ts";
-import { classifyScriptFile, scriptTargetOf } from "../../shared/pathing.ts";
+import { classifyScriptFile, isWorkspaceLibraryCodePath, scriptTargetOf } from "../../shared/pathing.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { fileExists, log, metaPathOf, readTextFile, replaceTextFile, writeTextFile } from "../files.ts";
 import { loadKnownCommerceAttributes } from "../meta-context.ts";
@@ -19,7 +19,17 @@ function activeScriptPath(): string | undefined {
   return path.endsWith("-meta.json") ? path.replace(/-meta\.json$/, ".bml") : path;
 }
 
+function isEditableWorkspaceScript(codePath: string): boolean {
+  const inWorkspace = typeof codePath === "string" && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(codePath)) !== undefined;
+  return isWorkspaceLibraryCodePath(codePath, inWorkspace);
+}
+
 async function editMeta(codePath: string, transform: Transform, output: vscode.OutputChannel): Promise<void> {
+  if (!isEditableWorkspaceScript(codePath)) {
+    log(output, `Refused metadata edit for non-workspace or non-library script path: ${String(codePath)}`);
+    void vscode.window.showErrorMessage("Metadata can only be updated for BML library scripts inside the open workspace.");
+    return;
+  }
   const metaPath = metaPathOf(codePath);
   try {
     const text = await readTextFile(metaPath);

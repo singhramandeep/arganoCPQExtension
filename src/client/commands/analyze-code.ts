@@ -10,8 +10,7 @@ import { commerceProcessesOf, environmentFolderName } from "../../shared/environ
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
 import { generateLibraryDirectory } from "../library-directory.ts";
-import { pickEnvironment } from "./download.ts";
-import type { SelectedEnvironment } from "./download.ts";
+import { resolveSelectedEnvironment } from "./download.ts";
 
 const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
 
@@ -40,14 +39,14 @@ function collectScripts(dir: string, byStem: Map<string, ScriptInput>): void {
 export async function analyzeCodeCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
-  preselected?: SelectedEnvironment,
+  preselected?: unknown,
 ): Promise<void> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first.");
     return;
   }
-  const selected = preselected ?? (await pickEnvironment(service));
+  const selected = await resolveSelectedEnvironment(service, output, preselected);
   if (selected === null) return;
 
   const label = `${selected.customer} / ${selected.environment.name}`;

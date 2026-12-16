@@ -3,6 +3,12 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.43 (2026-12-15)
+
+- **Security hardening (credential exfiltration & command-link injection)**: environment commands (`downloadEnvironment`, `fetchDataTables`, `fetchCommerceAttributes`, `fetchAttributeDetails`, `analyzeCode`) now re-resolve any `preselected` argument strictly against configured environments in `EnvironmentService` instead of trusting caller-supplied URLs or usernames; workspace/CPQ metadata text is now escaped before interpolation into trusted hover, completion, signature-help, and library-summary Markdown.
+- **PROD publish guardrail & metadata edit bounds**: `argano.bml.publish.allowProd` is now `application`-scoped and read strictly from global user settings (preventing workspace `.vscode/settings.json` overrides); `editMeta` / `addAttributeToMeta` now verify the target is a recognized BML library script inside the open workspace.
+- **ZIP, HTTP & LSP DoS hardening**: added per-entry/total/count and overlapping-offset protections to `extractZip`; added page/item limits to `fetchAllPages` and response byte limits to CPQ ZIP fetches; restricted `WorkspaceLoader` to regular files under a size cap; added parser recursion depth limits and converted AST walkers (`walk`, `calculateComplexity`, `code-transforms`) to iterative traversal; cached linear-time `nameBindings` in `isAssignedBefore`; validated `dataTables.json` entries on load; guarded catalog build cache paths against traversal; added `THREAT-MODEL.md`.
+
 ## 0.1.42 (2026-12-15)
 
 - **Library Directory rework**: compact 6-column table (`Library`, `Summary`, `LOC`, `Called By`, `Calls`, `User Notes`) sorted by usage count (most-used first), verb-first summaries up to 50 words without mid-word truncation, clickable relative links (capped at 5 + `+N more`), 5x parallel `vscode.lm` worker pool, and **AI Summary** shown on hover over `util.*` / `commerce.*` calls.

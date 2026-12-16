@@ -18,12 +18,15 @@ export interface LoopStringConcat {
 /** Collects appended expressions from a left-associative chain `target + a + b`. Returns null if chain doesn't start with `target`. */
 function extractAppendedSpan(expr: Expression, targetName: string): { start: number; end: number } | null {
   if (expr.kind !== "Binary" || expr.operator !== "+") return null;
-  if (expr.left.kind === "Identifier" && expr.left.name === targetName) {
-    return { start: expr.right.start, end: expr.right.end };
-  }
-  const leftChain = extractAppendedSpan(expr.left, targetName);
-  if (leftChain !== null) {
-    return { start: leftChain.start, end: expr.right.end };
+  const end = expr.right.end;
+  let current: Expression = expr;
+  let firstRightStart = expr.right.start;
+  while (current.kind === "Binary" && current.operator === "+") {
+    firstRightStart = current.right.start;
+    if (current.left.kind === "Identifier" && current.left.name === targetName) {
+      return { start: firstRightStart, end };
+    }
+    current = current.left;
   }
   return null;
 }
@@ -31,9 +34,12 @@ function extractAppendedSpan(expr: Expression, targetName: string): { start: num
 const NUMERIC_CALLS = new Set(["atoi", "atof", "integer", "float", "sizeofarray", "len", "abs", "round", "floor", "ceil"]);
 
 function isNumericExpr(expr: Expression): boolean {
-  if (expr.kind === "Number") return true;
-  if (expr.kind === "Unary" && (expr.operator === "-" || expr.operator === "+")) return isNumericExpr(expr.operand);
-  if (expr.kind === "Call" && expr.callee.kind === "Identifier") return NUMERIC_CALLS.has(expr.callee.name.toLowerCase());
+  let current = expr;
+  while (current.kind === "Unary" && (current.operator === "-" || current.operator === "+")) {
+    current = current.operand;
+  }
+  if (current.kind === "Number") return true;
+  if (current.kind === "Call" && current.callee.kind === "Identifier") return NUMERIC_CALLS.has(current.callee.name.toLowerCase());
   return false;
 }
 
@@ -48,12 +54,14 @@ function collectNumericVars(program: Program): Set<string> {
 }
 
 function collectPlusOperands(expr: Expression, out: Expression[]): void {
-  if (expr.kind === "Binary" && expr.operator === "+") {
-    collectPlusOperands(expr.left, out);
-    out.push(expr.right);
-  } else {
-    out.push(expr);
+  const rightStack: Expression[] = [];
+  let current: Expression = expr;
+  while (current.kind === "Binary" && current.operator === "+") {
+    rightStack.push(current.right);
+    current = current.left;
   }
+  out.push(current);
+  for (let i = rightStack.length - 1; i >= 0; i--) out.push(rightStack[i]);
 }
 
 function isLikelyNumericAddition(expr: Expression, targetName: string, numericVars: ReadonlySet<string>): boolean {
@@ -68,8 +76,10 @@ function isLikelyNumericAddition(expr: Expression, targetName: string, numericVa
 export function findLoopStringConcats(program: Program): LoopStringConcat[] {
   const results: LoopStringConcat[] = [];
   const numericVars = collectNumericVars(program);
+  const stack: { node: AstNode; loop: ForStatement | WhileStatement | null }[] = [{ node: program, loop: null }];
 
-  function visit(node: AstNode, loop: ForStatement | WhileStatement | null): void {
+  while (stack.length > 0) {
+    const { node, loop } = stack.pop()!;
     const currentLoop = node.kind === "For" || node.kind === "While" ? node : loop;
     if (currentLoop !== null && node.kind === "Assign" && node.target.kind === "Identifier") {
       const rhs = extractAppendedSpan(node.value, node.target.name);
@@ -85,10 +95,10 @@ export function findLoopStringConcats(program: Program): LoopStringConcat[] {
         });
       }
     }
-    for (const child of childrenOf(node)) visit(child, currentLoop);
+    const children = childrenOf(node);
+    for (let i = children.length - 1; i >= 0; i--) stack.push({ node: children[i], loop: currentLoop });
   }
 
-  visit(program, null);
   return results;
 }
 

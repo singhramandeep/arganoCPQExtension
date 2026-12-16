@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.42",
+  "version": "0.1.43",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -769,6 +769,7 @@
         },
         "argano.bml.publish.allowProd": {
           "type": "boolean",
+          "scope": "application",
           "default": false,
           "description": "Allow Save to CPQ Server and Deploy to CPQ Server on prod environments. Off by default; when on, each prod save or deploy asks for confirmation first."
         },

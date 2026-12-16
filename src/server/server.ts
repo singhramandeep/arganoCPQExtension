@@ -52,8 +52,12 @@ function isBml(uri: string): boolean {
 
 function validate(document: TextDocument): void {
   if (!isBml(document.uri)) return;
-  const diagnostics = service.diagnostics(uriToPath(document.uri)).map((d) => toLspDiagnostic(document, d));
-  void connection.sendDiagnostics({ uri: document.uri, diagnostics });
+  try {
+    const diagnostics = service.diagnostics(uriToPath(document.uri)).map((d) => toLspDiagnostic(document, d));
+    void connection.sendDiagnostics({ uri: document.uri, diagnostics });
+  } catch (error) {
+    connection.console.error(`Diagnostics failed for ${document.uri}: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 /** Library scripts depend on each other, so a change anywhere re-checks every open script. */

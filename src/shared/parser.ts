@@ -23,6 +23,7 @@ export interface ParseResult {
 
 const TYPE_WORDS = new Set(["string", "integer", "float", "boolean", "date"]);
 const COMPARISON = new Set(["==", "<>", "<", ">", "<=", ">=", "!="]);
+export const MAX_PARSE_DEPTH = 256;
 
 export function parse(source: string): ParseResult {
   const lexed = lex(source);
@@ -35,10 +36,26 @@ class Parser {
   readonly tokens: Token[];
   readonly diagnostics: Diagnostic[];
   private pos = 0;
+  private depth = 0;
 
   constructor(tokens: Token[], diagnostics: Diagnostic[]) {
     this.tokens = tokens;
     this.diagnostics = diagnostics;
+  }
+
+  private withDepth<A, B>(fallback: () => A, run: () => B): A | B {
+    if (this.depth >= MAX_PARSE_DEPTH) {
+      const token = this.peek();
+      this.syntaxError(`Nesting depth exceeds maximum (${MAX_PARSE_DEPTH})`, token);
+      if (token.kind !== "eof") this.next();
+      return fallback();
+    }
+    this.depth++;
+    try {
+      return run();
+    } finally {
+      this.depth--;
+    }
   }
 
   // ---- token helpers -------------------------------------------------------------------------
@@ -146,11 +163,16 @@ class Parser {
   }
 
   private parseBlock(): BlockStatement {
-    const open = this.expectPunct("{");
-    const body: Statement[] = [];
-    while (this.peek().kind !== "eof" && !this.atPunct("}")) body.push(this.parseStatementGuarded());
-    const close = this.expectPunct("}");
-    return { kind: "Block", start: open.start, end: Math.max(close.end, open.end), body };
+    return this.withDepth(
+      () => ({ kind: "Block", start: this.previousEnd(), end: this.previousEnd(), body: [] }),
+      () => {
+        const open = this.expectPunct("{");
+        const body: Statement[] = [];
+        while (this.peek().kind !== "eof" && !this.atPunct("}")) body.push(this.parseStatementGuarded());
+        const close = this.expectPunct("}");
+        return { kind: "Block", start: open.start, end: Math.max(close.end, open.end), body };
+      },
+    );
   }
 
   /** A block, or a single statement wrapped as a block (braceless bodies are tolerated). */
@@ -168,44 +190,59 @@ class Parser {
   }
 
   private parseIf(): Statement {
-    const start = this.next().start;
-    const branches = [{ condition: this.parseCondition(), body: this.parseBody() }];
-    let alternate: BlockStatement | null = null;
-    for (;;) {
-      if (this.atKeyword("elif")) {
-        this.next();
-        branches.push({ condition: this.parseCondition(), body: this.parseBody() });
-      } else if (this.atKeyword("else") && this.atKeyword("if", 1)) {
-        this.undocumented("else if", "; use 'elif'", this.next());
-        this.next();
-        branches.push({ condition: this.parseCondition(), body: this.parseBody() });
-      } else if (this.atKeyword("else")) {
-        this.next();
-        alternate = this.parseBody();
-        break;
-      } else {
-        break;
-      }
-    }
-    return { kind: "If", start, end: this.previousEnd(), branches, alternate };
+    return this.withDepth(
+      () => ({ kind: "Empty", start: this.previousEnd(), end: this.previousEnd() }),
+      () => {
+        const start = this.next().start;
+        const branches = [{ condition: this.parseCondition(), body: this.parseBody() }];
+        let alternate: BlockStatement | null = null;
+        for (;;) {
+          if (this.atKeyword("elif")) {
+            this.next();
+            branches.push({ condition: this.parseCondition(), body: this.parseBody() });
+          } else if (this.atKeyword("else") && this.atKeyword("if", 1)) {
+            this.undocumented("else if", "; use 'elif'", this.next());
+            this.next();
+            branches.push({ condition: this.parseCondition(), body: this.parseBody() });
+          } else if (this.atKeyword("else")) {
+            this.next();
+            alternate = this.parseBody();
+            break;
+          } else {
+            break;
+          }
+        }
+        return { kind: "If", start, end: this.previousEnd(), branches, alternate };
+      },
+    );
   }
 
   private parseFor(): Statement {
-    const start = this.next().start;
-    const variable = this.parseIdentifier("loop variable");
-    if (this.atKeyword("in")) this.next();
-    else this.syntaxError("Expected 'in'", this.peek());
-    const iterable = this.parseExpression();
-    const body = this.parseBody();
-    return { kind: "For", start, end: this.previousEnd(), variable, iterable, body };
+    return this.withDepth(
+      () => ({ kind: "Empty", start: this.previousEnd(), end: this.previousEnd() }),
+      () => {
+        const start = this.next().start;
+        const variable = this.parseIdentifier("loop variable");
+        if (this.atKeyword("in")) this.next();
+        else this.syntaxError("Expected 'in'", this.peek());
+        const iterable = this.parseExpression();
+        const body = this.parseBody();
+        return { kind: "For", start, end: this.previousEnd(), variable, iterable, body };
+      },
+    );
   }
 
   private parseWhile(): Statement {
-    const keyword = this.next();
-    this.undocumented("while", "; BML has no while loop, use 'for ... in'", keyword);
-    const condition = this.parseCondition();
-    const body = this.parseBody();
-    return { kind: "While", start: keyword.start, end: this.previousEnd(), condition, body };
+    return this.withDepth(
+      () => ({ kind: "Empty", start: this.previousEnd(), end: this.previousEnd() }),
+      () => {
+        const keyword = this.next();
+        this.undocumented("while", "; BML has no while loop, use 'for ... in'", keyword);
+        const condition = this.parseCondition();
+        const body = this.parseBody();
+        return { kind: "While", start: keyword.start, end: this.previousEnd(), condition, body };
+      },
+    );
   }
 
   private parseReturn(): Statement {
@@ -291,10 +328,15 @@ class Parser {
     const token = this.peek();
     const isNot = this.isKeyword(token, "not");
     if (!isNot && !this.isPunct(token, "!")) return this.parseComparison();
-    this.next();
-    if (!isNot) this.undocumented("!", "; use 'not'", token);
-    const operand = this.parseNot();
-    return { kind: "Unary", operator: "not", operand, start: token.start, end: operand.end };
+    return this.withDepth(
+      () => ({ kind: "Error", start: token.start, end: token.end }),
+      () => {
+        this.next();
+        if (!isNot) this.undocumented("!", "; use 'not'", token);
+        const operand = this.parseNot();
+        return { kind: "Unary", operator: "not", operand, start: token.start, end: operand.end };
+      },
+    );
   }
 
   private parseComparison(): Expression {
@@ -329,9 +371,14 @@ class Parser {
   private parseUnary(): Expression {
     const token = this.peek();
     if (this.isPunct(token, "-") || this.isPunct(token, "+")) {
-      this.next();
-      const operand = this.parseUnary();
-      return { kind: "Unary", operator: token.text as "-" | "+", operand, start: token.start, end: operand.end };
+      return this.withDepth(
+        () => ({ kind: "Error", start: token.start, end: token.end }),
+        () => {
+          this.next();
+          const operand = this.parseUnary();
+          return { kind: "Unary", operator: token.text as "-" | "+", operand, start: token.start, end: operand.end };
+        },
+      );
     }
     return this.parsePostfix();
   }
@@ -346,10 +393,16 @@ class Parser {
         const property = this.parseIdentifier("property name");
         expr = { kind: "Member", object: expr, property, start: expr.start, end: property.end };
       } else if (this.atPunct("[")) {
-        this.next();
-        const index = this.parseExpression();
-        const close = this.expectPunct("]");
-        expr = { kind: "Index", object: expr, index, start: expr.start, end: close.end };
+        const bracket = this.peek();
+        expr = this.withDepth(
+          () => ({ kind: "Error", start: bracket.start, end: bracket.end }),
+          () => {
+            this.next();
+            const index = this.parseExpression();
+            const close = this.expectPunct("]");
+            return { kind: "Index", object: expr, index, start: expr.start, end: close.end };
+          },
+        );
       } else {
         return expr;
       }
@@ -357,17 +410,22 @@ class Parser {
   }
 
   private parseCall(callee: Expression): Expression {
-    this.next();
-    const args: Expression[] = [];
-    while (this.peek().kind !== "eof" && !this.atPunct(")")) {
-      const before = this.pos;
-      args.push(this.parseExpression());
-      if (this.atPunct(",")) this.next();
-      else break;
-      if (this.pos === before) break;
-    }
-    const close = this.expectPunct(")");
-    return { kind: "Call", callee, args, start: callee.start, end: close.end };
+    return this.withDepth(
+      () => ({ kind: "Error", start: callee.start, end: callee.end }),
+      () => {
+        this.next();
+        const args: Expression[] = [];
+        while (this.peek().kind !== "eof" && !this.atPunct(")")) {
+          const before = this.pos;
+          args.push(this.parseExpression());
+          if (this.atPunct(",")) this.next();
+          else break;
+          if (this.pos === before) break;
+        }
+        const close = this.expectPunct(")");
+        return { kind: "Call", callee, args, start: callee.start, end: close.end };
+      },
+    );
   }
 
   private parsePrimary(): Expression {
@@ -388,10 +446,16 @@ class Parser {
   }
 
   private parseParenthesized(): Expression {
-    this.next();
-    const inner = this.parseExpression();
-    this.expectPunct(")");
-    return inner;
+    const open = this.peek();
+    return this.withDepth(
+      () => ({ kind: "Error", start: open.start, end: open.end }),
+      () => {
+        this.next();
+        const inner = this.parseExpression();
+        this.expectPunct(")");
+        return inner;
+      },
+    );
   }
 
   private parseWord(token: Token): Expression {
@@ -411,30 +475,40 @@ class Parser {
 
   /** `string[5]`, `string[n][m]`, `string[]` (empty, grown with append), `String[]{...}`, `String[][]{{...}}`. */
   private parseTypedArray(typeToken: Token): Expression {
-    this.next();
-    const dimensions: Expression[] = [];
-    let emptyBrackets = 0;
-    while (this.atPunct("[")) {
-      this.next();
-      if (this.atPunct("]")) emptyBrackets++;
-      else dimensions.push(this.parseExpression());
-      this.expectPunct("]");
-    }
-    if (emptyBrackets > 0 && this.atPunct("{")) return this.parseBraceList(typeToken.text, typeToken.start);
-    return { kind: "ArrayAlloc", typeName: typeToken.text, dimensions, start: typeToken.start, end: this.previousEnd() };
+    return this.withDepth(
+      () => ({ kind: "Error", start: typeToken.start, end: typeToken.end }),
+      () => {
+        this.next();
+        const dimensions: Expression[] = [];
+        let emptyBrackets = 0;
+        while (this.atPunct("[")) {
+          this.next();
+          if (this.atPunct("]")) emptyBrackets++;
+          else dimensions.push(this.parseExpression());
+          this.expectPunct("]");
+        }
+        if (emptyBrackets > 0 && this.atPunct("{")) return this.parseBraceList(typeToken.text, typeToken.start);
+        return { kind: "ArrayAlloc", typeName: typeToken.text, dimensions, start: typeToken.start, end: this.previousEnd() };
+      },
+    );
   }
 
   private parseBraceList(typeName: string | null, start: number): Expression {
-    this.expectPunct("{");
-    const elements: Expression[] = [];
-    while (this.peek().kind !== "eof" && !this.atPunct("}")) {
-      const before = this.pos;
-      elements.push(this.parseExpression());
-      if (this.atPunct(",")) this.next();
-      else break;
-      if (this.pos === before) break;
-    }
-    const close = this.expectPunct("}");
-    return { kind: "ArrayLiteral", typeName, elements, start, end: close.end };
+    return this.withDepth(
+      () => ({ kind: "Error", start, end: this.previousEnd() }),
+      () => {
+        this.expectPunct("{");
+        const elements: Expression[] = [];
+        while (this.peek().kind !== "eof" && !this.atPunct("}")) {
+          const before = this.pos;
+          elements.push(this.parseExpression());
+          if (this.atPunct(",")) this.next();
+          else break;
+          if (this.pos === before) break;
+        }
+        const close = this.expectPunct("}");
+        return { kind: "ArrayLiteral", typeName, elements, start, end: close.end };
+      },
+    );
   }
 }

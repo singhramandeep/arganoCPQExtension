@@ -185,3 +185,21 @@ export function parseMarker(text: string): EnvironmentMarker | null {
   }
   return null;
 }
+
+/** Resolves a caller-supplied preselected environment strictly by customer and environment name against configured customers. */
+export function resolvePreselectedEnvironment(
+  customers: readonly Customer[],
+  preselected: unknown,
+): { customer: string; environment: Environment } | null {
+  if (!isRecord(preselected) || typeof preselected.customer !== "string") return null;
+  const envName = isRecord(preselected.environment) && typeof preselected.environment.name === "string"
+    ? preselected.environment.name
+    : typeof preselected.environmentName === "string"
+      ? preselected.environmentName
+      : null;
+  if (envName === null) return null;
+  const customer = customers.find((c) => c.name === preselected.customer);
+  const environment = customer?.environments.find((e) => e.name === envName);
+  if (customer === undefined || environment === undefined) return null;
+  return { customer: customer.name, environment };
+}

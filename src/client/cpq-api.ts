@@ -1,5 +1,9 @@
 // Explicit, opt-in CPQ REST client. This is the only module in `src/` allowed to make network calls.
 
+export const MAX_PAGINATED_PAGES = 1_000;
+export const MAX_PAGINATED_ITEMS = 500_000;
+export const MAX_ZIP_RESPONSE_BYTES = 200 * 1024 * 1024;
+
 export function adminMetaUrl(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, "")}/rest/v19/adminMeta`;
 }
@@ -19,6 +23,43 @@ export function basicAuthHeader(username: string, password: string): string {
   return `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
 }
 
+export async function readBoundedBytes(response: Response, maxBytes = MAX_ZIP_RESPONSE_BYTES): Promise<Uint8Array> {
+  const declared = Number(response.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(`CPQ API response exceeds maximum allowed size (${maxBytes} bytes).`);
+  }
+  if (response.body === null) {
+    const buf = new Uint8Array(await response.arrayBuffer());
+    if (buf.byteLength > maxBytes) throw new Error(`CPQ API response exceeds maximum allowed size (${maxBytes} bytes).`);
+    return buf;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error(`CPQ API response exceeds maximum allowed size (${maxBytes} bytes).`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 export async function downloadAdminMeta(
   env: { url: string; username: string },
   password: string,
@@ -36,7 +77,7 @@ export async function downloadAdminMeta(
   if (!response.ok) {
     throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);
   }
-  return new Uint8Array(await response.arrayBuffer());
+  return readBoundedBytes(response);
 }
 
 export interface PaginatedResponse<T = unknown> {
@@ -78,17 +119,22 @@ export function commerceAttributeMenuItemsUrl(
 export async function fetchAllPages<T>(
   loadPage: (offset: number, limit: number) => Promise<PaginatedResponse<T>>,
   limit = 1000,
+  maxPages = MAX_PAGINATED_PAGES,
+  maxItems = MAX_PAGINATED_ITEMS,
 ): Promise<T[]> {
   const all: T[] = [];
   let offset = 0;
-  for (;;) {
+  for (let pageCount = 0; pageCount < maxPages; pageCount++) {
     const page = await loadPage(offset, limit);
     const items = Array.isArray(page.items) ? page.items : [];
+    if (all.length + items.length > maxItems) {
+      throw new Error(`CPQ API pagination exceeded maximum item limit (${maxItems}).`);
+    }
     all.push(...items);
-    if (!page.hasMore || items.length === 0) break;
+    if (!page.hasMore || items.length === 0) return all;
     offset += items.length;
   }
-  return all;
+  throw new Error(`CPQ API pagination exceeded maximum page limit (${maxPages}).`);
 }
 
 export async function fetchCommerceAttributes(
@@ -227,6 +273,6 @@ export async function postAdminMetaAction(
     const detail = await response.text().catch(() => "");
     throw new Error(`CPQ ${action} API returned HTTP ${response.status} ${response.statusText}${detail ? `: ${detail.slice(0, 300)}` : ""}`);
   }
-  return new Uint8Array(await response.arrayBuffer());
+  return readBoundedBytes(response);
 }
 

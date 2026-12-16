@@ -111,3 +111,10 @@ export function environmentRoot(rawPath: string, markerDirs: ReadonlySet<string>
   if (layoutIndex > 0) return segments.slice(0, layoutIndex).join("/");
   return parentDir(path);
 }
+
+/** True only when `codePath` is a `.bml` library script inside a CPQ layout folder and belongs to the open workspace. */
+export function isWorkspaceLibraryCodePath(codePath: unknown, inWorkspace: boolean): codePath is string {
+  if (!inWorkspace || typeof codePath !== "string" || !codePath.endsWith(".bml")) return false;
+  const classified = classifyScriptFile(codePath);
+  return classified !== null && classified.file === "code";
+}

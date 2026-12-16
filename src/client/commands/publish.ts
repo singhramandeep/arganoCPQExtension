@@ -3,7 +3,7 @@
 
 import * as vscode from "vscode";
 import { cpqRelativePath } from "../../shared/validate.ts";
-import { precheckDecision, publishGate } from "../../shared/publish-guard.ts";
+import { isGlobalAllowProd, precheckDecision, publishGate } from "../../shared/publish-guard.ts";
 import type { PublishAction } from "../../shared/publish-guard.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
 import { DEPLOY_COPY, SAVE_COPY, resolveServerTarget, runServerAction, validateBmlCommand } from "./validate.ts";
@@ -17,7 +17,7 @@ const PUBLISH: Record<PublishAction, { adminAction: AdminMetaAction; copy: Actio
 };
 
 function allowProdPublish(): boolean {
-  return vscode.workspace.getConfiguration("argano.bml").get<boolean>(ALLOW_PROD_SETTING, false);
+  return isGlobalAllowProd(vscode.workspace.getConfiguration("argano.bml").inspect<boolean>(ALLOW_PROD_SETTING));
 }
 
 async function offerProdBlocked(verb: string): Promise<void> {

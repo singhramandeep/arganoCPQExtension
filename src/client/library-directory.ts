@@ -16,6 +16,7 @@ import {
 } from "../shared/library-directory.ts";
 import type { LibraryDirectoryEntry, LibraryLink } from "../shared/library-directory.ts";
 import { parseMeta } from "../shared/meta.ts";
+import { escapeMarkdown } from "../shared/features/markdown.ts";
 import { classifyScriptFile, environmentRoot } from "../shared/pathing.ts";
 import type { ScriptKind, ScriptTarget } from "../shared/pathing.ts";
 import { log, writeTextFile } from "./files.ts";
@@ -241,7 +242,7 @@ export function readAiSummaryForTarget(target: ScriptTarget): string | null {
   }
 }
 
-export function registerLibrarySummaryHover(context: vscode.ExtensionContext): void {
+export function registerLibrarySummaryHover(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
   context.subscriptions.push(
     vscode.languages.registerHoverProvider("bml", {
       provideHover(document, position) {
@@ -259,8 +260,9 @@ export function registerLibrarySummaryHover(context: vscode.ExtensionContext): v
         try {
           const summary = lookupAiSummary(readFileSync(dirPath, "utf8"), kind, name, process);
           if (!summary) return null;
-          return new vscode.Hover(new vscode.MarkdownString(`**AI Summary:** ${summary}`), range);
-        } catch {
+          return new vscode.Hover(new vscode.MarkdownString(`**AI Summary:** ${escapeMarkdown(summary)}`), range);
+        } catch (error) {
+          log(output, `Could not read AI summary from ${dirPath}`, error);
           return null;
         }
       },

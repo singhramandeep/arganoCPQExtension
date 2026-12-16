@@ -7,8 +7,7 @@ import { environmentFolderName } from "../../shared/environments.ts";
 import { fetchDataTableFields, fetchDataTables } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, readTextFile, writeTextFile } from "../files.ts";
-import { pickEnvironment, resolvePassword } from "./download.ts";
-import type { SelectedEnvironment } from "./download.ts";
+import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 
 const FIELD_FETCH_CONCURRENCY = 5;
 
@@ -41,14 +40,14 @@ async function fetchFieldsForAllTables(
 export async function fetchDataTablesCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
-  preselected?: SelectedEnvironment,
+  preselected?: unknown,
 ): Promise<void> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first; data tables metadata is saved inside it.");
     return;
   }
-  const selected = preselected ?? (await pickEnvironment(service));
+  const selected = await resolveSelectedEnvironment(service, output, preselected);
   if (selected === null) return;
   const password = await resolvePassword(service, selected);
   if (password === null) return;

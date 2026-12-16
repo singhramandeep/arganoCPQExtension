@@ -19,3 +19,8 @@ export function publishGate(envType: EnvironmentType, action: PublishAction, all
 export function precheckDecision(status: FileValidationStatus): PrecheckDecision {
   return status === "dirty" || status === "failed" ? "warn" : "proceed";
 }
+
+/** Prod publish opt-in must come from global user settings only, ignoring workspace overrides. */
+export function isGlobalAllowProd(inspected: { globalValue?: boolean; workspaceValue?: boolean } | undefined): boolean {
+  return inspected?.globalValue === true;
+}

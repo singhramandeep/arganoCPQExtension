@@ -3,7 +3,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { ENV_MARKER, environmentFolderName, markerFor } from "../../shared/environments.ts";
+import { ENV_MARKER, environmentFolderName, markerFor, resolvePreselectedEnvironment } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { extractZip } from "../../shared/zip.ts";
 import { downloadAdminMeta } from "../cpq-api.ts";
@@ -33,6 +33,22 @@ export async function pickEnvironment(service: EnvironmentService): Promise<Sele
   }
   const picked = await vscode.window.showQuickPick(items, { placeHolder: "Choose a CPQ environment to download BML code from" });
   return picked === undefined ? null : { customer: picked.customer, environment: picked.environment };
+}
+
+/** Resolves a preselected argument strictly against configured environments (never trusting caller-supplied URLs or usernames), or opens the picker when omitted. */
+export async function resolveSelectedEnvironment(
+  service: EnvironmentService,
+  output: vscode.OutputChannel,
+  preselected?: unknown,
+): Promise<SelectedEnvironment | null> {
+  if (preselected === undefined) return pickEnvironment(service);
+  const resolved = resolvePreselectedEnvironment(service.customers(), preselected);
+  if (resolved === null) {
+    log(output, "Ignored unrecognized or unconfigured preselected environment argument.");
+    void vscode.window.showWarningMessage("The requested CPQ environment is not configured.");
+    return null;
+  }
+  return resolved;
 }
 
 async function confirmOverwriteIfNeeded(root: string, label: string): Promise<boolean> {
@@ -91,7 +107,7 @@ async function writeExtractedFiles(
 export async function downloadEnvironmentCode(
   service: EnvironmentService,
   output: vscode.OutputChannel,
-  preselected?: SelectedEnvironment,
+  preselected?: unknown,
   tracker?: ValidationTracker,
 ): Promise<void> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -99,7 +115,7 @@ export async function downloadEnvironmentCode(
     void vscode.window.showErrorMessage("Open a workspace folder first; environment code is downloaded inside it.");
     return;
   }
-  const selected = preselected ?? (await pickEnvironment(service));
+  const selected = await resolveSelectedEnvironment(service, output, preselected);
   if (selected === null) return;
 
   const label = `${selected.customer} / ${selected.environment.name}`;

@@ -2,6 +2,7 @@
 
 import type { CommerceAttributeEntry } from "../workspace-index.ts";
 import { scriptLinks } from "./links.ts";
+import { codeBlock, escapeMarkdown, inlineCode } from "./markdown.ts";
 
 /** Extra context the hover has and completion does not. */
 export interface AttributeHoverInfo {
@@ -17,9 +18,9 @@ const scopeLabel = (scope: CommerceAttributeEntry["scope"]): string => (scope ==
 function detailLines(entry: CommerceAttributeEntry): string | null {
   const { attribute } = entry;
   const lines: string[] = [];
-  if (attribute.label !== "") lines.push(`- **Label**: ${attribute.label}`);
-  if (attribute.usageType !== null && attribute.usageType !== "") lines.push(`- **Usage**: ${attribute.usageType}`);
-  if (attribute.userDefault !== null && attribute.userDefault !== "") lines.push(`- **Default**: \`${attribute.userDefault}\``);
+  if (attribute.label !== "") lines.push(`- **Label**: ${escapeMarkdown(attribute.label)}`);
+  if (attribute.usageType !== null && attribute.usageType !== "") lines.push(`- **Usage**: ${escapeMarkdown(attribute.usageType)}`);
+  if (attribute.userDefault !== null && attribute.userDefault !== "") lines.push(`- **Default**: ${inlineCode(attribute.userDefault)}`);
   return lines.length > 0 ? lines.join("\n") : null;
 }
 
@@ -33,11 +34,11 @@ function declarationLine(entry: CommerceAttributeEntry, declaredInMeta: boolean,
 export function attributeMarkdown(entry: CommerceAttributeEntry, declaredInMeta?: boolean, info: AttributeHoverInfo = {}): string {
   const { attribute, scope } = entry;
   const label = scopeLabel(scope);
-  const parts = [`\`\`\`bml\n(${label}) ${attribute.variableName}: ${attribute.type ?? "unknown"}\n\`\`\``];
-  parts.push(`**${label[0].toUpperCase()}${label.slice(1)}** · process \`${entry.processVarName}\``);
+  const parts = [codeBlock("bml", `(${label}) ${attribute.variableName}: ${attribute.type ?? "unknown"}`)];
+  parts.push(`**${label[0].toUpperCase()}${label.slice(1)}** · process ${inlineCode(entry.processVarName)}`);
   const details = detailLines(entry);
   if (details !== null) parts.push(details);
-  if (attribute.description !== "") parts.push(attribute.description);
+  if (attribute.description !== "") parts.push(escapeMarkdown(attribute.description));
   if (declaredInMeta !== undefined) parts.push(declarationLine(entry, declaredInMeta, info.scriptPath));
   if (info.alsoInOtherScope === true) parts.push(`*Also a ${scope === "mainDocAttributes" ? "line" : "header"} attribute with the same name; this hover shows the ${label}.*`);
   if (info.users !== undefined && info.users.length > 0) parts.push(`Used by ${info.users.length} script${info.users.length === 1 ? "" : "s"}: ${scriptLinks(info.users)}`);

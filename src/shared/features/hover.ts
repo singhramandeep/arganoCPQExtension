@@ -8,6 +8,7 @@ import type { CommerceAttributeEntry } from "../workspace-index.ts";
 import { attributeMarkdown } from "./attribute-docs.ts";
 import { dataTableColumnMarkdown, dataTableMarkdown, unknownColumnMarkdown } from "./data-table-docs.ts";
 import { functionMarkdown, libraryMarkdown } from "./docs.ts";
+import { codeBlock, escapeMarkdown } from "./markdown.ts";
 
 export interface Hover {
   markdown: string;
@@ -28,11 +29,11 @@ function attributeHoverMarkdown(ctx: ScriptContext, entry: CommerceAttributeEntr
 
 function variableMarkdown(ctx: ScriptContext, name: string): string {
   const parameter = ctx.meta?.parameters.find((p) => p.name === name);
-  if (parameter !== undefined) return `\`\`\`bml\n(parameter) ${name}: ${parameter.type}\n\`\`\``;
+  if (parameter !== undefined) return codeBlock("bml", `(parameter) ${name}: ${parameter.type}`);
   const commerceAttr = ctx.index.lookupCommerceAttribute(ctx.path, name);
   if (commerceAttr !== undefined) return attributeHoverMarkdown(ctx, commerceAttr);
-  if (name.startsWith("_")) return `\`\`\`bml\n(attribute) ${name}\n\`\`\`\n\nSystem or quote attribute provided by CPQ.`;
-  return `\`\`\`bml\n(variable) ${name}\n\`\`\``;
+  if (name.startsWith("_")) return `${codeBlock("bml", `(attribute) ${name}`)}\n\nSystem or quote attribute provided by CPQ.`;
+  return codeBlock("bml", `(variable) ${name}`);
 }
 
 function unindexedWhereColumns(ctx: ScriptContext, table: ParsedDataTable, query: ParsedBmqlQuery): string[] {
@@ -82,7 +83,7 @@ export function hoverAt(ctx: ScriptContext, offset: number, now: number = Date.n
   }
   if (symbol.type === "library") {
     const target = ctx.index.resolve(ctx.path, symbol.kind, symbol.name);
-    const markdown = target === undefined ? `${symbol.kind}.${symbol.name}: script not found in this environment` : libraryMarkdown(target);
+    const markdown = target === undefined ? `${escapeMarkdown(symbol.kind)}.${escapeMarkdown(symbol.name)}: script not found in this environment` : libraryMarkdown(target);
     return { markdown, ...range };
   }
   return { markdown: variableMarkdown(ctx, symbol.name), ...range };

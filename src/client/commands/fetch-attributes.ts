@@ -14,20 +14,19 @@ import { commerceProcessesOf, environmentFolderName } from "../../shared/environ
 import { fetchCommerceAttributeMenuItems, fetchCommerceAttributes } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
-import { pickEnvironment, resolvePassword } from "./download.ts";
-import type { SelectedEnvironment } from "./download.ts";
+import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 
 export async function fetchCommerceAttributesCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
-  preselected?: SelectedEnvironment,
+  preselected?: unknown,
 ): Promise<void> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first; attribute metadata is saved inside it.");
     return;
   }
-  const selected = preselected ?? (await pickEnvironment(service));
+  const selected = await resolveSelectedEnvironment(service, output, preselected);
   if (selected === null) return;
   const password = await resolvePassword(service, selected);
   if (password === null) return;
@@ -93,14 +92,14 @@ async function populateMenuItems(
 export async function fetchCommerceAttributeDetailsCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
-  preselected?: SelectedEnvironment,
+  preselected?: unknown,
 ): Promise<void> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first; attribute metadata is saved inside it.");
     return;
   }
-  const selected = preselected ?? (await pickEnvironment(service));
+  const selected = await resolveSelectedEnvironment(service, output, preselected);
   if (selected === null) return;
   const password = await resolvePassword(service, selected);
   if (password === null) return;

@@ -2,6 +2,7 @@
 
 import type { ParsedDataTable, ParsedDataTableColumn } from "../data-tables.ts";
 import { scriptLinks } from "./links.ts";
+import { codeBlock, escapeMarkdown, inlineCode } from "./markdown.ts";
 
 const MAX_COLUMNS = 25;
 const STALE_AFTER_DAYS = 7;
@@ -15,32 +16,32 @@ export interface DataTableHoverInfo {
   unindexedWhere?: readonly string[];
 }
 
-const code = (text: string): string => `\`\`\`bml\n${text}\n\`\`\``;
+const code = (text: string): string => codeBlock("bml", text);
 const yesNo = (value: boolean): string => (value ? "Yes" : "No");
 
 function summaryLines(table: ParsedDataTable): string {
   const deployState = table.hasUndeployedChanges === true ? " (Has undeployed changes)" : table.hasUndeployedChanges === false ? " (Deployed)" : "";
   const lines = [`- **State**: ${table.isLive ? "Live" : "Standard"}${deployState}`, `- **Columns**: ${table.columns.length}`];
-  if (table.rowCount !== undefined) lines.push(`- **Rows**: ${table.rowCount.toLocaleString("en-US")}${table.rowCountAt ? ` (as of ${table.rowCountAt.slice(0, 10)})` : ""}`);
-  if (table.deployedDate) lines.push(`- **Deployed**: ${table.deployedDate}`);
-  if (table.dateModified) lines.push(`- **Last Modified**: ${table.dateModified}`);
-  if (table.folder !== null && table.folder !== "") lines.push(`- **Folder**: \`${table.folder}\``);
-  const keys = table.columns.filter((c) => c.key).map((c) => `\`${c.name}\``);
+  if (table.rowCount !== undefined) lines.push(`- **Rows**: ${table.rowCount.toLocaleString("en-US")}${table.rowCountAt ? ` (as of ${escapeMarkdown(table.rowCountAt.slice(0, 10))})` : ""}`);
+  if (table.deployedDate) lines.push(`- **Deployed**: ${escapeMarkdown(table.deployedDate)}`);
+  if (table.dateModified) lines.push(`- **Last Modified**: ${escapeMarkdown(table.dateModified)}`);
+  if (table.folder !== null && table.folder !== "") lines.push(`- **Folder**: ${inlineCode(table.folder)}`);
+  const keys = table.columns.filter((c) => c.key).map((c) => inlineCode(c.name));
   if (keys.length > 0) lines.push(`- **Keys**: ${keys.join(", ")}`);
-  const indexed = table.columns.filter((c) => c.index).map((c) => `\`${c.name}\``);
+  const indexed = table.columns.filter((c) => c.index).map((c) => inlineCode(c.name));
   lines.push(indexed.length > 0 ? `- **Indexes**: ${indexed.join(", ")}` : keys.length > 0 ? "- **Indexes**: none" : "- No indexed or key columns: every `bmql` lookup scans the table.");
   return lines.join("\n");
 }
 
 function columnsTable(columns: readonly ParsedDataTableColumn[]): string {
-  const rows = columns.slice(0, MAX_COLUMNS).map((c) => `| \`${c.name}\` | ${c.type || "unknown"} | ${yesNo(c.key)} | ${yesNo(c.index)} |`);
+  const rows = columns.slice(0, MAX_COLUMNS).map((c) => `| ${inlineCode(c.name).replace(/\|/g, "\\|")} | ${escapeMarkdown((c.type || "unknown").replace(/[\r\n]+/g, " "))} | ${yesNo(c.key)} | ${yesNo(c.index)} |`);
   const more = columns.length > MAX_COLUMNS ? `\n\n*…and ${columns.length - MAX_COLUMNS} more columns*` : "";
   return `| Column | Type | Key | Indexed |\n| --- | --- | --- | --- |\n${rows.join("\n")}${more}`;
 }
 
 function freshness(fetchedAt: string, now: number): string {
   const fetched = Date.parse(fetchedAt);
-  const line = `**Fetched**: ${fetchedAt.slice(0, 10)}`;
+  const line = `**Fetched**: ${escapeMarkdown(fetchedAt.slice(0, 10))}`;
   if (Number.isNaN(fetched) || now - fetched <= STALE_AFTER_DAYS * DAY_MS) return line;
   const days = Math.floor((now - fetched) / DAY_MS);
   return `${line}. **Stale** (${days} days old): [run Fetch Data Tables](command:argano.bml.fetchDataTables)`;
@@ -48,9 +49,9 @@ function freshness(fetchedAt: string, now: number): string {
 
 export function dataTableMarkdown(table: ParsedDataTable, info: DataTableHoverInfo = {}): string {
   const parts = [code(`(data table) ${table.name}`), summaryLines(table)];
-  if (table.description !== "") parts.push(table.description);
+  if (table.description !== "") parts.push(escapeMarkdown(table.description));
   if (info.unindexedWhere !== undefined && info.unindexedWhere.length > 0) {
-    const names = info.unindexedWhere.map((n) => `\`${n}\``).join(", ");
+    const names = info.unindexedWhere.map((n) => inlineCode(n)).join(", ");
     parts.push(`**Warning**: this query's WHERE filters on ${names}, which is not indexed (nor a key); expect slow table scans.`);
   }
   if (table.columns.length > 0) parts.push(columnsTable(table.columns));
@@ -64,10 +65,10 @@ export function dataTableColumnMarkdown(tableName: string, column: ParsedDataTab
   const lines = [`- **Key**: ${yesNo(column.key)}`, `- **Indexed**: ${yesNo(column.index)}`];
   if (column.order !== null) lines.push(`- **Order**: ${column.order}`);
   parts.push(lines.join("\n"));
-  if (column.description !== "") parts.push(column.description);
+  if (column.description !== "") parts.push(escapeMarkdown(column.description));
   return parts.join("\n\n");
 }
 
 export function unknownColumnMarkdown(tableName: string, columnName: string): string {
-  return `\`${columnName}\` is not a column of \`${tableName}\` in metadata/dataTables.json. Check the name, or run Fetch Data Tables if the column was added recently.`;
+  return `${inlineCode(columnName)} is not a column of ${inlineCode(tableName)} in metadata/dataTables.json. Check the name, or run Fetch Data Tables if the column was added recently.`;
 }
