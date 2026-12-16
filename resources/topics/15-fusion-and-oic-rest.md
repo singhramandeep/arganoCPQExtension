@@ -4,11 +4,24 @@ tags: fusion crmRestApi fscmRestApi resources latest 11.13.18.05 accounts opport
 HTTP mechanics are as in `13-integrations-http.md`. This covers what is specific to Fusion and OIC.
 
 ## Connection
-Read the host and integration user from Integration Center (`12-special-tables-integration-center-parts.md`); the host differs per environment.
+Read the host and integration user from Integration Center (`12-special-tables-integration-center-parts.md`) via `bmql` (or an existing helper listed in `library-directory.md`); the host differs per environment.
 ```bml
-connectionDict = util.getGenericIntegration("Fusion Account Integration");
-fusionUrl = get(connectionDict, "url");                            // https://<pod>.fa.<region>.oraclecloud.com
-authHeader = "Basic " + encodebase64(get(connectionDict, "username") + ":" + get(connectionDict, "password"));
+integrationName = "Fusion Account Integration";
+fusionUrl = "";
+fusionUsername = "";
+fusionPassword = "";
+connectionRecords = bmql("SELECT username, password, requestUrl FROM integration.genericIntegration WHERE name = $integrationName");
+if (not(haserror(connectionRecords))) {
+	for connectionRecord in connectionRecords {
+		fusionUrl = get(connectionRecord, "requestUrl");          // https://<pod>.fa.<region>.oraclecloud.com
+		fusionUsername = get(connectionRecord, "username");
+		fusionPassword = get(connectionRecord, "password");
+	}
+}
+if (fusionUrl == "" or fusionUsername == "" or fusionPassword == "") {
+	throwerror("Integration '" + integrationName + "' is not set up.", true);
+}
+authHeader = "Basic " + encodebase64(fusionUsername + ":" + fusionPassword);
 ```
 
 ## URL shape
@@ -114,12 +127,26 @@ if (statusCode <> "200" and statusCode <> "201") {
 https://<oic-host>/ic/api/integration/v1/flows/rest/<INTEGRATION_CODE>/<VERSION>/<path>
 ```
 ```bml
-oicDict = util.getGenericIntegration("OIC Pricing");
+oicIntegrationName = "OIC Pricing";
+oicUrl = "";
+oicUsername = "";
+oicPassword = "";
+oicRecords = bmql("SELECT username, password, requestUrl FROM integration.genericIntegration WHERE name = $oicIntegrationName");
+if (not(haserror(oicRecords))) {
+	for oicRecord in oicRecords {
+		oicUrl = get(oicRecord, "requestUrl");
+		oicUsername = get(oicRecord, "username");
+		oicPassword = get(oicRecord, "password");
+	}
+}
+if (oicUrl == "" or oicUsername == "" or oicPassword == "") {
+	throwerror("Integration '" + oicIntegrationName + "' is not set up.", true);
+}
 oicHeaders = dict("string");
 put(oicHeaders, "Content-Type", "application/json");
 put(oicHeaders, "Accept", "application/json");
-put(oicHeaders, "Authorization", "Basic " + encodebase64(get(oicDict, "username") + ":" + get(oicDict, "password")));
-response = urldata(get(oicDict, "url") + "/ic/api/integration/v1/flows/rest/PRICING/1.0/getPrice", "POST", oicHeaders, jsontostr(pricingRequest), 30000);
+put(oicHeaders, "Authorization", "Basic " + encodebase64(oicUsername + ":" + oicPassword));
+response = urldata(oicUrl + "/ic/api/integration/v1/flows/rest/PRICING/1.0/getPrice", "POST", oicHeaders, jsontostr(pricingRequest), 30000);
 ```
 - Confirm with the OIC developer whether the flow is synchronous (returns the result) or returns only an id.
 - OAuth through Integration Center: a header value `"Bearer $_access_token_<providerName>$"` is replaced by CPQ with a token from an OAuth provider configured in Integration Center. Use it only when the user confirms the provider exists and its name.

@@ -143,3 +143,16 @@ test("INDEX and instructions require common-variables.md over guessing from exis
   assert.match(rules, /common-variables\.md/);
   assert.match(rules, /Do not open other workspace `\.bml` files to discover names/i);
 });
+
+test("instructions and integration topics forbid calling nonexistent util/commerce libraries", () => {
+  const index = read("resources/ai/INDEX.md");
+  const rules = read("resources/ai/bml.instructions.md");
+  assert.match(rules, /never call a `util\.\*` or `commerce\.\*` library that does not exist/i);
+  assert.match(rules, /`resources\/topics\/\*\.md`.*illustrative examples, not built-in/i);
+  assert.match(index, /illustrative examples, not built-in/i);
+
+  const specialTables = read("resources/topics/12-special-tables-integration-center-parts.md");
+  const fusion = read("resources/topics/15-fusion-and-oic-rest.md");
+  assert.doesNotMatch(specialTables, /util\.getGenericIntegration\(/, "topic 12 should show inline bmql instead of an assumed util.getGenericIntegration()");
+  assert.doesNotMatch(fusion, /util\.getGenericIntegration\(/, "topic 15 should not call an assumed util.getGenericIntegration()");
+});

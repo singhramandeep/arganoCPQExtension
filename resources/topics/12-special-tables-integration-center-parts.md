@@ -13,26 +13,23 @@ Integrations of type "Generic" set up in Integration Center are readable with bm
 | `username`, `password` | integration user credentials |
 
 ```bml
-// util.getGenericIntegration(integrationName String) returns String Dictionary (url, username, password; empty when not found)
-connectionDict = dict("string");                                  // Key: setting name, Value: setting value
+// Query Integration Center directly (or reuse an existing environment helper from library-directory.md — never call a util.* that does not exist).
+integrationName = "Fusion Account Integration";
+connectionUrl = "";
+connectionUsername = "";
+connectionPassword = "";
 connectionRecords = bmql("SELECT username, password, requestUrl FROM integration.genericIntegration WHERE name = $integrationName");
-if (haserror(connectionRecords)) {
-	return connectionDict;
+if (not(haserror(connectionRecords))) {
+	for connectionRecord in connectionRecords {
+		connectionUrl = get(connectionRecord, "requestUrl");
+		connectionUsername = get(connectionRecord, "username");
+		connectionPassword = get(connectionRecord, "password");
+	}
 }
-for connectionRecord in connectionRecords {
-	put(connectionDict, "url", get(connectionRecord, "requestUrl"));
-	put(connectionDict, "username", get(connectionRecord, "username"));
-	put(connectionDict, "password", get(connectionRecord, "password"));
+if (connectionUrl == "" or connectionUsername == "" or connectionPassword == "") {
+	throwerror("Integration '" + integrationName + "' is not set up.", true);
 }
-return connectionDict;
-```
-Caller:
-```bml
-connectionDict = util.getGenericIntegration("Fusion Account Integration");
-if (not(containskey(connectionDict, "url")) or get(connectionDict, "url") == "") {
-	throwerror("Integration 'Fusion Account Integration' is not set up.", true);
-}
-authHeader = "Basic " + encodebase64(get(connectionDict, "username") + ":" + get(connectionDict, "password"));
+authHeader = "Basic " + encodebase64(connectionUsername + ":" + connectionPassword);
 ```
 Never print, log or store the password, nor put it in an error message.
 

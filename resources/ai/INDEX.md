@@ -17,6 +17,7 @@ When writing or editing commerce BML, **do not open other workspace `.bml` files
 
 ## Workspace library directory (reuse existing helpers first)
 - Open `<customer>/<environment>/metadata/library-directory.md` (produced by **BML: Download Environment Code** and **BML: Analyze Code**) to see every **Util library** and **Commerce library** in the environment with its signature, concise AI summary, and calls/effects before writing duplicate helper logic or scanning `.bml` files.
+- Never call a `util.*` or `commerce.*` library that does not exist in the target environment. Any `util.*` / `commerce.*` names appearing in `resources/topics/*.md` are illustrative examples, not built-in CPQ functions — write the logic inline or create the companion library script if needed.
 
 ## Function catalog
 - `../catalog.json` — all built-in BML functions: signatures, parameters, descriptions. A function not in the catalog does not exist.

@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.44 (2026-12-16)
+
+- **AI rules & Integration Center topic fix**: updated `resources/ai/bml.instructions.md` and `resources/ai/INDEX.md` to explicitly forbid calling any `util.*` or `commerce.*` library that does not exist in `<customer>/<environment>/metadata/library-directory.md` (clarifying that `util.*`/`commerce.*` names in `resources/topics/*.md` are illustrative examples, not built-in CPQ functions), and replaced the assumed `util.getGenericIntegration(...)` snippets in `12-special-tables-integration-center-parts.md` and `15-fusion-and-oic-rest.md` with self-contained inline `bmql(...)` queries against `integration.genericIntegration`.
+
 ## 0.1.43 (2026-12-15)
 
 - **Security hardening (credential exfiltration & command-link injection)**: environment commands (`downloadEnvironment`, `fetchDataTables`, `fetchCommerceAttributes`, `fetchAttributeDetails`, `analyzeCode`) now re-resolve any `preselected` argument strictly against configured environments in `EnvironmentService` instead of trusting caller-supplied URLs or usernames; workspace/CPQ metadata text is now escaped before interpolation into trusted hover, completion, signature-help, and library-summary Markdown.
