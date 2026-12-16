@@ -8,6 +8,7 @@ import { createCatalog } from "../../src/shared/catalog.ts";
 import type { RawCatalog } from "../../src/shared/catalog.ts";
 import { DEFAULT_OPTIONS, readDiagnosticOptions } from "../../src/shared/options.ts";
 import type { DiagnosticOptions } from "../../src/shared/options.ts";
+import { quickFixesFor } from "../../src/shared/quick-fixes.ts";
 import { WorkspaceIndex } from "../../src/shared/workspace-index.ts";
 
 const raw = JSON.parse(readFileSync(new URL("../../resources/catalog.json", import.meta.url), "utf8")) as RawCatalog;
@@ -189,6 +190,31 @@ test("a file whose name does not match its folder is outside the library layout"
   const result = run({ path: "/ws/acme/dev/developerTools/bmlLibrary/foo/bar.bml", code: "return 1;\n" });
   assert.deepEqual(codes(result), ["not-library-script"]);
   assert.equal(result[0].severity, "information");
+});
+
+test("bare _document_number in a commerce script is reported as a line-only attribute error with no metadata quick fixes", () => {
+  const path = commercePath("badDoc_c");
+  const bad = run({
+    path,
+    code: "x = _document_number;\nreturn x;\n",
+    meta: metaJson("badDoc_c", { subDocAttributes: ["_document_number"] }),
+  });
+  const diag = bad.find((d) => d.message.includes("_document_number") && d.message.toLowerCase().includes("line"));
+  assert.ok(diag !== undefined, "expected diagnostic on bare _document_number");
+  assert.equal(diag.severity, "error");
+  assert.deepEqual(quickFixesFor(diag, path), []);
+
+  const noMeta = run({ path: commercePath("noMetaDoc_c"), code: "x = _document_number;\nreturn x;\n" });
+  const noMetaDiag = noMeta.find((d) => d.message.includes("_document_number") && d.message.toLowerCase().includes("line"));
+  assert.ok(noMetaDiag !== undefined, "expected diagnostic even when -meta.json is missing");
+  assert.equal(noMetaDiag.severity, "error");
+
+  const good = run({
+    path: commercePath("goodDoc_c"),
+    code: "res = \"\";\nfor line in transactionLine {\n  res = line._document_number;\n}\nreturn res;\n",
+    meta: metaJson("goodDoc_c", { subDocAttributes: ["_document_number"] }),
+  });
+  assert.ok(!good.some((d) => d.message.includes("_document_number")), "line._document_number must not trigger error");
 });
 
 function listFiles(dir: string): string[] {

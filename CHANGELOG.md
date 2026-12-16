@@ -3,6 +3,14 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.45 (2026-12-16)
+
+- **Fix `_document_number` line-only handling across Analyze Code, metadata sync, diagnostics, hover, and AI rules**:
+  - `analyzeEnvironmentVariables` (`common-variables.md`) and `WorkspaceIndex.commerceAttributes` now exclude line-only `_document_number` from `transaction` / Header lists so it appears only under Line attributes.
+  - `buildMetadata`, `syncMetaText`, and `regenerateMetaText` now strip `_document_number` from `systemAttributes` as well as `mainDocAttributes` (keeping it only in `subDocAttributes`).
+  - `undefinedVariableRule` now flags bare `_document_number` in commerce scripts as an error (`line._document_number` is line-only).
+  - Updated `resources/ai/bml.instructions.md` and `resources/topics/03-meta-json.md` to state explicitly that `_document_number` is line-only and must never be read bare at header level or placed in `mainDocAttributes` / `systemAttributes`.
+
 ## 0.1.44 (2026-12-16)
 
 - **AI rules & Integration Center topic fix**: updated `resources/ai/bml.instructions.md` and `resources/ai/INDEX.md` to explicitly forbid calling any `util.*` or `commerce.*` library that does not exist in `<customer>/<environment>/metadata/library-directory.md` (clarifying that `util.*`/`commerce.*` names in `resources/topics/*.md` are illustrative examples, not built-in CPQ functions), and replaced the assumed `util.getGenericIntegration(...)` snippets in `12-special-tables-integration-center-parts.md` and `15-fusion-and-oic-rest.md` with self-contained inline `bmql(...)` queries against `integration.genericIntegration`.

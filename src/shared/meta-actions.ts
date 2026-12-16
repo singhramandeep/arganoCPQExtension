@@ -2,6 +2,7 @@
 
 import { assignedNames, readIdentifiers, walk } from "./analysis.ts";
 import type { Program } from "./ast.ts";
+import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
 import type { ProcessAttributesFile } from "./attributes.ts";
 import { createMetaTemplate, metaFromHeader, parseMeta, serializeMeta, suggestParameters, syncDerivedFields } from "./meta.ts";
 import type { MetaParameter, ScriptMeta } from "./meta.ts";
@@ -51,8 +52,7 @@ export interface BuildMetadataInput {
   knownAttributes?: KnownCommerceAttributes;
 }
 
-/** Line-only system attributes: CPQ lists them on the header too, but the metadata must declare them as line attributes. */
-export const LINE_ONLY_ATTRIBUTES: ReadonlySet<string> = new Set(["_document_number"]);
+export { LINE_ONLY_ATTRIBUTES };
 
 /** Names a commerce script may use as attributes: `bare` (not a local or parameter) and `onLine` (`<loopVar>.name`). */
 export function attributeReads(program: Program, parameters: readonly MetaParameter[]): { bare: Set<string>; onLine: Set<string> } {
@@ -85,7 +85,7 @@ function collectCommerceAttributeNames(
   const system = new Set<string>();
   const knownSystem = knownAttributes?.system;
   const place = (name: string, preferred: ReadonlySet<string>, other: ReadonlySet<string>, preferredOut: Set<string>, otherOut: Set<string>): void => {
-    if (knownSystem?.has(name)) {
+    if (knownSystem?.has(name) && !LINE_ONLY_ATTRIBUTES.has(name)) {
       system.add(name);
       return;
     }
@@ -114,7 +114,7 @@ export function buildMetadata(input: BuildMetadataInput): ScriptMeta {
   const derived = syncDerivedFields({ ...template, parameters, returnType: header.returnType ?? template.returnType }, program);
   if (input.kind === "commerce") {
     const attrs = collectCommerceAttributeNames(program, parameters, input.knownAttributes);
-    return withoutLineOnlyOnHeader({
+    return stripMisplacedLineOnlyAttributes({
       ...derived,
       mainDocAttributes: union(derived.mainDocAttributes, attrs.mainDoc),
       subDocAttributes: union(derived.subDocAttributes, attrs.subDoc),
@@ -128,9 +128,15 @@ function union(existing: readonly string[] | undefined, added: readonly string[]
   return [...new Set([...(existing ?? []), ...added])];
 }
 
-function withoutLineOnlyOnHeader(meta: ScriptMeta): ScriptMeta {
-  if (meta.mainDocAttributes === undefined) return meta;
-  return { ...meta, mainDocAttributes: meta.mainDocAttributes.filter((name) => !LINE_ONLY_ATTRIBUTES.has(name)) };
+function stripMisplacedLineOnlyAttributes(meta: ScriptMeta): ScriptMeta {
+  const next: ScriptMeta = { ...meta };
+  if (meta.mainDocAttributes !== undefined) {
+    next.mainDocAttributes = meta.mainDocAttributes.filter((name) => !LINE_ONLY_ATTRIBUTES.has(name));
+  }
+  if (meta.systemAttributes !== undefined) {
+    next.systemAttributes = meta.systemAttributes.filter((name) => !LINE_ONLY_ATTRIBUTES.has(name));
+  }
+  return next;
 }
 
 function edit(text: string, change: (meta: ScriptMeta) => ScriptMeta): string | null {
@@ -152,7 +158,7 @@ export function addParameterToMetaText(text: string, name: string): string | nul
 export type AttributeList = "mainDocAttributes" | "subDocAttributes";
 
 export function addAttributeToMetaText(text: string, name: string, list: AttributeList): string | null {
-  return edit(text, (meta) => withoutLineOnlyOnHeader({ ...meta, [list]: union(meta[list], [name]) }));
+  return edit(text, (meta) => stripMisplacedLineOnlyAttributes({ ...meta, [list]: union(meta[list], [name]) }));
 }
 
 /** On-save sync: adds library calls, system attributes, and known CPQ header/line attributes found in code. It removes nothing except a line-only attribute declared on the header. Null when nothing changes. */
@@ -170,7 +176,7 @@ export function syncMetaText(metaText: string, source: string, knownAttributes?:
     if (attrs.subDoc.length > 0) merged.subDocAttributes = union(meta.subDocAttributes, attrs.subDoc);
     if (attrs.system.length > 0) merged.systemAttributes = union(merged.systemAttributes, attrs.system).sort();
   }
-  const result = serializeMeta(withoutLineOnlyOnHeader(merged));
+  const result = serializeMeta(stripMisplacedLineOnlyAttributes(merged));
   return result === serializeMeta(meta) ? null : result;
 }
 
@@ -212,5 +218,5 @@ export function regenerateMetaText(
   if (existing.systemAttributes !== undefined || fresh.systemAttributes !== undefined) {
     merged.systemAttributes = union(existing.systemAttributes, fresh.systemAttributes ?? []);
   }
-  return serializeMeta(withoutLineOnlyOnHeader(merged));
+  return serializeMeta(stripMisplacedLineOnlyAttributes(merged));
 }

@@ -1,5 +1,6 @@
 import { assignedNames, isAssignedBefore, readIdentifiers, walk } from "../analysis.ts";
 import type { Identifier } from "../ast.ts";
+import { LINE_ONLY_ATTRIBUTES } from "../attributes.ts";
 import type { Diagnostic, Severity } from "../diagnostics.ts";
 import { NON_PARAMETER_NAMES } from "../meta.ts";
 import type { ScriptContext } from "../script-context.ts";
@@ -98,16 +99,33 @@ const USED_BEFORE_ASSIGNED = (name: string): string =>
  * A local counts as assigned for a read only when an assignment (or for-binding) appears above that read
  * in an enclosing block — nested-only assignments do not cover uses outside that block.
  */
+function bareLineOnlyAttributeDiagnostics(ctx: ScriptContext): Diagnostic[] {
+  if (ctx.kind !== "commerce") return [];
+  const diags: Diagnostic[] = [];
+  for (const id of readIdentifiers(ctx.program)) {
+    if (!LINE_ONLY_ATTRIBUTES.has(id.name) || isAssignedBefore(ctx.program, id.name, id.start)) continue;
+    diags.push({
+      code: "undefined-attribute",
+      severity: "error",
+      message: `'${id.name}' is a line-only attribute; read it on a transactionLine loop variable (for example line.${id.name}) and never at header level`,
+      start: id.start,
+      end: id.end,
+      data: { name: id.name, lineOnly: "true", metadata: ctx.meta === null ? "missing" : "present", layout: ctx.kind },
+    });
+  }
+  return diags;
+}
+
 export function undefinedVariableRule(ctx: ScriptContext): Diagnostic[] {
+  const diags = bareLineOnlyAttributeDiagnostics(ctx);
   const scope = checkScope(ctx);
-  if (scope === null) return [];
+  if (scope === null) return diags;
   const parameters = new Set(scope.parameters);
   const assignedSomewhere = assignedNames(ctx.program);
-  const reported = new Set<number>();
-  const diags: Diagnostic[] = [];
+  const reported = new Set<number>(diags.map((d) => d.start));
 
   for (const id of readIdentifiers(ctx.program)) {
-    if (scope.attributes.has(id.name) || isImplicit(id.name) || parameters.has(id.name)) continue;
+    if (reported.has(id.start) || scope.attributes.has(id.name) || isImplicit(id.name) || parameters.has(id.name)) continue;
     if (isAssignedBefore(ctx.program, id.name, id.start)) continue;
     reported.add(id.start);
     if (assignedSomewhere.has(id.name)) {

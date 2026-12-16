@@ -9,6 +9,7 @@ import {
   syncMetaText,
 } from "../../src/shared/meta-actions.ts";
 import { parseMeta, serializeMeta, createMetaTemplate } from "../../src/shared/meta.ts";
+import { WorkspaceIndex } from "../../src/shared/workspace-index.ts";
 
 test("buildMetadata reads the generated header when it exists", () => {
   const source = "// NAME: My Script\n// VARNAME: myScript\n// PARAM: a (String)\n// PARAM: n (Integer)\n// RETURN: Integer\nreturn n;\n";
@@ -207,4 +208,45 @@ test("knownCommerceAttributesFrom separates usageType System into system while k
   assert.deepEqual([...(known.system ?? [])].sort(), ["_transaction_customer_id"]);
   assert.deepEqual([...known.mainDoc].sort(), ["discount_t"]);
   assert.deepEqual([...known.subDoc].sort(), ["_document_number", "netPrice_l"]);
+});
+
+test("save sync, Regenerate, and buildMetadata never allow _document_number in systemAttributes", () => {
+  const source = "for line in transactionLine {\n  doc = line._document_number;\n}\nreturn \"\";\n";
+  const poisonedKnown = {
+    mainDoc: new Set(["_document_number"]),
+    subDoc: new Set(["_document_number"]),
+    system: new Set(["_document_number", "_system_buyside_id"]),
+  };
+  const built = buildMetadata({ kind: "commerce", variableName: "doc_c", source, knownAttributes: poisonedKnown });
+  assert.ok(!(built.systemAttributes ?? []).includes("_document_number"), "buildMetadata must never put _document_number in systemAttributes");
+  assert.ok(!(built.mainDocAttributes ?? []).includes("_document_number"), "buildMetadata must never put _document_number in mainDocAttributes");
+
+  const existing = serializeMeta({
+    ...createMetaTemplate("commerce", "doc_c", "Doc"),
+    systemAttributes: ["_document_number", "_system_buyside_id"],
+    subDocAttributes: ["_document_number"],
+  });
+  const synced = parseMeta(syncMetaText(existing, source, poisonedKnown) ?? existing).meta;
+  assert.deepEqual(synced?.systemAttributes, ["_system_buyside_id"]);
+  assert.ok(synced?.subDocAttributes?.includes("_document_number"));
+
+  const regenerated = parseMeta(regenerateMetaText(existing, source, "commerce", "doc_c", poisonedKnown)).meta;
+  assert.deepEqual(regenerated?.systemAttributes, ["_system_buyside_id"]);
+  assert.ok(regenerated?.subDocAttributes?.includes("_document_number"));
+});
+
+test("WorkspaceIndex.lookupCommerceAttribute classifies _document_number under subDocAttributes only", () => {
+  const index = new WorkspaceIndex();
+  index.upsertFile(
+    "/ws/acme/dev/metadata/oraclecpqo/attributes.json",
+    JSON.stringify({
+      processVarName: "oraclecpqo",
+      transactionVarName: "transaction",
+      transactionLineVarName: "transactionLine",
+      transaction: [{ label: "Doc", description: "", userDefault: null, variableName: "_document_number", type: "Text", usageType: "System", dateModified: null }],
+      transactionLine: [{ label: "Doc", description: "", userDefault: null, variableName: "_document_number", type: "Text", usageType: "System", dateModified: null }],
+    }),
+  );
+  const entry = index.lookupCommerceAttribute("/ws/acme/dev/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/a_c/a_c.bml", "_document_number");
+  assert.equal(entry?.scope, "subDocAttributes");
 });

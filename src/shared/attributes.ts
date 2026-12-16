@@ -1,5 +1,8 @@
 // Pure parser for Oracle CPQ commerce attribute metadata (/rest/v19/commerceProcesses/.../attributes).
 
+/** Line-only system attributes: CPQ lists them on the header too, but they are valid only on `transactionLine` (`subDocAttributes`). */
+export const LINE_ONLY_ATTRIBUTES: ReadonlySet<string> = new Set(["_document_number"]);
+
 export interface ParsedMenuItem {
   displayText: string;
   value: string;

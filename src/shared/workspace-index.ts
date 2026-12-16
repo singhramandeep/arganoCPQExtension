@@ -3,6 +3,7 @@
 
 import { libraryCalls } from "./analysis.ts";
 import type { LibraryCall } from "./analysis.ts";
+import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
 import type { ParsedAttribute, ProcessAttributesFile } from "./attributes.ts";
 import { parseDataTablesJson } from "./data-tables.ts";
 import type { DataTablesFile, ParsedDataTable, ParsedDataTableColumn } from "./data-tables.ts";
@@ -201,7 +202,11 @@ export class WorkspaceIndex {
     for (const { root: attrRoot, file } of this.attributesFiles.values()) {
       if (attrRoot !== root) continue;
       if (process !== null && file.processVarName.toLowerCase() !== process.toLowerCase()) continue;
-      for (const attribute of file.transaction) result.push({ attribute, scope: "mainDocAttributes", processVarName: file.processVarName });
+      for (const attribute of file.transaction) {
+        if (!LINE_ONLY_ATTRIBUTES.has(attribute.variableName)) {
+          result.push({ attribute, scope: "mainDocAttributes", processVarName: file.processVarName });
+        }
+      }
       for (const attribute of file.transactionLine) result.push({ attribute, scope: "subDocAttributes", processVarName: file.processVarName });
     }
     return result;

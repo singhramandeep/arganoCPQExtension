@@ -35,6 +35,7 @@ export function quickFixesFor(diagnostic: Diagnostic, path: string): QuickFix[] 
     case "undeclared-library":
       return [{ title: `Add '${data.library}' to libraryFunctions`, command: COMMANDS.addLibraryToMeta, args: [path, data.library] }];
     case "undefined-attribute":
+      if (data.lineOnly === "true") return [];
       if (data.attrList === "mainDocAttributes" || data.attrList === "subDocAttributes") {
         return [{ title: `Add '${data.name}' to ${data.attrList}`, command: COMMANDS.addAttributeToMeta, args: [path, data.name, data.attrList] }];
       }

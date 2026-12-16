@@ -1,5 +1,6 @@
 // Analyzes downloaded BML scripts against fetched commerce attributes and renders common-variables.md.
 
+import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
 import type { ParsedAttribute, ProcessAttributesFile } from "./attributes.ts";
 import { lex } from "./lexer.ts";
 
@@ -111,7 +112,7 @@ export function analyzeEnvironmentVariables(
   processAttrs: ProcessAttributesFile,
   existingMarkdown: string | null,
 ): AnalysisResult {
-  const headerSet = new Set(processAttrs.transaction.map((a) => a.variableName));
+  const headerSet = new Set(processAttrs.transaction.map((a) => a.variableName).filter((n) => !LINE_ONLY_ATTRIBUTES.has(n)));
   const lineSet = new Set(processAttrs.transactionLine.map((a) => a.variableName));
   const headerCounts = new Map<string, number>();
   const lineCounts = new Map<string, number>();

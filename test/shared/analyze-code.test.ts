@@ -60,3 +60,20 @@ test("parseExistingUserDescriptions preserves user-edited descriptions across re
   assert.equal(second.line[0].userDescription, "Final discounted line total");
   assert.equal(second.header[0].userDescription, "Quote total");
 });
+
+test("analyzeEnvironmentVariables excludes line-only _document_number from header attributes", () => {
+  const attrsWithDocNum: ProcessAttributesFile = {
+    ...sampleAttrs,
+    transaction: [
+      ...sampleAttrs.transaction,
+      { label: "Document Number", description: "Doc num", userDefault: null, variableName: "_document_number", type: "Text", usageType: "System", dateModified: "2024-01-01" },
+    ],
+    transactionLine: [
+      ...sampleAttrs.transactionLine,
+      { label: "Document Number", description: "Doc num", userDefault: null, variableName: "_document_number", type: "Text", usageType: "System", dateModified: "2024-01-01" },
+    ],
+  };
+  const result = analyzeEnvironmentVariables([{ bml: "for line in transactionLine { d = line._document_number; }" }], attrsWithDocNum, null);
+  assert.ok(!result.header.some((r) => r.variableName === "_document_number"), "_document_number must never appear in Header table");
+  assert.ok(result.line.some((r) => r.variableName === "_document_number"), "_document_number must appear in Line table");
+});

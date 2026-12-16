@@ -156,3 +156,12 @@ test("instructions and integration topics forbid calling nonexistent util/commer
   assert.doesNotMatch(specialTables, /util\.getGenericIntegration\(/, "topic 12 should show inline bmql instead of an assumed util.getGenericIntegration()");
   assert.doesNotMatch(fusion, /util\.getGenericIntegration\(/, "topic 15 should not call an assumed util.getGenericIntegration()");
 });
+
+test("instructions and meta topic explicitly state _document_number is line-only and never in systemAttributes or mainDocAttributes", () => {
+  const rules = read("resources/ai/bml.instructions.md");
+  const metaTopic = read("resources/topics/03-meta-json.md");
+  assert.match(rules, /`_document_number` is line-only/i);
+  assert.match(rules, /never.*bare `_document_number`/i);
+  assert.match(rules, /never.*`_document_number`.*`systemAttributes`/i);
+  assert.match(metaTopic, /never.*`mainDocAttributes`.*`systemAttributes`/i);
+});
