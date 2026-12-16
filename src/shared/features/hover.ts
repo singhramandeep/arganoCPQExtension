@@ -36,6 +36,15 @@ function variableMarkdown(ctx: ScriptContext, name: string): string {
   return codeBlock("bml", `(variable) ${name}`);
 }
 
+function memberMarkdown(ctx: ScriptContext, name: string): string | null {
+  const lineAttr = ctx.index.lookupCommerceAttribute(ctx.path, name, "subDocAttributes");
+  if (lineAttr !== undefined) return attributeHoverMarkdown(ctx, lineAttr);
+  if (name.startsWith("_") && ctx.index.commerceAttributes(ctx.path).length === 0) {
+    return `${codeBlock("bml", `(line attribute) ${name}`)}\n\nSystem or quote line attribute provided by CPQ.`;
+  }
+  return null;
+}
+
 function unindexedWhereColumns(ctx: ScriptContext, table: ParsedDataTable, query: ParsedBmqlQuery): string[] {
   return query.whereColumns
     .map((ref) => ctx.index.lookupDataTableColumn(ctx.path, table.name, ref.name))
@@ -85,6 +94,10 @@ export function hoverAt(ctx: ScriptContext, offset: number, now: number = Date.n
     const target = ctx.index.resolve(ctx.path, symbol.kind, symbol.name);
     const markdown = target === undefined ? `${escapeMarkdown(symbol.kind)}.${escapeMarkdown(symbol.name)}: script not found in this environment` : libraryMarkdown(target);
     return { markdown, ...range };
+  }
+  if (symbol.type === "member") {
+    const markdown = memberMarkdown(ctx, symbol.name);
+    return markdown === null ? null : { markdown, ...range };
   }
   return { markdown: variableMarkdown(ctx, symbol.name), ...range };
 }

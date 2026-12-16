@@ -212,8 +212,13 @@ export class WorkspaceIndex {
     return result;
   }
 
-  lookupCommerceAttribute(fromPath: string, name: string): CommerceAttributeEntry | undefined {
-    const list = this.commerceAttributes(fromPath);
+  lookupCommerceAttribute(
+    fromPath: string,
+    name: string,
+    scope?: CommerceAttributeEntry["scope"],
+  ): CommerceAttributeEntry | undefined {
+    const all = this.commerceAttributes(fromPath);
+    const list = scope === undefined ? all : all.filter((e) => e.scope === scope);
     return list.find((e) => e.attribute.variableName === name) ?? list.find((e) => e.attribute.variableName.toLowerCase() === name.toLowerCase());
   }
 

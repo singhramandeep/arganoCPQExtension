@@ -9,6 +9,7 @@ import type { ScriptKind } from "./pathing.ts";
 export type Symbol =
   | { type: "builtin"; name: string; start: number; end: number }
   | { type: "library"; kind: ScriptKind; name: string; start: number; end: number; call: CallExpression | null }
+  | { type: "member"; name: string; start: number; end: number }
   | { type: "variable"; name: string; start: number; end: number };
 
 export function libraryPrefix(name: string): ScriptKind | null {
@@ -37,6 +38,8 @@ export function symbolAt(program: Program, offset: number): Symbol | null {
       if (kind !== null) {
         const call = parent?.kind === "Call" && parent.callee === node ? parent : null;
         found = { type: "library", kind, name: node.property.name, start: node.property.start, end: node.property.end, call };
+      } else if (node.property.name !== "") {
+        found = { type: "member", name: node.property.name, start: node.property.start, end: node.property.end };
       }
     } else if (node.kind === "Identifier" && contains(node, offset)) found = classifyIdentifier(node, parent);
   });

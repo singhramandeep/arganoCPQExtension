@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.46 (2026-12-16)
+
+- **Line attribute hover tooltips**: hovering on `<loopVar>.<attr>` (e.g. `line.holdCode_l`, `line._document_number`) now shows the **Line attribute** hover tooltip (`subDocAttributes` scope, label, usage, description, declaration status / quick-add link, and script usage links), disambiguating shared header/line attribute names and falling back to a `(line attribute)` note for `<loopVar>._*` when `attributes.json` is not fetched, without triggering local-variable Go to Definition / Rename.
+
 ## 0.1.45 (2026-12-16)
 
 - **Fix `_document_number` line-only handling across Analyze Code, metadata sync, diagnostics, hover, and AI rules**:
