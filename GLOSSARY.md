@@ -46,6 +46,10 @@ _Avoid_: sub doc variable, line variable
 **Common attribute**:
 A header or line attribute that most commerce processes have, such as net price or extended list price. Its exact variable name is set per **Environment**, not fixed by CPQ.
 
+**Return string**:
+The pipe-delimited string returned by a Commerce script to set attribute values: `1~<attr>~<value>|` sets a **Header attribute** (main doc `1`), and `<docNum>~<attr>~<value>|` (for example `l._document_number` or `2`, `3`, `4`) sets a **Line attribute**. If the same attribute is set more than once in the same flow, only the last occurrence takes effect.
+_Avoid_: concat string, commerce output string
+
 ## Environments and data
 
 **Customer**:

@@ -1,6 +1,8 @@
 import { findBmqlStringCalls, parseBmqlQuery } from "../bmql.ts";
 import type { ParsedBmqlQuery } from "../bmql.ts";
 import type { ParsedDataTable } from "../data-tables.ts";
+import { KEYWORD_DESCRIPTIONS } from "../keywords.ts";
+import { attributeListOf, returnStringWriteAt } from "../return-strings.ts";
 import { symbolAt } from "../symbols.ts";
 import type { ScriptContext } from "../script-context.ts";
 import { attributeUsers, dataTableUsers } from "../usages.ts";
@@ -33,7 +35,7 @@ function variableMarkdown(ctx: ScriptContext, name: string): string {
   const commerceAttr = ctx.index.lookupCommerceAttribute(ctx.path, name);
   if (commerceAttr !== undefined) return attributeHoverMarkdown(ctx, commerceAttr);
   if (name.startsWith("_")) return `${codeBlock("bml", `(attribute) ${name}`)}\n\nSystem or quote attribute provided by CPQ.`;
-  return codeBlock("bml", `(variable) ${name}`);
+  return codeBlock("bml", `(local variable) ${name}`);
 }
 
 function memberMarkdown(ctx: ScriptContext, name: string): string | null {
@@ -79,10 +81,22 @@ function bmqlHoverAt(ctx: ScriptContext, offset: number, now: number): Hover | n
   return { markdown, ...span(hit) };
 }
 
-/** `now` decides whether fetched metadata counts as stale. */
-export function hoverAt(ctx: ScriptContext, offset: number, now: number = Date.now()): Hover | null {
-  const bmql = bmqlHoverAt(ctx, offset, now);
-  if (bmql !== null) return bmql;
+function keywordHover(ctx: ScriptContext, offset: number): Hover | null {
+  const token = ctx.parsed.tokens.find((t) => t.kind === "ident" && t.start <= offset && offset <= t.end && KEYWORD_DESCRIPTIONS.has(t.text.toLowerCase()));
+  if (token === undefined) return null;
+  const word = token.text.toLowerCase();
+  const markdown = `${codeBlock("bml", `(keyword) ${word}`)}\n\n${KEYWORD_DESCRIPTIONS.get(word) ?? ""}`;
+  return { markdown, start: token.start, end: token.end };
+}
+
+function returnStringHover(ctx: ScriptContext, offset: number): Hover | null {
+  const write = returnStringWriteAt(ctx.program, offset);
+  if (write === undefined) return null;
+  const entry = ctx.index.lookupCommerceAttribute(ctx.path, write.name, attributeListOf(write.scope));
+  return entry === undefined ? null : { markdown: attributeHoverMarkdown(ctx, entry), start: write.start, end: write.end };
+}
+
+function symbolHover(ctx: ScriptContext, offset: number): Hover | null {
   const symbol = symbolAt(ctx.program, offset);
   if (symbol === null) return null;
   const range = { start: symbol.start, end: symbol.end };
@@ -100,4 +114,9 @@ export function hoverAt(ctx: ScriptContext, offset: number, now: number = Date.n
     return markdown === null ? null : { markdown, ...range };
   }
   return { markdown: variableMarkdown(ctx, symbol.name), ...range };
+}
+
+/** `now` decides whether fetched metadata counts as stale. */
+export function hoverAt(ctx: ScriptContext, offset: number, now: number = Date.now()): Hover | null {
+  return bmqlHoverAt(ctx, offset, now) ?? keywordHover(ctx, offset) ?? returnStringHover(ctx, offset) ?? symbolHover(ctx, offset);
 }

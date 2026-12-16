@@ -165,3 +165,12 @@ test("instructions and meta topic explicitly state _document_number is line-only
   assert.match(rules, /never.*`_document_number`.*`systemAttributes`/i);
   assert.match(metaTopic, /never.*`mainDocAttributes`.*`systemAttributes`/i);
 });
+
+test("instructions and the attributes topic document return-string scope and last-write-wins", () => {
+  const rules = read("resources/ai/bml.instructions.md");
+  assert.match(rules, /writes a \*\*Header attribute\*\*/);
+  assert.match(rules, /only the last .* set in the same sequential block takes effect/);
+  const topic = read("resources/topics/04-setting-attributes.md");
+  assert.match(topic, /## Scope and repeated sets/);
+  assert.match(topic, /return-string-overwritten/);
+});

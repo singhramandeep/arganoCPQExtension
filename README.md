@@ -37,6 +37,8 @@ Language support for Oracle CPQ BML (BigMachines Language) in VS Code and Cursor
 
 ![Hover on netPrice_t with an Add to mainDocAttributes link](resources/guide/images/attribute-hover.png)
 
+**Return strings:** warnings (never errors) for a `"1~<attr>~"` or `"<n>~<attr>~"` write that goes to the wrong scope (a line attribute after `1~`, or a header attribute after a line number), names an attribute that is not in `attributes.json` or the script's metadata, or is overwritten by a later write in the same flow. Attribute names inside return strings get the same hover as attributes in code. Keywords (`if`, `else`, `return`, ...) and local variables are colored separately; hovering a keyword shows a one-line description, and a local variable shows as `(local variable)`.
+
 **Pre-Publish Check:** errors and warnings for a script in the Argano BML output channel before you deploy.
 
 ![Pre-Publish Check output listing an error and two warnings](resources/guide/images/pre-publish-check.png)

@@ -7,6 +7,7 @@ import { libraryRule, missingReturnRule } from "./rules/libraries.ts";
 import { complexityRule, printStatementRule, stringConcatInLoopRule, unreachableCodeRule } from "./rules/standards.ts";
 import { libraryLayoutRule } from "./rules/layout.ts";
 import { metadataRule, syntaxRule } from "./rules/syntax.ts";
+import { returnStringRule } from "./rules/return-strings.ts";
 import { undefinedVariableRule, unusedVariableRule } from "./rules/variables.ts";
 import { createScriptContext } from "./script-context.ts";
 import { applySuppressions } from "./suppressions.ts";
@@ -21,6 +22,7 @@ const RULES: readonly Rule[] = [
   functionRule,
   undefinedVariableRule,
   unusedVariableRule,
+  returnStringRule,
   libraryRule,
   missingReturnRule,
   unreachableCodeRule,

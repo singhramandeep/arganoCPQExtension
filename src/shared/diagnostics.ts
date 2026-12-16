@@ -29,6 +29,9 @@ export const DIAGNOSTIC_CODES: readonly string[] = [
   "unindexed-where-column",
   "verify-variable",
   "unknown-ignore-rule",
+  "return-string-scope",
+  "return-string-unknown",
+  "return-string-overwritten",
 ];
 
 /** A problem found in a source text. Offsets are into the original text; `code` identifies the rule. */

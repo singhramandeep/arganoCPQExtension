@@ -3,6 +3,16 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.47 (2026-12-16)
+
+- **Return string checks**: a new shared extractor reads attribute writes made through return strings (`"1~<attr>~"` for a **Header attribute**, `"<n>~<attr>~"` with `n >= 2` or `sbappend(..., l._document_number, "~<attr>~", ...)` for a **Line attribute**, in `sbappend` or `+` concatenation). Three warnings, never errors:
+  - `return-string-scope`: a line attribute written after `1~`, or a header attribute written after a line document number.
+  - `return-string-unknown`: an attribute name that is in neither `attributes.json` nor the script's `-meta.json` (only when `attributes.json` is loaded).
+  - `return-string-overwritten`: an attribute set again later in the same sequential block, so only the last set takes effect. Separate `if`/`elif`/`else` branches are not reported.
+- **Coloring**: attribute names inside return strings and line attributes read through a loop variable (`line.holdCode_l`) use the attribute token; keywords (`if`, `else`, `return`, ...) have their own keyword token; local variables have a local token distinct from parameters, system variables, and commerce attributes.
+- **Hover**: a local variable reads `(local variable) <name>`; hovering a keyword shows `(keyword) <word>` with a one-line BML description; hovering an attribute name inside a return string shows the same attribute tooltip as in code.
+- **AI knowledge**: `bml.instructions.md` and the attributes topic document the scope rule for `1~` versus line document numbers, the last-write-wins rule for repeated sets, and that unknown return-string attribute names must be reported.
+
 ## 0.1.46 (2026-12-16)
 
 - **Line attribute hover tooltips**: hovering on `<loopVar>.<attr>` (e.g. `line.holdCode_l`, `line._document_number`) now shows the **Line attribute** hover tooltip (`subDocAttributes` scope, label, usage, description, declaration status / quick-add link, and script usage links), disambiguating shared header/line attribute names and falling back to a `(line attribute)` note for `<loopVar>._*` when `attributes.json` is not fetched, without triggering local-variable Go to Definition / Rename.

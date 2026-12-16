@@ -41,6 +41,19 @@ sbappend(result, "1~approvalRequired_t~", string(isApprovalRequired), "|");   //
 return sbtostring(result);
 ```
 
+## Scope and repeated sets (return string warnings)
+- The document number chooses the scope: `1` writes a **header attribute**; `2`, `3`, … (or `line._document_number` followed by `"~attr~"`) writes a **line attribute**. A line attribute after `1~`, or a header attribute after a line number, is accepted by CPQ but never applied. The editor reports it as `return-string-scope`.
+- An attribute name that is in neither `attributes.json` nor the script's `-meta.json` is reported as `return-string-unknown` (only when `attributes.json` is loaded).
+- Setting the same attribute twice in one sequential block: only the last set takes effect, so the earlier set is `return-string-overwritten`. Setting it once in `if` and once in `else` is correct and not reported.
+
+```bml
+if (line.holdCode_l == "") {
+	sbappend(result, line._document_number, "~netPrice_l~", "0", "|");   // line attribute, valid
+} else {
+	sbappend(result, line._document_number, "~netPrice_l~", string(price), "|");   // other branch, valid
+}
+```
+
 ## Combining other libraries' results
 ```bml
 result = stringbuilder();

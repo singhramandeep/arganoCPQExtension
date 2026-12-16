@@ -35,7 +35,10 @@
           "unknown-data-table-column",
           "unindexed-where-column",
           "verify-variable",
-          "unknown-ignore-rule"
+          "unknown-ignore-rule",
+          "return-string-scope",
+          "return-string-unknown",
+          "return-string-overwritten"
         ]
       },
       "additionalProperties": {
