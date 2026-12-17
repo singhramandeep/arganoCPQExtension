@@ -15,9 +15,12 @@ export function publishGate(envType: EnvironmentType, action: PublishAction, all
   return action === "deploy" ? "confirm" : "allow";
 }
 
-/** A file whose text differs from its last server check, or whose last check failed, needs a decision first. */
+/**
+ * Only a file whose current text passed a server check goes straight on. A changed file, a failed one, and one never
+ * validated (`unknown`: created locally or not downloaded with the extension) need a decision first. User decision, 2026-12-17.
+ */
 export function precheckDecision(status: FileValidationStatus): PrecheckDecision {
-  return status === "dirty" || status === "failed" ? "warn" : "proceed";
+  return status === "clean" ? "proceed" : "warn";
 }
 
 /** Prod publish opt-in must come from global user settings only, ignoring workspace overrides. */

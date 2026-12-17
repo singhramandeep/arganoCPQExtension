@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.47",
+  "version": "0.1.56",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -37,6 +37,11 @@
         "when": "config.argano.bml.ai.includePromptComment"
       }
     ],
+    "chatAgents": [
+      {
+        "path": "./resources/ai/bml-developer.agent.md"
+      }
+    ],
     "languageModelTools": [
       {
         "name": "argano_bml_lookup_function",
@@ -59,6 +64,35 @@
         }
       },
       {
+        "name": "argano_bml_find_metadata",
+        "displayName": "Find BML Metadata Files",
+        "toolReferenceName": "bmlMetadata",
+        "canBeReferencedInPrompt": true,
+        "userDescription": "Find common-variables.md, attributes.json, dataTables.json and library-directory.md for a CPQ environment.",
+        "modelDescription": "Returns, as JSON, the exact paths of the metadata files written by BML: Download Environment Code and BML: Analyze Code: library-directory.md and dataTables.json per environment, and common-variables.md and attributes.json per commerce process (in metadata/<process>/). Pass filePath (a .bml script, any file or folder in the environment, or a folder above it such as the workspace or customer folder) to narrow the result. Call it before looking up attribute or library names, and before telling the user a metadata file is missing.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "filePath": {
+              "type": "string",
+              "description": "Optional absolute path of a .bml script or any file inside the customer environment folder."
+            }
+          }
+        }
+      },
+      {
+        "name": "argano_bml_get_settings",
+        "displayName": "Get BML AI Settings",
+        "toolReferenceName": "bmlSettings",
+        "canBeReferencedInPrompt": true,
+        "userDescription": "Read the Argano BML AI settings (validate-and-fix retry limit, prompt history comment).",
+        "modelDescription": "Returns the user's Argano BML AI settings as JSON: maxValidateRetries (the most validate-and-fix attempts allowed after generating or editing a .bml file) and includePromptComment. Call it before retrying a failed validation.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
         "name": "argano_bml_search_docs",
         "displayName": "Search BML Docs",
         "toolReferenceName": "bmlDocs",
@@ -75,6 +109,131 @@
           },
           "required": [
             "query"
+          ]
+        }
+      },
+      {
+        "name": "argano_bml_find_attribute",
+        "displayName": "Find BML Attribute",
+        "toolReferenceName": "bmlAttribute",
+        "canBeReferencedInPrompt": true,
+        "userDescription": "Find the exact commerce attribute (variable name, type, menu values, usage) for a business term.",
+        "modelDescription": "Finds Oracle CPQ commerce attributes in the environment's attributes.json and common-variables.md for a business term (for example 'fixture string', 'net price') or an exact variable name. Returns variableName, level (header or line), label, type, usageType, description, user description, usage count and menu values, best match first. Call it for every _t/_l/_c attribute you read or write; never guess or invent attribute names.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Business term or exact variable name."
+            },
+            "level": {
+              "type": "string",
+              "enum": [
+                "header",
+                "line"
+              ],
+              "description": "Optional: only header (transaction) or only line attributes."
+            },
+            "filePath": {
+              "type": "string",
+              "description": "Absolute path of the .bml script you are working on. Picks the environment and process. Defaults to the active editor."
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "argano_bml_find_library",
+        "displayName": "Find BML Library",
+        "toolReferenceName": "bmlLibraries",
+        "canBeReferencedInPrompt": true,
+        "userDescription": "Find existing util and commerce libraries by name or purpose, with their call signatures.",
+        "modelDescription": "Searches the environment's library-directory.md for existing util and commerce libraries by name or by what they do (for example 'split string', 'get auth header'). Returns the exact call signature from each library's -meta.json, its summary and its path. Call it before writing helper logic or calling util.*/commerce.*; never call a library that it does not return.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "What the library should do, or its name."
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "util",
+                "commerce"
+              ],
+              "description": "Optional: only util or only commerce libraries."
+            },
+            "filePath": {
+              "type": "string",
+              "description": "Absolute path of the .bml script you are working on. Picks the environment and process. Defaults to the active editor."
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "argano_bml_find_data_table",
+        "displayName": "Find BML Data Table",
+        "toolReferenceName": "bmlDataTable",
+        "canBeReferencedInPrompt": true,
+        "userDescription": "Find a data table and its columns.",
+        "modelDescription": "Looks up data tables in the environment's dataTables.json. An exact table name returns that table with all columns (name, type, key, description); other words return the best matching tables. Call it before writing bmql() so table and column names are exact.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Table name, or words describing the table or its columns."
+            },
+            "filePath": {
+              "type": "string",
+              "description": "Absolute path of the .bml script you are working on. Picks the environment and process. Defaults to the active editor."
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "argano_bml_get_diagnostics",
+        "displayName": "Get BML Problems",
+        "toolReferenceName": "bmlDiagnostics",
+        "canBeReferencedInPrompt": true,
+        "userDescription": "List the problems the BML language server and the last server validation report for a file.",
+        "modelDescription": "Returns the problems currently shown for a .bml file in the Problems panel: the local language server's checks (syntax, unknown functions and attributes, missing -meta.json entries) and the last CPQ server validation. Each problem has line, column, severity, source and message. Call it after editing a .bml file, before #bmlValidate.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "filePath": {
+              "type": "string",
+              "description": "Absolute path of the .bml script you are working on. Picks the environment and process. Defaults to the active editor."
+            }
+          }
+        }
+      },
+      {
+        "name": "argano_bml_validate",
+        "displayName": "Validate BML on CPQ Server",
+        "toolReferenceName": "bmlValidate",
+        "canBeReferencedInPrompt": true,
+        "userDescription": "Validate a .bml script on its non-production CPQ environment.",
+        "modelDescription": "Saves the .bml file and validates it on its own non-production Oracle CPQ environment (the Validate action: nothing is saved or deployed on the server). Returns 'Validation passed' or the server's errors with line numbers. Refuses production environments and environments without a saved password. Use it in the validate-and-fix loop after #bmlDiagnostics shows no errors; respect the retry limit from #bmlSettings.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "filePath": {
+              "type": "string",
+              "description": "Absolute path of the .bml script you are working on. Picks the environment and process. Defaults to the active editor."
+            }
+          },
+          "required": [
+            "filePath"
           ]
         }
       }
@@ -767,6 +926,22 @@
           "maximum": 10,
           "description": "Maximum number of validate-and-fix retries AI assistants should attempt after generating or editing .bml files before stopping and asking the user to intervene."
         },
+        "argano.bml.ai.librarySummaries": {
+          "type": "string",
+          "scope": "application",
+          "enum": [
+            "ask",
+            "always",
+            "never"
+          ],
+          "enumDescriptions": [
+            "Before building library-directory.md, ask which AI model may read the changed library scripts, or send nothing.",
+            "Use the model chosen last time (or the first available) without asking.",
+            "Never send library code to an AI model; use static summaries."
+          ],
+          "default": "ask",
+          "markdownDescription": "Whether **Download Environment Code** and **Analyze Code** may send library scripts (up to 6,000 characters each) to a VS Code language model (Copilot, Claude or any other provider extension) to write the summaries in `library-directory.md`. Read from user settings only."
+        },
         "argano.bml.publish.allowProd": {
           "type": "boolean",
           "scope": "application",
@@ -776,7 +951,7 @@
         "argano.bml.autoValidateOnChange": {
           "type": "boolean",
           "default": true,
-          "description": "Automatically validate .bml files on non-prod CPQ environments when created or modified on disk (requires a stored password)."
+          "description": "Quietly validate a .bml file on its non-prod CPQ environment after you save it in the editor (requires a stored password). Unchanged files, prod environments and files outside a known environment are skipped; downloads and git operations never trigger it."
         }
       }
     }

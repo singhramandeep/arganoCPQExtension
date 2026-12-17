@@ -6,6 +6,7 @@ import type { ScriptTarget } from "../shared/pathing.ts";
 import { log } from "./files.ts";
 import { buildMetadataView, handleMetadataFormMessage } from "./metadata-form.ts";
 import { MetadataFormPresenter } from "./webviews/metadata-presenter.ts";
+import { isBmlPath } from "../shared/file-kinds.ts";
 
 const VIEW_TYPE = "argano.bml.metadataPanel";
 const RENDER_DELAY_MS = 250;
@@ -36,7 +37,7 @@ class MetadataPanel implements vscode.Disposable {
   follow(editor: vscode.TextEditor | undefined): void {
     if (editor === undefined || this.closedByUser || editor.document.uri.scheme !== "file" || isDiffTab()) return;
     if (!vscode.workspace.getConfiguration("argano.bml").get<boolean>("showMetadataBeside", true)) return;
-    if (!editor.document.uri.fsPath.endsWith(".bml")) return;
+    if (!isBmlPath(editor.document.uri.fsPath)) return;
     const target = scriptTargetOf(editor.document.uri.fsPath);
     if (target !== null && (this.panel === undefined || target.codePath !== this.target?.codePath)) this.show(target, editor.viewColumn);
   }

@@ -1,4 +1,4 @@
-// "BML: Save to CPQ Server" and "BML: Deploy to CPQ Server" - posts to forceSave / forceDeploy after the guardrails:
+// "BML: Save to CPQ Server" and "BML: Deploy to CPQ Server" - posts to forceSave / deploy after the guardrails:
 // prod is blocked unless allowed, deploys and allowed prod publishes are confirmed, and dirty or failed files are flagged first.
 
 import * as vscode from "vscode";
@@ -6,14 +6,16 @@ import { cpqRelativePath } from "../../shared/validate.ts";
 import { isGlobalAllowProd, precheckDecision, publishGate } from "../../shared/publish-guard.ts";
 import type { PublishAction } from "../../shared/publish-guard.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
-import { DEPLOY_COPY, SAVE_COPY, resolveServerTarget, runServerAction, validateBmlCommand } from "./validate.ts";
+import { metaPathOf } from "../files.ts";
+import { DEPLOY_COPY, SAVE_COPY, resolveServerTarget, runServerAction, validateBmlCommand, whilePublishing } from "./validate.ts";
 import type { ActionCopy, ServerActionDeps, ServerTarget } from "./validate.ts";
 
 export const ALLOW_PROD_SETTING = "publish.allowProd";
 
 const PUBLISH: Record<PublishAction, { adminAction: AdminMetaAction; copy: ActionCopy; verb: string; }> = {
   save: { adminAction: "forceSave", copy: SAVE_COPY, verb: "Save" },
-  deploy: { adminAction: "forceDeploy", copy: DEPLOY_COPY, verb: "Deploy" },
+  // `deploy`, not `forceDeploy`: the server runs the BML unit tests (BMLT) and refuses to deploy when one fails.
+  deploy: { adminAction: "deploy", copy: DEPLOY_COPY, verb: "Deploy" },
 };
 
 function allowProdPublish(): boolean {
@@ -41,8 +43,9 @@ async function passDirtyCheck(target: ServerTarget, label: string, deps: ServerA
   const status = await deps.tracker.statusForPath(target.uri.fsPath);
   if (precheckDecision(status) === "proceed") return true;
   const relBml = cpqRelativePath(target.uri.fsPath) ?? target.uri.fsPath;
+  const reason = status === "unknown" ? "has never been validated" : status === "failed" ? "failed its last validation" : "has changes that were not validated";
   const choice = await vscode.window.showWarningMessage(
-    `${relBml} has changes that were not validated on ${label}.`,
+    `${relBml} ${reason} on ${label}.`,
     { modal: true },
     "Validate First",
     "Continue Anyway",
@@ -52,6 +55,22 @@ async function passDirtyCheck(target: ServerTarget, label: string, deps: ServerA
     return false;
   }
   return choice === "Continue Anyway";
+}
+
+/**
+ * Saves the script and its -meta.json when they have unsaved edits, so the server receives exactly what is on disk
+ * (and in git). Returns false, after telling the user, when a save fails (REVIEW.md B5).
+ */
+async function saveBeforePublish(target: ServerTarget, verb: string): Promise<boolean> {
+  const paths = new Set([target.uri.fsPath, metaPathOf(target.uri.fsPath)]);
+  const unsaved = vscode.workspace.textDocuments.filter((doc) => doc.isDirty && paths.has(doc.uri.fsPath));
+  for (const doc of unsaved) {
+    if (!(await doc.save())) {
+      void vscode.window.showErrorMessage(`${verb} cancelled: could not save ${doc.uri.fsPath}. Save it, then try again.`);
+      return false;
+    }
+  }
+  return true;
 }
 
 export async function publishBmlCommand(publishAction: PublishAction, deps: ServerActionDeps, targetArg?: vscode.Uri): Promise<void> {
@@ -65,8 +84,10 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Serv
     await offerProdBlocked(verb);
     return;
   }
-  if (gate === "confirm" && !(await confirmPublish(target, label, verb))) return;
-  if (!(await passDirtyCheck(target, label, deps))) return;
-
-  await runServerAction(adminAction, copy, target, deps);
+  await whilePublishing(target.uri.fsPath, async () => {
+    if (!(await saveBeforePublish(target, verb))) return;
+    if (gate === "confirm" && !(await confirmPublish(target, label, verb))) return;
+    if (!(await passDirtyCheck(target, label, deps))) return;
+    await runServerAction(adminAction, copy, target, deps);
+  });
 }

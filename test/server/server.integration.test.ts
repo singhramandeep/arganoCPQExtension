@@ -142,3 +142,23 @@ test("renaming a local variable edits every use", async () => {
   const edit = (await connection.sendRequest("textDocument/rename", { textDocument: { uri }, position: { line: 0, character: 2 }, newName: "sum" })) as { changes: Record<string, unknown[]> };
   assert.equal(edit.changes[uri].length, 2);
 });
+
+test("closing an editor without saving drops its unsaved text from the index (REVIEW.md B8)", async () => {
+  const extraPath = write("acme/dev/developerTools/bmlLibrary/extra/extra.bml", "return \"saved\";\n");
+  const extraUri = await open(extraPath, "return util.helper(\"unsaved\");\n");
+  const callerUri = pathToFileURL(callerPath()).toString();
+  const referencing = async (): Promise<string[]> => {
+    const locations = (await connection.sendRequest("textDocument/references", {
+      textDocument: { uri: callerUri },
+      position: { line: 0, character: 11 },
+      context: { includeDeclaration: false },
+    })) as { uri: string }[] | null;
+    return (locations ?? []).map((l) => l.uri);
+  };
+  // The server writes URIs in its own form (for example an encoded drive letter), so compare by file name.
+  const mentionsExtra = (uris: string[]): boolean => uris.some((u) => u.endsWith("/extra/extra.bml"));
+  assert.ok(mentionsExtra(await referencing()), "the unsaved call is indexed while the editor is open");
+  await connection.sendNotification("textDocument/didClose", { textDocument: { uri: extraUri } });
+  for (let attempt = 0; attempt < 20 && mentionsExtra(await referencing()); attempt++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(!mentionsExtra(await referencing()), "after closing, the file on disk (no call) is what counts");
+});

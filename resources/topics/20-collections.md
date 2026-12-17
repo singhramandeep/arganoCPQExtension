@@ -26,6 +26,9 @@ for i in range(sizeofarray(monthList)) {
 - Sort Integer/Float arrays for numeric order: a String array sorts as text ("10" before "9"). `keys()` has no order: `sort(keys(dict), "asc")` for stable output.
 - Removing: remove from the end backwards, or build a new filtered array (simplest).
 - 2-D arrays need their size up front; for a growing table use a JSON array or a dictionary.
+- Fixed-size arrays (`string[4]`) start with `null` elements until initialized.
+- Default BML array size limits: **5,000 rows** and **50 columns** (can be increased via a My Oracle Support SR).
+- To leave an individual array element unchanged when returning an array attribute, use `$BM_UNCHANGED_STR$`, `$BM_UNCHANGED_NUM$`, or `$BM_UNCHANGED_DATE$` (e.g. `intArr = Integer[]{$BM_UNCHANGED_NUM$, 21, 23};`).
 
 ## Dictionaries
 ```bml

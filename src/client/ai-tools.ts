@@ -1,0 +1,183 @@
+// AI tools that answer from the environment's own metadata and checks (CAPABILITIES.md A5):
+// #bmlAttribute, #bmlLibraries, #bmlDataTable, #bmlValidate, #bmlDiagnostics.
+// Each tool works out the environment from the file path (or the active editor) so the agent never guesses paths.
+
+import * as vscode from "vscode";
+import { dirname, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { parseProcessAttributesJson } from "../shared/attributes.ts";
+import { parseDataTablesJson } from "../shared/data-tables.ts";
+import { parseMeta } from "../shared/meta.ts";
+import { isBmlPath } from "../shared/file-kinds.ts";
+import { METADATA_GLOB, groupMetadata, processOfScript } from "../shared/metadata-locator.ts";
+import type { EnvironmentMetadata } from "../shared/metadata-locator.ts";
+import { librarySignature, parseCommonVariables, parseLibraryDirectory, searchAttributes, searchDataTables, searchLibraries } from "../shared/ai-lookups.ts";
+import { validateForAgent } from "./commands/validate.ts";
+import type { ServerActionDeps } from "./commands/validate.ts";
+
+interface ToolInput {
+  query?: string;
+  filePath?: string;
+  level?: string;
+  kind?: string;
+}
+
+interface ToolApi {
+  registerTool?: (
+    name: string,
+    tool: {
+      invoke: (options: { input: ToolInput }, token: vscode.CancellationToken) => Promise<unknown>;
+      prepareInvocation?: (options: { input: ToolInput }) => unknown;
+    },
+  ) => vscode.Disposable;
+}
+
+const json = (value: unknown): string => JSON.stringify(value, null, 2);
+
+async function readText(path: string | undefined): Promise<string | null> {
+  if (path === undefined) return null;
+  try {
+    return await readFile(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** The file the agent means: its filePath, else the active .bml editor. */
+function targetFile(input: ToolInput): string | undefined {
+  const given = typeof input.filePath === "string" && input.filePath.trim() !== "" ? input.filePath.trim() : undefined;
+  if (given !== undefined) return given;
+  const active = vscode.window.activeTextEditor?.document;
+  return active !== undefined && active.uri.scheme === "file" ? active.uri.fsPath : undefined;
+}
+
+/** The environment for the file, or the only environment in the workspace; otherwise a message saying what to pass. */
+async function environmentFor(input: ToolInput): Promise<{ env: EnvironmentMetadata; file: string | undefined } | string> {
+  const files = await vscode.workspace.findFiles(METADATA_GLOB, "**/node_modules/**", 2000);
+  const paths = files.map((uri) => uri.fsPath);
+  const file = targetFile(input);
+  const scoped = file === undefined ? [] : groupMetadata(paths, file);
+  if (scoped.length === 1) return { env: scoped[0], file };
+  const all = scoped.length > 1 ? scoped : groupMetadata(paths);
+  if (all.length === 1) return { env: all[0], file };
+  if (all.length === 0) return "No metadata found. Ask the user to run BML: Download Environment Code, then BML: Analyze Code.";
+  return `Several environments have metadata. Pass filePath (the .bml script you are working on) to pick one: ${all.map((e) => e.environment).join(", ")}`;
+}
+
+async function attributeTool(input: ToolInput): Promise<string> {
+  const query = String(input.query ?? "").trim();
+  if (query === "") return "Pass query: a business term (\"fixture string\") or an exact variable name.";
+  const found = await environmentFor(input);
+  if (typeof found === "string") return found;
+  const processes = Object.keys(found.env.processes);
+  const process = (found.file !== undefined ? processOfScript(found.file) : undefined) ?? (processes.length === 1 ? processes[0] : undefined);
+  if (process === undefined) return `Pass filePath (a script under processDefinition/<process>/) to choose the process: ${processes.join(", ") || "none found"}.`;
+  const files = found.env.processes[process];
+  const attributes = parseProcessAttributesJson((await readText(files?.attributes)) ?? "");
+  if (attributes === null) return `No attributes.json for process ${process}. Ask the user to run BML: Fetch Commerce Attributes.`;
+  const usage = parseCommonVariables((await readText(files?.commonVariables)) ?? "");
+  const level = input.level === "header" || input.level === "line" ? input.level : undefined;
+  const matches = searchAttributes(attributes, usage, query, level);
+  return json({
+    process,
+    query,
+    matches,
+    note:
+      matches.length === 0
+        ? "No attribute matches. Never invent a name: ask the user for the exact variable name."
+        : "Use variableName exactly. Line attributes are read on line documents (for example inside for line in transactionLine). Check type before atoi/atof.",
+  });
+}
+
+async function librariesTool(input: ToolInput): Promise<string> {
+  const query = String(input.query ?? "").trim();
+  if (query === "") return "Pass query: what the library should do (\"split string\") or a library name.";
+  const found = await environmentFor(input);
+  if (typeof found === "string") return found;
+  const directory = found.env.libraryDirectory;
+  const markdown = await readText(directory);
+  if (directory === undefined || markdown === null) return "No library-directory.md. Ask the user to run BML: Analyze Code.";
+  const kind = input.kind === "util" || input.kind === "commerce" ? input.kind : undefined;
+  const rows = searchLibraries(parseLibraryDirectory(markdown), query, kind);
+  const metadataDir = dirname(directory);
+  const matches = await Promise.all(
+    rows.map(async (row) => {
+      const bmlPath = resolve(metadataDir, row.relPath);
+      const meta = parseMeta((await readText(bmlPath.replace(/\.bml$/i, "-meta.json"))) ?? "").meta;
+      return {
+        call: meta === null ? `${row.kind}.${row.variableName}(...)` : librarySignature(row.kind, meta),
+        ...(row.process !== undefined ? { process: row.process } : {}),
+        summary: row.summary,
+        ...(row.userNotes !== "" ? { userNotes: row.userNotes } : {}),
+        path: bmlPath,
+      };
+    }),
+  );
+  return json({
+    query,
+    matches,
+    note: matches.length === 0 ? "No existing library matches. Write the logic inline or create a new library; never call one that is not listed." : "Call only libraries listed here, with exactly these parameters.",
+  });
+}
+
+async function dataTableTool(input: ToolInput): Promise<string> {
+  const query = String(input.query ?? "").trim();
+  if (query === "") return "Pass query: a data table name or words describing it.";
+  const found = await environmentFor(input);
+  if (typeof found === "string") return found;
+  const file = parseDataTablesJson((await readText(found.env.dataTables)) ?? "");
+  if (file === null) return "No dataTables.json. Ask the user to run BML: Fetch Data Tables.";
+  const matches = searchDataTables(file, query);
+  return json({ query, matches, note: matches.length === 0 ? "No data table matches. Ask the user for the table name." : "Use table and column names exactly in bmql()." });
+}
+
+function diagnosticsTool(input: ToolInput): string {
+  const file = targetFile(input);
+  if (file === undefined || !isBmlPath(file)) return "Pass filePath: the .bml script to check.";
+  const uri = vscode.Uri.file(file);
+  const problems = vscode.languages.getDiagnostics(uri).map((d) => ({
+    line: d.range.start.line + 1,
+    column: d.range.start.character + 1,
+    severity: ["error", "warning", "info", "hint"][d.severity] ?? "info",
+    source: d.source,
+    message: d.message,
+  }));
+  return json({ file, problems, note: problems.length === 0 ? "No problems reported. Open the file first if it was never opened; then run #bmlValidate for the server check." : undefined });
+}
+
+export function registerAiTools(context: vscode.ExtensionContext, deps: ServerActionDeps): void {
+  const lm = (vscode as unknown as { lm?: ToolApi }).lm;
+  const ToolResult = (vscode as unknown as { LanguageModelToolResult?: new (parts: unknown[]) => unknown }).LanguageModelToolResult;
+  const TextPart = (vscode as unknown as { LanguageModelTextPart?: new (text: string) => unknown }).LanguageModelTextPart;
+  if (typeof lm?.registerTool !== "function" || !ToolResult || !TextPart) return;
+  const result = (text: string): unknown => new ToolResult([new TextPart(text)]);
+  const safe = (run: (input: ToolInput) => Promise<string> | string) => async ({ input }: { input: ToolInput }) => {
+    try {
+      return result(await run(input ?? {}));
+    } catch (error) {
+      deps.output.appendLine(`AI tool failed: ${error instanceof Error ? error.message : String(error)}`);
+      return result(`The tool failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  context.subscriptions.push(
+    lm.registerTool("argano_bml_find_attribute", { invoke: safe(attributeTool) }),
+    lm.registerTool("argano_bml_find_library", { invoke: safe(librariesTool) }),
+    lm.registerTool("argano_bml_find_data_table", { invoke: safe(dataTableTool) }),
+    lm.registerTool("argano_bml_get_diagnostics", { invoke: safe(diagnosticsTool) }),
+    lm.registerTool("argano_bml_validate", {
+      prepareInvocation: ({ input }) => ({
+        invocationMessage: "Validating on the CPQ server",
+        confirmationMessages: {
+          title: "Validate on CPQ server?",
+          message: `Send ${targetFile(input ?? {}) ?? "the active file"} to its non-production CPQ environment for validation. Nothing is saved or deployed on the server.`,
+        },
+      }),
+      invoke: safe(async (input) => {
+        const file = targetFile(input);
+        if (file === undefined || !isBmlPath(file)) return "Pass filePath: the .bml script to validate.";
+        return validateForAgent(deps, vscode.Uri.file(file));
+      }),
+    }),
+  );
+}

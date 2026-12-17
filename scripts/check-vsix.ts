@@ -1,16 +1,25 @@
 // Verifies a built .vsix contains only runtime files and no customer data.
 // Run: node scripts/check-vsix.ts [path-to.vsix]   (defaults to the newest *.vsix in the project root)
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { extractZip } from "../src/shared/zip.ts";
 
 const FORBIDDEN_PREFIXES = ["extension/samples/", "extension/src/", "extension/test/", "extension/scripts/", "extension/scan-report/", "extension/node_modules/", "extension/docs/"];
 const REQUIRED = ["extension/package.json", "extension/dist/client.cjs", "extension/dist/server.cjs", "extension/resources/catalog.json", "extension/resources/examples.json", "extension/resources/arity-observed.json", "extension/resources/guide/user-guide.md", "extension/resources/ai/bml.instructions.md", "extension/resources/ai/INDEX.md"];
 
+/** File types allowed under extension/resources/. Anything else (notes without an extension, archives, exports) is refused. */
+const RESOURCE_TYPES = /\.(md|json|png|svg)$/;
+
 export function findForbiddenEntries(entries: readonly string[]): string[] {
-  return entries.filter((e) => FORBIDDEN_PREFIXES.some((p) => e.startsWith(p)) || e.endsWith(".map") || e.endsWith(".zip"));
+  return entries.filter(
+    (e) =>
+      FORBIDDEN_PREFIXES.some((p) => e.startsWith(p)) ||
+      e.endsWith(".map") ||
+      e.endsWith(".zip") ||
+      (e.startsWith("extension/resources/") && !RESOURCE_TYPES.test(e)) ||
+      (e.startsWith("extension/resources/topics/") && !e.endsWith(".md")),
+  );
 }
 
 export function findMissingEntries(entries: readonly string[]): string[] {
@@ -23,13 +32,6 @@ export function findLeakedTerms(files: ReadonlyMap<string, string>, terms: reado
     for (const term of terms) if (text.includes(term)) leaks.push({ file, term });
   }
   return leaks;
-}
-
-function listFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const full = join(dir, name);
-    return statSync(full).isDirectory() ? listFiles(full) : [full];
-  });
 }
 
 const SAFE_HOSTS = /(^|\.)(example\.com|oracle\.com|oraclecloud\.com|bigmachines\.com)$/;
@@ -75,22 +77,19 @@ function newestVsix(root: string): string {
 function main(): number {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const vsix = process.argv[2] ?? newestVsix(root);
-  const temp = mkdtempSync(join(tmpdir(), "vsix-check-"));
-  try {
-    execFileSync("tar", ["-xf", vsix, "-C", temp]);
-    const files = listFiles(temp).map((f) => relative(temp, f).replace(/\\/g, "/"));
-    const forbidden = findForbiddenEntries(files);
-    const missing = findMissingEntries(files);
-    const contents = new Map(files.filter((f) => /\.(json|md|cjs|js|txt)$/.test(f)).map((f) => [f, readFileSync(join(temp, f), "utf8")]));
-    const leaks = findLeakedTerms(contents, customerTerms(root));
-    for (const f of forbidden) console.error(`forbidden file in package: ${f}`);
-    for (const f of missing) console.error(`missing from package: ${f}`);
-    for (const l of leaks) console.error(`possible customer data in ${l.file}: "${l.term}"`);
-    console.log(`check-vsix: ${files.length} files, ${forbidden.length} forbidden, ${missing.length} missing, ${leaks.length} possible leaks`);
-    return forbidden.length + missing.length + leaks.length === 0 ? 0 : 1;
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
-  }
+  // Read the .vsix (a zip) in memory with the project's own reader: no dependence on which `tar` is on PATH.
+  const entries = extractZip(new Uint8Array(readFileSync(vsix)));
+  const files = entries.map((e) => e.path);
+  const forbidden = findForbiddenEntries(files);
+  const missing = findMissingEntries(files);
+  const decoder = new TextDecoder();
+  const contents = new Map(entries.filter((e) => /\.(json|md|cjs|js|txt)$/.test(e.path)).map((e) => [e.path, decoder.decode(e.data)]));
+  const leaks = findLeakedTerms(contents, customerTerms(root));
+  for (const f of forbidden) console.error(`forbidden file in package: ${f}`);
+  for (const f of missing) console.error(`missing from package: ${f}`);
+  for (const l of leaks) console.error(`possible customer data in ${l.file}: "${l.term}"`);
+  console.log(`check-vsix: ${files.length} files, ${forbidden.length} forbidden, ${missing.length} missing, ${leaks.length} possible leaks`);
+  return forbidden.length + missing.length + leaks.length === 0 ? 0 : 1;
 }
 
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main();

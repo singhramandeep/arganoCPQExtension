@@ -13,6 +13,7 @@ import {
 import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { hasVerifyTagOnLine, removeVerifyTagOnLine } from "../../shared/verify-tag.ts";
 import { log, replaceTextFile } from "../files.ts";
+import { isBmlPath } from "../../shared/file-kinds.ts";
 
 const CTX_CAN_CONVERT = "argano.bml.canConvertStringBuilder";
 const CTX_CAN_CONVERT_ALL = "argano.bml.canConvertAllStringConcats";
@@ -103,7 +104,7 @@ async function applyTransformToFile(
 
 export async function commentAllPrintsCommand(output: vscode.OutputChannel): Promise<void> {
   const active = vscode.window.activeTextEditor?.document;
-  const activeIsBml = active !== undefined && active.uri.fsPath.endsWith(".bml");
+  const activeIsBml = active !== undefined && isBmlPath(active.uri.fsPath);
 
   const scope = await vscode.window.showQuickPick(
     [

@@ -11,6 +11,7 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
 import { generateLibraryDirectory } from "../library-directory.ts";
 import { resolveSelectedEnvironment } from "./download.ts";
+import { isBmlPath, isMetaPath } from "../../shared/file-kinds.ts";
 
 const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
 
@@ -22,12 +23,12 @@ function collectScripts(dir: string, byStem: Map<string, ScriptInput>): void {
       if (!SKIP_DIRS.has(entry.name)) collectScripts(full, byStem);
       continue;
     }
-    if (entry.name.endsWith(".bml")) {
+    if (isBmlPath(entry.name)) {
       const key = full.slice(0, -".bml".length);
       const item = byStem.get(key) ?? {};
       item.bml = readFileSync(full, "utf8");
       byStem.set(key, item);
-    } else if (entry.name.endsWith("-meta.json")) {
+    } else if (isMetaPath(entry.name)) {
       const key = full.slice(0, -"-meta.json".length);
       const item = byStem.get(key) ?? {};
       item.meta = readFileSync(full, "utf8");

@@ -15,10 +15,14 @@ Syntax: `bmql(sqlQuery [, contextOverride [, fieldMap]])` returns a RecordSet to
 - Use exact table and column names from `<customer>/<environment>/metadata/dataTables.json`; never invent them. Prefer filtering on `key` or `index` columns.
 - **List the columns you need** instead of `SELECT *` (less data, clearer). `SELECT *` is supported.
 - Read values with `get(row, "Col")` (String), or typed `getint`, `getfloat`, `getboolean`, `getdate`.
-- Operators: `=`, `<>`, `<`, `>`, `<=`, `>=`, `LIKE`, `NOT LIKE`, `IN`, `NOT IN`, `IS NULL`, `IS NOT NULL`, `AND`, `OR`.
+- Operators: `=`, `<>`, `<`, `>`, `<=`, `>=`, `LIKE`, `NOT LIKE`, `IN`, `NOT IN`, `IS NULL`, `IS NOT NULL`, `AND`, `OR`. Use parentheses to control `AND`/`OR` precedence.
+- **Line item variables cannot be bound directly** (e.g. `$line.part_l` is invalid): assign to a local variable first, then bind `$var`.
 - Wildcards `%` and `_` work only with `LIKE`; put them in the bound value: `pattern = "%" + division + "%";` … `WHERE DivisionCode LIKE $pattern`.
-- `IN $list` takes a String[]: collect keys first, then make **one** query.
-- `DISTINCT` and `ORDER BY [ASC|DESC]` are supported; such a query returns **at most 1,000 records**. Otherwise results are not capped.
+- `IN $list` and `NOT IN $list` take a `string[]`, `integer[]`, or `float[]`: collect keys first, then make **one** query.
+- **Conditional WHERE predicate:** `$eval AND col = $val` (Boolean variable `$eval` must come **before** the predicate). When `true`, the predicate is applied; when `false`, it is ignored.
+- `DISTINCT` and `ORDER BY [ASC|DESC]` (including multi-column `ORDER BY Col1, Col2 DESC`) are supported; such a query returns **at most 1,000 records**. Otherwise results are not capped.
+- **Case sensitivity & NULLs:** table and column names are case-sensitive. `NULL` and blank Integer values are distinct (`NULL` = `0`, blank = `""`); avoid storing `NULL` as an attribute value.
+- **Non-default Price Book limit:** `_parts` queries cannot retrieve more than 500 parts from a non-default Price Book.
 - No match: the loop runs zero times (a record is never null). Initialise result variables before the loop.
 - Errors: `haserror(rows)` and `getmessage(rows)`.
 - To assign a record set inside branches, start with `rows = recordset();`.
@@ -49,22 +53,30 @@ for line in transactionLine {
 return sbtostring(result);
 ```
 
-## JOIN
-INNER, LEFT OUTER and RIGHT OUTER JOIN between deployed tables; at least one joined column in each table must be indexed. Use `Table.Column` names when two or more tables are in the query:
+## JOIN and Aliases
+INNER, LEFT OUTER and RIGHT OUTER JOIN between two or more customer-defined deployed tables (not system tables like `_parts`); at least one joined column in each table must be indexed. `SELECT *`, `ORDER BY`, and `AS` table/column aliases are supported. Use `Table.Column` dotted notation whenever two or more tables are in the query (required in `ORDER BY` when a column name exists in more than one table):
 ```bml
-rows = bmql("SELECT Orders.OrderId, Products.Name FROM Products INNER JOIN Orders ON Products.ProductId = Orders.ProductId WHERE Orders.Status = $status");
+rows = bmql("SELECT Orders.OrderId, Products.Name FROM Products INNER JOIN Orders ON Products.ProductId = Orders.ProductId WHERE Orders.Status = $status ORDER BY Orders.OrderId DESC");
+// Table & column aliases:
+rows = bmql("SELECT T1.lastName AS empLastName, T2.lastName AS mgrLastName FROM Employee T1 INNER JOIN Employee T2 ON T1.mgrId = T2.employeeId");
 ```
 
-## Dynamic WHERE clause (fieldMap)
+## Dynamic BMQL variables ($columns, $table, $where, fieldMap)
+BMQL supports direct `$variable` substitution for column lists, table names, `SET` clauses, and entire `WHERE` clauses (in `SELECT`, `INSERT`, `UPDATE`, `MODIFY`, and `DELETE`). Never concatenate strings (`"SELECT ... FROM " + tableName`) or pass a single string variable (`bmql(queryVar)`): both are rejected.
 ```bml
+table = "Products";
+columns = "Name, Price";
 context = dict("string");
 fields = dict("string");
-put(fields, "$field1", minPrice);                                  // values passed as Strings
+put(fields, "$field1", minPrice);                                  // values passed as Strings; SQL chars are escaped
 whereClause = "Price >= $field1";
-rows = bmql("SELECT Name FROM Products WHERE $whereClause", context, fields);
+rows = bmql("SELECT $columns FROM $table WHERE $whereClause", context, fields);
 ```
+- When `$whereClause` references variables, pass them in `fieldMap` (3rd argument; `contextOverride` must be passed as the 2nd argument). `fieldMap` escapes SQL characters to prevent SQL injection — never interpolate user input directly into `$whereClause`.
+- Dynamic BMQL queries are validated at **runtime** (only syntax is checked on save), so always check `haserror(rows)` and `getmessage(rows)`.
 
 ## Language (contextOverride)
+Overrides the user's preferred language when querying `_parts` (blank falls back to site base language; an unknown/disabled code is ignored):
 ```bml
 lang = dict("string");
 put(lang, "language", "de");
@@ -72,17 +84,51 @@ rows = bmql("SELECT description FROM _parts WHERE part_number = $partNumber", la
 ```
 
 ## Live Data Tables: INSERT, UPDATE, MODIFY, DELETE
-bmql can change **Live** data tables (no deploy). Changes happen only when run from a user action; in the debugger they are simulated.
+bmql can insert, update, modify, and delete rows in **Live** data tables (no deploy needed; recommended over Web Services for storing Transaction-related data). Changes happen only when run from a user action; in the BML debugger the returned record set is simulated.
+
+### INSERT
+Use `INSERT INTO <Table> (Col1, Col2) VALUES (...)` — column names are unquoted, values match the column order, string literals use single quotes, and multiple rows can be inserted in one statement:
 ```bml
-results = bmql("INSERT INTO QuoteLog (QuoteId, Status) VALUES ($quoteId, 'NEW')");
+results = bmql("INSERT INTO QuoteLog (QuoteId, Status) VALUES ($quoteId, 'NEW'), ($quoteId2, 'PENDING')");
 for r in results {
-	insertedCount = get(r, "records_inserted");
+	insertedCount = getint(r, "records_inserted");
+	errorJson = get(r, "records_error");                           // JSON of first blocked row (e.g. duplicate natural key)
 }
-results = bmql("UPDATE QuoteLog SET Status = 'DONE' WHERE QuoteId = $quoteId");    // "records_updated"
-results = bmql("DELETE FROM QuoteLog WHERE QuoteId = $quoteId");                    // "records_deleted"
 ```
-- `MODIFY` updates or inserts. UPDATE and MODIFY process at most 1,000 records.
-- **Without a WHERE clause, UPDATE / MODIFY / DELETE change the whole table.**
-- A `records_error` entry reports blocked rows.
+
+### MODIFY (upsert) and UPDATE
+`MODIFY` updates matching rows or inserts a new row; `UPDATE` updates existing rows only. Both use `SET Col = val, ...`:
+```bml
+results = bmql("MODIFY QuoteLog SET Status = 'ACTIVE', Note = $note WHERE QuoteId = $quoteId");
+for r in results {
+	insertedCount = getint(r, "records_inserted");
+	updatedCount = getint(r, "records_updated");
+	errorJson = get(r, "records_error");
+}
+results = bmql("UPDATE QuoteLog SET Status = 'DONE' WHERE QuoteId = $quoteId");
+for r in results {
+	updatedCount = getint(r, "records_updated");
+	errorJson = get(r, "records_error");
+}
+```
+
+### DELETE
+```bml
+results = bmql("DELETE FROM QuoteLog WHERE QuoteId = $quoteId");
+for r in results {
+	deletedCount = getint(r, "records_deleted");
+}
+```
+
+- **1,000-record cap:** `UPDATE` and `MODIFY` process at most **1,000 records** (with or without a `WHERE` clause).
+- **Without a `WHERE` clause, `UPDATE`, `MODIFY`, and `DELETE` affect the entire Live Data Table.**
+- **`records_error`:** populated when the query is valid but the Live Data Table state blocks a row (for example, a duplicate natural key on `INSERT`); contains the first blocking record as a JSON string.
+
+## BMQL Transaction (Configuration only)
+Inside Configuration advanced functions and recommendation rules, `bmql("SELECT ... FROM commerce.<docVarName>")` reads current Commerce main-document or sub-document attributes (Date, Integer, Float, String, Currency, Summation, Boolean):
+- Not supported outside Configuration; `WHERE` clauses are not supported.
+- Automatically scoped to the current Transaction (cannot query another Transaction); returns `NULL` if not arriving from Commerce (or via SOAP). On reconfigure, returns all line items.
+- Menu values return translations for the user's language; currency values apply the session exchange rate.
+- Approval Comments, History, RTE, HTML, and File Attachment attributes are not available.
 
 System tables (Integration Center connections, `_parts`) and per-environment settings tables: `12-special-tables-integration-center-parts.md`.

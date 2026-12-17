@@ -1,15 +1,69 @@
 // Explicit, opt-in CPQ REST client. This is the only module in `src/` allowed to make network calls.
 
+import { isSecureCpqUrl } from "../shared/environments.ts";
+
 export const MAX_PAGINATED_PAGES = 1_000;
 export const MAX_PAGINATED_ITEMS = 500_000;
 export const MAX_ZIP_RESPONSE_BYTES = 200 * 1024 * 1024;
+/** JSON pages (attributes, menu items, data tables) are small; anything bigger is refused. */
+export const MAX_JSON_RESPONSE_BYTES = 50 * 1024 * 1024;
+/** Time allowed for one JSON page, including reading the body. */
+export const JSON_TIMEOUT_MS = 60_000;
+/** Time allowed for a zip download or an adminMeta action (validate, save, deploy), including reading the body. */
+export const ZIP_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * Sends one CPQ request and reads its body, with a time limit (REVIEW.md B10).
+ * Every request carries Basic auth, so anything but https (or http to localhost) is refused first (REVIEW.md B7).
+ * The caller's signal (the Cancel button) still works; a timeout reports a clear message instead of an abort error.
+ */
+export async function cpqRequest<T>(url: string, init: RequestInit, timeoutMs: number, read: (response: Response) => Promise<T>): Promise<T> {
+  if (!isSecureCpqUrl(url)) {
+    throw new Error(`Refusing to send CPQ credentials to ${url}: the environment URL must use https://. Fix it in BML: Manage Customer Environments.`);
+  }
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const userSignal = init.signal ?? undefined;
+  const signal = userSignal === undefined ? timeout : AbortSignal.any([userSignal, timeout]);
+  try {
+    const response = await fetch(url, { ...init, signal });
+    return await read(response);
+  } catch (error) {
+    if (timeout.aborted && userSignal?.aborted !== true) {
+      throw new Error(`CPQ server did not answer within ${Math.round(timeoutMs / 1000)} seconds: ${url}`);
+    }
+    throw error;
+  }
+}
+
+async function failOnHttpError(response: Response, url: string): Promise<void> {
+  if (response.ok) return;
+  await response.body?.cancel().catch(() => undefined);
+  throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);
+}
+
+/** Parses a JSON body read under the size cap, so a huge or endless response cannot exhaust memory. */
+export async function readBoundedJson(response: Response, maxBytes = MAX_JSON_RESPONSE_BYTES): Promise<unknown> {
+  const bytes = await readBoundedBytes(response, maxBytes);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+async function getJson(url: string, headers: Record<string, string>, signal?: AbortSignal): Promise<unknown> {
+  return cpqRequest(url, { method: "GET", headers, signal }, JSON_TIMEOUT_MS, async (response) => {
+    await failOnHttpError(response, url);
+    return readBoundedJson(response);
+  });
+}
 
 export function adminMetaUrl(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, "")}/rest/v19/adminMeta`;
 }
 
-/** The adminMeta actions that take a zip upload and return a zip of log files. */
-export type AdminMetaAction = "validate" | "forceSave" | "forceDeploy";
+/**
+ * The adminMeta actions that take a zip upload and return a zip of log files.
+ * `deploy` validates, saves, runs the BML unit tests (BMLT) and deploys only if they pass (`cpq-toolkit push -d`).
+ * `forceDeploy` skips the unit tests; the extension no longer uses it for Deploy.
+ */
+export type AdminMetaAction = "validate" | "forceSave" | "deploy" | "forceDeploy";
 
 export function adminMetaActionUrl(baseUrl: string, action: AdminMetaAction): string {
   return `${baseUrl.replace(/\/+$/, "")}/rest/v19/adminMeta/actions/${action}`;
@@ -66,18 +120,11 @@ export async function downloadAdminMeta(
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
   const url = adminMetaUrl(env.url);
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      Authorization: basicAuthHeader(env.username, password),
-      Accept: "application/zip",
-    },
-    signal,
+  const init = { method: "GET", headers: { Authorization: basicAuthHeader(env.username, password), Accept: "application/zip" }, signal };
+  return cpqRequest(url, init, ZIP_TIMEOUT_MS, async (response) => {
+    await failOnHttpError(response, url);
+    return readBoundedBytes(response);
   });
-  if (!response.ok) {
-    throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);
-  }
-  return readBoundedBytes(response);
 }
 
 export interface PaginatedResponse<T = unknown> {
@@ -147,11 +194,7 @@ export async function fetchCommerceAttributes(
   const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
   return fetchAllPages(async (offset, limit) => {
     const url = commerceAttributesUrl(env.url, processVarName, docVarName, offset, limit);
-    const response = await fetch(url, { method: "GET", headers, signal });
-    if (!response.ok) {
-      throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);
-    }
-    return (await response.json()) as PaginatedResponse;
+    return (await getJson(url, headers, signal)) as PaginatedResponse;
   });
 }
 
@@ -166,11 +209,7 @@ export async function fetchCommerceAttributeMenuItems(
   const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
   return fetchAllPages(async (offset, limit) => {
     const url = commerceAttributeMenuItemsUrl(env.url, processVarName, docVarName, attributeVarName, offset, limit);
-    const response = await fetch(url, { method: "GET", headers, signal });
-    if (!response.ok) {
-      throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);
-    }
-    return (await response.json()) as PaginatedResponse;
+    return (await getJson(url, headers, signal)) as PaginatedResponse;
   });
 }
 
@@ -188,11 +227,7 @@ async function fetchJsonPage(
   headers: Record<string, string>,
   signal?: AbortSignal,
 ): Promise<PaginatedResponse> {
-  const response = await fetch(url, { method: "GET", headers, signal });
-  if (!response.ok) {
-    throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);
-  }
-  return (await response.json()) as PaginatedResponse;
+  return (await getJson(url, headers, signal)) as PaginatedResponse;
 }
 
 export async function fetchDataTables(
@@ -233,15 +268,8 @@ export async function fetchDataTableRowCount(
   signal?: AbortSignal,
 ): Promise<number> {
   const url = dataTableRowCountUrl(env.url, tableName);
-  const response = await fetch(url, {
-    method: "GET",
-    headers: { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" },
-    signal,
-  });
-  if (!response.ok) {
-    throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);
-  }
-  const count = parseDataTableRowCount(await response.json());
+  const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
+  const count = parseDataTableRowCount(await getJson(url, headers, signal));
   if (count === null) throw new Error(`CPQ API response for ${url} did not include a numeric totalResults`);
   return count;
 }
@@ -260,19 +288,14 @@ export async function postAdminMetaAction(
   copy.set(zipBytes);
   form.append("file", new Blob([copy], { type: "application/zip" }), `${action}.zip`);
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: basicAuthHeader(env.username, password),
-      Accept: "application/zip",
-    },
-    body: form,
-    signal,
+  const init = { method: "POST", headers: { Authorization: basicAuthHeader(env.username, password), Accept: "application/zip" }, body: form, signal };
+  return cpqRequest(url, init, ZIP_TIMEOUT_MS, async (response) => {
+    if (!response.ok) {
+      const detailBytes = await readBoundedBytes(response, 64 * 1024).catch(() => new Uint8Array());
+      const detail = new TextDecoder().decode(detailBytes);
+      throw new Error(`CPQ ${action} API returned HTTP ${response.status} ${response.statusText}${detail ? `: ${detail.slice(0, 300)}` : ""}`);
+    }
+    return readBoundedBytes(response);
   });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`CPQ ${action} API returned HTTP ${response.status} ${response.statusText}${detail ? `: ${detail.slice(0, 300)}` : ""}`);
-  }
-  return readBoundedBytes(response);
 }
 

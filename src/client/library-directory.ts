@@ -4,22 +4,28 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import * as vscode from "vscode";
 import {
+  SUMMARY_CODE_CHARS,
   countLines,
+  defaultSummaryModel,
   detectCallsAndEffects,
   directoryKey,
   hashScriptInputs,
   lookupAiSummary,
+  librarySummaryMode,
   normalizeSummary,
+  orderSummaryModels,
   parseExistingDirectory,
   renderLibraryDirectory,
   staticSummaryForScript,
+  summaryConsentText,
 } from "../shared/library-directory.ts";
-import type { LibraryDirectoryEntry, LibraryLink } from "../shared/library-directory.ts";
+import type { LibraryDirectoryEntry, LibraryLink, SummaryModelInfo } from "../shared/library-directory.ts";
 import { parseMeta } from "../shared/meta.ts";
 import { escapeMarkdown } from "../shared/features/markdown.ts";
 import { classifyScriptFile, environmentRoot } from "../shared/pathing.ts";
 import type { ScriptKind, ScriptTarget } from "../shared/pathing.ts";
 import { log, writeTextFile } from "./files.ts";
+import { isBmlPath } from "../shared/file-kinds.ts";
 
 const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
 const DIRECTORY_FILE = "library-directory.md";
@@ -37,7 +43,7 @@ interface DiscoveredLibrary {
   rawCalls: { kind: ScriptKind; name: string }[];
 }
 
-interface LmChatModel {
+interface LmChatModel extends SummaryModelInfo {
   sendRequest: (
     messages: unknown[],
     options: Record<string, unknown>,
@@ -51,7 +57,7 @@ function collectBmlFiles(dir: string, out: string[]): void {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
       if (!SKIP_DIRS.has(entry.name)) collectBmlFiles(full, out);
-    } else if (entry.name.endsWith(".bml")) {
+    } else if (isBmlPath(entry.name)) {
       out.push(full);
     }
   }
@@ -112,16 +118,72 @@ function buildCallGraph(libraries: readonly DiscoveredLibrary[]): {
   return { callsMap, calledByMap };
 }
 
-async function selectLmModel(output: vscode.OutputChannel): Promise<LmChatModel | null> {
+const SUMMARY_MODE_SETTING = "ai.librarySummaries";
+const LAST_MODEL_KEY = "argano.bml.librarySummaryModelId";
+let globalState: vscode.Memento | undefined;
+
+/** Lists every chat model VS Code offers, from any vendor (Copilot, Claude or another provider extension). */
+async function listLmModels(output: vscode.OutputChannel): Promise<LmChatModel[]> {
   const lm = (vscode as unknown as { lm?: { selectChatModels?: (sel?: Record<string, unknown>) => Promise<LmChatModel[]> } }).lm;
-  if (typeof lm?.selectChatModels !== "function") return null;
+  if (typeof lm?.selectChatModels !== "function") return [];
   try {
-    const models = await lm.selectChatModels({});
-    return models[0] ?? null;
+    return await lm.selectChatModels({});
   } catch (error) {
-    log(output, "Could not select VS Code language model; falling back to static summaries", error);
+    log(output, "Could not list VS Code language models; falling back to static summaries", error);
+    return [];
+  }
+}
+
+/** The mode comes from user (global) settings only, so a workspace's .vscode/settings.json cannot switch on sending code. */
+function summaryMode(): ReturnType<typeof librarySummaryMode> {
+  const inspected = vscode.workspace.getConfiguration("argano.bml").inspect<string>(SUMMARY_MODE_SETTING);
+  return librarySummaryMode(inspected?.globalValue);
+}
+
+/**
+ * Picks the model for AI summaries, or null to send nothing. "never" sends nothing; "always" uses the remembered model;
+ * "ask" shows a picker that names how much code will be sent, with "Use static summaries" as the safe choice.
+ */
+async function chooseSummaryModel(pendingCount: number, label: string, output: vscode.OutputChannel): Promise<LmChatModel | null> {
+  const mode = summaryMode();
+  if (mode === "never") {
+    log(output, `AI library summaries are off (argano.bml.${SUMMARY_MODE_SETTING} = never); using static summaries for ${label}.`);
     return null;
   }
+  const models = await listLmModels(output);
+  if (models.length === 0) {
+    log(output, `No VS Code language model available for ${label}; generating library-directory.md with static summaries.`);
+    return null;
+  }
+  const lastId = globalState?.get<string>(LAST_MODEL_KEY);
+  if (mode === "always") {
+    const model = defaultSummaryModel(models, lastId);
+    if (model !== null) log(output, `AI library summaries for ${label} use ${model.name} (${model.vendor}).`);
+    return model;
+  }
+
+  type Item = vscode.QuickPickItem & { model: LmChatModel | null };
+  const items: Item[] = [
+    ...orderSummaryModels(models, lastId).map((model) => ({
+      label: `$(sparkle) ${model.name}`,
+      description: [model.vendor, model.family].filter(Boolean).join(" · "),
+      detail: model.id === lastId ? "Used last time" : undefined,
+      model,
+    })),
+    { label: "$(circle-slash) Use static summaries", description: "Send nothing", detail: "Summaries come from -meta.json descriptions and the code, on this machine.", model: null },
+  ];
+  const picked = await vscode.window.showQuickPick(items, {
+    title: summaryConsentText(pendingCount, label),
+    placeHolder: `Choose the AI model that may read these scripts, or send nothing. Set argano.bml.${SUMMARY_MODE_SETTING} to "always" or "never" to stop this question.`,
+    ignoreFocusOut: true,
+  });
+  if (picked?.model == null) {
+    log(output, `AI library summaries declined for ${label}; using static summaries.`);
+    return null;
+  }
+  await globalState?.update(LAST_MODEL_KEY, picked.model.id);
+  log(output, `AI library summaries for ${label} use ${picked.model.name} (${picked.model.vendor}).`);
+  return picked.model;
 }
 
 async function summarizeWithLm(
@@ -140,7 +202,7 @@ async function summarizeWithLm(
     "Do NOT repeat the function name, 'Oracle CPQ', or 'BML library'. Return only plain text, no markdown or quotes.",
     metaDescription ? `Existing description: ${metaDescription}` : "",
     "Code:",
-    bmlText.slice(0, 6000),
+    bmlText.slice(0, SUMMARY_CODE_CHARS),
   ]
     .filter(Boolean)
     .join("\n");
@@ -167,10 +229,12 @@ export async function generateLibraryDirectory(
   const dirPath = join(envRoot, "metadata", DIRECTORY_FILE);
   const existing = existsSync(dirPath) ? parseExistingDirectory(readFileSync(dirPath, "utf8")) : new Map();
   const { callsMap, calledByMap } = buildCallGraph(libraries);
-  const model = await selectLmModel(output);
-  if (!model) {
-    log(output, `No vscode.lm chat model available for ${label}; generating library-directory.md with static summaries.`);
-  }
+  // Ask (or check the setting) only when some script has no up-to-date summary, so unchanged environments never prompt.
+  const pendingCount = libraries.filter((lib) => {
+    const prev = existing.get(lib.key);
+    return !(prev && prev.hash === hashScriptInputs(lib.bmlText, lib.metaText) && prev.summary);
+  }).length;
+  const model = pendingCount > 0 ? await chooseSummaryModel(pendingCount, label, output) : null;
 
   const entries: (LibraryDirectoryEntry | null)[] = new Array(libraries.length).fill(null);
   let nextIndex = 0;
@@ -243,6 +307,7 @@ export function readAiSummaryForTarget(target: ScriptTarget): string | null {
 }
 
 export function registerLibrarySummaryHover(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
+  globalState = context.globalState;
   context.subscriptions.push(
     vscode.languages.registerHoverProvider("bml", {
       provideHover(document, position) {

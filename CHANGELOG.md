@@ -3,6 +3,74 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.56 (2026-12-17)
+
+- **`#bmlMetadata` said "no metadata" when given a folder**: the BML Developer agent passed the workspace or customer folder, and the tool only matched environments that contain the path, not environments inside it. It told the user to run Analyze Code although the files existed. It now matches a file or folder inside an environment, the environment folder, or any folder above it. A path outside every environment lists all environments instead of saying metadata is missing. The other lookup tools use the same matching.
+
+## 0.1.55 (2026-12-17)
+
+From `CAPABILITIES.md` (A2 and A5).
+
+- **BML Developer agent**: a custom agent in Copilot's agent picker. It looks up every attribute, library and data table with the tools below before writing code, asks once for anything still unknown, writes the script and its `-meta.json`, checks it locally, validates it on the server within the retry limit, and never saves or deploys.
+- **New AI tools**:
+  - `#bmlAttribute`: the exact attribute (variable name, header or line, type, menu values, usage, user description) for a business term or name.
+  - `#bmlLibraries`: existing util and commerce libraries by name or purpose, with the call signature from their `-meta.json`.
+  - `#bmlDataTable`: a data table's columns, or the tables that match some words.
+  - `#bmlDiagnostics`: the problems shown for a `.bml` file (local checks and the last server validation).
+  - `#bmlValidate`: validates a file on its own non-production environment, after a confirmation. It saves the file first, refuses production and environments without a saved password, and never opens a picker.
+- The rules for VS Code mention these tools; Cursor and Antigravity rules leave that line out.
+
+## 0.1.54 (2026-12-17)
+
+- **AI agents found no `common-variables.md` although it existed**: the rules described the file as `metadata/<process>/common-variables.md` but gave no search pattern, and the Copilot agent searched `**/metadata/common-variables.md`, which skips the process folder (for example `metadata/<process>/`). It then asked the user to run Analyze Code again. The rules now give the exact patterns (`**/metadata/*/common-variables.md`, `**/metadata/*/attributes.json`), say how to read `<process>` from the script path, and forbid saying a file is missing after one failed search.
+- **New AI tool `#bmlMetadata`** (`argano_bml_find_metadata`): returns the exact paths of `library-directory.md`, `dataTables.json`, and each process's `common-variables.md` and `attributes.json`. Given a script path, it returns only that environment and names the script's process. The VS Code instructions tell agents to call it first; Cursor and Antigravity get the search patterns instead.
+
+## 0.1.53 (2026-12-17)
+
+Polish fixes from `REVIEW.md` (B6, B11, B12, B13).
+
+- **Retry limit in VS Code (B6)**: a new language model tool, `#bmlSettings` (`argano_bml_get_settings`), returns `argano.bml.ai.maxValidateRetries` and `argano.bml.ai.includePromptComment`. The bundled instructions tell agents in VS Code to call it before retrying a failed validation, so the setting now works there too. Cursor and Antigravity still get the number written into their rule file, without the VS Code note.
+- **Upper-case `.BML` files (B12)**: diagnostics, validate, save, deploy, auto-validate, metadata, the Library Directory and the language server now recognise `.bml` and `-meta.json` in any letter case (`Pricing.BML`).
+- **Picker text (B12)**: when Validate, Save or Deploy cannot tell a file's environment, the picker now says so and asks where to send it, instead of "download BML code from".
+- **Validate All Modified Files (B11)**: one cancel listener for the whole run, disposed at the end, instead of one per file.
+- **Repo hygiene (B13)**: Office lock files (`~$*`) and `releases/` are git-ignored; old `.vsix` builds now go to `releases/`; `npm run e2e` is part of the release steps in `AGENTS.md`.
+
+## 0.1.52 (2026-12-17)
+
+Fix from `REVIEW.md` (B4).
+
+- **Anonymised example corpus**: `resources/examples.json` (959 examples, used by **BML: Insert Example**) is now produced by `scripts/redaction/build-examples.ts` instead of being a copy of the client corpus. Every user-chosen name is replaced by a made-up one (`var12`, `attr7_t`, `libFunction3`), words inside strings are replaced one by one so `bmql` queries and return strings keep their shape (with `$variables` still matching their code names), and comments are removed. Oracle functions, keywords, types, `_system` variables and SQL/HTTP words are kept. A leak check fails the build when any replaced word or any scan-report customer term remains. The file now carries `version: 2` and a `source` line naming the script. `resources/arity-observed.json` is unchanged.
+
+## 0.1.51 (2026-12-17)
+
+Second half of the deploy decision from `REVIEW.md`.
+
+- **Never-validated files ask first**: **Save to CPQ Server** and **Deploy to CPQ Server** now ask **Validate First** or **Continue Anyway** for a file that was never validated (for example one created locally), not only for modified or failed files. The question says which case applies: "has never been validated", "failed its last validation" or "has changes that were not validated". Only a file whose current text passed a server check goes straight on. Files downloaded with the extension count as checked.
+
+## 0.1.50 (2026-12-17)
+
+Deploy decision from `REVIEW.md`.
+
+- **Deploy runs the BML unit tests**: **Deploy to CPQ Server** now posts to `adminMeta/actions/deploy` (`cpq-toolkit push -d`) instead of `forceDeploy`. The server validates, saves, runs the BMLT unit tests and deploys only when they pass. The progress reads "Deploying (with unit tests)". **Save to CPQ Server** still uses `forceSave`.
+- **Log parsing**: a summary line counts as clean only when every count on it is zero (`0 errors`, `3 passed, 0 failed`, `no failures`). Before, `2 failed, 0 errors` was read as clean because of the `0 errors`. Oracle does not document the exact unit-test log wording, so check the first real deploy log in the **Argano BML** output.
+
+## 0.1.49 (2026-12-17)
+
+Fixes from `REVIEW.md` (B5, B8, B10).
+
+- **Save and Deploy send what is on disk (B5)**: **Save to CPQ Server** and **Deploy to CPQ Server** first save the `.bml` file and its `-meta.json` when they have unsaved edits, so the server receives exactly what is on disk and in git. If a save fails, the publish stops. The save does not also start an auto-validate, and the file no longer shows as modified right after a successful deploy.
+- **Closing without saving (B8)**: when you close a `.bml` editor and discard its edits, the language server reads the file from disk again, so other scripts stop resolving library calls, references and hovers against the discarded text.
+- **Time limits and size caps (B10)**: every CPQ request now has a time limit (10 minutes for zip downloads and adminMeta validate, save and deploy; 60 seconds for each JSON page) and reports "CPQ server did not answer within N seconds" instead of hanging. Cancel still cancels. JSON responses are capped at 50 MB, and error bodies at 64 KB.
+
+## 0.1.48 (2026-12-17)
+
+Fixes from `REVIEW.md` (B1, B2, B3, B7, B9).
+
+- **Auto-validate no longer floods the server (B1)**: `argano.bml.autoValidateOnChange` now runs only when you save a `.bml` file in the editor, about 1.5 seconds after the save. Requests go through one queue, one at a time. Downloads, `git` operations and other bulk file changes no longer trigger it. It skips unchanged (already validated) files, `prod`, files without a stored password, and files whose environment is unknown; it never opens the environment picker. Results show in the status bar and **Problems** only, without opening the output or a notification.
+- **AI library summaries ask first (B2)**: before `library-directory.md` sends any library script to a language model, a picker names how many scripts will be sent and lists every VS Code language model (Copilot, Claude or any other provider extension), plus **Use static summaries** to send nothing. The choice is remembered. New setting `argano.bml.ai.librarySummaries` (`ask` by default, `always`, `never`), read from user settings only. Nothing is asked when every summary is up to date. README no longer claims that nothing leaves the machine.
+- **https only (B7)**: environment URLs must use `https://`; plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`. Every CPQ request checks this again before sending the password.
+- **Packaging (B3, B9)**: `.vscodeignore` keeps files by exact pattern, because vsce lets any `!` line win over later excludes; `resources/topics/others` no longer ships. `scripts/check-vsix.ts` reads the `.vsix` with the project's own zip reader instead of `tar` (works in Git Bash), and refuses any file under `resources/` that is not `.md`, `.json`, `.png` or `.svg`.
+
 ## 0.1.47 (2026-12-16)
 
 - **Return string checks**: a new shared extractor reads attribute writes made through return strings (`"1~<attr>~"` for a **Header attribute**, `"<n>~<attr>~"` with `n >= 2` or `sbappend(..., l._document_number, "~<attr>~", ...)` for a **Line attribute**, in `sbappend` or `+` concatenation). Three warnings, never errors:

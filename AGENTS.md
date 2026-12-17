@@ -6,10 +6,34 @@ Run these steps in order before every commit:
 
 1. **README**: when the change is user-visible (commands, menus, keybindings, settings, features, install or upgrade steps), update `README.md` so every affected section matches the new behaviour. Internal-only changes (refactors, tests, agent docs) skip this step. Done when no README line contradicts the change.
 2. **Version & CHANGELOG**: for every new feature or bug fix, bump the patch version in `package.json` and add a matching `## <version> (<date>)` entry at the top of `CHANGELOG.md`.
-3. **Tests**: `npm test` passes.
+3. **Tests**: `npm test` passes, then `npm run e2e` (starts VS Code with the extension; slow the first time, it downloads VS Code into `.vscode-test/`).
 4. **Code review**: run the `/code-review` skill with fixed point `origin/main`. Spec source: the change's `CHANGELOG.md` entry plus the user's request. Done when both the Standards and Spec reports are shown to the user.
 5. **Findings**: ask the user which findings to fix, fix those, and repeat steps 3–4 for the fixes. Commit once the user accepts the remaining findings.
-6. **Package & Deploy to VS Code**: for every new feature or bug fix, run `npm run package` to build `argano-oracle-cpq-bml-<version>.vsix` and deploy it to VS Code with `code --install-extension argano-oracle-cpq-bml-<version>.vsix --force`.
+6. **Package & Deploy to VS Code**: for every new feature or bug fix, move the previous `.vsix` files from the project root into `releases/` (git-ignored), run `npm run package` to build `argano-oracle-cpq-bml-<version>.vsix` and deploy it to VS Code with `code --install-extension argano-oracle-cpq-bml-<version>.vsix --force`.
+
+## Review status (read before changing validate, AI summaries, environments or packaging)
+
+`REVIEW.md` holds the 0.1.47 review: bugs B1-B13 with use cases, ranked suggestions S1-S15, and the fix order in section 4. Its "Fix status" table says what is done. Update that table when you fix an item.
+
+Fixed in 0.1.48 and 0.1.49 (keep these rules):
+- B1: auto-validate runs only from `onDidSaveTextDocument`, through the `SerialQueue` in `src/shared/auto-validate.ts`, and never prompts. Do not bring back a `**/*.bml` file watcher for it.
+- B2: no library code goes to a language model without the picker or `argano.bml.ai.librarySummaries = always`. Model choice stays vendor-neutral (`selectChatModels({})`), so Copilot, Claude and other providers all work.
+- B3: `.vscodeignore` keeps files by exact pattern only. Never add a broad `!folder/**`.
+- B7: CPQ URLs must pass `isSecureCpqUrl` (https, or http to localhost), checked in the form and again in `cpqRequest`.
+- B9: `scripts/check-vsix.ts` reads the `.vsix` with `extractZip`, not `tar`.
+- B5: Save and Deploy save the file and its meta first (`saveBeforePublish` in `src/client/commands/publish.ts`) inside `whilePublishing`, which keeps auto-validate off that file.
+- B8: the server reloads a `.bml` from disk when its editor closes.
+- Save/Deploy ask "Validate first?" for every status except `clean`, including never-validated (`unknown`) files. User decision, 2026-12-17.
+- Deploy uses `adminMeta/actions/deploy` (runs BMLT unit tests), not `forceDeploy`. User decision, 2026-12-17.
+- B4: `resources/examples.json` comes only from `node scripts/redaction/build-examples.ts` (anonymiser and leak check), then `node scripts/catalog/arity.ts`. Never copy anything from `samples/` into shipped files, and never write customer names into scripts; put them in the git-ignored `scan-report/banned-terms.txt`.
+- B10: every CPQ request goes through `cpqRequest` in `src/client/cpq-api.ts`, which checks https, applies a time limit and is used with bounded body reads. Never call `fetch` or `response.json()` directly.
+
+- B6: VS Code agents read AI settings through the `argano_bml_get_settings` tool; keep the `#bmlSettings` sentence in `bml.instructions.md` (Cursor/Antigravity strip it in `composeAiRules`).
+- AI metadata lookup: agents find `metadata/<process>/common-variables.md` through the `argano_bml_find_metadata` tool (`#bmlMetadata`, `src/shared/metadata-locator.ts`) or the search patterns in `bml.instructions.md`. Keep the `#bmlMetadata` sentence there (other IDEs strip it in `composeAiRules`).
+- AI tools and agent (0.1.55): tool logic lives in `src/shared/ai-lookups.ts` (pure) and `src/client/ai-tools.ts`; the agent is `resources/ai/bml-developer.agent.md`. A tool added to `package.json` must also be listed in the agent if the agent should use it (a test checks the names). `#bmlValidate` must stay non-prod only and must never save or deploy.
+- B12: check file types with `isBmlPath` / `isMetaPath` (`src/shared/file-kinds.ts`), never a case-sensitive `endsWith(".bml")`.
+
+All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 
 ## Agent skills
 

@@ -13,6 +13,7 @@ import { libraryFiles, normalizeLibraryVarName, validateVariableName } from "../
 import { classifyScriptFile, type ScriptKind } from "../../shared/pathing.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, metaPathOf, readTextFile, writeTextFile } from "../files.ts";
+import { isBmlPath } from "../../shared/file-kinds.ts";
 
 interface EnvFolderOption {
   label: string;
@@ -113,7 +114,7 @@ export async function moveToCpqLibraryCommand(
   target?: vscode.Uri,
 ): Promise<void> {
   const uri = target ?? vscode.window.activeTextEditor?.document.uri;
-  if (uri === undefined || uri.scheme !== "file" || !uri.fsPath.endsWith(".bml")) {
+  if (uri === undefined || uri.scheme !== "file" || !isBmlPath(uri.fsPath)) {
     void vscode.window.showErrorMessage("Select or open a .bml file to move into a CPQ library.");
     return;
   }

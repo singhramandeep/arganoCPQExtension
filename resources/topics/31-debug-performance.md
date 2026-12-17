@@ -17,6 +17,10 @@ logtime("pricing:lookup", getcurrenttimeinmillis() - startMs);
 ```
 - A site-wide debug switch can live in the global dictionary (`28-session-and-global-storage.md`).
 - Never print credentials, tokens or whole file contents.
+- **Debugger caveats:**
+  - Integration passwords retrieved via BMQL are **masked in the BML debugger**, so outbound HTTP calls using them will fail in the debugger.
+  - Libraries that take Array or Dictionary parameters cannot be invoked directly from the debugger UI: write a small **Test Script** that builds the inputs, calls the library, and enable the **Use Test Script** checkbox.
+  - To debug Commerce BMQL queries, set the debugger's context parameter to `"bsId=xxxxx"` (a valid Commerce Transaction BSID).
 
 ## Performance rules
 1. **No `bmql`, `urldata` or other remote call inside a loop over lines** when one call before the loop can fetch everything: collect keys into an array, query with `IN $list`, keep results in a dictionary. Oracle: dictionaries are faster than repeated table lookups.

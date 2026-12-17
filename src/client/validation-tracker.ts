@@ -11,6 +11,7 @@ import {
   type ValidationRecord,
 } from "../shared/validation-state.ts";
 import { metaPathOf, readTextFile } from "./files.ts";
+import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 
 const STORAGE_KEY = "argano.bml.validationRecords";
 
@@ -21,8 +22,8 @@ async function readLiveOrDiskText(filePath: string): Promise<string | null> {
 }
 
 function bmlPathFor(filePath: string): string | null {
-  if (filePath.endsWith(".bml")) return filePath;
-  if (filePath.endsWith("-meta.json")) return `${filePath.slice(0, -"-meta.json".length)}.bml`;
+  if (isBmlPath(filePath)) return filePath;
+  if (isMetaPath(filePath)) return `${filePath.slice(0, -"-meta.json".length)}.bml`;
   return null;
 }
 
@@ -103,7 +104,7 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   }
 
   async provideFileDecoration(uri: vscode.Uri): Promise<vscode.FileDecoration | undefined> {
-    if (uri.scheme !== "file" || !uri.fsPath.endsWith(".bml")) return undefined;
+    if (uri.scheme !== "file" || !isBmlPath(uri.fsPath)) return undefined;
     const record = this.records[normalizePath(uri.fsPath)];
     if (record === undefined) return undefined;
     const status = await this.statusOf(uri.fsPath, record);
@@ -111,7 +112,7 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   }
 
   async provideCodeLenses(document: vscode.TextDocument): Promise<vscode.CodeLens[]> {
-    if (document.uri.scheme !== "file" || !document.uri.fsPath.endsWith(".bml")) return [];
+    if (document.uri.scheme !== "file" || !isBmlPath(document.uri.fsPath)) return [];
     const range = new vscode.Range(0, 0, 0, 0);
     if (cpqRelativePath(document.uri.fsPath) === null) {
       return [

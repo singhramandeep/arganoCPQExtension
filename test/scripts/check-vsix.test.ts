@@ -41,3 +41,15 @@ test("customer terms are found in file contents, case-sensitively", () => {
   ]);
   assert.deepEqual(findLeakedTerms(files, ["AcmeCorpSecret", "acmecorpsecret", "nothere"]), [{ file: "extension/resources/a.json", term: "AcmeCorpSecret" }]);
 });
+
+test("stray files under resources are refused even when .vscodeignore lets them through", () => {
+  const entries = [
+    "extension/resources/topics/01-script-types.md",
+    "extension/resources/topics/others",
+    "extension/resources/client-export.csv",
+    "extension/resources/catalog.json",
+    "extension/resources/guide/images/hover.png",
+    "extension/resources/icons/bml-dark.svg",
+  ];
+  assert.deepEqual(findForbiddenEntries(entries), ["extension/resources/topics/others", "extension/resources/client-export.csv"]);
+});

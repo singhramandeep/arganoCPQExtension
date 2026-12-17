@@ -87,14 +87,30 @@ export function validateEnvironment(env: Partial<Record<keyof Environment, unkno
   return errors;
 }
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * True when credentials may be sent to this URL: https, or http to this machine only (local test servers).
+ * Basic auth over plain http to any other host would expose the CPQ password on the network.
+ */
+export function isSecureCpqUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:") return true;
+    return parsed.protocol === "http:" && LOCAL_HOSTS.has(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function validateUrl(url: unknown): string[] {
   if (typeof url !== "string") return ["URL is required."];
   try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? [] : ["URL must start with https:// or http://."];
+    new URL(url);
   } catch {
     return ["URL is not valid."];
   }
+  return isSecureCpqUrl(url) ? [] : ["URL must start with https:// (http:// is allowed only for localhost)."];
 }
 
 function readCommerceProcesses(raw: unknown): CommerceProcessConfig[] | undefined {

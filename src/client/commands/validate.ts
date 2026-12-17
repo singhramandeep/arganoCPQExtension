@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import { cpqRelativePath, formatValidationSummary, parseValidationLog } from "../../shared/validate.ts";
 import type { ValidationResult } from "../../shared/validate.ts";
 import { createZip, extractZip } from "../../shared/zip.ts";
+import { autoValidateDecision } from "../../shared/auto-validate.ts";
 import type { ZipFileEntry } from "../../shared/zip.ts";
 import { postAdminMetaAction } from "../cpq-api.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
@@ -13,6 +14,7 @@ import { log, metaPathOf, readTextFile } from "../files.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
 import { pickEnvironment, resolvePassword } from "./download.ts";
 import type { SelectedEnvironment } from "./download.ts";
+import { isBmlPath } from "../../shared/file-kinds.ts";
 
 export const SHOW_VALIDATION_OUTPUT_CMD = "argano.bml.showValidationOutput";
 const PASS_BADGE_TIMEOUT_MS = 10_000;
@@ -51,9 +53,9 @@ export const SAVE_COPY: ActionCopy = {
 
 export const DEPLOY_COPY: ActionCopy = {
   logName: "Deploy",
-  progress: "Deploying",
+  progress: "Deploying (with unit tests)",
   passMessage: "BML deploy passed",
-  failMessage: "BML deploy failed",
+  failMessage: "BML deploy failed (nothing was deployed if a unit test failed)",
   statusPass: "BML Deployed",
   statusFail: "BML Deploy Failed",
   errorPrefix: "Deploy failed",
@@ -136,15 +138,15 @@ export async function readLiveOrDiskText(filePath: string): Promise<string | nul
 }
 
 export function resolveTargetUri(arg?: vscode.Uri): vscode.Uri | null {
-  if (arg instanceof vscode.Uri && arg.fsPath.endsWith(".bml")) return arg;
+  if (arg instanceof vscode.Uri && isBmlPath(arg.fsPath)) return arg;
   const active = vscode.window.activeTextEditor?.document.uri;
-  return active !== undefined && active.fsPath.endsWith(".bml") ? active : null;
+  return active !== undefined && isBmlPath(active.fsPath) ? active : null;
 }
 
 export async function resolveEnvironment(service: EnvironmentService, bmlPath: string): Promise<SelectedEnvironment | null> {
   const detected = service.detect(bmlPath);
   if (detected !== null) return { customer: detected.customer.name, environment: detected.environment };
-  return pickEnvironment(service);
+  return pickEnvironment(service, "This file is not inside a known environment folder. Choose the CPQ environment to send it to");
 }
 
 /** Picks the .bml file, the customer environment and the password. Returns null (after telling the user why) if any is missing. */
@@ -243,7 +245,9 @@ export async function runServerAction(
   copy: ActionCopy,
   target: ServerTarget,
   deps: ServerActionDeps,
+  options: { quiet?: boolean } = {},
 ): Promise<void> {
+  const quiet = options.quiet === true;
   const { uri, selected, password } = target;
   const relBml = cpqRelativePath(uri.fsPath);
   if (relBml === null) {
@@ -261,7 +265,11 @@ export async function runServerAction(
   const label = `${selected.customer} / ${selected.environment.name}`;
   try {
     const responseZip = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: `${copy.progress} ${relBml} on ${label}...`, cancellable: true },
+      {
+        location: quiet ? vscode.ProgressLocation.Window : vscode.ProgressLocation.Notification,
+        title: `${copy.progress} ${relBml} on ${label}...`,
+        cancellable: !quiet,
+      },
       async (_progress, token) => {
         const controller = new AbortController();
         token.onCancellationRequested(() => controller.abort());
@@ -272,13 +280,20 @@ export async function runServerAction(
     const result = parseValidationLog(combinedLog);
 
     log(deps.output, formatValidationSummary(relBml, label, result));
-    deps.output.show(true);
     publishDiagnostics(deps.diagnostics, uri, result.errors);
     await deps.tracker.recordValidated(uri.fsPath, upload.bmlText, upload.metaText, selected.environment.name, result.valid);
+    if (quiet) {
+      // Background check: status bar and Problems only, never steal focus or pop a notification.
+      if (result.valid) deps.statusBar.showPass(uri.fsPath, selected.environment.name, copy.statusPass);
+      else deps.statusBar.showFail(uri.fsPath, selected.environment.name, result.errors.some((e) => e.line !== null), copy.statusFail);
+      return;
+    }
+    deps.output.show(true);
     notifyValidationResult(result, label, selected.environment.name, uri, deps.output, deps.statusBar, copy);
   } catch (error) {
     log(deps.output, `CPQ ${copy.logName} on ${label} failed`, error);
     deps.statusBar.showFail(uri.fsPath, selected.environment.name, false, copy.statusFail);
+    if (quiet) return;
     deps.output.show(true);
     void vscode.window.showErrorMessage(`${copy.errorPrefix}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -316,15 +331,68 @@ function createActionButton(text: string, tooltip: string, command: string, prio
   return item;
 }
 
-/** Silently validates a .bml file on non-prod when autoValidateOnChange is enabled and a password is stored. */
+/** Files a Save or Deploy is publishing right now; the save it makes first must not also start an auto-validate. */
+const publishingPaths = new Map<string, number>();
+
+/** Runs a publish while auto-validate ignores the file, so the save that Save/Deploy makes does not send a second request. */
+export async function whilePublishing<T>(filePath: string, run: () => Promise<T>): Promise<T> {
+  publishingPaths.set(filePath, (publishingPaths.get(filePath) ?? 0) + 1);
+  try {
+    return await run();
+  } finally {
+    // Auto-validate waits 1.5 s after a save; keep ignoring the file a little longer than that.
+    setTimeout(() => {
+      const left = (publishingPaths.get(filePath) ?? 1) - 1;
+      if (left > 0) publishingPaths.set(filePath, left);
+      else publishingPaths.delete(filePath);
+    }, 3000);
+  }
+}
+
+/**
+ * Quietly validates a saved .bml file on non-prod when autoValidateOnChange is on and a password is stored.
+ * It never opens a picker or prompt: an unknown environment, prod, a missing password or an unchanged file is skipped.
+ * Called only for files the user saved, through a serial queue (see extension.ts), so downloads, git operations
+ * and other bulk writes do not start validations.
+ */
 export async function autoValidateBmlFile(deps: ServerActionDeps, uri: vscode.Uri): Promise<void> {
-  if (!vscode.workspace.getConfiguration("argano.bml").get<boolean>("autoValidateOnChange", true)) return;
-  if (cpqRelativePath(uri.fsPath) === null) return;
-  const selected = await resolveEnvironment(deps.service, uri.fsPath);
-  if (selected === null || selected.environment.type === "prod") return;
-  const password = await deps.service.getPassword(selected.customer, selected.environment.name);
-  if (password === undefined || password === "") return;
-  await runServerAction("validate", VALIDATE_COPY, { uri, selected, password }, deps);
+  if (publishingPaths.has(uri.fsPath)) return; // Save/Deploy saved the file itself and records the result.
+  const detected = deps.service.detect(uri.fsPath);
+  const password = detected === null ? undefined : await deps.service.getPassword(detected.customer.name, detected.environment.name);
+  const decision = autoValidateDecision({
+    enabled: vscode.workspace.getConfiguration("argano.bml").get<boolean>("autoValidateOnChange", true),
+    inCpqLayout: cpqRelativePath(uri.fsPath) !== null,
+    environmentType: detected?.environment.type ?? null,
+    hasStoredPassword: password !== undefined && password !== "",
+    status: await deps.tracker.statusForPath(uri.fsPath),
+  });
+  if (decision !== "run" || detected === null || password === undefined) return;
+  const selected = { customer: detected.customer.name, environment: detected.environment };
+  await runServerAction("validate", VALIDATE_COPY, { uri, selected, password }, deps, { quiet: true });
+}
+
+/**
+ * Server Validate for the `#bmlValidate` AI tool (CAPABILITIES.md A5). Non-prod only, stored password only, never a
+ * picker or a pop-up. Saves unsaved edits first so the server checks what is on disk. Returns a plain-text result.
+ */
+export async function validateForAgent(deps: ServerActionDeps, uri: vscode.Uri): Promise<string> {
+  if (cpqRelativePath(uri.fsPath) === null) return `Not validated: ${uri.fsPath} is not a .bml script inside a downloaded CPQ environment folder.`;
+  const detected = deps.service.detect(uri.fsPath);
+  if (detected === null) return "Not validated: this file is not inside a known environment folder. Ask the user to run BML: Validate on Server from the editor.";
+  if (detected.environment.type === "prod") return "Not validated: the AI tool never sends code to a production environment. Ask the user to validate it themselves.";
+  const password = await deps.service.getPassword(detected.customer.name, detected.environment.name);
+  if (password === undefined || password === "") return "Not validated: no saved password for this environment. Ask the user to run BML: Validate on Server once from the editor.";
+  const open = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === uri.fsPath);
+  if (open?.isDirty === true && !(await open.save())) return "Not validated: could not save the file first.";
+  const selected = { customer: detected.customer.name, environment: detected.environment };
+  await runServerAction("validate", VALIDATE_COPY, { uri, selected, password }, deps, { quiet: true });
+  const status = await deps.tracker.statusForPath(uri.fsPath);
+  const problems = (deps.diagnostics.get(uri) ?? []).map((d) => `line ${d.range.start.line + 1}: ${d.message}`);
+  const where = `${detected.customer.name} / ${detected.environment.name}`;
+  if (status === "clean") return `Validation passed on ${where}.`;
+  return problems.length > 0
+    ? `Validation failed on ${where}:\n${problems.join("\n")}`
+    : `Validation did not pass on ${where} (status: ${status}). See the Argano BML output for the server's message.`;
 }
 
 export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<void> {
@@ -337,48 +405,53 @@ export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<v
   let passed = 0;
   let failed = 0;
   const passwords = new Map<string, string>();
+  // One controller for the whole run: Cancel aborts the request in flight and stops the loop (REVIEW.md B11).
+  const controller = new AbortController();
 
   await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: `Validating ${dirty.length} modified BML file(s)...`, cancellable: true },
     async (progress, token) => {
-      for (let i = 0; i < dirty.length; i++) {
-        if (token.isCancellationRequested) break;
-        const { bmlPath } = dirty[i];
-        const relBml = cpqRelativePath(bmlPath);
-        if (relBml === null) continue;
+      const cancelListener = token.onCancellationRequested(() => controller.abort());
+      try {
+        for (let i = 0; i < dirty.length; i++) {
+          if (token.isCancellationRequested) break;
+          const { bmlPath } = dirty[i];
+          const relBml = cpqRelativePath(bmlPath);
+          if (relBml === null) continue;
 
-        const selected = await resolveEnvironment(deps.service, bmlPath);
-        if (selected === null) continue;
-        const envKey = `${selected.customer}/${selected.environment.name}`;
-        let password = passwords.get(envKey);
-        if (password === undefined) {
-          const resolved = await resolvePassword(deps.service, selected);
-          if (resolved === null) continue;
-          password = resolved;
-          passwords.set(envKey, password);
+          const selected = await resolveEnvironment(deps.service, bmlPath);
+          if (selected === null) continue;
+          const envKey = `${selected.customer}/${selected.environment.name}`;
+          let password = passwords.get(envKey);
+          if (password === undefined) {
+            const resolved = await resolvePassword(deps.service, selected);
+            if (resolved === null) continue;
+            password = resolved;
+            passwords.set(envKey, password);
+          }
+
+          const upload = await buildScriptUpload(bmlPath, relBml);
+          if (upload === null) continue;
+
+          progress.report({ message: `${i + 1}/${dirty.length}: ${relBml}` });
+          const uri = vscode.Uri.file(bmlPath);
+          try {
+            const responseZip = await postAdminMetaAction("validate", selected.environment, password, upload.zip, controller.signal);
+            const combinedLog = combinedLogOf(responseZip);
+            const result = parseValidationLog(combinedLog);
+
+            log(deps.output, `CPQ Batch Validation (${envKey}) for ${relBml}:\n${combinedLog}`);
+            publishDiagnostics(deps.diagnostics, uri, result.errors);
+            await deps.tracker.recordValidated(bmlPath, upload.bmlText, upload.metaText, selected.environment.name, result.valid);
+            if (result.valid) passed++;
+            else failed++;
+          } catch (error) {
+            failed++;
+            log(deps.output, `CPQ Batch Validation (${envKey}) failed for ${relBml}`, error);
+          }
         }
-
-        const upload = await buildScriptUpload(bmlPath, relBml);
-        if (upload === null) continue;
-
-        progress.report({ message: `${i + 1}/${dirty.length}: ${relBml}` });
-        const uri = vscode.Uri.file(bmlPath);
-        try {
-          const controller = new AbortController();
-          token.onCancellationRequested(() => controller.abort());
-          const responseZip = await postAdminMetaAction("validate", selected.environment, password, upload.zip, controller.signal);
-          const combinedLog = combinedLogOf(responseZip);
-          const result = parseValidationLog(combinedLog);
-
-          log(deps.output, `CPQ Batch Validation (${envKey}) for ${relBml}:\n${combinedLog}`);
-          publishDiagnostics(deps.diagnostics, uri, result.errors);
-          await deps.tracker.recordValidated(bmlPath, upload.bmlText, upload.metaText, selected.environment.name, result.valid);
-          if (result.valid) passed++;
-          else failed++;
-        } catch (error) {
-          failed++;
-          log(deps.output, `CPQ Batch Validation (${envKey}) failed for ${relBml}`, error);
-        }
+      } finally {
+        cancelListener.dispose();
       }
     },
   );

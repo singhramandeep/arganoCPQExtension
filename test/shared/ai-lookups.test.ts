@@ -1,0 +1,168 @@
+// Lookups behind #bmlAttribute, #bmlLibraries and #bmlDataTable (CAPABILITIES.md A5). Made-up names only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  librarySignature,
+  parseCommonVariables,
+  parseLibraryDirectory,
+  searchAttributes,
+  searchDataTables,
+  searchLibraries,
+  wordsOf,
+} from "../../src/shared/ai-lookups.ts";
+import type { ProcessAttributesFile } from "../../src/shared/attributes.ts";
+import type { DataTablesFile } from "../../src/shared/data-tables.ts";
+import { composeAiRules } from "../../src/shared/ai-knowledge.ts";
+
+const attr = (variableName: string, label: string, type: string, description = "", menu?: string[]) => ({
+  variableName,
+  label,
+  type,
+  description,
+  usageType: "Data",
+  userDefault: null,
+  dateModified: null,
+  ...(menu ? { menuItems: menu.map((v) => ({ value: v, displayText: v })) } : {}),
+});
+
+const attributes: ProcessAttributesFile = {
+  processVarName: "widgetProc",
+  transactionVarName: "transaction",
+  transactionLineVarName: "transactionLine",
+  transaction: [attr("orderStatus_t", "Order Status", "Menu", "", ["Draft", "Ordered"]), attr("gizmoCode_t", "Gizmo Code", "Text")],
+  transactionLine: [
+    attr("gadgetString_l", "Gadget String", "Text", "Built gadget configuration string"),
+    attr("gadgetPattern_l", "Configured Pattern", "Text"),
+    attr("lineState_l", "Line Status", "Menu", "", ["Active", "Cancelled"]),
+  ],
+};
+
+const commonVariables = `# Commonly Used BML Variables (widgetProc)
+
+## Header (transaction) Variables
+
+| Variable Name | Label | Type | Description | User Description | Used In |
+| --- | --- | --- | --- | --- | --- |
+| \`orderStatus_t\` | Order Status | Menu |  | Quote order state \\| set by integration | 40 |
+
+## Line (transactionLine) Variables
+
+| Variable Name | Label | Type | Description | User Description | Used In |
+| --- | --- | --- | --- | --- | --- |
+| \`lineState_l\` | Line Status | Menu |  | Cancelled lines are skipped | 55 |
+| \`gadgetString_l\` | Gadget String | Text | Built gadget configuration string | Built gadget configuration string | 12 |
+`;
+
+test("wordsOf splits identifiers and drops attribute suffixes", () => {
+  assert.deepEqual(wordsOf("gadgetPattern_l"), ["gadget", "pattern"]);
+  assert.deepEqual(wordsOf("the Line Status"), ["line", "status"]);
+});
+
+test("common-variables.md gives usage and user description per level, with escaped pipes", () => {
+  const usage = parseCommonVariables(commonVariables);
+  assert.deepEqual(usage.get("header:orderStatus_t"), { level: "header", usedIn: 40, userDescription: "Quote order state | set by integration" });
+  assert.equal(usage.get("line:lineState_l")?.usedIn, 55);
+});
+
+test("a business term finds the attribute by label and description, with type and menu values", () => {
+  const usage = parseCommonVariables(commonVariables);
+  const [first] = searchAttributes(attributes, usage, "configured pattern", "line");
+  assert.equal(first.variableName, "gadgetPattern_l");
+  const [status] = searchAttributes(attributes, usage, "cancelled line status", "line");
+  assert.equal(status.variableName, "lineState_l");
+  assert.deepEqual(status.menuValues, ["Active", "Cancelled"]);
+  assert.equal(status.userDescription, "Cancelled lines are skipped");
+});
+
+test("an exact variable name wins, level filters, and unknown words find nothing", () => {
+  const usage = parseCommonVariables(commonVariables);
+  assert.equal(searchAttributes(attributes, usage, "gizmoCode_t")[0].variableName, "gizmoCode_t");
+  assert.ok(searchAttributes(attributes, usage, "status", "header").every((m) => m.level === "header"));
+  assert.deepEqual(searchAttributes(attributes, usage, "zzz unknown"), []);
+});
+
+const directory = `# Library Directory
+
+## Util Libraries
+
+| Library | Summary | LOC | Called By | Calls | User Notes |
+| --- | --- | ---: | --- | --- | --- |
+| [splitWidgetText](../developerTools/bmlLibrary/splitWidgetText/splitWidgetText.bml) | Splits a string into chunks of 255 characters. | 20 | — | — | <!-- h:v2:abc --> |
+| [getGizmoToken](../developerTools/bmlLibrary/getGizmoToken/getGizmoToken.bml) | Returns an auth header for REST calls. | 30 | — | — | Use for v19 calls <!-- h:v2:def --> |
+
+## Commerce Libraries (widgetProc)
+
+| Library | Summary | LOC | Called By | Calls | User Notes |
+| --- | --- | ---: | --- | --- | --- |
+| [setGadgetString](../commerceAndDocuments/processDefinition/widgetProc/transaction/libraries/setGadgetString/setGadgetString.bml) | Sets the gadget string on each line. | 40 | — | — |  |
+`;
+
+test("library-directory.md rows keep kind, process, path and notes without the hash tag", () => {
+  const rows = parseLibraryDirectory(directory);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[1].userNotes, "Use for v19 calls");
+  assert.deepEqual({ kind: rows[2].kind, process: rows[2].process }, { kind: "commerce", process: "widgetProc" });
+  assert.equal(rows[2].relPath, "../commerceAndDocuments/processDefinition/widgetProc/transaction/libraries/setGadgetString/setGadgetString.bml");
+});
+
+test("libraries are found by purpose or by name, and filtered by kind", () => {
+  const rows = parseLibraryDirectory(directory);
+  assert.equal(searchLibraries(rows, "split string")[0].variableName, "splitWidgetText");
+  assert.equal(searchLibraries(rows, "util.getGizmoToken")[0].variableName, "getGizmoToken");
+  assert.deepEqual(searchLibraries(rows, "auth header", "commerce"), []);
+});
+
+test("the signature comes from -meta.json", () => {
+  assert.equal(
+    librarySignature("util", { variableName: "splitWidgetText", returnType: "String[]", parameters: [{ name: "text", type: "String" }, { name: "size", type: "Integer" }] }),
+    "String[] util.splitWidgetText(String text, Integer size)",
+  );
+});
+
+test("data tables: exact name returns all columns, words return the best tables", () => {
+  const col = (name: string, key = false) => ({ name, type: "String", description: "", key, index: false, order: null });
+  const file: DataTablesFile = {
+    fetchedAt: "",
+    environment: "",
+    tables: [
+      { name: "GadgetPrices", description: "List prices per gadget", isLive: true, folder: null, columns: [col("gadgetCode", true), col("listPrice")] },
+      { name: "WidgetRegions", description: "", isLive: true, folder: null, columns: [col("region")] },
+    ],
+  };
+  const exact = searchDataTables(file, "gadgetprices");
+  assert.equal(exact.length, 1);
+  assert.deepEqual(exact[0].columns[0], { name: "gadgetCode", type: "String", key: true });
+  assert.equal(searchDataTables(file, "price list")[0].name, "GadgetPrices");
+});
+
+const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+
+test("every tool the agent lists is contributed by this extension or is a built-in alias", () => {
+  const agent = readFileSync(new URL("../../resources/ai/bml-developer.agent.md", import.meta.url), "utf8");
+  const refs = new Set((pkg.contributes.languageModelTools as { toolReferenceName: string }[]).map((t) => t.toolReferenceName));
+  const listed = [...agent.matchAll(/^\s+- (\S+)$/gm)].map((m) => m[1]);
+  assert.ok(listed.length > 5);
+  for (const tool of listed) {
+    if (tool.includes("/")) {
+      const [ext, name] = tool.split("/");
+      assert.equal(ext, `${pkg.publisher}.${pkg.name}`);
+      assert.ok(refs.has(name), `${name} is not a contributed tool`);
+    } else {
+      assert.ok(["read", "edit", "search", "todo"].includes(tool), tool);
+    }
+  }
+  assert.deepEqual(pkg.contributes.chatAgents, [{ path: "./resources/ai/bml-developer.agent.md" }]);
+});
+
+test("the agent never saves or deploys, and every tool it names in its steps is in its tool list", () => {
+  const agent = readFileSync(new URL("../../resources/ai/bml-developer.agent.md", import.meta.url), "utf8");
+  assert.match(agent, /Save or deploy to the server/);
+  for (const ref of new Set([...agent.matchAll(/`#(bml\w+)`/g)].map((m) => m[1]))) assert.match(agent, new RegExp(`/${ref}$`, "m"), ref);
+});
+
+test("Cursor and Antigravity rules drop the VS Code tools bullet", () => {
+  const rules = readFileSync(new URL("../../resources/ai/bml.instructions.md", import.meta.url), "utf8");
+  assert.match(rules, /\*\*VS Code tools:\*\*/);
+  assert.doesNotMatch(composeAiRules(rules, "", false, 3), /VS Code tools|#bmlAttribute/);
+});

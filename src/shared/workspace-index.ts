@@ -15,6 +15,7 @@ import { classifyScriptFile, environmentRoot, isInsideEnvironment, normalizePath
 import type { ScriptKind, ScriptLocation } from "./pathing.ts";
 import { mergeRuleSettings, parseRuleSettings, RULES_FILE } from "./suppressions.ts";
 import type { RuleSettings } from "./suppressions.ts";
+import { isBmlPath } from "./file-kinds.ts";
 
 export interface CommerceAttributeEntry {
   attribute: ParsedAttribute;
@@ -92,7 +93,7 @@ export class WorkspaceIndex {
       if (parsed !== null) this.dataTablesFiles.set(path, { root: normalizePath(dtMatch[1]), file: parsed, text });
       return;
     }
-    if (path.endsWith(".bml")) this.documents.set(path, { text, parsed: undefined });
+    if (isBmlPath(path)) this.documents.set(path, { text, parsed: undefined });
     const classified = classifyScriptFile(path);
     if (classified === null) return;
     const entry = this.ensureEntry(classified.location);

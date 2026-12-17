@@ -23,7 +23,7 @@ test("dirty and failed files need a decision before save or deploy", () => {
   assert.equal(precheckDecision("failed"), "warn");
 });
 
-test("clean and never-tracked files go straight through the precheck", () => {
+test("only clean files go straight through; never-validated files ask first", () => {
   assert.equal(precheckDecision("clean"), "proceed");
-  assert.equal(precheckDecision("unknown"), "proceed");
+  assert.equal(precheckDecision("unknown"), "warn");
 });

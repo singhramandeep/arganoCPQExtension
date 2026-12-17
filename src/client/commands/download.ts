@@ -11,13 +11,18 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf, writeTextFile } from "../files.ts";
 import { generateLibraryDirectory } from "../library-directory.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
+import { isBmlPath, isMetaPath } from "../../shared/file-kinds.ts";
 
 export interface SelectedEnvironment {
   customer: string;
   environment: Environment;
 }
 
-export async function pickEnvironment(service: EnvironmentService): Promise<SelectedEnvironment | null> {
+/** Shows the configured environments. `placeHolder` says what the choice is for (download, validate, save, deploy). */
+export async function pickEnvironment(
+  service: EnvironmentService,
+  placeHolder = "Choose a CPQ environment to download BML code from",
+): Promise<SelectedEnvironment | null> {
   const items = service.customers().flatMap((c) =>
     c.environments.map((e) => ({
       label: `${c.name} / ${e.name}`,
@@ -31,7 +36,7 @@ export async function pickEnvironment(service: EnvironmentService): Promise<Sele
     void vscode.window.showWarningMessage("No CPQ environments configured yet. Run 'BML: Manage Customer Environments' first.");
     return null;
   }
-  const picked = await vscode.window.showQuickPick(items, { placeHolder: "Choose a CPQ environment to download BML code from" });
+  const picked = await vscode.window.showQuickPick(items, { placeHolder });
   return picked === undefined ? null : { customer: picked.customer, environment: picked.environment };
 }
 
@@ -90,14 +95,14 @@ async function writeExtractedFiles(
     const uri = vscode.Uri.file(filePath);
     await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(uri, ".."));
     await vscode.workspace.fs.writeFile(uri, entry.data);
-    if (filePath.endsWith(".bml") || filePath.endsWith("-meta.json")) {
+    if (isBmlPath(filePath) || isMetaPath(filePath)) {
       byPath.set(filePath, decoder.decode(entry.data));
     }
   }
   await writeTextFile(join(root, ENV_MARKER), `${JSON.stringify(markerFor(selected.customer, selected.environment), null, 2)}\n`);
   if (tracker !== undefined) {
     const batch = [...byPath.entries()]
-      .filter(([path]) => path.endsWith(".bml"))
+      .filter(([path]) => isBmlPath(path))
       .map(([bmlPath, bmlText]) => ({ bmlPath, bmlText, metaText: byPath.get(metaPathOf(bmlPath)) ?? null }));
     await tracker.recordDownloadedBatch(batch, selected.environment.name);
   }

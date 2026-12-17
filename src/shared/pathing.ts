@@ -1,3 +1,4 @@
+import { isBmlPath, isMetaPath } from "./file-kinds.ts";
 // Path helpers for the library-script layout produced by the CPQ pull tool. Pure string logic (no `fs`, no `vscode`).
 
 export type ScriptKind = "util" | "commerce";
@@ -47,8 +48,8 @@ export function classifyScriptFile(rawPath: string): ClassifiedFile | null {
   const segments = path.split("/");
   const fileName = segments[segments.length - 1];
   const folderName = segments[segments.length - 2];
-  const isMeta = fileName.endsWith("-meta.json");
-  const isCode = fileName.endsWith(".bml");
+  const isMeta = isMetaPath(fileName);
+  const isCode = isBmlPath(fileName);
   if (folderName === undefined || (!isMeta && !isCode)) return null;
   const stem = isMeta ? fileName.slice(0, -"-meta.json".length) : fileName.slice(0, -".bml".length);
   if (stem !== folderName) return null;
@@ -79,7 +80,7 @@ export interface ScriptTarget {
 export function scriptTargetOf(path: string): ScriptTarget | null {
   const classified = classifyScriptFile(path);
   if (classified === null) return null;
-  const codePath = classified.file === "code" ? path : path.replace(/-meta\.json$/, ".bml");
+  const codePath = classified.file === "code" ? path : path.replace(/-meta\.json$/i, ".bml");
   const { kind, process, varName } = classified.location;
   return { codePath, kind, process, varName };
 }
@@ -87,7 +88,7 @@ export function scriptTargetOf(path: string): ScriptTarget | null {
 export function isScriptFileOf(target: ScriptTarget, path: string): boolean {
   const normalized = normalizePath(path);
   const code = normalizePath(target.codePath);
-  return normalized === code || normalized === code.replace(/\.bml$/, "-meta.json");
+  return normalized === code || normalized === code.replace(/\.bml$/i, "-meta.json");
 }
 
 /**
@@ -114,7 +115,7 @@ export function environmentRoot(rawPath: string, markerDirs: ReadonlySet<string>
 
 /** True only when `codePath` is a `.bml` library script inside a CPQ layout folder and belongs to the open workspace. */
 export function isWorkspaceLibraryCodePath(codePath: unknown, inWorkspace: boolean): codePath is string {
-  if (!inWorkspace || typeof codePath !== "string" || !codePath.endsWith(".bml")) return false;
+  if (!inWorkspace || typeof codePath !== "string" || !isBmlPath(codePath)) return false;
   const classified = classifyScriptFile(codePath);
   return classified !== null && classified.file === "code";
 }

@@ -9,6 +9,7 @@ import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { fileExists, log, metaPathOf, readTextFile, replaceTextFile, writeTextFile } from "../files.ts";
 import { loadKnownCommerceAttributes } from "../meta-context.ts";
 import { showMetadataPanel } from "../metadata-panel.ts";
+import { isBmlPath, isMetaPath } from "../../shared/file-kinds.ts";
 
 type Transform = (text: string) => string | null;
 
@@ -16,7 +17,7 @@ function activeScriptPath(): string | undefined {
   const document = vscode.window.activeTextEditor?.document;
   if (document === undefined) return undefined;
   const path = document.uri.fsPath;
-  return path.endsWith("-meta.json") ? path.replace(/-meta\.json$/, ".bml") : path;
+  return isMetaPath(path) ? path.replace(/-meta\.json$/i, ".bml") : path;
 }
 
 function isEditableWorkspaceScript(codePath: string): boolean {
@@ -51,7 +52,7 @@ async function editMeta(codePath: string, transform: Transform, output: vscode.O
 
 function resolveCodePath(target?: vscode.Uri | string): string | undefined {
   if (typeof target === "string") return target;
-  if (target !== undefined) return target.fsPath.endsWith("-meta.json") ? target.fsPath.replace(/-meta\.json$/, ".bml") : target.fsPath;
+  if (target !== undefined) return isMetaPath(target.fsPath) ? target.fsPath.replace(/-meta\.json$/i, ".bml") : target.fsPath;
   return activeScriptPath();
 }
 
@@ -114,7 +115,7 @@ function openMetadataForm(): void {
 }
 
 async function syncOnSave(document: vscode.TextDocument, output: vscode.OutputChannel): Promise<void> {
-  if (!document.uri.fsPath.endsWith(".bml")) return;
+  if (!isBmlPath(document.uri.fsPath)) return;
   if (!vscode.workspace.getConfiguration("argano.bml").get<boolean>("syncMetadataOnSave", true)) return;
   const classified = classifyScriptFile(document.uri.fsPath);
   if (classified === null) return;

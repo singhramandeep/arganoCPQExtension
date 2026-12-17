@@ -12,6 +12,7 @@ import { walk } from "../../shared/analysis.ts";
 import { log, readTextFile } from "../files.ts";
 import { loadRuleSettingsFor } from "../rule-settings.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
+import { isBmlPath } from "../../shared/file-kinds.ts";
 
 function quickDiagnosticsForAudit(source: string): Diagnostic[] {
   const program = parse(source).program;
@@ -39,7 +40,7 @@ export async function prePublishCheckCommand(output: vscode.OutputChannel, track
   const targets =
     dirty.length > 0
       ? dirty.map((d) => d.bmlPath)
-      : active !== undefined && active.endsWith(".bml")
+      : active !== undefined && isBmlPath(active)
         ? [active]
         : [];
 

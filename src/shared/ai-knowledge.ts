@@ -25,6 +25,19 @@ function stripFrontmatter(markdown: string): string {
   return markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "").trim();
 }
 
+/** The VS Code-only sentence in bml.instructions.md; Cursor and Antigravity get the number written in instead. */
+const VS_CODE_SETTINGS_NOTE = / In VS Code, call the `#bmlSettings` tool[^\n]*?replaces the \d+ above\./;
+/** The VS Code-only `#bmlMetadata` sentence; other IDEs have no such tool and use the search patterns instead. */
+/** The VS Code-only tools bullet; Cursor and Antigravity have none of these tools. */
+const VS_CODE_TOOLS_LINE = /^- \*\*VS Code tools:\*\*[^\n]*\n/m;
+const VS_CODE_METADATA_NOTE = / In VS Code, call the `#bmlMetadata` tool[^\n]*?returns the exact paths\./;
+
+/** Text returned by the `argano_bml_get_settings` LM tool, so agents in VS Code use the user's limits (REVIEW.md B6). */
+export function aiSettingsReport(maxValidateRetries: unknown, includePromptComment: unknown): string {
+  const retries = Math.min(10, Math.max(1, Math.floor(typeof maxValidateRetries === "number" && Number.isFinite(maxValidateRetries) ? maxValidateRetries : 3)));
+  return JSON.stringify({ maxValidateRetries: retries, includePromptComment: includePromptComment !== false });
+}
+
 export function composeAiRules(
   baseRules: string,
   promptRules: string,
@@ -32,14 +45,18 @@ export function composeAiRules(
   maxValidateRetries = 3,
 ): string {
   const retries = Math.max(1, Math.floor(Number.isFinite(maxValidateRetries) ? maxValidateRetries : 3));
-  const base = stripFrontmatter(baseRules).replace(/\*\*\d+\*\* validate-and-fix retries/, `**${retries}** validate-and-fix retries`);
+  const base = stripFrontmatter(baseRules)
+    .replace(/\*\*\d+\*\* validate-and-fix retries/, `**${retries}** validate-and-fix retries`)
+    .replace(VS_CODE_SETTINGS_NOTE, "")
+    .replace(VS_CODE_METADATA_NOTE, "")
+    .replace(VS_CODE_TOOLS_LINE, "");
   if (!includePromptComment) return base;
   return `${base}\n\n${stripFrontmatter(promptRules)}`;
 }
 
 const ATTRIBUTE_LOOKUP_BANNER = [
   "## First action for commerce attribute names",
-  "Open `<customer>/<environment>/metadata/<process>/common-variables.md` (from **BML: Analyze Code**), sorted by usage.",
+  "Open `<customer>/<environment>/metadata/<process>/common-variables.md` (from **BML: Analyze Code**), sorted by usage. `<process>` is a folder: search `**/metadata/*/common-variables.md`, never `**/metadata/common-variables.md`. Search `**/common-variables.md` before saying it is missing.",
   "Do **not** open other workspace `.bml` files to discover `_t`/`_l` names or to find “similar” naming — use that metadata (or `attributes.json`) instead.",
   "",
 ].join("\n");

@@ -7,7 +7,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../shared/ai-knowledge.ts";
+import { METADATA_GLOB, metadataReport } from "../shared/metadata-locator.ts";
+import { aiSettingsReport, buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../shared/ai-knowledge.ts";
 import type { TopicFile } from "../shared/ai-knowledge.ts";
 import { createCatalog } from "../shared/catalog.ts";
 import type { Catalog } from "../shared/catalog.ts";
@@ -41,7 +42,7 @@ function loadCatalog(resourcesPath: string): Catalog {
 interface LmToolApi {
   registerTool?: (
     name: string,
-    tool: { invoke: (options: { input: { query?: string } }) => Promise<unknown> },
+    tool: { invoke: (options: { input: { query?: string; filePath?: string } }) => Promise<unknown> },
   ) => vscode.Disposable;
 }
 
@@ -67,6 +68,18 @@ function registerVsCodeTools(context: vscode.ExtensionContext, resourcesPath: st
         invoke: async ({ input }) => {
           topics ??= loadTopics(resourcesPath);
           return textResult(searchBmlTopics(topics, String(input?.query ?? "")));
+        },
+      }),
+      lm.registerTool("argano_bml_find_metadata", {
+        invoke: async ({ input }) => {
+          const files = await vscode.workspace.findFiles(METADATA_GLOB, "**/node_modules/**", 2000);
+          return textResult(metadataReport(files.map((uri) => uri.fsPath), input?.filePath === undefined ? undefined : String(input.filePath)));
+        },
+      }),
+      lm.registerTool("argano_bml_get_settings", {
+        invoke: async () => {
+          const cfg = vscode.workspace.getConfiguration("argano.bml");
+          return textResult(aiSettingsReport(cfg.get("ai.maxValidateRetries", 3), cfg.get("ai.includePromptComment", true)));
         },
       }),
     );

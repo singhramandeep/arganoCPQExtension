@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../../src/shared/ai-knowledge.ts";
+import { aiSettingsReport, buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../../src/shared/ai-knowledge.ts";
 import { createCatalog } from "../../src/shared/catalog.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -84,6 +84,24 @@ test("composeAiRules includes or omits optional prompt-comment rules based on th
   assert.ok(!withoutPrompt.includes("Prompt rule."));
 });
 
+test("the VS Code settings note is dropped for Cursor and Antigravity, which get the number written in", () => {
+  const base = "Attempt at most **3** validate-and-fix retries (configured via `argano.bml.ai.maxValidateRetries`). In VS Code, call the `#bmlSettings` tool (`argano_bml_get_settings`) before the first retry: its `maxValidateRetries` value replaces the 3 above. Then stop.";
+  const composed = composeAiRules(base, "", false, 6);
+  assert.ok(composed.includes("**6** validate-and-fix retries"));
+  assert.doesNotMatch(composed, /bmlSettings/);
+  assert.match(composed, /\. Then stop\./);
+});
+
+test("the bundled instructions tell VS Code agents to read the retry limit with #bmlSettings", () => {
+  assert.match(readFileSync(new URL("../../resources/ai/bml.instructions.md", import.meta.url), "utf8"), /#bmlSettings/);
+});
+
+test("aiSettingsReport returns the clamped settings as JSON (REVIEW.md B6)", () => {
+  assert.deepEqual(JSON.parse(aiSettingsReport(6, false)), { maxValidateRetries: 6, includePromptComment: false });
+  assert.deepEqual(JSON.parse(aiSettingsReport(50, undefined)), { maxValidateRetries: 10, includePromptComment: true });
+  assert.deepEqual(JSON.parse(aiSettingsReport("x", true)), { maxValidateRetries: 3, includePromptComment: true });
+});
+
 test("composeAiRules applies configured maxValidateRetries to the retry limit", () => {
   const base = "Attempt at most **3** validate-and-fix retries (configured via `argano.bml.ai.maxValidateRetries`).";
   const custom = composeAiRules(base, "", false, 5);
@@ -111,7 +129,10 @@ test("bundled AI files exist and INDEX.md matches every topics/*.md file", () =>
   assert.deepEqual(inIndex, onDisk, "INDEX.md topic list must match resources/topics/*.md exactly");
   assert.ok(onDisk.includes("21-strings-split-join.md"));
   assert.ok(onDisk.includes("34-oracle-bml-style.md"));
-  assert.match(read(".vscodeignore"), /resources\/topics\/others/, "scratch notes must stay out of the .vsix");
+  // vsce lets any "!" line win, so scratch notes stay out only if topics are kept by exact pattern (REVIEW.md B3).
+  const ignore = read(".vscodeignore");
+  assert.match(ignore, /^!resources\/topics\/\*\.md$/m, "only topic .md files may be kept");
+  assert.doesNotMatch(ignore, /^!resources\/\*\*$/m, "a broad !resources/** would ship scratch notes such as resources/topics/others");
   assert.match(read(".gitignore"), /resources\/topics\/others/);
 });
 

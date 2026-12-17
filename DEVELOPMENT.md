@@ -18,7 +18,8 @@ Notes for people changing the extension. The end-user documentation is `resource
 | `npm run e2e` | Downloads VS Code once into `.vscode-test/`, starts it with the extension and runs `test/e2e/suite.ts` inside it. |
 | `npm run package` | Builds, creates the `.vsix` with `vsce`, then runs `scripts/check-vsix.ts` (no source, no sourcemaps, no customer terms). |
 | `node --use-system-ca scripts/screenshots.mjs` | Regenerates `resources/guide/images/*.png` from a real VS Code window. |
-| `node scripts/catalog/arity.ts` | Regenerates `resources/arity-observed.json` after the sample data changes. |
+| `node scripts/redaction/build-examples.ts` | Rebuilds `resources/examples.json` from `samples/topics/examples.json`: anonymises it and leak-checks it (against `scan-report/` terms and, if present, `scan-report/banned-terms.txt`). Writes nothing when the check fails. `--check` only checks. Never edit `resources/examples.json` by hand. |
+| `node scripts/catalog/arity.ts` | Regenerates `resources/arity-observed.json` after the sample data changes (run it after `build-examples.ts`). |
 
 On a corporate network, `--use-system-ca` lets Node trust the company certificates (already part of `npm run e2e`).
 

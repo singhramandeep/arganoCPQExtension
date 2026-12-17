@@ -73,21 +73,7 @@ Split when a block can be named and tested alone:
 - calculation helpers (util): values in, value out
 - update builders (commerce): return an update string; the main library appends them
 
-## Recursion
-A library may call itself. Always pass a depth counter and stop at a fixed limit; there is no `while` loop and a runaway recursion fails the action.
-```bml
-// util.collectChildren(parentDocNum String, childrenByParentDict String Dictionary, depth Integer) returns String[]
-MAX_DEPTH = 10;
-resultList = string[];
-if (depth > MAX_DEPTH or not(containskey(childrenByParentDict, parentDocNum))) {
-	return resultList;
-}
-for childDocNum in split(get(childrenByParentDict, parentDocNum), "~") {
-	append(resultList, childDocNum);
-	for grandChildDocNum in util.collectChildren(childDocNum, childrenByParentDict, depth + 1) {
-		append(resultList, grandChildDocNum);
-	}
-}
-return resultList;
-```
-For shallow hierarchies, a flat loop with a parent → children dictionary is simpler (`06-line-items.md`).
+## Recursion (not supported)
+Util and Commerce library functions **cannot self-reference** — calling the same library directly or indirectly anywhere in the call chain fails with a compilation error (and a library cannot import itself in `libraryFunctions`).
+- To traverse a hierarchy (such as parent → children lines), use an iterative loop over a fixed depth bound (`for level in range(MAX_DEPTH)`) with a queue/frontier array and a parent → children dictionary (`06-line-items.md`).
+- Note on sub-doc calls: importing a main-document Commerce library that reads sub-doc attributes into a sub-doc script forces a loop over all line items.

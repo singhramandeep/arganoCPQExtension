@@ -1,0 +1,76 @@
+// Finds the Analyze Code / Download metadata files for the `#bmlMetadata` AI tool. Agents guessed paths such as
+// `**/metadata/common-variables.md` and missed `metadata/<process>/common-variables.md`, then told the user to run
+// Analyze Code although the file existed. This returns the exact paths instead.
+
+export const METADATA_GLOB = "**/metadata/**/{common-variables.md,attributes.json,dataTables.json,library-directory.md}";
+
+export interface EnvironmentMetadata {
+  environment: string;
+  libraryDirectory?: string;
+  dataTables?: string;
+  processes: Record<string, { commonVariables?: string; attributes?: string }>;
+}
+
+const slash = (path: string): string => path.replace(/\\/g, "/");
+
+/** The process folder of a script under `commerceAndDocuments/processDefinition/<process>/`, if any. */
+export function processOfScript(filePath: string): string | undefined {
+  return /\/processDefinition\/([^/]+)\//i.exec(slash(filePath))?.[1];
+}
+
+/**
+ * Groups metadata file paths by environment folder (the part before `/metadata/`) and process.
+ * With `forFile`, keeps only the environment that contains that file and names the file's process.
+ */
+export function metadataReport(paths: readonly string[], forFile?: string): string {
+  const target = forFile === undefined || forFile.trim() === "" ? undefined : forFile;
+  const scoped = groupMetadata(paths, target);
+  const all = target === undefined ? scoped : groupMetadata(paths);
+  // A path outside every environment is the agent's mistake, not missing metadata: show every environment instead.
+  const found = scoped.length > 0 ? scoped : all;
+  const notes: string[] = [];
+  if (found.length === 0) {
+    notes.push("No metadata files found in the workspace. Ask the user to run BML: Download Environment Code, then BML: Analyze Code.");
+  } else {
+    if (scoped.length === 0) notes.push(`${target} is not inside any downloaded environment. These are all environments in the workspace; pass the path of a .bml script inside one of them.`);
+    for (const env of found) {
+      for (const [process, files] of Object.entries(env.processes)) {
+        if (files.commonVariables === undefined) notes.push(`${env.environment}: no common-variables.md for process ${process}. Ask the user to run BML: Analyze Code.`);
+      }
+    }
+  }
+  const scriptProcess = forFile === undefined ? undefined : processOfScript(forFile);
+  return JSON.stringify({ forFile: forFile || undefined, process: scriptProcess, environments: found, notes }, null, 2);
+}
+
+/** Groups metadata paths by environment and process; with `forFile`, only the environment containing it. */
+export function groupMetadata(paths: readonly string[], forFile?: string): EnvironmentMetadata[] {
+  const environments = new Map<string, EnvironmentMetadata>();
+  for (const raw of paths) {
+    const path = slash(raw);
+    const match = /^(.*)\/metadata\/(?:([^/]+)\/)?([^/]+)$/i.exec(path);
+    if (match === null) continue;
+    const [, root, process, name] = match;
+    const env = environments.get(root) ?? { environment: root, processes: {} };
+    environments.set(root, env);
+    const lower = name.toLowerCase();
+    if (process === undefined) {
+      if (lower === "library-directory.md") env.libraryDirectory = path;
+      else if (lower === "datatables.json") env.dataTables = path;
+      continue;
+    }
+    const entry = (env.processes[process] ??= {});
+    if (lower === "common-variables.md") entry.commonVariables = path;
+    else if (lower === "attributes.json") entry.attributes = path;
+  }
+
+  const found = [...environments.values()];
+  const target = forFile === undefined || forFile.trim() === "" ? undefined : slash(forFile).replace(/\/+$/, "").toLowerCase();
+  if (target === undefined) return found;
+  // The path may be a file or folder inside an environment, the environment folder itself, or a folder above
+  // environments (the workspace root, a customer folder). Agents pass all three.
+  return found.filter((env) => {
+    const root = env.environment.toLowerCase();
+    return target === root || target.startsWith(`${root}/`) || root.startsWith(`${target}/`);
+  });
+}

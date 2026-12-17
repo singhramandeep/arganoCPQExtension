@@ -7,13 +7,14 @@ import type { ScriptTarget } from "../shared/pathing.ts";
 import { log } from "./files.ts";
 import { buildMetadataView, handleMetadataFormMessage } from "./metadata-form.ts";
 import { MetadataFormPresenter } from "./webviews/metadata-presenter.ts";
+import { isMetaPath } from "../shared/file-kinds.ts";
 
 export const METADATA_EDITOR_VIEW_TYPE = "argano.bml.metadataEditor";
 
 /** A `-meta.json` outside a library folder is shown as a util script's metadata. */
 function targetOf(document: vscode.TextDocument): ScriptTarget {
   const path = document.uri.fsPath;
-  return scriptTargetOf(path) ?? { codePath: path.replace(/-meta\.json$/, ".bml"), kind: "util", process: null, varName: basename(path, "-meta.json") };
+  return scriptTargetOf(path) ?? { codePath: path.replace(/-meta\.json$/i, ".bml"), kind: "util", process: null, varName: basename(path, "-meta.json") };
 }
 
 class MetadataEditorProvider implements vscode.CustomTextEditorProvider {
@@ -56,7 +57,7 @@ export function registerMetadataEditor(context: vscode.ExtensionContext, output:
     }),
     vscode.commands.registerCommand("argano.bml.openMetadataUi", async (uri?: vscode.Uri) => {
       const targetUri = uri ?? vscode.window.activeTextEditor?.document.uri;
-      if (targetUri === undefined || !targetUri.fsPath.endsWith("-meta.json")) {
+      if (targetUri === undefined || !isMetaPath(targetUri.fsPath)) {
         void vscode.window.showInformationMessage("Open a -meta.json file to switch to the Metadata UI.");
         return;
       }

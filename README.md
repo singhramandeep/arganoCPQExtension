@@ -1,6 +1,6 @@
 # Argano Oracle CPQ BML Extension
 
-Language support for Oracle CPQ BML (BigMachines Language) in VS Code and Cursor: highlighting, completion, hover, diagnostics, quick fixes, library metadata, offline AI knowledge, and per-customer CPQ environments with validate, save, and deploy. Everything runs locally — the extension talks only to the Oracle CPQ sites you configure.
+Language support for Oracle CPQ BML (BigMachines Language) in VS Code and Cursor: highlighting, completion, hover, diagnostics, quick fixes, library metadata, offline AI knowledge, and per-customer CPQ environments with validate, save, and deploy. The extension talks to the Oracle CPQ sites you configure (over `https://`). Library summaries can use a VS Code language model (Copilot, Claude or another provider), but only after you choose the model or allow it in `argano.bml.ai.librarySummaries`; otherwise no code leaves your machine.
 
 ## High-Level Features
 

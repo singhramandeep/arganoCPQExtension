@@ -6,6 +6,7 @@ import { ENV_MARKER } from "../shared/environments.ts";
 import { normalizePath } from "../shared/pathing.ts";
 import { RULES_FILE, parseRuleSettings } from "../shared/suppressions.ts";
 import type { WorkspaceIndex } from "../shared/workspace-index.ts";
+import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 
 const SKIP_DIRECTORIES = new Set(["node_modules", ".git"]);
 export const DEFAULT_MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -17,7 +18,7 @@ export interface WorkspaceLoaderOptions {
 }
 
 function isRelevant(name: string): boolean {
-  return name.endsWith(".bml") || name.endsWith("-meta.json") || name === ENV_MARKER || name === "attributes.json" || name === "dataTables.json" || name === RULES_FILE;
+  return isBmlPath(name) || isMetaPath(name) || name === ENV_MARKER || name === "attributes.json" || name === "dataTables.json" || name === RULES_FILE;
 }
 
 function walk(dir: string, found: string[], maxFiles: number, onError: (path: string, error: unknown) => void): void {

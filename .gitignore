@@ -1,6 +1,10 @@
 node_modules/
 dist/
 *.vsix
+releases/
+
+# Office lock files (for example docs/~$*.docx while Word has the file open).
+~$*
 
 # Unredacted customer material. Never commit or package.
 samples/

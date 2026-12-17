@@ -118,5 +118,6 @@ accountJson = json(jsonText);
 
 ## Avoid
 - XPaths with hard-coded prefixes (`/S:Envelope/S:Body/ns0:…`).
-- `{{TOKEN}}` for XML content (it gets escaped).
+- `{{TOKEN}}` for XML content (it gets escaped). Wrap raw values containing `&` or `<` in `<![CDATA[...]]>` when building SOAP payloads directly.
 - Test response XML left in the script.
+- For stateless SOAP calls with `urldatabypost`, use the built-in `BM_PARTNER_SECURITY_TOKEN` constant inside `<soapenv:Header>` to inject the WSSE `UsernameToken` block instead of hardcoding credentials.

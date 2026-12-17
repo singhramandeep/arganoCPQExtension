@@ -39,5 +39,5 @@ export async function replaceTextFile(path: string, text: string): Promise<void>
 }
 
 export function metaPathOf(codePath: string): string {
-  return codePath.replace(/\.bml$/, "-meta.json");
+  return codePath.replace(/\.bml$/i, "-meta.json");
 }

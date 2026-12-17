@@ -226,3 +226,38 @@ export function renderLibraryDirectory(entries: readonly LibraryDirectoryEntry[]
 
   return `${lines.join("\n").trimEnd()}\n`;
 }
+
+/** How library summaries may use a language model: ask each time, always use the remembered model, or never send code. */
+export type LibrarySummaryMode = "ask" | "always" | "never";
+
+export function librarySummaryMode(value: unknown): LibrarySummaryMode {
+  return value === "always" || value === "never" ? value : "ask";
+}
+
+/** A chat model as VS Code's `vscode.lm` reports it. Any vendor works: Copilot, Claude or another extension's provider. */
+export interface SummaryModelInfo {
+  id: string;
+  name: string;
+  vendor: string;
+  family?: string;
+}
+
+/** Puts the model the user chose last time first; keeps the order VS Code gave for the rest. */
+export function orderSummaryModels<T extends SummaryModelInfo>(models: readonly T[], lastId: string | undefined): T[] {
+  const last = models.find((m) => m.id === lastId);
+  return last === undefined ? [...models] : [last, ...models.filter((m) => m !== last)];
+}
+
+/** The model used without asking in "always" mode: the remembered one when still installed, else the first. */
+export function defaultSummaryModel<T extends SummaryModelInfo>(models: readonly T[], lastId: string | undefined): T | null {
+  return orderSummaryModels(models, lastId)[0] ?? null;
+}
+
+/** Characters of each script sent to the model. */
+export const SUMMARY_CODE_CHARS = 6000;
+
+/** The consent text shown before any script leaves the machine. */
+export function summaryConsentText(scriptCount: number, label: string): string {
+  const scripts = scriptCount === 1 ? "1 library script" : `${scriptCount} library scripts`;
+  return `Send ${scripts} from ${label} (up to ${SUMMARY_CODE_CHARS} characters each) to an AI model to write library summaries?`;
+}

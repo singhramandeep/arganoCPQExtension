@@ -3,6 +3,7 @@
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
 import { registerAiKnowledge, syncAiRulesCommand } from "./ai-setup.ts";
+import { registerAiTools } from "./ai-tools.ts";
 import { checkBmlAssociations } from "./association-check.ts";
 import { registerBmlTasks } from "./bml-tasks.ts";
 import { BmlTreeDataProvider } from "./bml-tree-view.ts";
@@ -30,6 +31,8 @@ import { SHOW_VALIDATION_OUTPUT_CMD, autoValidateBmlFile, registerServerActionBu
 import { EnvironmentService, registerEnvironmentStatusBar } from "./environment-service.ts";
 import { registerLanguageStatus } from "./language-status-item.ts";
 import { ValidationTracker } from "./validation-tracker.ts";
+import { SerialQueue } from "../shared/auto-validate.ts";
+import { isBmlPath } from "../shared/file-kinds.ts";
 
 let client: LanguageClient | undefined;
 
@@ -71,6 +74,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerEnvironmentStatusBar(context, environments);
   registerLanguageStatus(context, environments);
   registerAiKnowledge(context, output);
+  registerAiTools(context, serverDeps);
   registerMetadataEditor(context, output);
   registerMetadataPanel(context, output);
   registerOnboarding(context, environments, output);
@@ -78,6 +82,10 @@ export function activate(context: vscode.ExtensionContext): void {
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);
   registerServerActionButtons(context);
+  // Auto-validate only files the user saves in the editor. A file watcher would also fire for downloads,
+  // git checkouts and other bulk writes and send hundreds of requests at once (REVIEW.md B1).
+  // Saves are debounced per file and sent through one serial queue, so the server sees one request at a time.
+  const autoValidateQueue = new SerialQueue();
   const autoValidateTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const scheduleAutoValidate = (uri: vscode.Uri): void => {
     const key = uri.fsPath;
@@ -85,14 +93,14 @@ export function activate(context: vscode.ExtensionContext): void {
     if (prev !== undefined) clearTimeout(prev);
     autoValidateTimers.set(key, setTimeout(() => {
       autoValidateTimers.delete(key);
-      void autoValidateBmlFile(serverDeps, uri);
+      autoValidateQueue.enqueue(key, () => autoValidateBmlFile(serverDeps, uri));
     }, 1500));
   };
-  const bmlWatcher = vscode.workspace.createFileSystemWatcher("**/*.bml");
   context.subscriptions.push(
-    bmlWatcher,
-    bmlWatcher.onDidCreate(scheduleAutoValidate),
-    bmlWatcher.onDidChange(scheduleAutoValidate),
+    vscode.workspace.onDidSaveTextDocument((document) => {
+      if (document.uri.scheme === "file" && isBmlPath(document.uri.fsPath)) scheduleAutoValidate(document.uri);
+    }),
+    { dispose: () => autoValidateTimers.forEach((timer) => clearTimeout(timer)) },
   );
   void checkBmlAssociations(output);
   const treeProvider = new BmlTreeDataProvider(environments, output);
@@ -106,7 +114,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerFileDecorationProvider(validationTracker),
     vscode.languages.registerCodeLensProvider({ language: "bml" }, validationTracker),
     vscode.workspace.onDidChangeTextDocument((event) => {
-      if (event.document.uri.fsPath.endsWith(".bml")) {
+      if (isBmlPath(event.document.uri.fsPath)) {
         validateDiagnostics.delete(event.document.uri);
         validationStatus.clearFor(event.document.uri.fsPath);
       }

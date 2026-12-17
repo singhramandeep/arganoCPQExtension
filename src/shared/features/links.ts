@@ -10,7 +10,7 @@ export function fileUri(path: string): string {
 }
 
 function scriptName(path: string): string {
-  return path.replace(/\\/g, "/").split("/").pop()?.replace(/\.bml$/, "") ?? path;
+  return path.replace(/\\/g, "/").split("/").pop()?.replace(/\.bml$/i, "") ?? path;
 }
 
 /** Comma-separated links to the first scripts, then "and N more". */

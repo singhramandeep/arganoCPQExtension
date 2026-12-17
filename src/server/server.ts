@@ -26,6 +26,7 @@ import { quickFixesFor } from "../shared/quick-fixes.ts";
 import { fromLspDiagnostic, toCompletionItem, toLspDiagnostic, toLspInlayHint, toLspLocation, toLspSignatureHelp, toRange, uriToPath } from "./convert.ts";
 import { LanguageService } from "./language-service.ts";
 import { WorkspaceLoader } from "./workspace-loader.ts";
+import { isBmlPath } from "../shared/file-kinds.ts";
 
 interface InitializationOptions {
   resourcesPath: string;
@@ -47,7 +48,7 @@ function createService(resourcesPath: string): LanguageService {
 }
 
 function isBml(uri: string): boolean {
-  return uri.endsWith(".bml");
+  return isBmlPath(uri);
 }
 
 function validate(document: TextDocument): void {
@@ -119,6 +120,12 @@ documents.onDidChangeContent((event) => {
 
 documents.onDidClose((event) => {
   void connection.sendDiagnostics({ uri: event.document.uri, diagnostics: [] });
+  // The index held the editor's text while it was open. Closing without saving discards that text,
+  // so read the file from disk again; otherwise other scripts keep resolving against it (REVIEW.md B8).
+  if (isBml(event.document.uri) && event.document.uri.startsWith("file:")) {
+    loader.reload(uriToPath(event.document.uri));
+    scheduleValidation();
+  }
 });
 
 connection.onDidChangeConfiguration(() => void refreshSettings());
@@ -126,7 +133,7 @@ connection.onDidChangeConfiguration(() => void refreshSettings());
 connection.onDidChangeWatchedFiles((event) => {
   for (const change of event.changes) {
     const path = uriToPath(change.uri);
-    if (path.endsWith(".bml") && documents.get(change.uri) !== undefined) continue; // the open editor is the truth
+    if (isBmlPath(path) && documents.get(change.uri) !== undefined) continue; // the open editor is the truth
     loader.reload(path);
   }
   scheduleValidation();

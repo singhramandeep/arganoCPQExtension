@@ -1,12 +1,19 @@
+# vsce keeps a file when ANY "!" line matches it, whatever the order, so an exclude line
+# cannot take back a file a "!" line already keeps. Keep files by exact pattern only, and
+# never add a broad "!folder/**". scripts/check-vsix.ts fails on anything unexpected.
 **
-!dist/**
-!resources/**
+!dist/client.cjs
+!dist/server.cjs
+!resources/*.json
+!resources/ai/*.md
+!resources/guide/*.md
+!resources/guide/images/*.png
+!resources/icons/*.svg
+!resources/schemas/*.json
+!resources/topics/*.md
+!resources/walkthrough/*.md
 !language-configuration.json
 !package.json
 !README.md
 !CHANGELOG.md
 !LICENSE
-**/*.map
-resources/topics/others
-resources/topics.zip
-
