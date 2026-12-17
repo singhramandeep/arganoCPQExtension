@@ -2,8 +2,9 @@
 
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
-import { registerAiKnowledge, syncAiRulesCommand } from "./ai-setup.ts";
-import { registerAiTools } from "./ai-tools.ts";
+import { knowledgeToolHandlers, registerAiKnowledge, syncAiRulesCommand } from "./ai-setup.ts";
+import { agentToolHandlers, registerAiTools } from "./ai-tools.ts";
+import { registerClaudeCode, setupClaudeCodeCommand } from "./claude-code.ts";
 import { checkBmlAssociations } from "./association-check.ts";
 import { registerBmlTasks } from "./bml-tasks.ts";
 import { BmlTreeDataProvider } from "./bml-tree-view.ts";
@@ -75,6 +76,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerLanguageStatus(context, environments);
   registerAiKnowledge(context, output);
   registerAiTools(context, serverDeps);
+  registerClaudeCode(context, { ...knowledgeToolHandlers(context.asAbsolutePath("resources")), ...agentToolHandlers(serverDeps) }, output);
   registerMetadataEditor(context, output);
   registerMetadataPanel(context, output);
   registerOnboarding(context, environments, output);
@@ -144,6 +146,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.moveToLibrary", (uri?: vscode.Uri) => moveToCpqLibraryCommand(environments, output, uri)),
     vscode.commands.registerCommand("argano.bml.analyzeCode", (preselected?: unknown) => analyzeCodeCommand(environments, output, preselected)),
     vscode.commands.registerCommand("argano.bml.syncAiRules", () => syncAiRulesCommand(context, output)),
+    vscode.commands.registerCommand("argano.bml.setupClaudeCode", () => setupClaudeCodeCommand(context, output)),
     vscode.commands.registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),
     vscode.commands.registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", serverDeps, uri)),
     vscode.commands.registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", serverDeps, uri)),

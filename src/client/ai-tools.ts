@@ -131,18 +131,45 @@ async function dataTableTool(input: ToolInput): Promise<string> {
   return json({ query, matches, note: matches.length === 0 ? "No data table matches. Ask the user for the table name." : "Use table and column names exactly in bmql()." });
 }
 
-function diagnosticsTool(input: ToolInput): string {
+/** Opens the file if no editor has it (the language server only checks open documents) and waits for its diagnostics. */
+async function freshDiagnostics(uri: vscode.Uri): Promise<readonly vscode.Diagnostic[]> {
+  const key = uri.toString();
+  const isOpen = vscode.workspace.textDocuments.some((d) => d.uri.toString() === key);
+  if (isOpen) return vscode.languages.getDiagnostics(uri);
+  const arrived = new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      sub.dispose();
+      resolve();
+    }, 5000);
+    const sub = vscode.languages.onDidChangeDiagnostics((e) => {
+      if (e.uris.some((u) => u.toString() === key)) {
+        clearTimeout(timer);
+        sub.dispose();
+        resolve();
+      }
+    });
+  });
+  await vscode.workspace.openTextDocument(uri);
+  await arrived;
+  return vscode.languages.getDiagnostics(uri);
+}
+
+async function diagnosticsTool(input: ToolInput): Promise<string> {
   const file = targetFile(input);
   if (file === undefined || !isBmlPath(file)) return "Pass filePath: the .bml script to check.";
   const uri = vscode.Uri.file(file);
-  const problems = vscode.languages.getDiagnostics(uri).map((d) => ({
+  const problems = (await freshDiagnostics(uri)).map((d) => ({
     line: d.range.start.line + 1,
     column: d.range.start.character + 1,
     severity: ["error", "warning", "info", "hint"][d.severity] ?? "info",
     source: d.source,
     message: d.message,
   }));
-  return json({ file, problems, note: problems.length === 0 ? "No problems reported. Open the file first if it was never opened; then run #bmlValidate for the server check." : undefined });
+  return json({
+    file,
+    problems,
+    note: problems.length === 0 ? "No local problems. Run the validate tool for the server check." : "Fix every error and every warning, then call this tool again.",
+  });
 }
 
 export function registerAiTools(context: vscode.ExtensionContext, deps: ServerActionDeps): void {
@@ -180,4 +207,19 @@ export function registerAiTools(context: vscode.ExtensionContext, deps: ServerAc
       }),
     }),
   );
+}
+
+/** The same tools for the MCP bridge (Claude Code and other MCP clients). Keys are the tool names in package.json. */
+export function agentToolHandlers(deps: ServerActionDeps): Record<string, (input: Record<string, unknown>) => Promise<string>> {
+  return {
+    argano_bml_find_attribute: (input) => attributeTool(input as ToolInput),
+    argano_bml_find_library: (input) => librariesTool(input as ToolInput),
+    argano_bml_find_data_table: (input) => dataTableTool(input as ToolInput),
+    argano_bml_get_diagnostics: (input) => diagnosticsTool(input as ToolInput),
+    argano_bml_validate: async (input) => {
+      const file = targetFile(input as ToolInput);
+      if (file === undefined || !isBmlPath(file)) return "Pass filePath: the .bml script to validate.";
+      return validateForAgent(deps, vscode.Uri.file(file));
+    },
+  };
 }

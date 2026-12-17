@@ -31,7 +31,7 @@ test("only the runtime files may be in the package", () => {
 });
 
 test("required files must be present", () => {
-  assert.deepEqual(findMissingEntries(["extension/package.json"]), ["extension/dist/client.cjs", "extension/dist/server.cjs", "extension/resources/catalog.json", "extension/resources/examples.json", "extension/resources/arity-observed.json", "extension/resources/guide/user-guide.md", "extension/resources/ai/bml.instructions.md", "extension/resources/ai/INDEX.md"]);
+  assert.deepEqual(findMissingEntries(["extension/package.json"]), ["extension/dist/client.cjs", "extension/dist/server.cjs", "extension/dist/mcp.cjs", "extension/dist/claude-hook.cjs", "extension/resources/catalog.json", "extension/resources/examples.json", "extension/resources/arity-observed.json", "extension/resources/guide/user-guide.md", "extension/resources/ai/bml.instructions.md", "extension/resources/ai/INDEX.md"]);
 });
 
 test("customer terms are found in file contents, case-sensitively", () => {

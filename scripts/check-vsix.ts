@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { extractZip } from "../src/shared/zip.ts";
 
 const FORBIDDEN_PREFIXES = ["extension/samples/", "extension/src/", "extension/test/", "extension/scripts/", "extension/scan-report/", "extension/node_modules/", "extension/docs/"];
-const REQUIRED = ["extension/package.json", "extension/dist/client.cjs", "extension/dist/server.cjs", "extension/resources/catalog.json", "extension/resources/examples.json", "extension/resources/arity-observed.json", "extension/resources/guide/user-guide.md", "extension/resources/ai/bml.instructions.md", "extension/resources/ai/INDEX.md"];
+const REQUIRED = ["extension/package.json", "extension/dist/client.cjs", "extension/dist/server.cjs", "extension/dist/mcp.cjs", "extension/dist/claude-hook.cjs", "extension/resources/catalog.json", "extension/resources/examples.json", "extension/resources/arity-observed.json", "extension/resources/guide/user-guide.md", "extension/resources/ai/bml.instructions.md", "extension/resources/ai/INDEX.md"];
 
 /** File types allowed under extension/resources/. Anything else (notes without an extension, archives, exports) is refused. */
 const RESOURCE_TYPES = /\.(md|json|png|svg)$/;

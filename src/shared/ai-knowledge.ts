@@ -43,10 +43,14 @@ export function composeAiRules(
   promptRules: string,
   includePromptComment: boolean,
   maxValidateRetries = 3,
+  keepToolNotes = false,
 ): string {
   const retries = Math.max(1, Math.floor(Number.isFinite(maxValidateRetries) ? maxValidateRetries : 3));
-  const base = stripFrontmatter(baseRules)
-    .replace(/\*\*\d+\*\* validate-and-fix retries/, `**${retries}** validate-and-fix retries`)
+  const counted = stripFrontmatter(baseRules).replace(/\*\*\d+\*\* validate-and-fix retries/, `**${retries}** validate-and-fix retries`);
+  // Claude Code keeps the tool notes (rewritten to MCP names by claude-setup.ts); Cursor and Antigravity have no such tools.
+  const base = keepToolNotes
+    ? counted
+    : counted
     .replace(VS_CODE_SETTINGS_NOTE, "")
     .replace(VS_CODE_METADATA_NOTE, "")
     .replace(VS_CODE_TOOLS_LINE, "");
@@ -57,7 +61,7 @@ export function composeAiRules(
 const ATTRIBUTE_LOOKUP_BANNER = [
   "## First action for commerce attribute names",
   "Open `<customer>/<environment>/metadata/<process>/common-variables.md` (from **BML: Analyze Code**), sorted by usage. `<process>` is a folder: search `**/metadata/*/common-variables.md`, never `**/metadata/common-variables.md`. Search `**/common-variables.md` before saying it is missing.",
-  "Do **not** open other workspace `.bml` files to discover `_t`/`_l` names or to find “similar” naming — use that metadata (or `attributes.json`) instead.",
+  "Do **not** open other workspace `.bml` or `-meta.json` files, for names or for patterns. Names come from that metadata (or `attributes.json`); patterns come from the bundled topics and the function catalog. Only the script being edited may be opened.",
   "",
 ].join("\n");
 

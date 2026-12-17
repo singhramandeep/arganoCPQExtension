@@ -33,6 +33,10 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 - AI tools and agent (0.1.55): tool logic lives in `src/shared/ai-lookups.ts` (pure) and `src/client/ai-tools.ts`; the agent is `resources/ai/bml-developer.agent.md`. A tool added to `package.json` must also be listed in the agent if the agent should use it (a test checks the names). `#bmlValidate` must stay non-prod only and must never save or deploy.
 - B12: check file types with `isBmlPath` / `isMetaPath` (`src/shared/file-kinds.ts`), never a case-sensitive `endsWith(".bml")`.
 
+- Claude Code support (0.1.57): MCP protocol in `src/shared/mcp-protocol.ts` (pure; the tool list comes from `package.json` `languageModelTools`, so a new tool reaches Copilot and Claude at once), the stdio server `src/mcp/stdio.ts` → `dist/mcp.cjs`, the bridge `src/client/mcp-bridge.ts` (127.0.0.1, random token, refuses requests with an Origin header), and the setup `src/client/claude-code.ts` + `src/shared/claude-setup.ts`. Write only to the user's home folder, never the workspace. Never overwrite a `~/.claude.json` that does not parse.
+
+- AI must never read existing workspace `.bml`/`-meta.json` for names or patterns (0.1.59). For Claude Code a `PreToolUse` hook enforces it (0.1.60): policy in `src/shared/claude-hook-policy.ts` (pure, tested), program `src/mcp/claude-hook.ts` → `dist/claude-hook.cjs`. The hook must fail open. A test fails if any shipped AI text allows it again.
+
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 
 ## Agent skills

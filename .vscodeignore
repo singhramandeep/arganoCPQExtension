@@ -4,6 +4,8 @@
 **
 !dist/client.cjs
 !dist/server.cjs
+!dist/mcp.cjs
+!dist/claude-hook.cjs
 !resources/*.json
 !resources/ai/*.md
 !resources/guide/*.md

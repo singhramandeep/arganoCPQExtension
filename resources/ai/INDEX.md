@@ -13,7 +13,7 @@ When writing or editing commerce BML, **do not open other workspace `.bml` files
 1. Open `<customer>/<environment>/metadata/<process>/common-variables.md` (produced by **BML: Analyze Code**). It lists attributes with label, description, user description, and **usage count** (most-used first), plus which scripts use them.
 2. If that file is missing, run **BML: Analyze Code**, or fall back to `<customer>/<environment>/metadata/<process>/attributes.json` from **BML: Fetch Commerce Attributes**.
 3. Match the user's business term to `variableName` / Label / User Description in those files. Only if it is still not found, ask the user — never invent a name and never copy an unverified name from another script.
-4. Open another `.bml` only when the user asked to edit that file, or after metadata lookup when you need a control-flow pattern — never as a source of attribute names.
+4. Never open other workspace `.bml` or `-meta.json` files, for names or for patterns. Open only the script the user asked you to edit. Patterns come from `topics/` and the function catalog.
 
 ## Workspace library directory (reuse existing helpers first)
 - Open `<customer>/<environment>/metadata/library-directory.md` (produced by **BML: Download Environment Code** and **BML: Analyze Code**) to see every **Util library** and **Commerce library** in the environment with its signature, concise AI summary, and calls/effects before writing duplicate helper logic or scanning `.bml` files.

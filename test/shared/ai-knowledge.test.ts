@@ -40,7 +40,7 @@ test("buildCursorSkill produces a valid SKILL.md pointing at the extension path"
   assert.ok(md.includes("C:/ext/argano-bml/resources/ai/INDEX.md"));
   assert.ok(md.includes("Rule 1."));
   assert.match(md, /First action for commerce attribute names/);
-  assert.match(md, /Do \*\*not\*\* open other workspace `\.bml` files/);
+  assert.match(md, /Do \*\*not\*\* open other workspace `\.bml` or `-meta\.json` files, for names or for patterns/);
 });
 
 

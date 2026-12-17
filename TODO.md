@@ -1,35 +1,5 @@
 # TODO
 
-## Pending now (updated 2026-12-17, build 0.1.56)
-
-Review bugs B1-B13 are fixed (`REVIEW.md` section 5). The AI agent and lookup tools ship (0.1.55-0.1.56).
-
-### Release housekeeping
-- Commit 0.1.48-0.1.56. Nothing is committed yet; `git status` shows all of it as local changes.
-- Run the `/code-review` step from `AGENTS.md` on those changes.
-
-### Check on a live system
-- **Deploy** now uses `deploy` (runs BML unit tests). After the first real deploy, check the **Argano BML** output: a failed unit test must show as a failure. Oracle does not document the log wording.
-- **BML Developer agent** in a new chat: it should find metadata with `#bmlMetadata` (fixed in 0.1.56 for folder paths) and look up names with `#bmlAttribute`.
-- **Agent tool names**: the agent lists tools as `argano.argano-oracle-cpq-bml/bmlAttribute` etc. If the chat shows them as unknown, switch to the tool `name` form (`argano_bml_find_attribute`).
-- **`#bmlValidate`** and **`#bmlDiagnostics`**: not run outside tests yet.
-- **Auto-validate on save** and the **AI summary model picker**: unit-tested only.
-
-### Next framework work (`CAPABILITIES.md`, in order)
-1. A1: MCP server, so Claude Code and other agents get the same BML tools.
-2. A3 and A4: a skill (`chatSkills`) for the long rules, and prompt files (`chatPromptFiles`) as slash commands.
-3. E1: Workspace Trust (block Download, Save and Deploy in untrusted folders).
-4. B1 and B3: workspace symbols (Ctrl+T), document highlight, linked editing, selection range, range formatting.
-5. B2: refactor and `source.fixAll.bml` code actions.
-6. C1: quick diff against the last downloaded or deployed copy.
-7. D1: Testing API (validation as tests, BMLT later).
-8. A6 `@bml` participant, E2 deep links, E3 authentication provider, E4 sidebar environments panel, B4 paste edits.
-
-### Next CPQ features (`REVIEW.md` section 3)
-- S2 BMLT unit tests in the Testing panel, S3 run a Util function on the server, S4 compare environments, S5 `@bml` participant.
-
-## Backlog
-
 - Rename a script's `variableName` across files.
 - "Compare with another environment" command.
 - Optional LLM-based code generation inside the editor. Offline AI instructions and language-model tools already ship. Do not send customer scripts to a third-party completion service.
@@ -104,3 +74,11 @@ Document links for `bmql` tables, the `-meta.json` custom editor and the `bml` t
 Dropped: **Timeline** (`TimelineProvider`) for validate, save and deploy history. It is still a proposed API, which an extension installed from a `.vsix` cannot use.
 
 Not planned unless the product changes: a BML debugger, notebooks, or a source-control provider (no local BML runtime), and a cloud language-model provider (customer scripts must stay on the machine).
+----------------
+user should be able to right click on commerce libraries and bml utilities parent folder and he should see a new library in right click dropdown. 
+
+S2: run the BML unit tests (BMLT) from VS Code's Testing panel.
+S6: let the AI run Validate itself as a tool, so Copilot can validate and fix on its own.
+S3: run a Util function on the CPQ server with test inputs and see the result.
+S4: compare a script between two environments, for example DEV and TEST.
+S5: an @bml chat participant, like the one in the cpqVSCode extension.

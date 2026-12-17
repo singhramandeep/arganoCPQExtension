@@ -167,48 +167,109 @@ When a file belongs to a known customer and environment, the status bar shows it
 | **BML: Open User Guide** | This guide. |
 | **Offline AI knowledge** | Automatic on activation: VS Code gets bundled `chatInstructions` and BML lookup tools; Cursor and Antigravity get an auto-synced user-level skill/rule pointing to the extension's bundled docs. Zero workspace files, zero internet use. The only feature that sends code to an AI model is the optional library summaries (`argano.bml.ai.librarySummaries`), and it asks first. |
 | **BML Developer agent and AI tools** (VS Code) | Pick **BML Developer** in the chat's agent list and describe the script. It looks up names with `#bmlAttribute` (the exact attribute for a business term), `#bmlLibraries` (existing libraries with their signatures) and `#bmlDataTable` (a table's columns), writes the script and its `-meta.json`, checks it with `#bmlDiagnostics`, and validates it with `#bmlValidate`. You can also type these tools in any chat prompt. `#bmlValidate` asks before it runs, works only on non-production environments with a saved password, and never saves or deploys. |
+| **Claude Code** | Run **BML: Set Up Claude Code** (it is also offered once when Claude Code is installed). Claude Code then gets the same BML tools through the `argano-bml` MCP server, the BML rules as the `argano-bml` skill, and the **bml-developer** subagent. Start a new Claude Code conversation after setup. Keep the workspace open in VS Code: the tools run in that window. Files written: `~/.claude.json`, `~/.claude/skills/argano-bml/SKILL.md`, `~/.claude/agents/bml-developer.md`, and a hook in `~/.claude/settings.json` that stops Claude reading existing customer `.bml` files for names or patterns (only scripts you name, open or ask it to change can be read; turn off with `argano.bml.ai.claudeBlockCustomerCode`). |
 
-### Screenshots of recent features
+### Feature screenshots
 
-#### Inlay hints for library calls (0.1.2)
+#### Get started
+
+When setup is incomplete, a prompt offers the next step (add an environment, download code, or fetch attributes). **Not now** skips it this time.
+
+![Prompt offering to download an environment's BML code](images/get-started.png)
+
+#### Explorer
+
+Customers, environments, Util libraries, Commerce libraries, and Data Tables in the **Argano CPQ** activity bar.
+
+![Argano CPQ Explorer with Util Libraries, Commerce Libraries and Data Tables](images/explorer.png)
+
+#### Completion
+
+`util.` lists the Util libraries of the same environment.
+
+![Completion list of util libraries after typing util.](images/completion.png)
+
+#### Hover
+
+The signature and summary of a library call, taken from its metadata.
+
+![Hover showing util.helper(p: String): String](images/hover.png)
+
+#### Diagnostics
+
+Unresolved library calls and other problems appear as squiggles and in the Problems panel.
+
+![Problems panel reporting a missing util script](images/diagnostics.png)
+
+#### Inlay hints
+
+Parameter names appear in grey before arguments of a library or built-in call.
 
 ![Parameter name hint p: shown before the argument of util.helper](images/inlay-hints.png)
 
-#### Commerce attribute completion and hover (0.1.12)
+#### Commerce attribute completion and hover
 
-Type part of a name from `attributes.json` in a commerce script and the completion list offers it with its type and label. Hovering shows the label, usage, default and description.
+Type part of a name from `attributes.json` in a commerce script and the completion list offers it with its type and label. Hovering shows the process, label, usage, default and description, and an **Add to mainDocAttributes** or **Add to subDocAttributes** link when the script's metadata does not declare it yet.
 
 ![Completion list offering netPrice_t as a Header (Currency) attribute](images/attribute-completion.png)
 
-![Hover on netPrice_t showing its label, usage, default and description](images/attribute-hover.png)
+![Hover on netPrice_t with an Add to mainDocAttributes link](images/attribute-hover.png)
 
-#### Undeclared attribute warning and quick fix (0.1.14)
+#### Return strings
 
-When a commerce script has a `-meta.json`, a transaction or line attribute that is not listed in its attribute lists is flagged. The Problems panel shows the warning, and the quick fix adds the attribute to the list.
+Warnings (never errors) for a `"1~<attr>~"` or `"<n>~<attr>~"` write that goes to the wrong scope (a line attribute after `1~`, or a header attribute after a line number), names an attribute that is not in `attributes.json` or the script's metadata, or is overwritten by a later write in the same flow. Attribute names inside return strings get the same hover as attributes in code. Keywords (`if`, `else`, `return`, and the others) and local variables are colored separately. Hovering a keyword shows a one-line description, and a local variable shows as `(local variable)`.
+
+#### Undeclared attribute warning and quick fix
+
+When a commerce script has a `-meta.json`, a transaction or line attribute that is not listed in its attribute lists is flagged. The quick fix adds it.
 
 ![Problems panel warning for netPrice_t not declared in mainDocAttributes](images/undeclared-attribute.png)
 
 ![Quick fix to add netPrice_t to mainDocAttributes](images/attribute-quick-fix.png)
 
-#### Loop string concatenation quick fix (0.1.13)
+#### Data table hover
+
+Hover a table name inside `bmql("...")` for its state, columns, keys, indexes, and a warning when a WHERE column is not indexed.
+
+![Hover on Pricing_Lookup showing columns, keys, and an unindexed WHERE warning](images/data-table-hover.png)
+
+#### Loop string concatenation quick fix
 
 ![Quick fix converting a string concatenation in a loop to stringbuilder()](images/string-concat-fix.png)
 
-#### Comment out print statement quick fix (0.1.13)
+#### Comment out print statement quick fix
 
 ![Quick fix to comment out a print statement](images/print-quick-fix.png)
 
-#### Pre-Publish Check (0.1.13)
+#### Suppress one warning
 
-The check writes its findings to the **Argano BML** output: validation status, `print` statements, and loop string concatenations.
+End a line with `//bml-ignore <rule>` to hide that rule on that line. The next line is still checked.
+
+![undefined-variable hidden on the line with //bml-ignore, still reported on the next line](images/bml-ignore.png)
+
+#### Metadata panel
+
+The Metadata panel opens beside a library script: display name, description, return type, and the header attributes, line attributes, and libraries the script uses.
+
+![Metadata panel beside pricing.bml, with header and line attributes marked used in code](images/metadata-panel.png)
+
+#### Pre-Publish Check
+
+The check writes its findings to the **Argano BML** output before you deploy.
 
 ![Argano BML output listing pre-publish errors and warnings](images/pre-publish-check.png)
 
-#### Validate, Save and Deploy in the editor title bar (0.1.10, 0.1.15)
+#### Validate, Save and Deploy in the editor title bar
 
-The title bar of a `.bml` file holds Validate on CPQ Server, Save to CPQ Server and Deploy to CPQ Server. Each has its own icon.
+The title bar of a `.bml` file holds Validate on CPQ Server, Save to CPQ Server and Deploy to CPQ Server.
 
 ![Editor title bar of a .bml file with the server buttons](images/editor-title-buttons.png)
+
+#### AI-assisted generation
+
+Describe the library in Chat. The assistant writes the script and its `-meta.json`. Inspect both in the Metadata panel, then validate against CPQ.
+
+![Chat generating a commerce library, with the Metadata panel and CPQ validation output](images/ai-chat-generate.png)
 
 ## Test the features
 

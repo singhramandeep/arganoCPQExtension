@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const FORBIDDEN = [/\bfetch\s*\(/, /\bnode:https?\b/, /\bhttps?\.request\b/, /\bhttps?\.get\b/, /\bXMLHttpRequest\b/, /\bnew\s+WebSocket\b/];
-const ALLOWED = new Set(["src/client/cpq-api.ts"]);
+// The MCP stdio server and its bridge talk only to 127.0.0.1 (checked below).
+const LOOPBACK_ONLY = ["src/mcp/stdio.ts", "src/client/mcp-bridge.ts"];
+const ALLOWED = new Set(["src/client/cpq-api.ts", ...LOOPBACK_ONLY]);
 
 function walkTs(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -29,4 +31,12 @@ test("src/ contains no network calls outside the allowlisted CPQ API client", ()
     }
   }
   assert.deepEqual(hits, []);
+});
+
+test("the MCP server and bridge use only 127.0.0.1", () => {
+  for (const rel of LOOPBACK_ONLY) {
+    const text = readFileSync(join(root, rel), "utf8");
+    assert.match(text, /"127\.0\.0\.1"/, rel);
+    assert.doesNotMatch(text, /https:|\bfetch\s*\(|0\.0\.0\.0|localhost/, rel);
+  }
 });

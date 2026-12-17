@@ -32,6 +32,8 @@ The extension already covers most of the language features, so the big gaps are 
 You said these fixes must work with Claude and other AI tools as well as Copilot. That makes this the most important group. Today the AI side is a set of rules in a Markdown file plus four small tools. Last week Copilot ignored those rules and searched the wrong folder.
 
 #### A1. MCP server, through `mcpServerDefinitionProviders`
+
+**Done in 0.1.57**, for Claude Code: a stdio server (`dist/mcp.cjs`) registered in `~/.claude.json`, forwarding to a local bridge in the extension. `mcpServerDefinitionProviders` was not used, because it only reaches Copilot.
 - **What it is:** the extension can register an MCP server with VS Code. Any agent that speaks MCP then sees the extension's tools.
 - **Why it matters here:** the four `#bml…` tools only exist inside `vscode.lm`. Copilot Chat sees them. Claude Code and other MCP clients do not, even inside VS Code. An MCP server gives every agent the same tools: function lookup, docs search, metadata paths, settings, and later Validate.
 - **Where:**

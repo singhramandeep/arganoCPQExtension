@@ -88,6 +88,30 @@ function registerVsCodeTools(context: vscode.ExtensionContext, resourcesPath: st
   }
 }
 
+/** The knowledge tools for the MCP bridge (Claude Code and other MCP clients). Keys are the tool names in package.json. */
+export function knowledgeToolHandlers(resourcesPath: string): Record<string, (input: Record<string, unknown>) => Promise<string>> {
+  let catalog: Catalog | null = null;
+  let topics: TopicFile[] | null = null;
+  return {
+    argano_bml_lookup_function: async (input) => {
+      catalog ??= loadCatalog(resourcesPath);
+      return lookupBmlFunction(catalog, String(input.query ?? ""));
+    },
+    argano_bml_search_docs: async (input) => {
+      topics ??= loadTopics(resourcesPath);
+      return searchBmlTopics(topics, String(input.query ?? ""));
+    },
+    argano_bml_find_metadata: async (input) => {
+      const files = await vscode.workspace.findFiles(METADATA_GLOB, "**/node_modules/**", 2000);
+      return metadataReport(files.map((uri) => uri.fsPath), typeof input.filePath === "string" ? input.filePath : undefined);
+    },
+    argano_bml_get_settings: async () => {
+      const cfg = vscode.workspace.getConfiguration("argano.bml");
+      return aiSettingsReport(cfg.get("ai.maxValidateRetries", 3), cfg.get("ai.includePromptComment", true));
+    },
+  };
+}
+
 const PROMPT_SETTING = "argano.bml.ai.includePromptComment";
 const RETRIES_SETTING = "argano.bml.ai.maxValidateRetries";
 

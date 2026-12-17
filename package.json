@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.56",
+  "version": "0.1.60",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -437,6 +437,11 @@
       {
         "command": "argano.bml.syncAiRules",
         "title": "Sync AI Rules",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.setupClaudeCode",
+        "title": "Set Up Claude Code",
         "category": "BML"
       }
     ],
@@ -913,6 +918,11 @@
           "type": "boolean",
           "default": true,
           "description": "Hint about print statements left in scripts."
+        },
+        "argano.bml.ai.claudeBlockCustomerCode": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "After **BML: Set Up Claude Code**, add a Claude Code hook that blocks reading existing customer `.bml` and `-meta.json` files, so Claude takes names from the metadata tools and patterns from the bundled guides. Only scripts you name, open or ask Claude to change can be read. Turn off to remove the hook from `~/.claude/settings.json`."
         },
         "argano.bml.ai.includePromptComment": {
           "type": "boolean",

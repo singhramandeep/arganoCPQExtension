@@ -1,0 +1,96 @@
+// The Claude Code hook that stops the AI reading existing customer BML. Made-up names only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { allowedScripts, decide, globAvoidsCode, isCustomerCode, scriptName } from "../../src/shared/claude-hook-policy.ts";
+
+const ENV = "C:\\work\\acme\\Widgets\\DEV";
+const LIB = `${ENV}\\commerceAndDocuments\\processDefinition\\quote\\transaction\\libraries\\priceCheck_c\\priceCheck_c.bml`;
+const UTIL = `${ENV}\\developerTools\\bmlLibrary\\fetchToken\\fetchToken.bml`;
+const line = (role: string, content: unknown) => JSON.stringify({ message: { role, content } });
+const transcript = [
+  line("user", "<ide_opened_file>The user opened the file " + LIB + "</ide_opened_file> fix the warnings"),
+  line("assistant", [{ type: "tool_use", name: "Write", input: { file_path: `${ENV}\\commerceAndDocuments\\processDefinition\\quote\\transaction\\libraries\\newHold_c\\newHold_c.bml` } }]),
+  line("assistant", [{ type: "tool_use", name: "Agent", input: { prompt: "Change orderSync_c so it skips cancelled lines" } }]),
+];
+const holds = (dir: string) => dir.toLowerCase().startsWith("c:\\work\\acme");
+const run = (tool_name: string, tool_input: Record<string, unknown>) => decide({ tool_name, tool_input, cwd: "C:\\work\\acme" }, () => transcript, holds);
+
+test("scriptName and isCustomerCode", () => {
+  assert.equal(scriptName(LIB), "pricecheck_c");
+  assert.equal(scriptName(LIB.replace(".bml", "-meta.json")), "pricecheck_c");
+  assert.ok(isCustomerCode(UTIL));
+  assert.ok(isCustomerCode(LIB.replace(".bml", "-meta.json")));
+  assert.equal(isCustomerCode("C:\\elsewhere\\scratch.bml"), false);
+  assert.equal(isCustomerCode(`${ENV}\\metadata\\library-directory.md`), false);
+});
+
+test("allowedScripts collects user words, files the AI wrote and subagent prompts", () => {
+  const allowed = allowedScripts(transcript);
+  for (const name of ["pricecheck_c", "newhold_c", "ordersync_c"]) assert.ok(allowed.has(name), name);
+  assert.equal(allowed.has("fetchtoken"), false);
+});
+
+test("Read: allowed for the named script and its meta, denied for other customer code", () => {
+  assert.equal(run("Read", { file_path: LIB }), null);
+  assert.equal(run("Read", { file_path: LIB.replace(".bml", "-meta.json") }), null);
+  assert.match(String(run("Read", { file_path: UTIL })), /Blocked by the Argano BML extension/);
+  assert.equal(run("Read", { file_path: `${ENV}\\metadata\\quote\\common-variables.md` }), null);
+  assert.equal(run("Read", { file_path: "C:\\Users\\me\\.vscode\\extensions\\argano\\resources\\topics\\13-integrations-http.md" }), null);
+  assert.equal(run("Read", { file_path: "C:\\elsewhere\\scratch.bml" }), null);
+});
+
+test("Grep: folder searches over customer code are denied unless kept to other files", () => {
+  assert.match(String(run("Grep", { pattern: "urldatabypost" })), /Blocked/);
+  assert.match(String(run("Grep", { pattern: "x", glob: "*.bml", path: ENV })), /Blocked/);
+  assert.match(String(run("Grep", { pattern: "x", glob: "**/*.json", path: ENV })), /Blocked/);
+  assert.equal(run("Grep", { pattern: "x", glob: "*.md", path: ENV }), null);
+  assert.equal(run("Grep", { pattern: "holdCode", path: `${ENV}\\metadata` }), null);
+  assert.equal(run("Grep", { pattern: "x", path: `${ENV}\\metadata\\quote\\attributes.json` }), null);
+  assert.equal(run("Grep", { pattern: "x", path: LIB }), null);
+  assert.match(String(run("Grep", { pattern: "x", path: UTIL })), /Blocked/);
+  assert.equal(decide({ tool_name: "Grep", tool_input: { pattern: "x" }, cwd: "D:\\other-project" }, () => [], holds), null, "projects without CPQ code are untouched");
+});
+
+test("globAvoidsCode", () => {
+  assert.ok(globAvoidsCode("*.md", ENV));
+  assert.ok(globAvoidsCode("**/*.{md,txt}", ENV));
+  assert.equal(globAvoidsCode("*.json", ENV), false);
+  assert.ok(globAvoidsCode("*.json", `${ENV}\\metadata`));
+  assert.equal(globAvoidsCode("*", ENV), false);
+  assert.equal(globAvoidsCode("", ENV), false);
+});
+
+test("Bash: reading customer scripts by shell is denied, named ones allowed", () => {
+  assert.match(String(run("Bash", { command: `cat "${UTIL}"` })), /Blocked/);
+  assert.match(String(run("Bash", { command: "grep -r urldata --include=*.bml ." })), /Blocked/);
+  assert.equal(run("Bash", { command: `head -20 ${LIB}` }), null);
+  assert.equal(run("Bash", { command: "npm test" }), null);
+  assert.equal(run("Edit", { file_path: UTIL }), null, "other tools are not checked");
+});
+
+import { hookWrapper, upsertClaudeHook } from "../../src/shared/claude-setup.ts";
+
+test("upsertClaudeHook adds once, keeps other hooks and settings, removes cleanly, refuses damaged files", () => {
+  const cmd = '"C:\\Users\\me\\.argano-bml\\claude-hook.cmd"';
+  const before = JSON.stringify({ model: "x", hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "other" }] }], Stop: [] } });
+  const added = upsertClaudeHook(before, cmd);
+  assert.ok(added !== null);
+  const parsed = JSON.parse(added);
+  assert.equal(parsed.model, "x");
+  assert.deepEqual(parsed.hooks.Stop, []);
+  assert.equal(parsed.hooks.PreToolUse.length, 2);
+  assert.equal(parsed.hooks.PreToolUse[1].matcher, "Read|Grep|Bash|PowerShell");
+  assert.equal(upsertClaudeHook(added, cmd), null, "idempotent");
+  const moved = JSON.parse(upsertClaudeHook(added, '"D:\\x\\.argano-bml\\claude-hook.cmd"') ?? "");
+  assert.equal(moved.hooks.PreToolUse.length, 2, "a new path replaces the old entry");
+  const removed = JSON.parse(upsertClaudeHook(added, null) ?? "");
+  assert.deepEqual(removed.hooks.PreToolUse, [{ matcher: "Bash", hooks: [{ type: "command", command: "other" }] }]);
+  assert.equal(upsertClaudeHook(before, null), null);
+  assert.ok(upsertClaudeHook(null, cmd));
+  assert.throws(() => upsertClaudeHook("{ nope", cmd));
+});
+
+test("hookWrapper runs the hook with VS Code's runtime in Node mode", () => {
+  assert.match(hookWrapper(true, "C:\\VS Code\\Code.exe", "C:\\ext\\dist\\claude-hook.cjs").content, /set ELECTRON_RUN_AS_NODE=1\r\n"C:\\VS Code\\Code\.exe" "C:\\ext\\dist\\claude-hook\.cjs"/);
+  assert.match(hookWrapper(false, "/usr/share/code/code", "/ext/dist/claude-hook.cjs").content, /^#!\/bin\/sh\nELECTRON_RUN_AS_NODE=1 exec /);
+});

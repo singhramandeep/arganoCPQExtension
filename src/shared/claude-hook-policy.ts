@@ -1,0 +1,103 @@
+// The Claude Code PreToolUse hook's decision (dist/claude-hook.cjs): stop the AI from reading existing customer BML
+// (`.bml` and `-meta.json` inside a CPQ environment) to copy names or patterns. Pure: the caller reads stdin and transcripts.
+//
+// A script may be read only when the conversation names it: the user mentioned it or opened it in the editor
+// (`<ide_opened_file>`), the main agent named it in a subagent's task, or the AI created or edited it itself.
+// Its own `-meta.json` follows the script. Everything else in the CPQ layout is denied, with the reason sent back to the AI.
+
+const CPQ_SEGMENTS = /[\\/](commercedocuments|commerceanddocuments|developertools|configuration|processdefinition)[\\/]/i;
+const BML_FILE = /\.bml$/i;
+const META_FILE = /-meta\.json$/i;
+
+export interface HookInput {
+  tool_name?: unknown;
+  tool_input?: Record<string, unknown>;
+  cwd?: unknown;
+}
+
+const slash = (p: string): string => p.replace(/\\/g, "/");
+
+/** The script name a `.bml` or `-meta.json` path belongs to (`.../sendHold_c/sendHold_c.bml` → `sendhold_c`). */
+export function scriptName(path: string): string {
+  const base = slash(path).split("/").pop() ?? "";
+  return base.replace(META_FILE, "").replace(BML_FILE, "").toLowerCase();
+}
+
+/** Is this a customer script or its metadata inside a downloaded CPQ environment? */
+export function isCustomerCode(path: string): boolean {
+  return (BML_FILE.test(path) || META_FILE.test(path)) && CPQ_SEGMENTS.test(slash(`/${path}`));
+}
+
+const DENY_REASON =
+  "Blocked by the Argano BML extension: do not read existing customer BML for names or patterns. " +
+  "Names come from the argano-bml tools (find_attribute, find_library, find_data_table); a library's call signature comes from find_library. " +
+  "Patterns come from search_docs, lookup_function and the BML rules. Only a script the user named, opened or asked you to change may be read. " +
+  "If you need something you cannot find that way, ask the user.";
+
+/** Script names the conversation allows: words of user text, subagent prompts, and files the AI wrote or edited. */
+export function allowedScripts(transcriptLines: readonly string[]): Set<string> {
+  const allowed = new Set<string>();
+  const addWords = (text: string): void => {
+    for (const word of text.toLowerCase().match(/[a-z0-9_]+/g) ?? []) allowed.add(word);
+  };
+  for (const line of transcriptLines) {
+    let entry: { type?: string; message?: { role?: string; content?: unknown } };
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const message = entry.message;
+    if (message === undefined) continue;
+    const parts = typeof message.content === "string" ? [{ type: "text", text: message.content }] : Array.isArray(message.content) ? (message.content as Record<string, unknown>[]) : [];
+    for (const part of parts) {
+      if (message.role === "user" && part.type === "text" && typeof part.text === "string") addWords(part.text);
+      if (message.role === "assistant" && part.type === "tool_use") {
+        const input = (part.input ?? {}) as Record<string, unknown>;
+        if ((part.name === "Write" || part.name === "Edit" || part.name === "MultiEdit") && typeof input.file_path === "string") allowed.add(scriptName(input.file_path));
+        if ((part.name === "Agent" || part.name === "Task") && typeof input.prompt === "string") addWords(input.prompt);
+      }
+    }
+  }
+  return allowed;
+}
+
+const READ_COMMAND = /\b(cat|type|head|tail|less|more|sed|awk|grep|egrep|rg|findstr|select-string|get-content|gc|strings|xxd|od)\b/i;
+
+/** True when the glob keeps a search away from `.bml` and `-meta.json` (for example `*.md`, or `*.json` inside metadata/). */
+export function globAvoidsCode(glob: string, path: string): boolean {
+  if (glob.trim() === "" || /bml/i.test(glob)) return false;
+  const braces = /\.\{([^}]*)\}$/.exec(glob);
+  const exts = braces ? braces[1].split(",").map((e) => e.trim().toLowerCase()) : [...glob.matchAll(/\.([A-Za-z0-9]+)$/g)].map((m) => m[1].toLowerCase());
+  if (exts.length === 0) return false;
+  return exts.every((e) => e !== "json" || /[\\/]metadata([\\/]|$)/i.test(path));
+}
+
+/** Returns a deny reason, or null to let the tool run. `holdsCustomerCode(dir)` checks the disk for a CPQ environment. */
+export function decide(input: HookInput, transcriptLines: () => readonly string[], holdsCustomerCode: (dir: string) => boolean): string | null {
+  const tool = String(input.tool_name ?? "");
+  const args = input.tool_input ?? {};
+  const cwd = String(input.cwd ?? "");
+  const allowedPath = (path: string): boolean => !isCustomerCode(path) || allowedScripts(transcriptLines()).has(scriptName(path));
+
+  if (tool === "Read" || tool === "NotebookRead") {
+    const path = typeof args.file_path === "string" ? args.file_path : "";
+    return allowedPath(path) ? null : DENY_REASON;
+  }
+  if (tool === "Grep") {
+    const path = typeof args.path === "string" && args.path !== "" ? args.path : cwd;
+    if (BML_FILE.test(path) || META_FILE.test(path)) return allowedPath(path) ? null : DENY_REASON;
+    if (/\.[a-z0-9]+$/i.test(path)) return null; // another single file
+    if (globAvoidsCode(typeof args.glob === "string" ? args.glob : "", path)) return null;
+    if (/[\\/]metadata([\\/]|$)/i.test(path) && !/bml/i.test(String(args.glob ?? ""))) return null;
+    return isCustomerCode(`${path}/x.bml`) || holdsCustomerCode(path) ? DENY_REASON : null;
+  }
+  if (tool === "Bash" || tool === "PowerShell") {
+    const command = typeof args.command === "string" ? args.command : "";
+    if (!READ_COMMAND.test(command) || !/\.bml\b|-meta\.json/i.test(command)) return null;
+    const paths = command.match(/[^\s"'`|;&<>]+(\.bml|-meta\.json)\b/gi) ?? [];
+    if (paths.length > 0 && paths.every((p) => !/[*?]/.test(p) && allowedScripts(transcriptLines()).has(scriptName(p)))) return null;
+    return DENY_REASON;
+  }
+  return null;
+}

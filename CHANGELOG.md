@@ -3,6 +3,29 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.60 (2026-12-17)
+
+- **Claude Code hook that enforces the "no copying customer code" rule**: after **BML: Set Up Claude Code**, a `PreToolUse` hook in `~/.claude/settings.json` blocks `Read`, `Grep` and shell reads (`cat`, `grep`, `Get-Content`, ...) of existing `.bml` and `-meta.json` files inside a downloaded CPQ environment. Claude gets the reason and is pointed to the metadata tools and bundled guides. Allowed: a script you named or opened in the editor, a script Claude created or edited, a script the main agent named in a subagent's task, metadata files and the bundled guides. Projects without a CPQ environment are not affected. If the hook fails it lets the call through. Turn it off with `argano.bml.ai.claudeBlockCustomerCode`, which removes it from `settings.json`.
+- **Fix: test runs rewrote the Claude Code files**: the end-to-end tests (and the Extension Development Host) pointed `~/.claude.json`, the skill and the hook at the test copy of VS Code. The Claude Code files are now only written by the installed extension.
+
+## 0.1.59 (2026-12-17)
+
+- **The AI copied patterns from existing customer code**: the rules allowed opening another `.bml` "when you need a control-flow pattern", so Claude read three existing integration scripts and reused their pattern. The rules, `INDEX.md`, the Cursor/Antigravity banner and the BML Developer agent now say: never read existing workspace `.bml` or `-meta.json` files, for names or for patterns. Patterns come from the bundled guides, the function catalog and the grammar; names from the metadata tools; library signatures from the library tool. Only the script being edited may be opened.
+
+## 0.1.58 (2026-12-17)
+
+- **Claude's bml-developer agent ignored the BML rules**: a Claude Code subagent sees only its own file, so it never had the rules Copilot attaches by itself. The rules are now inside `~/.claude/agents/bml-developer.md`.
+- **Diagnostics tool said "no problems" for a new file**: the language server only checks open documents. `argano_bml_get_diagnostics` (`#bmlDiagnostics`) now opens the file if needed and waits up to 5 seconds for the result.
+- **Warnings were skipped**: the BML Developer agent (Copilot and Claude) now fixes every error and every warning before it validates.
+- **New rule**: strings built in a loop use `stringbuilder()`, `sbappend()` and `sbtostring()`, never `+`. Until now only the linter had it.
+
+## 0.1.57 (2026-12-17)
+
+From `CAPABILITIES.md` (A1): the BML tools, rules and agent now work in **Claude Code**, not only Copilot.
+
+- **MCP server `argano-bml`**: Claude Code (and any MCP client) gets the same nine tools as Copilot, with the same names and inputs (`argano_bml_find_metadata`, `argano_bml_find_attribute`, `argano_bml_validate`, ...). Claude Code starts `dist/mcp.cjs` with VS Code's own runtime, so no separate Node.js is needed. Each call is passed to the VS Code window that has the workspace open, through a local bridge on 127.0.0.1 with a random token (`~/.argano-bml/bridges/<pid>.json`, removed when the window closes). Validate keeps its limits: non-production only, a saved password, never saves or deploys. Claude Code asks before it runs a tool.
+- **BML: Set Up Claude Code**: on your yes (offered once when Claude Code is installed), the extension adds the server to `~/.claude.json`, writes the BML rules as the skill `~/.claude/skills/argano-bml/SKILL.md`, and the BML Developer agent as the subagent `~/.claude/agents/bml-developer.md`. It keeps them current on each start and when the AI settings change. Nothing is written to the workspace. A damaged `~/.claude.json` is never overwritten.
+
 ## 0.1.56 (2026-12-17)
 
 - **`#bmlMetadata` said "no metadata" when given a folder**: the BML Developer agent passed the workspace or customer folder, and the tool only matched environments that contain the path, not environments inside it. It told the user to run Analyze Code although the files existed. It now matches a file or folder inside an environment, the environment folder, or any folder above it. A path outside every environment lists all environments instead of saying metadata is missing. The other lookup tools use the same matching.
