@@ -46,7 +46,7 @@ export interface StoreParse {
   store: ReviewStore;
   /** Set when the file cannot be used; the caller must not overwrite it. */
   problem: string | null;
-  /** Keys of entries that no longer fit the format and were left out. */
+  /** Keys of entries that no longer fit the format. They are not in `store.reviews`; they are kept as they were in `store.unreadable`. */
   skipped: string[];
 }
 

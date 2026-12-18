@@ -10,4 +10,4 @@ Because AI assistants read `metadata/` for attribute and data table names, the f
 - The AI rule text (`resources/ai/bml.instructions.md`) says never to read it, and a test fails if that sentence goes missing.
 - The extension itself reads the file only for the Review button tooltip, **Show Last Review** and the Script review panel.
 
-The file is written through a temporary file and a rename, holds at most 100 reviews (oldest dropped) and carries a version number. A file that cannot be read, or has a newer version, is never overwritten: the panel says the review was not saved and why.
+The file is written through a temporary file and a rename, holds at most 100 readable reviews (oldest dropped) and carries a version number. An entry this version cannot read is kept exactly as it was whenever the file is written back, and only **Clear Saved Script Reviews** removes it. A file that cannot be read, or has a newer version, is never overwritten: the panel says the review was not saved and why.

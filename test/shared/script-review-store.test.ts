@@ -136,7 +136,9 @@ test("an entry that does not fit is kept as it was when the store is written bac
 
 test("a new review for a script replaces its unreadable entry", () => {
   const parsed = parseReviewStore(withUnreadable());
-  const written = JSON.parse(serializeReviewStore(putReview(parsed.store, "developerTools/old.bml", entry())));
+  const replaced = putReview(parsed.store, "developerTools/old.bml", entry());
+  assert.equal(replaced.unreadable?.["developerTools/old.bml"], undefined);
+  const written = JSON.parse(serializeReviewStore(replaced));
   assert.equal(written.reviews["developerTools/old.bml"].model.name, "Test Model");
 });
 
