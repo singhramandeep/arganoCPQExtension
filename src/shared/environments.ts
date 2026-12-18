@@ -103,6 +103,16 @@ export function isSecureCpqUrl(url: string): boolean {
   }
 }
 
+/** The absolute URL of `href` (a link from a CPQ response) when it points at the same host as `baseUrl`, otherwise null. */
+export function sameOriginUrl(baseUrl: string, href: string): string | null {
+  try {
+    const resolved = new URL(href, baseUrl);
+    return resolved.origin === new URL(baseUrl).origin ? resolved.href : null;
+  } catch {
+    return null;
+  }
+}
+
 function validateUrl(url: unknown): string[] {
   if (typeof url !== "string") return ["URL is required."];
   try {

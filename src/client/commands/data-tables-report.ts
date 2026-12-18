@@ -27,6 +27,19 @@ export async function generateDataTablesReportCommand(
   output: vscode.OutputChannel,
   preselected?: unknown,
 ): Promise<void> {
+  try {
+    await runDataTablesReport(service, output, preselected);
+  } catch (error) {
+    log(output, "Data Tables Report failed", error);
+    void vscode.window.showErrorMessage("Could not generate the Data Tables Report. See Output > Argano BML for details.");
+  }
+}
+
+async function runDataTablesReport(
+  service: EnvironmentService,
+  output: vscode.OutputChannel,
+  preselected?: unknown,
+): Promise<void> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first.");

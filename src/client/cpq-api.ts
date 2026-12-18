@@ -1,6 +1,6 @@
 // Explicit, opt-in CPQ REST client. This is the only module in `src/` allowed to make network calls.
 
-import { isSecureCpqUrl } from "../shared/environments.ts";
+import { isSecureCpqUrl, sameOriginUrl } from "../shared/environments.ts";
 import { extractZip } from "../shared/zip.ts";
 
 export const MAX_PAGINATED_PAGES = 1_000;
@@ -343,10 +343,13 @@ export async function exportDataTableCsv(
   const fileHref = firstFile?.links?.find((l) => l.href)?.href
     ?? (firstFile?.name ? `${taskFilesUrl(env.url, taskId)}/${encodeURIComponent(firstFile.name)}` : undefined);
   if (!fileHref) throw new Error(`Export task #${taskId} completed without downloadable files`);
+  // The password goes with this request, so a link the server sends for another host is refused.
+  const downloadUrl = sameOriginUrl(env.url, fileHref);
+  if (downloadUrl === null) throw new Error(`Export task #${taskId} gave a download link on a different host than ${env.url}; it was not followed`);
 
   onProgress?.(`Downloading exported archive for ${tableName}...`);
   const zipBytes = await cpqRequest(
-    fileHref,
+    downloadUrl,
     { method: "GET", headers: { Authorization: auth, Accept: "application/zip, application/octet-stream" }, signal },
     ZIP_TIMEOUT_MS,
     async (response) => {

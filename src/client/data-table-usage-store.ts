@@ -47,7 +47,9 @@ export function loadDataTableUsage(envPath: string, output: vscode.OutputChannel
   const path = join(envPath, "metadata", USAGE_FILE);
   if (!existsSync(path)) return null;
   try {
-    return parseDataTableUsageJson(readFileSync(path, "utf8"));
+    const usage = parseDataTableUsageJson(readFileSync(path, "utf8"));
+    if (usage === null) log(output, `${path} is not a valid data table usage file. Run BML: Analyze Code to rebuild it.`);
+    return usage;
   } catch (error) {
     log(output, `Could not read ${path}`, error);
     return null;

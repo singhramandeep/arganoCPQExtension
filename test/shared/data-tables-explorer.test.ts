@@ -48,6 +48,47 @@ describe("dataTablesExplorerChildren", () => {
     ]);
   });
 
+  describe("with data table usage", () => {
+    const col = (name: string, key = false, index = false) => ({ name, type: "String", description: "", key, index, order: null });
+    const table = (name: string, extra: Partial<ParsedDataTable> = {}): ParsedDataTable =>
+      ({ name, description: "", isLive: true, folder: null, columns: [col("code"), col("region", false, true)], ...extra });
+    const query = (whereColumns: string[]) => ({ line: 1, sql: "select 1", dynamic: false, verb: "SELECT" as const, whereColumns });
+    const usage = {
+      version: 1 as const,
+      analyzedAt: "2026-12-18T00:00:00Z",
+      tables: {
+        Plain: { scripts: [{ relativePath: "a.bml", label: "a", queries: [query(["region"])] }] },
+        NoIndex: { scripts: [{ relativePath: "a.bml", label: "a", queries: [query(["code"])] }] },
+        Both: { scripts: [{ relativePath: "a.bml", label: "a", queries: [query(["code"])] }] },
+        Unused: { scripts: [] },
+      },
+    };
+    const children = (tables: ParsedDataTable[]) =>
+      dataTablesExplorerChildren({ status: "ok", file: { fetchedAt: "", environment: "Dev", tables } }, usage);
+    const byName = (name: string) => children([table("Plain"), table("NoIndex"), table("Both", { hasUndeployedChanges: true }), table("Unused"), table("Absent")]).find((c) => c.kind === "table" && c.name === name);
+
+    it("marks a table with undeployed changes red, with the tag and tooltip", () => {
+      assert.deepEqual(byName("Both"), { kind: "table", name: "Both", severity: "error", description: "undeployed · 1 missing idx", tooltip: "Both\nHas undeployed changes\nMissing indexes: code\nUsed in 1 script" });
+    });
+
+    it("marks a table whose WHERE column has no key or index amber", () => {
+      assert.deepEqual(byName("NoIndex"), { kind: "table", name: "NoIndex", severity: "warning", description: "1 missing idx", tooltip: "NoIndex\nMissing indexes: code\nUsed in 1 script" });
+    });
+
+    it("marks a table no script uses muted, whether it is listed with no scripts or absent from the usage file", () => {
+      for (const name of ["Unused", "Absent"]) {
+        const child = byName(name);
+        assert.ok(child !== undefined && child.kind === "table");
+        assert.equal(child.severity, "muted", name);
+        assert.equal(child.description, "unused", name);
+      }
+    });
+
+    it("leaves a used table whose queries filter on an indexed column unmarked", () => {
+      assert.deepEqual(byName("Plain"), { kind: "table", name: "Plain", tooltip: "Plain\nUsed in 1 script" });
+    });
+  });
+
   it("returns an empty list when the file has no tables", () => {
     const file: DataTablesFile = { fetchedAt: "", environment: "Dev", tables: [] };
     assert.deepEqual(dataTablesExplorerChildren({ status: "ok", file }), []);
