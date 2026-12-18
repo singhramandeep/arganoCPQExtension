@@ -75,3 +75,4 @@ Quality
 - `33-anti-patterns.md` — anti-patterns and fixes
 - `34-oracle-bml-style.md` — Oracle header, layout and naming style
 - `35-conditionals-and-loops.md` — `if` / `elif` / `else` (never `else if`), `for ... in`, `break`, `continue`, `NULL` vs blank
+- `36-script-review.md` — Script review criteria: what to look for, severity and impact, what not to report, rewrite rules

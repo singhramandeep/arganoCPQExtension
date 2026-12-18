@@ -99,6 +99,16 @@ _Avoid_: top comment, file comment
 A comment inside the code of a **Script** that says what the next block does or why.
 _Avoid_: code comment, explanation comment
 
+**Script review**:
+An AI assessment of one **Script**, read from the editor, against the bundled topic guides. It looks at best practices, readability, ambiguity, needless checks and maintainability, and offers a rewrite that keeps the same logic. It assumes the code already compiles; **Validate** is what checks that on the **CPQ server**.
+_Avoid_: code review, lint
+
+**Review criteria**:
+The bundled topic guide that tells a **Script review** what to look for, how severe each kind of finding is, and how the rewrite must behave.
+
+**Saved review**:
+The last **Script review** of one **Script**, with its rewrite, kept in the **Environment**'s metadata so it can be shown again when the script is opened. It is customer code, so AI assistants must never read it.
+
 **Library directory**:
 A per-**Environment** index of its **Util libraries** and **Commerce libraries**, with signatures and concise summaries so AI assistants and developers can discover reusable functions without scanning every `.bml` file.
 _Avoid_: function list, util index

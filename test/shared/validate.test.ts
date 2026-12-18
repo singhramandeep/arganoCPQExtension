@@ -1,6 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpqRelativePath, formatValidationSummary, parseValidationLog } from "../../src/shared/validate.ts";
+import { cpqRelativePath, environmentRootOf, formatValidationSummary, parseValidationLog } from "../../src/shared/validate.ts";
+
+test("environmentRootOf returns the folder that holds developerTools or commerceAndDocuments", () => {
+  assert.equal(environmentRootOf("C:\\ws\\Acme\\DEV\\developerTools\\bmlLibrary\\calc\\calc.bml"), "c:/ws/Acme/DEV");
+  assert.equal(
+    environmentRootOf("/ws/Acme/DEV/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/fn/fn.bml"),
+    "/ws/Acme/DEV",
+  );
+});
+
+test("environmentRootOf is null for a loose script or a path that starts at the layout root", () => {
+  assert.equal(environmentRootOf("C:\\ws\\scratch\\test.bml"), null);
+  assert.equal(environmentRootOf("developerTools/bmlLibrary/calc/calc.bml"), null);
+});
 
 test("cpqRelativePath extracts paths starting from developerTools or commerceAndDocuments", () => {
   assert.equal(

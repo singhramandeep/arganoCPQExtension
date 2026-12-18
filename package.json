@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.71",
+  "version": "0.1.72",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -413,6 +413,22 @@
         "icon": "$(rocket)"
       },
       {
+        "command": "argano.bml.reviewScript",
+        "title": "Review Script",
+        "category": "BML",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "argano.bml.showLastReview",
+        "title": "Show Last Review",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.clearSavedReviews",
+        "title": "Clear Saved Script Reviews",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.validateAllDirty",
         "title": "Validate All Modified Files",
         "category": "BML"
@@ -629,6 +645,11 @@
           "group": "1_server@4"
         },
         {
+          "command": "argano.bml.reviewScript",
+          "when": "resourceExtname == .bml || editorLangId == bml",
+          "group": "1_server@5"
+        },
+        {
           "command": "argano.bml.moveToLibrary",
           "when": "resourceExtname == .bml || editorLangId == bml",
           "group": "2_files@1"
@@ -669,6 +690,11 @@
           "command": "argano.bml.deployToServer",
           "when": "editorLangId == bml",
           "group": "navigation@3"
+        },
+        {
+          "command": "argano.bml.reviewScript",
+          "when": "editorLangId == bml",
+          "group": "navigation@4"
         },
         {
           "command": "argano.bml.editMetadata",
@@ -785,6 +811,12 @@
         "command": "argano.bml.deployToServer",
         "key": "ctrl+alt+d",
         "mac": "cmd+alt+d",
+        "when": "editorLangId == bml"
+      },
+      {
+        "command": "argano.bml.reviewScript",
+        "key": "ctrl+alt+r",
+        "mac": "cmd+alt+r",
         "when": "editorLangId == bml"
       }
     ],
@@ -981,6 +1013,22 @@
           ],
           "default": "ask",
           "markdownDescription": "Whether **Download Environment Code** and **Analyze Code** may send library scripts (up to 6,000 characters each) to a VS Code language model (Copilot, Claude or any other provider extension) to write the summaries in `library-directory.md`. Read from user settings only."
+        },
+        "argano.bml.ai.scriptReview": {
+          "type": "string",
+          "scope": "application",
+          "enum": [
+            "ask",
+            "always",
+            "never"
+          ],
+          "enumDescriptions": [
+            "Before each Script review, ask which AI model may read the script, or send nothing. The question says how much will be sent.",
+            "Use the model chosen last time (or the first available) without asking.",
+            "Never send a script to an AI model for a review."
+          ],
+          "default": "ask",
+          "markdownDescription": "Whether **Review Script** may send the open script, its `-meta.json` and bundled BML guidance to a VS Code language model (Copilot, Claude or any other provider extension) or Claude Code. Separate from `argano.bml.ai.librarySummaries`. Read from user settings only."
         },
         "argano.bml.publish.allowProd": {
           "type": "boolean",

@@ -1,0 +1,219 @@
+// "BML: Review Script": asks an AI model to review the open .bml file against the bundled BML guidance, checks the rewrite it
+// proposes (local rules, then the CPQ server when it can), saves the result in the environment's metadata folder and shows it.
+// The code goes to a model only after the picker, or when argano.bml.ai.scriptReview is "always" (a user-level setting).
+
+import { basename } from "node:path";
+import * as vscode from "vscode";
+import { normalizeMaxValidateRetries } from "../shared/ai-knowledge.ts";
+import type { Catalog } from "../shared/catalog.ts";
+import { normalizeInlineCommentEveryLines } from "../shared/inline-comments.ts";
+import { countLines, librarySummaryMode } from "../shared/library-directory.ts";
+import { readDiagnosticOptions } from "../shared/options.ts";
+import { sizeMetrics } from "../shared/script-review.ts";
+import type { ScriptReview } from "../shared/script-review.ts";
+import { checkRewrite } from "../shared/script-review-checks.ts";
+import { buildReviewPrompt, estimateTokens } from "../shared/script-review-prompt.ts";
+import { hashText } from "../shared/script-review-store.ts";
+import type { StoredReview } from "../shared/script-review-store.ts";
+import { reviewConsentText } from "../shared/script-review-view.ts";
+import { loadCatalog } from "./ai-setup.ts";
+import { readLiveOrDiskText, resolveTargetUri } from "./commands/validate.ts";
+import type { EnvironmentService } from "./environment-service.ts";
+import { log, metaPathOf } from "./files.ts";
+import { chooseModel } from "./lm-models.ts";
+import type { LmChatModel } from "./lm-models.ts";
+import { compileRewrite, compileTargetFor } from "./script-review-compile.ts";
+import { loadReviewKnowledge, requestReview } from "./script-review-model.ts";
+import type { ReviewRequest } from "./script-review-model.ts";
+import { registerReviewButton } from "./script-review-button.ts";
+import { ReviewPanels } from "./script-review-panel.ts";
+import { clearSavedReviews, locateReview, readSavedReview, writeSavedReview } from "./script-review-store-io.ts";
+
+export const SCRIPT_REVIEW_SETTING = "ai.scriptReview";
+const LAST_MODEL_KEY = "argano.bml.scriptReviewModelId";
+const MAX_DIAGNOSTICS = 50;
+
+interface ReviewInput {
+  code: string;
+  meta: string | null;
+}
+
+export interface ReviewerDeps {
+  service: EnvironmentService;
+  output: vscode.OutputChannel;
+  resourcesPath: string;
+  state: vscode.Memento;
+}
+
+export class ScriptReviewer implements vscode.Disposable {
+  private readonly deps: ReviewerDeps;
+  private readonly panels: ReviewPanels;
+  private readonly onChange: () => void;
+  private readonly busy = new Set<string>();
+  private catalog: Catalog | null = null;
+
+  constructor(deps: ReviewerDeps, onChange: () => void) {
+    this.deps = deps;
+    this.onChange = onChange;
+    this.panels = new ReviewPanels(deps.output, (uri) => void this.review(uri));
+  }
+
+  dispose(): void {
+    this.panels.dispose();
+  }
+
+  /** The command: review the open (or given) .bml file. Runs only on this call, never in the background. */
+  async review(targetArg?: vscode.Uri): Promise<void> {
+    const uri = resolveTargetUri(targetArg);
+    if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to review.");
+    if (this.busy.has(uri.fsPath)) return void vscode.window.showInformationMessage("This script is already being reviewed.");
+    this.busy.add(uri.fsPath);
+    try {
+      await this.runReview(uri);
+    } catch (error) {
+      log(this.deps.output, `Script review of ${uri.fsPath} failed`, error);
+      void vscode.window.showErrorMessage(`Script review failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      this.busy.delete(uri.fsPath);
+      this.onChange();
+    }
+  }
+
+  /** The command: show the saved review of the open script, without calling a model. */
+  async showLast(targetArg?: vscode.Uri): Promise<void> {
+    const uri = resolveTargetUri(targetArg);
+    if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to see its last review.");
+    const location = locateReview(uri.fsPath);
+    if (location === null) return void vscode.window.showInformationMessage("Reviews are saved per environment, and this script is not inside an environment folder.");
+    const saved = await readSavedReview(location, this.deps.output);
+    if (saved.problem !== null) return void vscode.window.showWarningMessage(`Saved reviews could not be read: ${saved.problem}`);
+    if (saved.entry === null) return void vscode.window.showInformationMessage("This script has no saved review yet. Run BML: Review Script.");
+    await this.panels.show(uri, saved.entry, null);
+  }
+
+  /** The command: delete every saved review of the active script's environment, after asking. */
+  async clearSaved(): Promise<void> {
+    const uri = resolveTargetUri();
+    const location = uri === null ? null : locateReview(uri.fsPath);
+    if (location === null) return void vscode.window.showInformationMessage("Open a script inside an environment folder to clear that environment's saved reviews.");
+    const answer = await vscode.window.showWarningMessage(`Delete all saved Script reviews of ${location.envRoot}?`, { modal: true }, "Delete");
+    if (answer !== "Delete") return;
+    const cleared = await clearSavedReviews(location.envRoot, this.deps.output);
+    void (cleared ? vscode.window.showInformationMessage("Saved Script reviews deleted.") : vscode.window.showWarningMessage("The saved reviews file could not be changed. See the Argano BML output."));
+    this.onChange();
+  }
+
+  private async runReview(uri: vscode.Uri): Promise<void> {
+    const input = await this.readInput(uri);
+    if (input === null) return;
+    const knowledge = loadReviewKnowledge(this.deps.resourcesPath, input.code);
+    const prompt = buildReviewPrompt({ ...knowledge, ...input, diagnostics: localDiagnostics(uri), inlineCommentEveryLines: inlineCommentEveryLines() });
+    const model = await this.pickModel(uri, input.code, prompt);
+    if (model === null) return;
+    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Reviewing ${basename(uri.fsPath)}...`, cancellable: true }, async (progress, token) => {
+      const reply = await requestReview(model, prompt, token, this.deps.output);
+      if (!reply.ok) return this.reportBadReply(reply);
+      progress.report({ message: "Checking the rewrite..." });
+      const entry = await this.completeEntry(uri, input, reply.review, model, token);
+      const note = await writeSavedReview(locateReview(uri.fsPath), entry, this.deps.output);
+      await this.panels.show(uri, entry, note);
+    });
+  }
+
+  private async readInput(uri: vscode.Uri): Promise<ReviewInput | null> {
+    const code = await readLiveOrDiskText(uri.fsPath);
+    if (code === null || code.trim() === "") {
+      void vscode.window.showWarningMessage("The script is empty, so there is nothing to review.");
+      return null;
+    }
+    return { code, meta: await readLiveOrDiskText(metaPathOf(uri.fsPath)) };
+  }
+
+  /** Picks the model, or null (after saying why) when nothing may be sent or the script does not fit. */
+  private async pickModel(uri: vscode.Uri, code: string, prompt: string): Promise<LmChatModel | null> {
+    const tokens = estimateTokens(prompt);
+    const choice = await chooseModel({
+      mode: librarySummaryMode(vscode.workspace.getConfiguration("argano.bml").inspect<string>(SCRIPT_REVIEW_SETTING)?.globalValue),
+      subject: `Script review of ${basename(uri.fsPath)}`,
+      fallback: "nothing was sent",
+      consentTitle: reviewConsentText(basename(uri.fsPath), countLines(code), code.length, tokens),
+      settingName: SCRIPT_REVIEW_SETTING,
+      declineLabel: "Do not review",
+      declineDetail: "Nothing is sent.",
+      lastModelKey: LAST_MODEL_KEY,
+      state: this.deps.state,
+      output: this.deps.output,
+    });
+    if (choice.model === null) {
+      await this.explainNoModel(choice.reason, prompt);
+      return null;
+    }
+    const limit = choice.model.maxInputTokens;
+    if (limit !== undefined && tokens > limit) {
+      void vscode.window.showErrorMessage(`This script needs about ${tokens.toLocaleString("en-US")} tokens, more than ${choice.model.name} accepts (${limit.toLocaleString("en-US")}). Pick a model with a larger context; nothing was sent.`);
+      return null;
+    }
+    return choice.model;
+  }
+
+  private async explainNoModel(reason: "never" | "no-models" | "declined", prompt: string): Promise<void> {
+    if (reason === "never") {
+      const open = await vscode.window.showInformationMessage(`Script review is turned off (argano.bml.${SCRIPT_REVIEW_SETTING} is "never").`, "Open Setting");
+      if (open === "Open Setting") void vscode.commands.executeCommand("workbench.action.openSettings", `argano.bml.${SCRIPT_REVIEW_SETTING}`);
+    } else if (reason === "no-models") {
+      const copy = await vscode.window.showInformationMessage("No AI model is available in this editor. You can copy the review prompt and use it in any AI chat.", "Copy review prompt");
+      if (copy === "Copy review prompt") await vscode.env.clipboard.writeText(prompt);
+    }
+  }
+
+  private reportBadReply(reply: Extract<ReviewRequest, { ok: false }>): void {
+    log(this.deps.output, `Script review: the model's reply could not be used (${reply.error}). Raw reply:\n${reply.raw}`);
+    void vscode.window.showErrorMessage(`The model's reply could not be used: ${reply.error} The raw reply is in the Argano BML output.`);
+  }
+
+  /** Adds the checks of the rewrite (CPQ server, then local rules) and the size comparison to a review. */
+  private async completeEntry(uri: vscode.Uri, input: ReviewInput, review: ScriptReview, model: LmChatModel, token: vscode.CancellationToken): Promise<StoredReview> {
+    const base: StoredReview = { reviewedAt: new Date().toISOString(), model: { name: model.name, vendor: model.vendor }, codeHash: hashText(input.code), review, size: null, rewriteHash: null, checks: null, compile: null, appliedAt: null };
+    if (review.rewrite === null) return base;
+    const compiled = await compileRewrite({
+      lookup: await compileTargetFor(this.deps.service, uri.fsPath),
+      code: review.rewrite.code,
+      metaText: input.meta,
+      maxRetries: normalizeMaxValidateRetries(vscode.workspace.getConfiguration("argano.bml").get("ai.maxValidateRetries")),
+      inlineCommentEveryLines: inlineCommentEveryLines(),
+      model,
+      token,
+      output: this.deps.output,
+    });
+    const options = readDiagnosticOptions(vscode.workspace.getConfiguration("argano.bml").get("diagnostics"));
+    this.catalog ??= loadCatalog(this.deps.resourcesPath);
+    const checks = checkRewrite({ path: uri.fsPath, original: input.code, rewrite: compiled.code, meta: input.meta, catalog: this.catalog, options });
+    return { ...base, review: { ...review, rewrite: { ...review.rewrite, code: compiled.code } }, size: sizeMetrics(input.code, compiled.code), rewriteHash: hashText(compiled.code), checks, compile: compiled.compile };
+  }
+}
+
+function inlineCommentEveryLines(): number {
+  return normalizeInlineCommentEveryLines(vscode.workspace.getConfiguration("argano.bml").get("ai.inlineCommentEveryLines"));
+}
+
+/** What the editor's own rules already report, so the model does not repeat it. */
+function localDiagnostics(uri: vscode.Uri): { line: number; message: string }[] {
+  return vscode.languages
+    .getDiagnostics(uri)
+    .filter((d) => d.source !== "CPQ Server Validate")
+    .slice(0, MAX_DIAGNOSTICS)
+    .map((d) => ({ line: d.range.start.line + 1, message: d.message }));
+}
+
+/** Registers the Review button and the three Script review commands. */
+export function registerScriptReview(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel): void {
+  let refreshButton = (): void => {};
+  const reviewer = new ScriptReviewer({ service, output, resourcesPath: context.asAbsolutePath("resources"), state: context.globalState }, () => refreshButton());
+  refreshButton = registerReviewButton(context, output);
+  context.subscriptions.push(
+    reviewer,
+    vscode.commands.registerCommand("argano.bml.reviewScript", (uri?: vscode.Uri) => reviewer.review(uri)),
+    vscode.commands.registerCommand("argano.bml.showLastReview", (uri?: vscode.Uri) => reviewer.showLast(uri)),
+    vscode.commands.registerCommand("argano.bml.clearSavedReviews", () => reviewer.clearSaved()),
+  );
+}

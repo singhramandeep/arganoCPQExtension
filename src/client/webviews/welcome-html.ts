@@ -44,7 +44,7 @@ function installBody(repoUrl: string): string {
 <li><strong>Step 6: Analyze code</strong> — Generate <code>common-variables.md</code> and refresh <code>library-directory.md</code>.</li>
 </ol>
 <h2>Shortcuts</h2>
-<p><code>Ctrl+Alt+V</code> Validate &nbsp;|&nbsp; <code>Ctrl+Alt+S</code> Save to CPQ &nbsp;|&nbsp; <code>Ctrl+Alt+D</code> Deploy to CPQ (use <code>Cmd</code> on macOS).</p>
+<p><code>Ctrl+Alt+V</code> Validate &nbsp;|&nbsp; <code>Ctrl+Alt+S</code> Save to CPQ &nbsp;|&nbsp; <code>Ctrl+Alt+D</code> Deploy to CPQ &nbsp;|&nbsp; <code>Ctrl+Alt+R</code> Review script (use <code>Cmd</code> on macOS).</p>
 <p class="hint">Repository &amp; documentation: <code>${escapeHtml(repoUrl)}</code></p>`;
 }
 

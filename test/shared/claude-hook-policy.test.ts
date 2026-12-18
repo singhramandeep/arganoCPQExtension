@@ -1,7 +1,7 @@
 // The Claude Code hook that stops the AI reading existing customer BML. Made-up names only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedScripts, decide, globAvoidsCode, isCustomerCode, scriptName } from "../../src/shared/claude-hook-policy.ts";
+import { allowedScripts, decide, globAvoidsCode, globReachesReviewStore, isCustomerCode, isReviewStore, scriptName } from "../../src/shared/claude-hook-policy.ts";
 
 const ENV = "C:\\work\\acme\\Widgets\\DEV";
 const LIB = `${ENV}\\commerceAndDocuments\\processDefinition\\quote\\transaction\\libraries\\priceCheck_c\\priceCheck_c.bml`;
@@ -44,8 +44,10 @@ test("Grep: folder searches over customer code are denied unless kept to other f
   assert.match(String(run("Grep", { pattern: "x", glob: "*.bml", path: ENV })), /Blocked/);
   assert.match(String(run("Grep", { pattern: "x", glob: "**/*.json", path: ENV })), /Blocked/);
   assert.equal(run("Grep", { pattern: "x", glob: "*.md", path: ENV }), null);
-  assert.equal(run("Grep", { pattern: "holdCode", path: `${ENV}\\metadata` }), null);
+  assert.equal(run("Grep", { pattern: "holdCode", glob: "*.md", path: `${ENV}\\metadata` }), null);
+  assert.equal(run("Grep", { pattern: "holdCode", glob: "**/attributes.json", path: `${ENV}\\metadata` }), null);
   assert.equal(run("Grep", { pattern: "x", path: `${ENV}\\metadata\\quote\\attributes.json` }), null);
+  assert.equal(run("Grep", { pattern: "x", path: `${ENV}\\metadata\\quote` }), null, "a process folder does not hold the saved reviews");
   assert.equal(run("Grep", { pattern: "x", path: LIB }), null);
   assert.match(String(run("Grep", { pattern: "x", path: UTIL })), /Blocked/);
   assert.equal(decide({ tool_name: "Grep", tool_input: { pattern: "x" }, cwd: "D:\\other-project" }, () => [], holds), null, "projects without CPQ code are untouched");
@@ -55,7 +57,9 @@ test("globAvoidsCode", () => {
   assert.ok(globAvoidsCode("*.md", ENV));
   assert.ok(globAvoidsCode("**/*.{md,txt}", ENV));
   assert.equal(globAvoidsCode("*.json", ENV), false);
-  assert.ok(globAvoidsCode("*.json", `${ENV}\\metadata`));
+  assert.equal(globAvoidsCode("*.json", `${ENV}\\metadata`), false, "a *.json search in metadata would reach script-reviews.json");
+  assert.ok(globAvoidsCode("attributes.json", `${ENV}\\metadata`));
+  assert.ok(globAvoidsCode("**/{attributes,dataTables}.json", `${ENV}\\metadata`));
   assert.equal(globAvoidsCode("*", ENV), false);
   assert.equal(globAvoidsCode("", ENV), false);
 });
@@ -70,6 +74,28 @@ test("Bash: reading customer scripts by shell is denied, named ones allowed", ()
   assert.equal(run("Bash", { command: "grep -n 03-meta-json.md resources/topics/index.txt" }), null);
   assert.equal(decide({ tool_name: "Bash", tool_input: { command: "grep -r x --include=*.bml ." }, cwd: "D:\\other" }, () => [], holds), null, "no CPQ code in the folder");
   assert.match(String(run("Bash", { command: "cat fetchToken.bml" })), /Blocked/, "a bare script name inside a CPQ workspace");
+});
+
+const STORE = `${ENV}\\metadata\\script-reviews.json`;
+
+test("isReviewStore and globReachesReviewStore recognise the saved reviews file", () => {
+  assert.ok(isReviewStore(STORE));
+  assert.ok(isReviewStore("/ws/acme/dev/metadata/Script-Reviews.json"));
+  assert.equal(isReviewStore(`${ENV}\\metadata\\quote\\attributes.json`), false);
+  for (const glob of ["", "*.json", "**/*.json", "script-reviews.json", "**/script-reviews.*", "*.{md,json}", "*"]) assert.ok(globReachesReviewStore(glob), glob);
+  for (const glob of ["*.md", "attributes.json", "**/dataTables.json", "*.{md,txt}", "**/{attributes,dataTables}.json"]) assert.equal(globReachesReviewStore(glob), false, glob);
+});
+
+test("the saved reviews file holds customer code, so no tool may read it, even if the user names it", () => {
+  assert.match(String(run("Read", { file_path: STORE })), /saved reviews/i);
+  assert.match(String(run("Grep", { pattern: "x", path: STORE })), /saved reviews/i);
+  assert.match(String(run("Grep", { pattern: "x", path: `${ENV}\\metadata` })), /saved reviews/i, "a folder search with no glob reaches it");
+  assert.match(String(run("Grep", { pattern: "x", glob: "*.json", path: `${ENV}\\metadata` })), /saved reviews/i);
+  assert.match(String(run("Bash", { command: `cat "${STORE}"` })), /saved reviews/i);
+  assert.match(String(run("Bash", { command: "type metadata\\script-reviews.json" })), /saved reviews/i);
+  assert.match(String(run("Bash", { command: "cat metadata/*" })), /saved reviews/i);
+  assert.equal(run("Bash", { command: "cat metadata/quote/common-variables.md" }), null);
+  assert.equal(run("Bash", { command: "npm test" }), null);
 });
 
 import { hookWrapper, upsertClaudeHook } from "../../src/shared/claude-setup.ts";

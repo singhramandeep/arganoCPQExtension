@@ -34,6 +34,52 @@ const DENY_REASON =
   "Patterns come from search_docs, lookup_function and the BML rules. Only a script the user named, opened or asked you to change may be read. " +
   "If you need something you cannot find that way, ask the user.";
 
+const REVIEW_DENY_REASON =
+  "Blocked by the Argano BML extension: metadata/script-reviews.json holds the saved reviews of customer scripts, including rewritten customer code, so it is never read. " +
+  "When you search the metadata folder, give a glob that skips it (for example `*.md`, or a named file such as `attributes.json`). Names come from the argano-bml tools. " +
+  "If you need something from a review, ask the user.";
+
+/** The file where each environment keeps its saved Script reviews (`<environment>/metadata/script-reviews.json`). */
+export function isReviewStore(path: string): boolean {
+  return /[\\/]metadata[\\/]script-reviews\.json$/i.test(path);
+}
+
+/** A small glob matcher (`*`, `**`, `?`, `{a,b}`), enough to tell whether a search glob can reach one file name. */
+function globToRegExp(glob: string): RegExp {
+  let source = "";
+  let depth = 0;
+  const g = glob.replace(/\\/g, "/");
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
+    if (c === "*" && g[i + 1] === "*") {
+      i++;
+      if (g[i + 1] === "/") {
+        i++;
+        source += "(?:.*/)?";
+      } else source += ".*";
+    } else if (c === "*") source += "[^/]*";
+    else if (c === "?") source += "[^/]";
+    else if (c === "{") {
+      depth++;
+      source += "(?:";
+    } else if (c === "}" && depth > 0) {
+      depth--;
+      source += ")";
+    } else if (c === "," && depth > 0) source += "|";
+    else source += c.replace(/[.+^$()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${source}$`, "i");
+}
+
+/** True when a search with this glob (or none) would open `metadata/script-reviews.json`. */
+export function globReachesReviewStore(glob: string): boolean {
+  if (glob.trim() === "") return true;
+  const pattern = globToRegExp(glob.trim());
+  return pattern.test("script-reviews.json") || pattern.test("metadata/script-reviews.json");
+}
+
+const IN_METADATA_FOLDER = /[\\/]metadata[\\/]?$/i;
+
 /** Script names the conversation allows: words of user text, subagent prompts, and files the AI wrote or edited. */
 export function allowedScripts(transcriptLines: readonly string[]): Set<string> {
   const allowed = new Set<string>();
@@ -70,7 +116,7 @@ export function globAvoidsCode(glob: string, path: string): boolean {
   const braces = /\.\{([^}]*)\}$/.exec(glob);
   const exts = braces ? braces[1].split(",").map((e) => e.trim().toLowerCase()) : [...glob.matchAll(/\.([A-Za-z0-9]+)$/g)].map((m) => m[1].toLowerCase());
   if (exts.length === 0) return false;
-  return exts.every((e) => e !== "json" || /[\\/]metadata([\\/]|$)/i.test(path));
+  return exts.every((e) => e !== "json" || (/[\\/]metadata([\\/]|$)/i.test(path) && !globReachesReviewStore(glob)));
 }
 
 /** Returns a deny reason, or null to let the tool run. `holdsCustomerCode(dir)` checks the disk for a CPQ environment. */
@@ -82,10 +128,13 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
 
   if (tool === "Read" || tool === "NotebookRead") {
     const path = typeof args.file_path === "string" ? args.file_path : "";
+    if (isReviewStore(path)) return REVIEW_DENY_REASON;
     return allowedPath(path) ? null : DENY_REASON;
   }
   if (tool === "Grep") {
     const path = typeof args.path === "string" && args.path !== "" ? args.path : cwd;
+    const glob = typeof args.glob === "string" ? args.glob : "";
+    if (isReviewStore(path) || (IN_METADATA_FOLDER.test(path) && globReachesReviewStore(glob))) return REVIEW_DENY_REASON;
     if (BML_FILE.test(path) || META_FILE.test(path)) return allowedPath(path) ? null : DENY_REASON;
     if (/\.[a-z0-9]+$/i.test(path)) return null; // another single file
     if (globAvoidsCode(typeof args.glob === "string" ? args.glob : "", path)) return null;
@@ -94,6 +143,7 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
   }
   if (tool === "Bash" || tool === "PowerShell") {
     const command = typeof args.command === "string" ? args.command : "";
+    if (READ_COMMAND.test(command) && (/script-reviews\.json/i.test(command) || /metadata[\\/]+\*/i.test(command))) return REVIEW_DENY_REASON;
     if (!READ_COMMAND.test(command) || !/\.bml\b|-meta\.json/i.test(command)) return null;
     const paths = command.match(/[^\s"'`|;&<>]+(\.bml|-meta\.json)\b/gi) ?? [];
     // A wildcard read (`grep -r --include=*.bml`, `cat **/*.bml`) counts only where the folder holds a CPQ environment.

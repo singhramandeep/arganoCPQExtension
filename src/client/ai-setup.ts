@@ -32,7 +32,7 @@ function loadTopics(resourcesPath: string): TopicFile[] {
     .map((name) => ({ name, content: readFileSync(join(dir, name), "utf8") }));
 }
 
-function loadCatalog(resourcesPath: string): Catalog {
+export function loadCatalog(resourcesPath: string): Catalog {
   const raw = JSON.parse(readFileSync(join(resourcesPath, "catalog.json"), "utf8"));
   const observed = JSON.parse(readFileSync(join(resourcesPath, "arity-observed.json"), "utf8"));
   return createCatalog(raw, observed);

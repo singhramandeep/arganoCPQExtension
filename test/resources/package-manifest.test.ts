@@ -50,7 +50,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/metadata-editor.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "shared/quick-fixes.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/metadata-editor.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");
@@ -127,6 +127,7 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     "argano.bml.moveToLibrary",
     "argano.bml.prePublishCheck",
     "argano.bml.regenerateMetadata",
+    "argano.bml.reviewScript",
     "argano.bml.saveToServer",
     "argano.bml.validateOnServer",
   ]);

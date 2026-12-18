@@ -26,6 +26,15 @@ export function cpqRelativePath(filePath: string): string | null {
   return null;
 }
 
+/** The environment folder a script sits in (the folder that holds `developerTools/` or `commerceAndDocuments/`), with `/` separators; null for a loose script. */
+export function environmentRootOf(filePath: string): string | null {
+  const relative = cpqRelativePath(filePath);
+  if (relative === null) return null;
+  const normalized = normalizePath(filePath);
+  const root = normalized.slice(0, normalized.length - relative.length).replace(/\/$/, "");
+  return root === "" ? null : root;
+}
+
 const ERROR_LINE = /\b(error|failed|exception|invalid)\b/i;
 // Count phrases in summary lines, such as "0 errors", "2 failed" or, in deploy logs with unit tests, "no failures".
 const COUNT_PHRASE = /\b(\d+|no)\s+(errors?|error\(s\)|failures?|failed|fails?)\b/gi;

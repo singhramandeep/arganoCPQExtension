@@ -32,6 +32,7 @@ import { insertExample, searchDocs } from "./commands/resources.ts";
 import { publishBmlCommand } from "./commands/publish.ts";
 import { SHOW_VALIDATION_OUTPUT_CMD, autoValidateBmlFile, registerServerActionButtons, validateAllDirtyCommand, validateBmlCommand, ValidationStatusBar } from "./commands/validate.ts";
 import { EnvironmentService, registerEnvironmentStatusBar } from "./environment-service.ts";
+import { registerScriptReview } from "./script-review.ts";
 import { registerLanguageStatus } from "./language-status-item.ts";
 import { ValidationTracker } from "./validation-tracker.ts";
 import { SerialQueue } from "../shared/auto-validate.ts";
@@ -89,6 +90,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);
   registerServerActionButtons(context);
+  registerScriptReview(context, environments, output);
   // Auto-validate only files the user saves in the editor. A file watcher would also fire for downloads,
   // git checkouts and other bulk writes and send hundreds of requests at once (REVIEW.md B1).
   // Saves are debounced per file and sent through one serial queue, so the server sees one request at a time.

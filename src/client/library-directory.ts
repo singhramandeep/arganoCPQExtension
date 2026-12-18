@@ -2,32 +2,30 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { homedir } from "node:os";
-import { CLAUDE_CLI_MODEL_ID, claudeCliCandidates, findClaudeCli, runClaudePrompt } from "../shared/claude-cli.ts";
 import * as vscode from "vscode";
 import {
   SUMMARY_CODE_CHARS,
   countLines,
-  defaultSummaryModel,
   detectCallsAndEffects,
   directoryKey,
   hashScriptInputs,
   lookupAiSummary,
   librarySummaryMode,
   normalizeSummary,
-  orderSummaryModels,
   parseExistingDirectory,
   renderLibraryDirectory,
   staticSummaryForScript,
   summaryConsentText,
 } from "../shared/library-directory.ts";
-import type { LibraryDirectoryEntry, LibraryLink, SummaryModelInfo } from "../shared/library-directory.ts";
+import type { LibraryDirectoryEntry, LibraryLink } from "../shared/library-directory.ts";
 import { parseMeta } from "../shared/meta.ts";
 import { escapeMarkdown } from "../shared/features/markdown.ts";
 import { classifyScriptFile, environmentRoot } from "../shared/pathing.ts";
 import type { ScriptKind, ScriptTarget } from "../shared/pathing.ts";
 import { log, writeTextFile } from "./files.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
+import { chooseModel, completeWithModel } from "./lm-models.ts";
+import type { LmChatModel } from "./lm-models.ts";
 
 const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
 const DIRECTORY_FILE = "library-directory.md";
@@ -45,34 +43,6 @@ interface DiscoveredLibrary {
   rawCalls: { kind: ScriptKind; name: string }[];
 }
 
-interface LmChatModel extends SummaryModelInfo {
-  sendRequest: (
-    messages: unknown[],
-    options: Record<string, unknown>,
-    token: vscode.CancellationToken,
-  ) => Promise<{ text: AsyncIterable<string> }>;
-  /** Set for sources that take plain text (Claude Code), instead of VS Code chat messages. */
-  completeText?: (prompt: string, token: vscode.CancellationToken) => Promise<string>;
-}
-
-/** Claude Code's CLI as a summary source, when it is installed (the Claude Code extension or a user install). */
-function claudeCodeSource(): LmChatModel | null {
-  const ext = vscode.extensions.getExtension("anthropic.claude-code");
-  const bin = findClaudeCli(claudeCliCandidates(ext?.extensionPath, homedir(), process.platform === "win32"));
-  if (bin === undefined) return null;
-  return {
-    id: CLAUDE_CLI_MODEL_ID,
-    name: "Claude Code (Haiku)",
-    vendor: "Claude Code",
-    family: "haiku",
-    sendRequest: () => Promise.reject(new Error("Claude Code takes plain text")),
-    completeText: (prompt, token) => {
-      const controller = new AbortController();
-      const sub = token.onCancellationRequested(() => controller.abort());
-      return runClaudePrompt(bin, prompt, { signal: controller.signal }).finally(() => sub.dispose());
-    },
-  };
-}
 
 function collectBmlFiles(dir: string, out: string[]): void {
   if (!existsSync(dir)) return;
@@ -145,71 +115,27 @@ const SUMMARY_MODE_SETTING = "ai.librarySummaries";
 const LAST_MODEL_KEY = "argano.bml.librarySummaryModelId";
 let globalState: vscode.Memento | undefined;
 
-/** Lists every chat model VS Code offers, from any vendor (Copilot, Claude or another provider extension). */
-async function listLmModels(output: vscode.OutputChannel): Promise<LmChatModel[]> {
-  const lm = (vscode as unknown as { lm?: { selectChatModels?: (sel?: Record<string, unknown>) => Promise<LmChatModel[]> } }).lm;
-  let models: LmChatModel[] = [];
-  if (typeof lm?.selectChatModels === "function") {
-    try {
-      models = await lm.selectChatModels({});
-    } catch (error) {
-      log(output, "Could not list VS Code language models", error);
-    }
-  }
-  const claude = claudeCodeSource();
-  return claude === null ? models : [...models, claude];
-}
-
 /** The mode comes from user (global) settings only, so a workspace's .vscode/settings.json cannot switch on sending code. */
 function summaryMode(): ReturnType<typeof librarySummaryMode> {
   const inspected = vscode.workspace.getConfiguration("argano.bml").inspect<string>(SUMMARY_MODE_SETTING);
   return librarySummaryMode(inspected?.globalValue);
 }
 
-/**
- * Picks the model for AI summaries, or null to send nothing. "never" sends nothing; "always" uses the remembered model;
- * "ask" shows a picker that names how much code will be sent, with "Use static summaries" as the safe choice.
- */
+/** Picks the model for AI summaries, or null to send nothing (the rules are in chooseModel). */
 async function chooseSummaryModel(pendingCount: number, label: string, output: vscode.OutputChannel): Promise<LmChatModel | null> {
-  const mode = summaryMode();
-  if (mode === "never") {
-    log(output, `AI library summaries are off (argano.bml.${SUMMARY_MODE_SETTING} = never); using static summaries for ${label}.`);
-    return null;
-  }
-  const models = await listLmModels(output);
-  if (models.length === 0) {
-    log(output, `No AI model available for ${label} (no VS Code language model and no Claude Code); generating library-directory.md with static summaries.`);
-    return null;
-  }
-  const lastId = globalState?.get<string>(LAST_MODEL_KEY);
-  if (mode === "always") {
-    const model = defaultSummaryModel(models, lastId);
-    if (model !== null) log(output, `AI library summaries for ${label} use ${model.name} (${model.vendor}).`);
-    return model;
-  }
-
-  type Item = vscode.QuickPickItem & { model: LmChatModel | null };
-  const items: Item[] = [
-    ...orderSummaryModels(models, lastId).map((model) => ({
-      label: `$(sparkle) ${model.name}`,
-      description: [model.vendor, model.family].filter(Boolean).join(" · "),
-      detail: model.id === lastId ? "Used last time" : undefined,
-      model,
-    })),
-    { label: "$(circle-slash) Use static summaries", description: "Send nothing", detail: "Summaries come from -meta.json descriptions and the code, on this machine.", model: null },
-  ];
-  const picked = await vscode.window.showQuickPick(items, {
-    title: summaryConsentText(pendingCount, label),
-    placeHolder: `Choose the AI model that may read these scripts, or send nothing. Set argano.bml.${SUMMARY_MODE_SETTING} to "always" or "never" to stop this question.`,
-    ignoreFocusOut: true,
+  const choice = await chooseModel({
+    mode: summaryMode(),
+    subject: `AI library summaries for ${label}`,
+    fallback: "using static summaries",
+    consentTitle: summaryConsentText(pendingCount, label),
+    settingName: SUMMARY_MODE_SETTING,
+    declineLabel: "Use static summaries",
+    declineDetail: "Summaries come from -meta.json descriptions and the code, on this machine.",
+    lastModelKey: LAST_MODEL_KEY,
+    state: globalState,
+    output,
   });
-  if (picked?.model == null) {
-    log(output, `AI library summaries declined for ${label}; using static summaries.`);
-    return null;
-  }
-  await globalState?.update(LAST_MODEL_KEY, picked.model.id);
-  log(output, `AI library summaries for ${label} use ${picked.model.name} (${picked.model.vendor}).`);
-  return picked.model;
+  return choice.model;
 }
 
 async function summarizeWithLm(
@@ -220,8 +146,6 @@ async function summarizeWithLm(
   token: vscode.CancellationToken,
   output: vscode.OutputChannel,
 ): Promise<string | null> {
-  const ChatMessage = (vscode as unknown as { LanguageModelChatMessage?: { User: (text: string) => unknown } }).LanguageModelChatMessage;
-  if (model.completeText === undefined && !ChatMessage?.User) return null;
   const prompt = [
     "Summarize what this BML script does and when to reuse it in 1-2 complete sentences (up to 50 words).",
     "Start directly with an action verb (e.g. 'Computes...', 'Converts...', 'Validates...').",
@@ -233,12 +157,7 @@ async function summarizeWithLm(
     .filter(Boolean)
     .join("\n");
   try {
-    let text = "";
-    if (model.completeText !== undefined) text = await model.completeText(prompt, token);
-    else {
-      const response = await model.sendRequest([ChatMessage!.User(prompt)], {}, token);
-      for await (const chunk of response.text) text += chunk;
-    }
+    const text = await completeWithModel(model, prompt, token);
     const cleaned = normalizeSummary(text.replace(/^["']|["']$/g, ""));
     return cleaned || null;
   } catch (error) {

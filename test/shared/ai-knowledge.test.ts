@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { aiSettingsReport, buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../../src/shared/ai-knowledge.ts";
+import { aiSettingsReport, normalizeMaxValidateRetries, buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../../src/shared/ai-knowledge.ts";
 import { createCatalog } from "../../src/shared/catalog.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -234,4 +234,13 @@ test("searchBmlTopics finds the right guide for real agent queries", () => {
     const top = [...new Set([...searchBmlTopics(topics, query).matchAll(/^\[(.+?)\.md\]/gm)].map((m) => m[1]))].slice(0, 3);
     assert.ok(top.includes(guide), `${query} -> ${top.join(", ")} (expected ${guide})`);
   }
+});
+
+test("normalizeMaxValidateRetries keeps a whole number between 1 and 10 and falls back to 3", () => {
+  assert.equal(normalizeMaxValidateRetries(6), 6);
+  assert.equal(normalizeMaxValidateRetries(0), 1);
+  assert.equal(normalizeMaxValidateRetries(99), 10);
+  assert.equal(normalizeMaxValidateRetries(2.9), 2);
+  assert.equal(normalizeMaxValidateRetries("many"), 3);
+  assert.equal(normalizeMaxValidateRetries(undefined), 3);
 });

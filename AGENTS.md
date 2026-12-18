@@ -37,6 +37,8 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - AI must never read existing workspace `.bml`/`-meta.json` for names or patterns (0.1.59). For Claude Code a `PreToolUse` hook enforces it (0.1.60): policy in `src/shared/claude-hook-policy.ts` (pure, tested), program `src/mcp/claude-hook.ts` → `dist/claude-hook.cjs`. The hook must fail open. A test fails if any shipped AI text allows it again.
 
+- Script review (0.1.72): pure logic in `src/shared/script-review*.ts`, client in `src/client/script-review*.ts`, the shared model picker in `src/client/lm-models.ts`. Code goes to a model only through `chooseModel` (setting `argano.bml.ai.scriptReview`, user-level, separate from `librarySummaries`). Apply never saves and never runs on its own. The compile check uses `validateScriptText` (read-only, non-prod, saved password, never a prompt). Saved reviews hold customer code (`metadata/script-reviews.json`, ADR 0009): keep the hook, glob and rule-text protections, and never let an AI tool read it.
+
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 
 ## Agent skills

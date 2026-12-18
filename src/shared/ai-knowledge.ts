@@ -34,6 +34,12 @@ const VS_CODE_TOOLS_LINE = /^- \*\*VS Code tools:\*\*[^\n]*\n/m;
 const VS_CODE_METADATA_NOTE = / In VS Code, call the `#bmlMetadata` tool[^\n]*?returns the exact paths\./;
 const VS_CODE_LOOKUP_NOTES = / \(`#bml(Docs|Function)`\)/g;
 
+/** `argano.bml.ai.maxValidateRetries` as a whole number from 1 to 10; 3 when it is not a number. */
+export function normalizeMaxValidateRetries(value: unknown): number {
+  const count = typeof value === "number" && Number.isFinite(value) ? value : 3;
+  return Math.min(10, Math.max(1, Math.floor(count)));
+}
+
 /** Text returned by the `argano_bml_get_settings` LM tool, so agents in VS Code use the user's limits (REVIEW.md B6). */
 export function aiSettingsReport(
   maxValidateRetries: unknown,
@@ -41,7 +47,7 @@ export function aiSettingsReport(
   authorName: unknown = "",
   inlineCommentEveryLines: unknown = DEFAULT_INLINE_COMMENT_EVERY_LINES,
 ): string {
-  const retries = Math.min(10, Math.max(1, Math.floor(typeof maxValidateRetries === "number" && Number.isFinite(maxValidateRetries) ? maxValidateRetries : 3)));
+  const retries = normalizeMaxValidateRetries(maxValidateRetries);
   const author = typeof authorName === "string" ? authorName.trim() : "";
   const payload: Record<string, unknown> = {
     maxValidateRetries: retries,

@@ -222,14 +222,39 @@ export interface ScriptUpload {
   zip: Uint8Array;
 }
 
+/** Zips script text with its meta text, as the server's adminMeta actions take them. */
+export function zipScript(relBml: string, bmlText: string, metaText: string | null): Uint8Array {
+  const entries: ZipFileEntry[] = [{ path: relBml, data: new TextEncoder().encode(bmlText) }];
+  if (metaText !== null) entries.push({ path: metaPathOf(relBml), data: new TextEncoder().encode(metaText) });
+  return createZip(entries);
+}
+
 /** Zips a script and its sibling -meta.json, using unsaved editor text when the file is open. */
 export async function buildScriptUpload(bmlPath: string, relBml: string): Promise<ScriptUpload | null> {
   const bmlText = await readLiveOrDiskText(bmlPath);
   if (bmlText === null) return null;
   const metaText = await readLiveOrDiskText(metaPathOf(bmlPath));
-  const entries: ZipFileEntry[] = [{ path: relBml, data: new TextEncoder().encode(bmlText) }];
-  if (metaText !== null) entries.push({ path: metaPathOf(relBml), data: new TextEncoder().encode(metaText) });
-  return { bmlText, metaText, zip: createZip(entries) };
+  return { bmlText, metaText, zip: zipScript(relBml, bmlText, metaText) };
+}
+
+export interface TextValidationInput {
+  /** The script's path inside the environment, as Validate sends it. */
+  relBml: string;
+  bmlText: string;
+  metaText: string | null;
+  environment: { url: string; username: string };
+  password: string;
+  signal?: AbortSignal;
+}
+
+/**
+ * Asks the CPQ server whether this script text validates, and nothing else: no editor, Problems or status-bar change,
+ * and nothing is saved on the server. Used to check a rewrite that is not in the file yet.
+ */
+export async function validateScriptText(input: TextValidationInput): Promise<ValidationResult> {
+  const zip = zipScript(input.relBml, input.bmlText, input.metaText);
+  const responseZip = await postAdminMetaAction("validate", input.environment, input.password, zip, input.signal);
+  return parseValidationLog(combinedLogOf(responseZip));
 }
 
 /** Joins the log files from the server's response zip into one text, each under a header with its file name. */

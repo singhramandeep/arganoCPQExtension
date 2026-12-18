@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 
-const COMMANDS = ["newLibrary", "editMetadata", "generateMetadata", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide"].map((c) => `argano.bml.${c}`);
+const COMMANDS = ["newLibrary", "editMetadata", "generateMetadata", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews"].map((c) => `argano.bml.${c}`);
 
 async function until<T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs = 20000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
