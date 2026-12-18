@@ -8,7 +8,7 @@ Existing site code often works but carries habits that make it slow or fragile. 
 | `bmql` inside a loop | collect keys, one `IN $list` query, dictionary (`11-data-tables-bmql.md`) |
 | `urldata` / `urldatabypost` inside a loop | one request with all lines, or a batch request (`15-fusion-and-oic-rest.md`) |
 | loop over `transactionLine` inside another | parent → children dictionary (`06-line-items.md`) |
-| `text = text + "…"` in loops | `stringbuilder()` |
+| `text = text + "…"` in loops, or built up in `if` branches | `stringbuilder()` |
 | bare `print` statements | `if (DEBUG) { }`, or remove |
 | large blocks of commented-out code | delete; one history line in the header |
 | `select *` | list the columns used |

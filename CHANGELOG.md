@@ -3,6 +3,11 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.70 (2026-12-18)
+
+- **AI-written code now uses a string builder for any string of two or more parts, in a loop or not.** Copilot built an error text with `missingFields = missingFields + ", unit price"` in `if`/`else` branches: the rule only named loops and the local check only flagged loops, so nothing caught it. The rules (`bml.instructions.md`), the style topics and the BML Developer agent now say any multi-part string uses `stringbuilder()` / `sbappend()` / `sbtostring()`.
+- **New warning `string-concat-append`:** a string appended to itself with `x = x + ...` outside a loop is flagged, with the same **Convert to stringbuilder** quick fix as the loop rule. Numeric totals (`count = count + 1`) and one-off `a + b` expressions are not flagged. Hide it per line with `//bml-ignore string-concat-append` or per project in `.bmlrules.json`. The agent fixes it in its check step like every other warning.
+
 ## 0.1.69 (2026-12-18)
 
 - **Setting for inline comments in AI-written code**: AI-generated `.bml` code had no comments. The new `argano.bml.ai.inlineCommentEveryLines` (default `7`, `0` turns them off, maximum `50`) tells Copilot, the BML Developer agent, Claude Code, Cursor and Antigravity to write about one comment line for every that many lines of code. Each comment is a short plain-English line directly above a block (a query, a loop, an `if`, a return string) saying what it does or why; blank lines, comment lines and lone braces are not counted, and a script shorter than the number gets none. It applies only to code the AI writes or changes (the lines it adds or edits are what count) and never touches your existing comments. The header comment (prompt history, author) keeps its own settings, and a request in your prompt wins. The bundled style guide (`34-oracle-bml-style.md`) now says its section and dictionary comments follow the setting and are skipped at `0`. Changing the setting rewrites the Cursor/Antigravity rules and the Claude Code files; those keep one rules file per user, so they use the value from the window that synced last.

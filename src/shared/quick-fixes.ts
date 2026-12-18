@@ -50,6 +50,7 @@ export function quickFixesFor(diagnostic: Diagnostic, path: string): QuickFix[] 
         ? [{ title: "Comment out print statement", command: COMMANDS.commentPrintStatement, args: [path, data.start, data.end] }]
         : [];
     case "string-concat-in-loop":
+    case "string-concat-append":
       return data.start !== undefined && data.end !== undefined
         ? [{ title: `Convert '${data.target ?? "string"}' concatenation to stringbuilder()`, command: COMMANDS.convertToStringBuilder, args: [path, data.start, data.end] }]
         : [];

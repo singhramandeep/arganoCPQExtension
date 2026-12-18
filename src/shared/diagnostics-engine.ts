@@ -4,7 +4,7 @@ import type { Diagnostic } from "./diagnostics.ts";
 import { bmqlSchemaRule } from "./rules/bmql.ts";
 import { functionRule } from "./rules/functions.ts";
 import { libraryRule, missingReturnRule } from "./rules/libraries.ts";
-import { complexityRule, printStatementRule, stringConcatInLoopRule, unreachableCodeRule } from "./rules/standards.ts";
+import { complexityRule, printStatementRule, stringConcatAppendRule, stringConcatInLoopRule, unreachableCodeRule } from "./rules/standards.ts";
 import { libraryLayoutRule } from "./rules/layout.ts";
 import { metadataRule, syntaxRule } from "./rules/syntax.ts";
 import { returnStringRule } from "./rules/return-strings.ts";
@@ -28,6 +28,7 @@ const RULES: readonly Rule[] = [
   unreachableCodeRule,
   printStatementRule,
   stringConcatInLoopRule,
+  stringConcatAppendRule,
   complexityRule,
   bmqlSchemaRule,
 ];

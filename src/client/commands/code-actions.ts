@@ -155,7 +155,7 @@ export function registerCodeActionCommands(context: vscode.ExtensionContext, out
       applyTransformToFile(path, (src) => commentOutSpan(src, Number(start), Number(end)), output),
     ),
     vscode.commands.registerCommand(COMMANDS.convertToStringBuilder, (path: string, start: string, end: string) =>
-      applyTransformToFile(path, (src) => convertAssignToStringBuilder(src, Number(start), Number(end)), output),
+      applyTransformToFile(path, (src) => convertAssignToStringBuilder(src, Number(start), Number(end)) ?? convertStringConcatAt(src, Number(start)), output),
     ),
     vscode.commands.registerCommand(COMMANDS.convertSelectionToStringBuilder, () => convertSelectionToStringBuilderCommand(output)),
     vscode.commands.registerCommand(COMMANDS.convertAllStringConcats, () => convertAllStringConcatsCommand(output)),

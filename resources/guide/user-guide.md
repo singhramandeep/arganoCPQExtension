@@ -478,7 +478,7 @@ Use this checklist to explore or verify every feature in the extension after ins
   - Inside static `bmql("...")` strings (when `dataTables.json` is fetched), unknown table names, unknown column names, and `WHERE` filters on non-indexed/non-key columns show warnings.
 - **Code Quality & Performance**:
   - `print` statements (hint + Quick Fix / bulk **`BML: Comment All print Statements`**).
-  - String concatenation inside loops (`x = x + ...` on strings → Quick Fix to refactor to `stringbuilder()`, while numeric counters like `count = count + 1` are ignored).
+  - String concatenation inside loops (`string-concat-in-loop`) and strings built up outside loops (`string-concat-append`, for example a list built with `x = x + ", ..."` in `if` branches): both are warnings with a Quick Fix to refactor to `stringbuilder()`. Numeric counters like `count = count + 1` are ignored.
   - `bmql()` inside loops (N+1 query risk), unused variables, unreachable code, and deprecated built-in functions.
 - **Ignoring a warning on one line**:
   - End the line with `//bml-ignore <rule>` to hide that rule on that line only, for example `r = r + x; //bml-ignore string-concat-in-loop`. List several rules with commas. The rule name is the code shown in **Problems** next to the message; an unknown name is itself reported.

@@ -248,6 +248,17 @@ export function findStringConcatSites(program: Program): StringConcatSite[] {
   return results;
 }
 
+/** `x = x + "..."` string appends that sit outside every loop (loop appends have their own finder). */
+export function findAppendsOutsideLoops(program: Program): StringConcatSite[] {
+  const loops: { start: number; end: number }[] = [];
+  walk(program, (node) => {
+    if (node.kind === "For" || node.kind === "While") loops.push({ start: node.start, end: node.end });
+  });
+  return findStringConcatSites(program).filter(
+    (site) => site.kind === "accumulator" && !loops.some((loop) => site.start >= loop.start && site.end <= loop.end),
+  );
+}
+
 function applyStringConcatSite(source: string, program: Program, site: StringConcatSite): string {
   const used = collectIdentifierNames(program);
   const numericVars = collectNumericVars(program);

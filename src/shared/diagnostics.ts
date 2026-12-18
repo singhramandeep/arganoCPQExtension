@@ -20,6 +20,7 @@ export const DIAGNOSTIC_CODES: readonly string[] = [
   "unreachable-code",
   "print-statement",
   "string-concat-in-loop",
+  "string-concat-append",
   "high-complexity",
   "deep-nesting",
   "large-script",

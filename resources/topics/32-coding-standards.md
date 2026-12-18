@@ -65,7 +65,7 @@ return sbtostring(result);
 1. Header comment present and accurate.
 2. All variables initialised before first use, ideally in one block. A variable first assigned inside an `if`/`else`/`for` block (even in every branch) is not declared after the block: initialise it above the `if`/loop.
 3. No remote calls (`bmql`, `urldata`, `getattachmentdata`) in line loops; no nested `transactionLine` loops.
-4. String builders in loops; `string()` on every non-String appended.
+4. String builders for every string of two or more parts; `string()` on every non-String appended.
 5. Every update-string entry ends with `|`; no `|` or `~` in values.
 6. No hard-coded URLs, credentials, ids from testing.
 7. No bare `print`; no commented-out old code (history goes in the header).

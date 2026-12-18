@@ -177,4 +177,4 @@ if (qtyText <> "" and isnumber(qtyText)) {
 	}
 }
 ```
-Concatenation: `+` is fine for one short expression; use `stringbuilder()` in loops and for long text.
+Concatenation: build every string of two or more parts with `stringbuilder()` (`sbappend`, then `sbtostring`), in a loop or not. This includes a list built up with `x = x + ", ..."` in `if` branches (flagged as `string-concat-append`).

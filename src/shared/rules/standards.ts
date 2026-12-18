@@ -1,5 +1,5 @@
 import { walk } from "../analysis.ts";
-import { findLoopStringConcats } from "../code-transforms.ts";
+import { findAppendsOutsideLoops, findLoopStringConcats } from "../code-transforms.ts";
 import { calculateComplexity, MAX_CYCLOMATIC_COMPLEXITY, MAX_LINE_COUNT, MAX_NESTING_DEPTH } from "../complexity.ts";
 import type { Diagnostic } from "../diagnostics.ts";
 import type { ScriptContext } from "../script-context.ts";
@@ -49,6 +49,17 @@ export function stringConcatInLoopRule(ctx: ScriptContext): Diagnostic[] {
     start: c.start,
     end: c.end,
     data: { target: c.target, start: String(c.start), end: String(c.end) },
+  }));
+}
+
+export function stringConcatAppendRule(ctx: ScriptContext): Diagnostic[] {
+  return findAppendsOutsideLoops(ctx.program).map((site) => ({
+    code: "string-concat-append",
+    severity: "warning",
+    message: `String '${site.target ?? ""}' is built up with +; use stringbuilder() (sbappend, then sbtostring)`,
+    start: site.start,
+    end: site.end,
+    data: { target: site.target ?? "", start: String(site.start), end: String(site.end) },
   }));
 }
 
