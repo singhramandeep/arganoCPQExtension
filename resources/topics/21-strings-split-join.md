@@ -1,5 +1,5 @@
 # Text: split, join, find, substring and other string functions
-tags: string text split join find substring len startswith endswith upper lower trim replace contains delimiter parse key value list truncate pad case insensitive isnumber atoi atof string() html
+tags: string text split join find substring len startswith endswith upper lower trim replace contains delimiter parse key value list truncate pad case insensitive isnumber atoi atof string() html length strlen size characters count
 
 ## Functions
 | Function | Returns | Notes |

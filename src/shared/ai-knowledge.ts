@@ -141,17 +141,61 @@ export function lookupBmlFunction(catalog: Catalog, query: string): string {
   return matches.map((fn) => `- **${fn.name}**: ${fn.entry.syntaxes[0] ?? `${fn.name}()`} — ${fn.description ?? ""}`).join("\n");
 }
 
-export function searchBmlTopics(topics: readonly TopicFile[], query: string): string {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return "Provide a search term.";
-  const hits: string[] = [];
-  for (const topic of topics) {
-    const lower = topic.content.toLowerCase();
-    if (!terms.every((t) => lower.includes(t))) continue;
-    const lines = topic.content.split(/\r?\n/);
-    const matching = lines.filter((line) => terms.some((t) => line.toLowerCase().includes(t))).slice(0, 6);
-    hits.push(`## ${topic.name}\n${matching.join("\n")}`);
-    if (hits.length >= 5) break;
+const SEARCH_STOP = new Set(["a", "an", "and", "the", "of", "to", "in", "on", "for", "with", "how", "what", "is", "are", "do", "does", "bml", "oracle", "cpq", "example", "examples", "use", "using", "file", "md"]);
+const SEARCH_MAX_CHARS = 6000;
+
+function searchWords(text: string): string[] {
+  return [...new Set((text.toLowerCase().match(/[a-z0-9_]+/g) ?? []).filter((w) => w.length > 1 && !SEARCH_STOP.has(w)))];
+}
+
+/** Splits a guide into its `#`/`##`/`###` sections. */
+function topicSections(topic: TopicFile): { heading: string; body: string }[] {
+  const out: { heading: string; body: string }[] = [];
+  let current = { heading: topic.name, lines: [] as string[] };
+  for (const line of topic.content.split(/\r?\n/)) {
+    if (/^#{1,3} /.test(line) && current.lines.some((l) => l.trim() !== "")) {
+      out.push({ heading: current.heading, body: current.lines.join("\n").trim() });
+      current = { heading: line.replace(/^#+ /, ""), lines: [] };
+    }
+    current.lines.push(line);
   }
-  return hits.length > 0 ? hits.join("\n\n") : `No matching BML topic found for "${query}".`;
+  out.push({ heading: current.heading, body: current.lines.join("\n").trim() });
+  return out;
+}
+
+/**
+ * Ranked search over the bundled guides: every section is scored by how many query words it contains, with extra
+ * weight for the guide's name, title and tags. Returns the best whole sections (about 6,000 characters at most).
+ * A guide's file name (`03-meta-json`) returns that guide. With no hit it lists the guides, so the next query can name one.
+ */
+export function searchBmlTopics(topics: readonly TopicFile[], query: string): string {
+  const words = searchWords(query);
+  if (words.length === 0) return "Provide a search term.";
+  const byName = topics.find((t) => query.toLowerCase().includes(t.name.toLowerCase().replace(/\.md$/, "")));
+  const scored: { topic: string; heading: string; body: string; score: number }[] = [];
+  for (const topic of topics) {
+    const head = `${topic.name} ${topic.content.split(/\r?\n/).slice(0, 3).join(" ")}`.toLowerCase();
+    const topicBonus = words.filter((w) => head.includes(w)).length * 2 + (topic === byName ? 100 : 0);
+    for (const section of topicSections(topic)) {
+      const lower = `${section.heading}\n${section.body}`.toLowerCase();
+      const hits = words.filter((w) => lower.includes(w)).length;
+      const headingHits = words.filter((w) => section.heading.toLowerCase().includes(w)).length;
+      if (hits === 0 && topic !== byName) continue;
+      scored.push({ topic: topic.name, heading: section.heading, body: section.body, score: hits * 3 + headingHits * 2 + topicBonus });
+    }
+  }
+  if (scored.length === 0) {
+    const list = topics.map((t) => `- ${t.name}: ${(t.content.match(/^# (.+)$/m)?.[1] ?? "").trim()}`).join("\n");
+    return `No guide mentions "${query}". Search again with one or two key words or a guide name, or follow the BML rules. Guides:\n${list}`;
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const parts: string[] = [];
+  let size = 0;
+  for (const hit of scored) {
+    const text = `[${hit.topic}]\n${hit.body}`;
+    if (parts.length > 0 && size + text.length > SEARCH_MAX_CHARS) break;
+    parts.push(text.length > SEARCH_MAX_CHARS ? `${text.slice(0, SEARCH_MAX_CHARS)}\n...` : text);
+    size += text.length;
+  }
+  return `${parts.join("\n\n")}\n\n(Best matches first. Use what is here; search again only for a different subject.)`;
 }

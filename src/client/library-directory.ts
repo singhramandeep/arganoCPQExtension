@@ -2,6 +2,8 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { homedir } from "node:os";
+import { CLAUDE_CLI_MODEL_ID, claudeCliCandidates, findClaudeCli, runClaudePrompt } from "../shared/claude-cli.ts";
 import * as vscode from "vscode";
 import {
   SUMMARY_CODE_CHARS,
@@ -49,6 +51,27 @@ interface LmChatModel extends SummaryModelInfo {
     options: Record<string, unknown>,
     token: vscode.CancellationToken,
   ) => Promise<{ text: AsyncIterable<string> }>;
+  /** Set for sources that take plain text (Claude Code), instead of VS Code chat messages. */
+  completeText?: (prompt: string, token: vscode.CancellationToken) => Promise<string>;
+}
+
+/** Claude Code's CLI as a summary source, when it is installed (the Claude Code extension or a user install). */
+function claudeCodeSource(): LmChatModel | null {
+  const ext = vscode.extensions.getExtension("anthropic.claude-code");
+  const bin = findClaudeCli(claudeCliCandidates(ext?.extensionPath, homedir(), process.platform === "win32"));
+  if (bin === undefined) return null;
+  return {
+    id: CLAUDE_CLI_MODEL_ID,
+    name: "Claude Code (Haiku)",
+    vendor: "Claude Code",
+    family: "haiku",
+    sendRequest: () => Promise.reject(new Error("Claude Code takes plain text")),
+    completeText: (prompt, token) => {
+      const controller = new AbortController();
+      const sub = token.onCancellationRequested(() => controller.abort());
+      return runClaudePrompt(bin, prompt, { signal: controller.signal }).finally(() => sub.dispose());
+    },
+  };
 }
 
 function collectBmlFiles(dir: string, out: string[]): void {
@@ -125,13 +148,16 @@ let globalState: vscode.Memento | undefined;
 /** Lists every chat model VS Code offers, from any vendor (Copilot, Claude or another provider extension). */
 async function listLmModels(output: vscode.OutputChannel): Promise<LmChatModel[]> {
   const lm = (vscode as unknown as { lm?: { selectChatModels?: (sel?: Record<string, unknown>) => Promise<LmChatModel[]> } }).lm;
-  if (typeof lm?.selectChatModels !== "function") return [];
-  try {
-    return await lm.selectChatModels({});
-  } catch (error) {
-    log(output, "Could not list VS Code language models; falling back to static summaries", error);
-    return [];
+  let models: LmChatModel[] = [];
+  if (typeof lm?.selectChatModels === "function") {
+    try {
+      models = await lm.selectChatModels({});
+    } catch (error) {
+      log(output, "Could not list VS Code language models", error);
+    }
   }
+  const claude = claudeCodeSource();
+  return claude === null ? models : [...models, claude];
 }
 
 /** The mode comes from user (global) settings only, so a workspace's .vscode/settings.json cannot switch on sending code. */
@@ -152,7 +178,7 @@ async function chooseSummaryModel(pendingCount: number, label: string, output: v
   }
   const models = await listLmModels(output);
   if (models.length === 0) {
-    log(output, `No VS Code language model available for ${label}; generating library-directory.md with static summaries.`);
+    log(output, `No AI model available for ${label} (no VS Code language model and no Claude Code); generating library-directory.md with static summaries.`);
     return null;
   }
   const lastId = globalState?.get<string>(LAST_MODEL_KEY);
@@ -195,7 +221,7 @@ async function summarizeWithLm(
   output: vscode.OutputChannel,
 ): Promise<string | null> {
   const ChatMessage = (vscode as unknown as { LanguageModelChatMessage?: { User: (text: string) => unknown } }).LanguageModelChatMessage;
-  if (!ChatMessage?.User) return null;
+  if (model.completeText === undefined && !ChatMessage?.User) return null;
   const prompt = [
     "Summarize what this BML script does and when to reuse it in 1-2 complete sentences (up to 50 words).",
     "Start directly with an action verb (e.g. 'Computes...', 'Converts...', 'Validates...').",
@@ -207,9 +233,12 @@ async function summarizeWithLm(
     .filter(Boolean)
     .join("\n");
   try {
-    const response = await model.sendRequest([ChatMessage.User(prompt)], {}, token);
     let text = "";
-    for await (const chunk of response.text) text += chunk;
+    if (model.completeText !== undefined) text = await model.completeText(prompt, token);
+    else {
+      const response = await model.sendRequest([ChatMessage!.User(prompt)], {}, token);
+      for await (const chunk of response.text) text += chunk;
+    }
     const cleaned = normalizeSummary(text.replace(/^["']|["']$/g, ""));
     return cleaned || null;
   } catch (error) {

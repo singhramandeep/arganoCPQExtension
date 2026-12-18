@@ -1,5 +1,5 @@
 # Conditionals and loops
-tags: conditional if else elif else if for loop break continue boolean null blank control flow
+tags: conditional if else elif else if for loop break continue boolean null blank control flow iterate iteration range range() index for-in while
 
 Source: Oracle CPQ BML Reference (`Conditional.htm`).
 

@@ -65,7 +65,21 @@ test("searchBmlTopics finds relevant topic excerpts", () => {
   const hit = searchBmlTopics(topics, "customer_id");
   assert.match(hit, /26-system-variables\.md/);
   assert.match(hit, /_transaction_customer_id/);
-  assert.match(searchBmlTopics(topics, "zzzz_no_match"), /No matching/i);
+  assert.match(searchBmlTopics(topics, "zzzz_no_match"), /No guide mentions/i);
+});
+
+test("searchBmlTopics ranks sections by shared words instead of needing every word", () => {
+  const topics = [
+    { name: "23-dates.md", content: "# Dates\ntags: date\n\n## Parse\nUse strtojavadate to parse a date string.\n\n## Compare\ncomparedates returns -1, 0 or 1." },
+    { name: "03-meta-json.md", content: "# The companion meta file\ntags: meta\n\n## Util library\nvariableName and parameters and returnType." },
+  ];
+  const r = searchBmlTopics(topics, "parse date string format comparison function");
+  assert.match(r, /^\[23-dates\.md\]/);
+  assert.match(r, /strtojavadate/);
+  assert.match(searchBmlTopics(topics, "03-meta-json anything at all"), /\[03-meta-json\.md\]/, "a guide name returns that guide");
+  const none = searchBmlTopics(topics, "zzqq");
+  assert.match(none, /No guide mentions/);
+  assert.match(none, /- 23-dates\.md: Dates/);
 });
 
 test("searchBmlTopics finds split/join content from the bundled topics folder", () => {
@@ -194,4 +208,30 @@ test("instructions and the attributes topic document return-string scope and las
   const topic = read("resources/topics/04-setting-attributes.md");
   assert.match(topic, /## Scope and repeated sets/);
   assert.match(topic, /return-string-overwritten/);
+});
+
+// Queries Copilot actually sent to #bmlDocs (December 2026 sessions) and the guide that must be in the top three.
+// The old all-words search failed most of these, which made the agent re-search dozens of times.
+test("searchBmlTopics finds the right guide for real agent queries", () => {
+  const topics = topicMarkdownFiles().map((name) => ({ name, content: read(`resources/topics/${name}`) }));
+  const cases: [string, string][] = [
+    ["parse date string date format date comparison date function dateDiff", "23-dates"],
+    ["error handling try catch date parsing BML", "24-validation-errors"],
+    ["03-meta-json util library variableName parameters returnType libraryFunctions example", "03-meta-json"],
+    ["meta json required fields variableName parameters returnType util library", "03-meta-json"],
+    ["urldata HTTP POST headers body Status-Code Error-Message response", "13-integrations-http"],
+    ["construct JSON payload jsonarray append jsonput arrays in BML", "19-json-arraysets"],
+    ["jsonarraysize iterate JSON array index loop", "19-json-arraysets"],
+    ["stringbuilder sbappend sbtostring", "20-collections"],
+    ["dictionary types dict integer string put get containskey", "20-collections"],
+    ["for loop range integer array syntax BML", "35-conditionals-and-loops"],
+    ["Loop example for i in range(x)", "35-conditionals-and-loops"],
+    ["string length function strlen", "21-strings-split-join"],
+    ["len string length", "21-strings-split-join"],
+    ["coding standards BML library metadata prompt history comment header examples", "32-coding-standards"],
+  ];
+  for (const [query, guide] of cases) {
+    const top = [...new Set([...searchBmlTopics(topics, query).matchAll(/^\[(.+?)\.md\]/gm)].map((m) => m[1]))].slice(0, 3);
+    assert.ok(top.includes(guide), `${query} -> ${top.join(", ")} (expected ${guide})`);
+  }
 });

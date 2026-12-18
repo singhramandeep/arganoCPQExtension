@@ -19,10 +19,18 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 - **Author name reaches plain Copilot chat**: with `argano.bml.ai.includePromptComment` off, the BML rules still tell Copilot to read `authorName` with `#bmlSettings` and write `* Author:` in the header comment.
 - Tests added for the data table export (start, poll, download, failed task, foreign host), the Explorer indicators (undeployed, missing index, unused) and the author name.
 
+## 0.1.67 (2026-12-18)
+
+- **Guide search finds more on the first try**: the 101 queries Copilot sent to `#bmlDocs` in recent sessions were replayed, and the guides they missed got the missing words in their `tags:` line (loops: iterate, iteration, range, index; strings: length, strlen; dates: parse, compare; errors: try, catch, exception; and others). Names and content are unchanged. A test keeps 14 of those real queries pointing at the right guide.
+## 0.1.66 (2026-12-18)
+
+- **Code generation was slow (4-5 minutes)**: the `#bmlDocs` guide search only matched a guide containing every word of the query, so most questions returned "No matching BML topic found" and the agent kept rephrasing (up to 76 searches in one request). It now ranks guide sections by the words they share with the query, weights titles and tags, returns whole sections (about 6,000 characters), accepts a guide name such as `03-meta-json`, and lists the guides when nothing matches. The BML Developer agent searches once per subject.
+- **Claude Code hook blocked harmless shell commands**: any `sed`/`grep` command that merely mentioned "-meta.json" was blocked. Only real `.bml`/`-meta.json` paths inside a CPQ environment, or wildcard reads where the folder holds one, are blocked now.
+
 ## 0.1.65 (2026-12-18)
 
 - **AI points to an existing library instead of creating a wrapper**: asked for a utility that already existed, the BML Developer agent created a new library whose only line called the existing one. The agent and the BML rules (so Cursor, Antigravity and Claude Code too) now say: when an existing library already does the job, create nothing, name the library with its exact signature and an example call, and never create a wrapper. If you asked for a script that uses it, the script is still written and calls the library. If the library almost fits, the AI asks you before changing it, because other scripts may call it.
-- **New `.bml` scripts open automatically**: when VS Code creates a `.bml` file (for example an AI agent's file create, **New File** or a pasted file), it opens in the editor without taking focus from the chat box. `-meta.json` files stay closed, at most three files open per batch, and **Download Environment Code** does not open any.
+- **New `.bml` scripts open automatically**: when VS Code creates a `.bml` file (**New File**, a pasted file, or an edit that VS Code applies, such as an AI chat's file create), it opens in the editor without taking focus from the chat box. `-meta.json` files stay closed, at most three files open per batch, and **Download Environment Code** does not open any. Tools that write files from their own process, such as Claude Code, are not covered.
 
 ## 0.1.64 (2026-12-18)
 

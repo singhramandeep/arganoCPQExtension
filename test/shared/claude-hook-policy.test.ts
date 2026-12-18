@@ -66,6 +66,10 @@ test("Bash: reading customer scripts by shell is denied, named ones allowed", ()
   assert.equal(run("Bash", { command: `head -20 ${LIB}` }), null);
   assert.equal(run("Bash", { command: "npm test" }), null);
   assert.equal(run("Edit", { file_path: UTIL }), null, "other tools are not checked");
+  assert.equal(run("Bash", { command: "sed -i 's/x/y/' src/a.ts && echo 'the companion -meta.json file' >> notes.md" }), null, "text that mentions -meta.json is not a read");
+  assert.equal(run("Bash", { command: "grep -n 03-meta-json.md resources/topics/index.txt" }), null);
+  assert.equal(decide({ tool_name: "Bash", tool_input: { command: "grep -r x --include=*.bml ." }, cwd: "D:\\other" }, () => [], holds), null, "no CPQ code in the folder");
+  assert.match(String(run("Bash", { command: "cat fetchToken.bml" })), /Blocked/, "a bare script name inside a CPQ workspace");
 });
 
 import { hookWrapper, upsertClaudeHook } from "../../src/shared/claude-setup.ts";

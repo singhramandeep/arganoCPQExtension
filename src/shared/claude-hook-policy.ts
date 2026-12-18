@@ -96,8 +96,13 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
     const command = typeof args.command === "string" ? args.command : "";
     if (!READ_COMMAND.test(command) || !/\.bml\b|-meta\.json/i.test(command)) return null;
     const paths = command.match(/[^\s"'`|;&<>]+(\.bml|-meta\.json)\b/gi) ?? [];
-    if (paths.length > 0 && paths.every((p) => !/[*?]/.test(p) && allowedScripts(transcriptLines()).has(scriptName(p)))) return null;
-    return DENY_REASON;
+    // A wildcard read (`grep -r --include=*.bml`, `cat **/*.bml`) counts only where the folder holds a CPQ environment.
+    if (paths.some((p) => /[*?]/.test(p))) return holdsCustomerCode(cwd) ? DENY_REASON : null;
+    // Text that merely mentions "-meta.json" or a guide name is not a read of customer code: only paths inside an environment
+    // are, or a bare script name run from a folder that holds one.
+    const customer = paths.filter((p) => isCustomerCode(p) || (!/[\\/]/.test(p) && /\.bml$/i.test(p) && holdsCustomerCode(cwd)));
+    if (customer.length === 0) return null;
+    return customer.every((p) => allowedScripts(transcriptLines()).has(scriptName(p))) ? null : DENY_REASON;
   }
   return null;
 }

@@ -1,5 +1,5 @@
 # Errors, input guards, previous values, user groups and steps
-tags: validation error throwerror system error message user group permission step status approval reason getreasonstatus check guard null empty getoldvalue
+tags: validation error throwerror system error message user group permission step status approval reason getreasonstatus check guard null empty getoldvalue try catch exception handling
 
 ## Stop with an error: throwerror
 ```bml

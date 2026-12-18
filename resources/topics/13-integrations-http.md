@@ -1,5 +1,5 @@
 # Calling external REST services (urldata)
-tags: integration rest api http post get put patch delete urldata urldatabypost urldatabyget urldatabypostasync headers authorization basic bearer oauth token status code message body error timeout json payload makeurlparam hmac retry
+tags: integration rest api http post get put patch delete urldata urldatabypost urldatabyget urldatabypostasync headers authorization basic bearer oauth token status code message body error timeout json payload makeurlparam hmac retry request response
 
 ## urldata
 `urldata(url, httpMethod [, headers [, body [, timeout]]])` returns a Dictionary. Methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.

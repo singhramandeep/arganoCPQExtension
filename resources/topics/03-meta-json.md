@@ -1,5 +1,5 @@
 # The companion -meta.json file
-tags: meta metadata -meta.json attributes used mainDocAttributes subDocAttributes systemAttributes libraryFunctions parameters returnType util attributes _config_attr_info _document_number compile validation
+tags: meta metadata -meta.json attributes used mainDocAttributes subDocAttributes systemAttributes libraryFunctions parameters returnType util attributes _config_attr_info _document_number compile validation required fields schema
 
 Every `.bml` file has `<varName>-meta.json` next to it, holding what CPQ keeps outside the code: name, description, parameters, return type and the "attributes used" lists. Anything the code **reads or calls** that is missing from the lists fails compilation on the server. Anything listed but unused misleads the next developer. **List everything the code reads or calls, and nothing else.**
 

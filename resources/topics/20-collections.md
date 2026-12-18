@@ -1,5 +1,5 @@
 # Arrays, dictionaries and string builders
-tags: array string[] integer[] float[] date[] boolean[] 2d dict dictionary anytype put get containskey keys values append findinarray sizeofarray range remove reverse sort max min isempty stringbuilder sbappend group dedupe
+tags: array string[] integer[] float[] date[] boolean[] 2d dict dictionary anytype put get containskey keys values append findinarray sizeofarray range remove reverse sort max min isempty stringbuilder sbappend group dedupe sbtostring iterate index
 
 ## Arrays
 ```bml

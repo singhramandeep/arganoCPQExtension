@@ -1,5 +1,5 @@
 # Dates and times
-tags: date time strtojavadate datetostr getdate getstrdate system_date adddays minusdays addmonths getdiffindays comparedates isweekend isleap format timezone utc iso timestamp millis expiry effective range business days holiday quarter end of month
+tags: date time strtojavadate datetostr getdate getstrdate system_date adddays minusdays addmonths getdiffindays comparedates isweekend isleap format timezone utc iso timestamp millis expiry effective range business days holiday quarter end of month parse compare comparison difference datediff
 
 ## Functions
 | Function | Returns | Use |
