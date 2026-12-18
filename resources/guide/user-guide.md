@@ -1,6 +1,6 @@
 # Argano Oracle CPQ BML Extension - User Guide
 
-Editor support for Oracle CPQ BML scripts in VS Code: syntax checking, completion, hover help, quick fixes, formatting, library metadata, AI-assisted script review, and per-customer environments. Local editing runs entirely on your PC; server features talk only to the Oracle CPQ environments you configure (over `https://`), and AI features send script code to a model only when you choose to (`argano.bml.ai.librarySummaries`, `argano.bml.ai.scriptReview`).
+Editor support for Oracle CPQ BML scripts in VS Code: syntax checking, completion, hover help, quick fixes, formatting, library metadata, AI-assisted script review, and per-customer environments. Local editing runs entirely on your PC; server features talk only to the Oracle CPQ environments you configure (over HTTPS), and AI features send script code to a model only when you choose to (`argano.bml.ai.librarySummaries`, `argano.bml.ai.scriptReview`).
 
 Open this guide any time with **BML: Open User Guide** (`Ctrl+Shift+P`, then type the name).
 
