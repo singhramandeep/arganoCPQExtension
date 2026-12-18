@@ -34,7 +34,7 @@ export async function loadReviewStore(envRoot: string, output: vscode.OutputChan
   try {
     const parsed = parseReviewStore(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)));
     if (parsed.problem !== null) log(output, `Saved reviews in ${uri.fsPath} cannot be used: ${parsed.problem}`);
-    if (parsed.skipped.length > 0) log(output, `Saved reviews skipped (unreadable entries): ${parsed.skipped.join(", ")}`);
+    if (parsed.skipped.length > 0) log(output, `Saved reviews this version cannot read are left in the file as they are: ${parsed.skipped.join(", ")}`);
     return parsed;
   } catch (error) {
     log(output, `Could not read ${uri.fsPath}`, error);

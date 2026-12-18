@@ -38,6 +38,8 @@ export interface StoredReview {
 export interface ReviewStore {
   version: number;
   reviews: Record<string, StoredReview>;
+  /** Entries this version could not read (for example from a newer build), kept exactly as they were so a write never loses them. */
+  unreadable?: Record<string, unknown>;
 }
 
 export interface StoreParse {
@@ -100,18 +102,23 @@ export function parseReviewStore(text: string | null): StoreParse {
   if (raw.version !== REVIEW_STORE_VERSION) return { store: emptyStore(), problem: `The file is format version ${String(raw.version)}; this extension reads version ${REVIEW_STORE_VERSION}.`, skipped: [] };
   const store = emptyStore();
   const skipped: string[] = [];
+  const unreadable: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw.reviews)) {
     const entry = parseEntry(value);
-    if (entry === null) skipped.push(key);
-    else store.reviews[key] = entry;
+    if (entry === null) {
+      skipped.push(key);
+      unreadable[key] = value;
+    } else store.reviews[key] = entry;
   }
+  if (skipped.length > 0) store.unreadable = unreadable;
   return { store, problem: null, skipped };
 }
 
 /** Pretty-printed with sorted keys, so git diffs and merges stay readable. */
 export function serializeReviewStore(store: ReviewStore): string {
-  const reviews: Record<string, StoredReview> = {};
-  for (const key of Object.keys(store.reviews).sort()) reviews[key] = store.reviews[key];
+  const all: Record<string, unknown> = { ...store.unreadable, ...store.reviews };
+  const reviews: Record<string, unknown> = {};
+  for (const key of Object.keys(all).sort()) reviews[key] = all[key];
   return `${JSON.stringify({ version: store.version, reviews }, null, 2)}\n`;
 }
 
@@ -120,7 +127,8 @@ export function putReview(store: ReviewStore, key: string, entry: StoredReview, 
   const reviews = { ...store.reviews, [key]: entry };
   const oldestFirst = Object.keys(reviews).sort((a, b) => reviews[a].reviewedAt.localeCompare(reviews[b].reviewedAt));
   for (const key of oldestFirst.slice(0, Math.max(0, oldestFirst.length - cap))) delete reviews[key];
-  return { version: store.version, reviews };
+  const { [key]: _replaced, ...unreadable } = store.unreadable ?? {};
+  return Object.keys(unreadable).length === 0 ? { version: store.version, reviews } : { version: store.version, reviews, unreadable };
 }
 
 export function clearReviews(_store: ReviewStore): ReviewStore {

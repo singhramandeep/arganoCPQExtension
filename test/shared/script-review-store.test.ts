@@ -122,3 +122,32 @@ test("clearing removes every review but keeps the format version", () => {
   const cleared = clearReviews(putReview(emptyStore(), "a/a.bml", entry()));
   assert.deepEqual(cleared, emptyStore());
 });
+
+const UNREADABLE = { from: "a newer build", extra: [1, 2] };
+const withUnreadable = (): string => JSON.stringify({ version: 1, reviews: { "developerTools/a.bml": entry(), "developerTools/old.bml": UNREADABLE } });
+
+test("an entry that does not fit is kept as it was when the store is written back", () => {
+  const parsed = parseReviewStore(withUnreadable());
+  assert.deepEqual(parsed.skipped, ["developerTools/old.bml"]);
+  const written = JSON.parse(serializeReviewStore(putReview(parsed.store, "developerTools/b.bml", entry())));
+  assert.deepEqual(written.reviews["developerTools/old.bml"], UNREADABLE);
+  assert.ok(written.reviews["developerTools/a.bml"] && written.reviews["developerTools/b.bml"]);
+});
+
+test("a new review for a script replaces its unreadable entry", () => {
+  const parsed = parseReviewStore(withUnreadable());
+  const written = JSON.parse(serializeReviewStore(putReview(parsed.store, "developerTools/old.bml", entry())));
+  assert.equal(written.reviews["developerTools/old.bml"].model.name, "Test Model");
+});
+
+test("the cap counts readable reviews only, so unreadable entries are never pushed out by it", () => {
+  const parsed = parseReviewStore(withUnreadable());
+  const full = putReview(putReview(parsed.store, "developerTools/b.bml", entry({ reviewedAt: "2026-12-20T00:00:00.000Z" })), "developerTools/c.bml", entry({ reviewedAt: "2026-12-21T00:00:00.000Z" }), 1);
+  assert.deepEqual(Object.keys(full.reviews), ["developerTools/c.bml"]);
+  assert.deepEqual(JSON.parse(serializeReviewStore(full)).reviews["developerTools/old.bml"], UNREADABLE);
+});
+
+test("clearing removes unreadable entries too, because the user confirmed deleting everything", () => {
+  const parsed = parseReviewStore(withUnreadable());
+  assert.deepEqual(JSON.parse(serializeReviewStore(clearReviews(parsed.store))).reviews, {});
+});
