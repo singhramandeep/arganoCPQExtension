@@ -88,11 +88,11 @@ The offline topic guides, function catalog and AI rules shipped inside the exten
 The `BML Topics` sidebar view that lists the bundled offline topic guides and opens each one as a read-only Markdown preview.
 
 **Header comment**:
-The comment block at the top of a `.bml` file: Oracle's generated header, the prompt history and the author. It is kept apart from **Inline comments** and does not follow their setting.
+The comment block at the top of a `.bml` file: Oracle's generated header, the prompt history and the author. It is kept apart from **Inline comments**.
 _Avoid_: top comment, file comment
 
 **Inline comment**:
-A comment inside the code of a **Script** that says what the next block does or why. How often AI assistants write them is a user setting; zero means none.
+A comment inside the code of a **Script** that says what the next block does or why.
 _Avoid_: code comment, explanation comment
 
 **Library directory**:

@@ -13,7 +13,7 @@ const INLINE_BULLET = /^- \*\*Inline comments:\*\*[^\r\n]*/m;
 const VS_CODE_INLINE_NOTE = / In VS Code, call the `#bmlSettings` tool \(`argano_bml_get_settings`\) once:[^\n]*?replaces the \d+ above\./;
 
 const OFF_BULLET =
-  "- **Inline comments are off:** do not write inline comments in code you write or change (`argano.bml.ai.inlineCommentEveryLines` is `0`). Do not delete existing comments. The header comment is separate (Oracle header, prompt history, author). If the user's prompt asks for comments, or for none, follow the prompt.";
+  "- **Inline comments are off:** do not write inline comments in code you write or change (`argano.bml.ai.inlineCommentEveryLines` is `0`). Do not add to, rewrite or delete existing comments. The header comment is separate (Oracle header, prompt history, author). If the user's prompt asks for comments, or for none, follow the prompt.";
 
 /**
  * Writes the user's number into the shipped inline-comment bullet. With 0 the bullet becomes the "off" bullet.

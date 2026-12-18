@@ -85,7 +85,7 @@
         "displayName": "Get BML AI Settings",
         "toolReferenceName": "bmlSettings",
         "canBeReferencedInPrompt": true,
-        "userDescription": "Read the Argano BML AI settings (validate-and-fix retry limit, prompt history comment).",
+        "userDescription": "Read the Argano BML AI settings (validate-and-fix retry limit, prompt history comment, author name, inline comment frequency).",
         "modelDescription": "Returns the user's Argano BML AI settings as JSON: maxValidateRetries (the most validate-and-fix attempts allowed after generating or editing a .bml file), includePromptComment, authorName when set, and inlineCommentEveryLines (write about one comment line per this many lines of code; 0 means no inline comments). Call it before retrying a failed validation and when you write or edit a .bml script.",
         "inputSchema": {
           "type": "object",
@@ -964,7 +964,7 @@
           "default": 7,
           "minimum": 0,
           "maximum": 50,
-          "markdownDescription": "How many inline comments AI assistants write in `.bml` code: about one comment line for every this many lines of code, each directly above a block. `0` turns inline comments off. Applies only to code the AI writes or changes; the header comment (prompt history, author) is separate, and a request in your prompt wins. Cursor and Antigravity get the number written into their rules file; Copilot and Claude Code read it with the settings tool."
+          "markdownDescription": "How many inline comments AI assistants write in `.bml` code: about one comment line for every this many lines of code, each directly above a block. `0` turns inline comments off. Applies only to code the AI writes or changes; the header comment (prompt history, author) is separate, and a request in your prompt wins. Copilot reads it per workspace with the settings tool. Cursor, Antigravity and Claude Code keep one rules file per user, so they use the value from the window that synced last."
         },
         "argano.bml.ai.librarySummaries": {
           "type": "string",

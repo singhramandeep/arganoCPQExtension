@@ -21,7 +21,8 @@ Every script starts with a header: name, location in CPQ, parameters and return 
 Keep the Oracle auto-generated header, if present, at the very top; the prompt history block goes right below it (see `bml-prompt-comment.instructions.md`).
 
 ## Sections
-- Mark **major** sections with a short comment (what the block does), like chapters: constants, variables, lookups, line loop, result. Mark secondary sections the same way inside large blocks.
+- Mark **major** sections with a short comment (what the block does), like chapters: constants, variables, lookups, line loop, result. Mark secondary sections the same way, with the comment on its own line directly above the sub-block.
+- AI assistants write these comments, and the `// Key: …, Value: …` comment on a dictionary (see Naming), only as often as the user's `argano.bml.ai.inlineCommentEveryLines` setting allows; they are skipped when the setting is `0`.
 - Keep the lines of one behaviour together.
 
 ## Layout

@@ -59,6 +59,27 @@ test("with 0 every IDE's rules say to write no inline comments, and keep the hea
   }
 });
 
+test("review fixes: off also forbids rewriting comments, edits count only changed lines, and the style guide defers to the setting", () => {
+  assert.match(composeAiRules(rules, "", false, 3, false, "", 0), /Do not add to, rewrite or delete existing comments/);
+  assert.match(rules, /count the lines you write or change, not the whole script/i);
+  const style = read("resources/topics/34-oracle-bml-style.md");
+  assert.match(style, /argano\.bml\.ai\.inlineCommentEveryLines/);
+  assert.doesNotMatch(style, /inside large blocks/);
+  assert.match(style, /skipped when the setting is `0`/);
+});
+
+test("the glossary defines the two comment terms without describing the setting", () => {
+  const glossary = read("GLOSSARY.md");
+  const section = glossary.slice(glossary.indexOf("**Header comment**"), glossary.indexOf("**Library directory**"));
+  assert.match(section, /\*\*Inline comment\*\*/);
+  assert.doesNotMatch(section, /setting|zero|follow/i);
+});
+
+test("the settings tool's user-facing description lists the comment setting", () => {
+  const tool = pkg.contributes.languageModelTools.find((t: { name: string }) => t.name === "argano_bml_get_settings");
+  assert.match(tool.userDescription, /inline comment/i);
+});
+
 test("the default composes to the shipped 7", () => {
   assert.match(composeAiRules(rules, "", false, 3, false, ""), /for every \*\*7\*\* lines of code/);
 });

@@ -9,9 +9,7 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import { METADATA_GLOB, metadataReport } from "../shared/metadata-locator.ts";
 import { aiSettingsReport, buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../shared/ai-knowledge.ts";
-import type { TopicFile } from "../shared/ai-knowledge.ts";
-import { normalizeInlineCommentEveryLines } from "../shared/inline-comments.ts";
-import { createCatalog } from "../shared/catalog.ts";
+import type { TopicFile } from "../shared/ai-knowledge.ts";import { createCatalog } from "../shared/catalog.ts";
 import type { Catalog } from "../shared/catalog.ts";
 import { log } from "./files.ts";
 import { writeFileIfChanged } from "./user-file.ts";
@@ -50,7 +48,7 @@ export function composeRulesFromSettings(resourcesPath: string, keepToolNotes: b
     cfg.get<number>("ai.maxValidateRetries", 3),
     keepToolNotes,
     cfg.get<string>("authorName", ""),
-    normalizeInlineCommentEveryLines(cfg.get("ai.inlineCommentEveryLines")),
+    cfg.get<number>("ai.inlineCommentEveryLines"),
   );
 }
 
