@@ -59,7 +59,7 @@ interface Document {
 export class WorkspaceIndex {
   private readonly documents = new Map<string, Document>();
   private readonly scripts = new Map<string, ScriptEntry>();
-  private readonly attributesFiles = new Map<string, { root: string; file: ProcessAttributesFile }>();
+  private readonly attributesFiles = new Map<string, { root: string; file: ProcessAttributesFile; text: string }>();
   private readonly dataTablesFiles = new Map<string, { root: string; file: DataTablesFile; text: string }>();
   private readonly ruleFiles = new Map<string, RuleSettings>();
   private markerDirs = new Set<string>();
@@ -84,7 +84,7 @@ export class WorkspaceIndex {
     const attrMatch = ATTRIBUTES_FILE_RE.exec(path);
     if (attrMatch !== null) {
       const parsed = parseProcessAttributesJson(text);
-      if (parsed !== null) this.attributesFiles.set(path, { root: normalizePath(attrMatch[1]), file: parsed });
+      if (parsed !== null) this.attributesFiles.set(path, { root: normalizePath(attrMatch[1]), file: parsed, text });
       return;
     }
     const dtMatch = DATA_TABLES_FILE_RE.exec(path);
@@ -221,6 +221,16 @@ export class WorkspaceIndex {
     const all = this.commerceAttributes(fromPath);
     const list = scope === undefined ? all : all.filter((e) => e.scope === scope);
     return list.find((e) => e.attribute.variableName === name) ?? list.find((e) => e.attribute.variableName.toLowerCase() === name.toLowerCase());
+  }
+
+  /** Every loaded `attributes.json`, in every environment, with the text it was parsed from. */
+  allAttributeFiles(): { path: string; root: string; file: ProcessAttributesFile; text: string }[] {
+    return [...this.attributesFiles.entries()].map(([path, e]) => ({ path, root: e.root, file: e.file, text: e.text }));
+  }
+
+  /** Every loaded `dataTables.json`, in every environment, with the text it was parsed from. */
+  allDataTableFiles(): { path: string; root: string; file: DataTablesFile; text: string }[] {
+    return [...this.dataTablesFiles.entries()].map(([path, e]) => ({ path, root: e.root, file: e.file, text: e.text }));
   }
 
   /** Path and text of `metadata/dataTables.json` for `fromPath`'s environment. A loose scratch file borrows the only fetched file. */

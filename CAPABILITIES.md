@@ -100,7 +100,7 @@ Each of these replaces work the AI currently does by guessing file paths or read
 
 ### B. Editor features
 
-#### B1. Workspace symbol search (`Ctrl+T`)
+#### B1. Workspace symbol search (`Ctrl+T`) - done in 0.1.71
 - **What it is:** jump to any symbol in the whole workspace, not just the current file.
 - **For BML:** type `setModelPrice` or `holdCode_t` to jump to the library or to the attribute's entry. Today you need the Explorer or a text search.
 - **Where:** `workspaceSymbolProvider: true` in `src/server/server.ts`. The data is already in `src/shared/workspace-index.ts`.

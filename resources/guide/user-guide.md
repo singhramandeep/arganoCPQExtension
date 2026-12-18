@@ -134,6 +134,7 @@ When a file belongs to a known customer and environment, the status bar shows it
 | **Signature help** | Type `(` after a function, or `Ctrl+Shift+Space`, to see its parameters. |
 | **Inlay hints** | Parameter names appear in grey before each argument of a util. / commerce. call and of built-in functions, for example util.helper(p: "a"). Hints are hidden when the argument already has the parameter's name. |
 | **Go to definition, references, rename** | `F12`, `Shift+F12` and `F2` on local variables. `F12` on `util.<name>` opens that script. |
+| **Find a library, attribute or data table by name** | `Ctrl+T` (VS Code's **Go to Symbol in Workspace**). Lists libraries, commerce attributes and data tables from every environment, each labelled `Customer / Environment`. The active file's environment comes first; at most 200 results. |
 | **Quick fixes** | `Ctrl+.` on a problem (`Cmd+.` on macOS). Offers: generate the metadata file, add a library to `libraryFunctions`, add an attribute to the attribute lists, add a variable as a parameter. |
 | **Formatting** | `Shift+Alt+F` (`Shift+Option+F` on macOS). To format on every save, set `"[bml]": { "editor.formatOnSave": true }`. |
 | **Metadata** | **BML: Generate Metadata File** (quick fix on a script that has no metadata) creates the `-meta.json` for a script. **BML: Regenerate Metadata File** (right-click **BML** submenu) refreshes `-meta.json` from the `.bml` code and `attributes.json` while preserving manual `name`, `description`, `returnType`, and parameter types. The **Metadata panel** opens beside a library script when it becomes the active editor (setting `argano.bml.showMetadataBeside`) and follows whichever script is active. Closing it stops that until you run **BML: Edit Metadata** or click its editor-title button. Opening any `-meta.json` file shows the same form (use **Reopen Editor With... > Text Editor** for the raw JSON; an invalid file offers **Open as JSON**). Every change in the form is saved at once. Add Header attributes, Line attributes and libraries from dropdowns (filled from `attributes.json` and the library folders), or type a name; the form refuses a name `attributes.json` lists only on the other level, and never adds `_document_number` to the header. Entries the code uses are marked **used in code** and cannot be removed. System attributes are read from the code and not editable. A script without metadata shows a **Generate metadata file** button. On save, library calls and system attributes the script uses are added to the metadata automatically (nothing is ever removed). |
@@ -354,6 +355,7 @@ Undo again (`Ctrl+Z`) so `calc.bml` reads `return price * qty;`.
 - In `caller.bml`, click `x` on line 2 and press `Shift+F12`. **Expect:** both occurrences of `x`.
 - Press `F2`, type `result`, press `Enter`. **Expect:** both occurrences are renamed.
 - Click `helper` in `util.helper` and press `F12`. **Expect:** `helper.bml` opens.
+- Press `Ctrl+T` and type `helper`. **Expect:** `helper` appears with `acme / dev` beside it; choose it to open `helper.bml`. Attributes open their `attributes.json` at the entry, and data tables their `dataTables.json`.
 
 ### 8. Formatting
 
@@ -468,6 +470,7 @@ Use this checklist to explore or verify every feature in the extension after ins
   - Type `util.someLib(` to see parameter signatures; notice inline parameter name hints before arguments in calls.
 - **Go to Definition (`F12`), Find References (`Shift+F12`), Rename (`F2`), and Formatting (`Shift+Alt+F`)**:
   - Press `F12` on a `util.foo(...)` call to jump to its `.bml` file; press `Shift+F12` to list all callers in the same environment; press `F2` on a local variable to rename it safely; press `Shift+Alt+F` to format with tabs.
+  - Press `Ctrl+T` and type part of a library, commerce attribute or data table name to jump to it. Results come from every environment in the workspace, each labelled `Customer / Environment`, with the environment of the file you are editing first. A library opens at the top of its `.bml`; an attribute or data table opens at its entry in `attributes.json` or `dataTables.json`. Only files in the workspace are listed, not the read-only view, and at most 200 results are shown.
 
 ### 3. Diagnostics & Quick Fixes (`Ctrl+.`)
 - **Syntax, Arity & Metadata Checks**:

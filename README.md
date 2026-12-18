@@ -4,7 +4,7 @@ Language support for Oracle CPQ BML (BigMachines Language) in VS Code and Cursor
 
 ## Features
 
-- **Editing**: syntax highlighting, snippets, completion, hover, signature help, inlay hints, go to definition, rename, formatting, diagnostics, and quick fixes (`//bml-ignore` and `.bmlrules.json` included).
+- **Editing**: syntax highlighting, snippets, completion, hover, signature help, inlay hints, go to definition, workspace symbol search (`Ctrl+T` across every environment), rename, formatting, diagnostics, and quick fixes (`//bml-ignore` and `.bmlrules.json` included).
 - **Commerce attributes and return strings**: completion and hover for header and line attributes. Warnings when a `"1~"` or `"<n>~"` return string writes the wrong scope, names an unknown attribute, or overwrites an earlier write. Keywords and local variables are colored separately.
 - **Customers and Explorer**: `non-prod` and `prod` environments with OS-secured passwords, Author Name setting, guided setup, and an Activity Bar tree for Util libraries, Commerce libraries, Data Tables (undeployed/missing-index/unused indicators, detail tab with script usage links, BMQL hover popovers, CSV/Excel export, and `.md`/`.pdf` Data Tables Report), Commerce Attributes, and BML topics.
 - **Metadata**: a side-by-side Metadata panel and a `-meta.json` form, with attribute and library lists.

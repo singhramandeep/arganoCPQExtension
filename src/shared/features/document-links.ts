@@ -2,6 +2,7 @@
 
 import { findBmqlStringCalls, parseBmqlQuery } from "../bmql.ts";
 import type { ScriptContext } from "../script-context.ts";
+import { escapeRegExp } from "../regex.ts";
 import { fileUri } from "./links.ts";
 
 export interface BmlDocumentLink {
@@ -9,10 +10,6 @@ export interface BmlDocumentLink {
   end: number;
   target: string;
   tooltip: string;
-}
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** 1-based line of the table's `"name": "<table>"` entry, or 1 when it cannot be found. */

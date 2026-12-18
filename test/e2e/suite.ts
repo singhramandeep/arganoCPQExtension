@@ -108,4 +108,15 @@ export async function run(): Promise<void> {
     const meta = JSON.parse(readFileSync(caller.fsPath.replace(/\.bml$/, "-meta.json"), "utf8"));
     assert.ok(meta.libraryFunctions.includes("util.helper"));
   });
+
+  await check("workspace symbol search finds a library with its environment and opens its .bml", async () => {
+    const symbols = await until("workspace symbols for caller", async () => {
+      const found = await vscode.commands.executeCommand<vscode.SymbolInformation[]>("vscode.executeWorkspaceSymbolProvider", "caller");
+      return found.some((s) => s.name === "caller") ? found : undefined;
+    });
+    const hit = symbols.find((s) => s.name === "caller");
+    assert.ok(hit, "expected a symbol named caller");
+    assert.equal(hit.containerName, "acme / dev");
+    assert.equal(hit.location.uri.fsPath.toLowerCase(), caller.fsPath.toLowerCase());
+  });
 }

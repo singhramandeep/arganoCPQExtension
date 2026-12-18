@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.71 (2026-12-18)
+
+- **Ctrl+T finds libraries, commerce attributes and data tables by name across the workspace**: type part of a name and the results come from every environment in the workspace, each labelled `Customer / Environment`. The environment of the file you are editing comes first, and at most 200 results are shown. A library opens at the top of its `.bml`; an attribute or data table opens at its entry in `attributes.json` or `dataTables.json`. Names come from the files on disk, so an unsaved rename in `-meta.json` does not show until you save. Read-only views are never listed.
+
 ## 0.1.70 (2026-12-18)
 
 - **AI-written code now uses a string builder for any string of two or more parts, in a loop or not.** Copilot built an error text with `missingFields = missingFields + ", unit price"` in `if`/`else` branches: the rule only named loops and the local check only flagged loops, so nothing caught it. The rules (`bml.instructions.md`), the style topics and the BML Developer agent now say any multi-part string uses `stringbuilder()` / `sbappend()` / `sbtostring()`.

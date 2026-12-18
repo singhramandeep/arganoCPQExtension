@@ -36,6 +36,7 @@ import { registerLanguageStatus } from "./language-status-item.ts";
 import { ValidationTracker } from "./validation-tracker.ts";
 import { SerialQueue } from "../shared/auto-validate.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
+import { registerActiveEditorSync } from "./active-editor-sync.ts";
 
 let client: LanguageClient | undefined;
 
@@ -72,6 +73,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const serverDeps = { service: environments, output, diagnostics: validateDiagnostics, statusBar: validationStatus, tracker: validationTracker };
   const resources = context.asAbsolutePath("resources");
   client = startLanguageClient(context, output);
+  registerActiveEditorSync(context, client, output);
   registerMetaCommands(context, output);
   registerCodeActionCommands(context, output);
   registerEnvironmentStatusBar(context, environments);

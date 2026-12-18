@@ -59,7 +59,7 @@ A client of Argano. Has one or more **Environments**.
 A CPQ site of a **Customer**, with a name (for example DEV or TEST1), a type (`non-prod` or `prod`), a URL and a username.
 
 **Index root**:
-The folder for one **Environment** of one **Customer**. References never resolve across index roots.
+The folder for one **Environment** of one **Customer**. References never resolve across index roots. Navigation is the exception: a **Workspace symbol** search may list names from every index root.
 
 **Data table**:
 A CPQ admin table with a name, columns and keys or indexes. Its schema is cached per **Environment** and used for validation and hover.
@@ -78,6 +78,10 @@ A feature that calls the **CPQ server** automatically, such as a lookup while ty
 
 **Read-only view**:
 The scripts of one **Environment**, shown in memory for reading. Nothing from a **Read-only view** is written to the workspace.
+
+**Workspace symbol**:
+A library, commerce attribute or **Data table** name that can be found by name from any **Index root** in the workspace and opened in the editor. Each result shows the **Customer** and **Environment** it comes from, and results from the active file's **Environment** come first. Only files in the workspace count, never a **Read-only view**.
+_Avoid_: global symbol, workspace search
 
 ## AI knowledge
 

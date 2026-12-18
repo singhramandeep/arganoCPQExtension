@@ -15,7 +15,9 @@ import {
   TextDocuments,
   createConnection,
 } from "vscode-languageserver/node";
-import type { CallHierarchyItem, CodeAction, DocumentSymbol, InitializeParams, InitializeResult } from "vscode-languageserver/node";
+import type { CallHierarchyItem, CodeAction, DocumentSymbol, InitializeParams, InitializeResult, SymbolInformation } from "vscode-languageserver/node";
+import { ACTIVE_EDITOR_NOTIFICATION, workspaceSymbols } from "../shared/features/workspace-symbols.ts";
+import type { WorkspaceSymbolItem, WorkspaceSymbolKind } from "../shared/features/workspace-symbols.ts";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { createCatalog } from "../shared/catalog.ts";
 import type { RawCatalog } from "../shared/catalog.ts";
@@ -94,6 +96,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       documentFormattingProvider: true,
       inlayHintProvider: true,
       documentSymbolProvider: true,
+      workspaceSymbolProvider: true,
       documentLinkProvider: { resolveProvider: false },
       foldingRangeProvider: true,
       callHierarchyProvider: true,
@@ -235,6 +238,31 @@ function spansToRanges(path: string, spans: readonly { start: number; end: numbe
   const doc = TextDocument.create(pathToFileURL(path).toString(), "bml", 0, text);
   return spans.map((s) => toRange(doc, s.start, s.end));
 }
+
+/** The `.bml` file the user is editing, sent by the client; the workspace symbol search ranks its environment first. */
+let activePath: string | undefined;
+
+connection.onNotification(ACTIVE_EDITOR_NOTIFICATION, (params: { path: string | null }) => {
+  activePath = params.path ?? undefined;
+});
+
+const SYMBOL_KIND: Record<WorkspaceSymbolKind, SymbolKind> = {
+  library: SymbolKind.Function,
+  attribute: SymbolKind.Variable,
+  dataTable: SymbolKind.Struct,
+};
+
+function toSymbolInformation(item: WorkspaceSymbolItem): SymbolInformation {
+  const position = { line: item.line, character: 0 };
+  return {
+    name: item.name,
+    kind: SYMBOL_KIND[item.kind],
+    containerName: item.container,
+    location: { uri: pathToFileURL(item.path).toString(), range: { start: position, end: position } },
+  };
+}
+
+connection.onWorkspaceSymbol((params) => workspaceSymbols(service.index, { query: params.query, activePath }).map(toSymbolInformation));
 
 connection.onDocumentSymbol((params) =>
   withDocument(params.textDocument.uri, [], (document, path): DocumentSymbol[] =>
