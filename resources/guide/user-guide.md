@@ -431,6 +431,7 @@ All settings are under **Settings > Extensions > Argano BML** (or search `argano
 | `argano.bml.diagnostics.standards.unreachableCode` | on | Warning for statements after `return`, `break` or `continue`. |
 | `argano.bml.diagnostics.standards.deprecatedFunction` | on | Warning for calls to deprecated built-in functions. |
 | `argano.bml.diagnostics.standards.printStatement` | on | Hint for `print` statements left in scripts. |
+| `argano.bml.diagnostics.standards.duplicateDeclaration` | on | Warning when a variable is given a new `dict()`, `json()`, `jsonarray()` or `stringbuilder()` before the object it held was used. Keep one of the two. Reassigning plain values is not flagged. |
 | `argano.bml.ai.includePromptComment` | on | Instructs AI assistants (VS Code, Cursor, Antigravity) to record the user's verbatim prompt with timestamps in a `Prompt History:` header comment when creating or editing `.bml` files. |
 | `argano.bml.ai.inlineCommentEveryLines` | `7` | How many inline comments AI assistants write in `.bml` code: about one comment line for every this many lines of code, each directly above a block (a query, a loop, an `if`, a return string). `0` turns inline comments off; the maximum is `50`. It applies only to code the AI writes or changes, never to your existing comments. The header comment (prompt history and author) is separate, and a request in your prompt ("comment every step", "no comments") wins. In VS Code the AI reads it per workspace with the settings tool, so a workspace can override it in `.vscode/settings.json`. Cursor, Antigravity and Claude Code keep one rules file per user, so they use the value from the window that synced last. |
 | `argano.bml.ai.maxValidateRetries` | `3` | Maximum number of validate-and-fix retries AI assistants attempt after creating or editing `.bml` files before stopping and asking the user to intervene. Cursor and Antigravity get the number written into their rule file. In VS Code, agents read it with the `#bmlSettings` tool, which the bundled instructions tell them to call. |
@@ -485,6 +486,7 @@ Use this checklist to explore or verify every feature in the extension after ins
   - Inside static `bmql("...")` strings (when `dataTables.json` is fetched), unknown table names, unknown column names, and `WHERE` filters on non-indexed/non-key columns show warnings.
 - **Code Quality & Performance**:
   - `print` statements (hint + Quick Fix / bulk **`BML: Comment All print Statements`**).
+  - Duplicate declarations: a variable given a new `dict()`, `json()`, `jsonarray()` or `stringbuilder()` before the first object is used (warning). Suppress one line with `//bml-ignore duplicate-declaration`.
   - String concatenation inside loops (`string-concat-in-loop`) and strings built up outside loops (`string-concat-append`, for example a list built with `x = x + ", ..."` in `if` branches): both are warnings with a Quick Fix to refactor to `stringbuilder()`. Numeric counters like `count = count + 1` are ignored.
   - `bmql()` inside loops (N+1 query risk), unused variables, unreachable code, and deprecated built-in functions.
 - **Ignoring a warning on one line**:

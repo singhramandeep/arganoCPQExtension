@@ -147,7 +147,7 @@ test("standards: unreachable code, print, deprecated functions", () => {
   const code = "print \"debug\";\nreturn 1;\nx = 2;\n";
   const result = run({ path: utilPath("calc"), code, meta: metaJson("calc") });
   assert.deepEqual(codes(result).sort(), ["print-statement", "unreachable-code", "unused-variable"]);
-  const off = { ...DEFAULT_OPTIONS, standards: { unusedVariable: false, unreachableCode: false, deprecatedFunction: false, printStatement: false } };
+  const off = { ...DEFAULT_OPTIONS, standards: { unusedVariable: false, unreachableCode: false, deprecatedFunction: false, printStatement: false, duplicateDeclaration: false } };
   assert.deepEqual(run({ path: utilPath("calc"), code, meta: metaJson("calc") }, [], off), []);
 });
 

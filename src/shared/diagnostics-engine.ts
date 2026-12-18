@@ -9,6 +9,7 @@ import { libraryLayoutRule } from "./rules/layout.ts";
 import { metadataRule, syntaxRule } from "./rules/syntax.ts";
 import { returnStringRule } from "./rules/return-strings.ts";
 import { undefinedVariableRule, unusedVariableRule } from "./rules/variables.ts";
+import { duplicateDeclarationRule } from "./rules/duplicate-declaration.ts";
 import { createScriptContext } from "./script-context.ts";
 import { applySuppressions } from "./suppressions.ts";
 import type { ScriptContext, ScriptContextInput } from "./script-context.ts";
@@ -22,6 +23,7 @@ const RULES: readonly Rule[] = [
   functionRule,
   undefinedVariableRule,
   unusedVariableRule,
+  duplicateDeclarationRule,
   returnStringRule,
   libraryRule,
   missingReturnRule,

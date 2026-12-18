@@ -3,6 +3,11 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.73 (2026-12-19)
+
+- **Duplicate declaration warning**: a variable that is given a new `dict()`, `json()`, `jsonarray()` or `stringbuilder()` before the object it held was used is flagged on the second declaration, with "keep one of them". BML has no declaration keyword, so a declaration is one of these calls assigned to a name. Reassigning plain values is never flagged, and the two branches of one `if`/`else` are never flagged against each other. A declaration that is unread on only some paths is flagged. Turn it off with `argano.bml.diagnostics.standards.duplicateDeclaration`, or suppress one line with `//bml-ignore duplicate-declaration`.
+- The best-practice topics (the `32-coding-standards.md` checklist and `33-anti-patterns.md`), the AI rules and the BML Developer agent all teach the rule, so AI-written code keeps one declaration per object.
+
 ## 0.1.72 (2026-12-18)
 
 - **Script review (`BML: Review Script`, `Ctrl+Alt+R`)**: an AI model reviews the open `.bml` file for best practices, readability, ambiguity, unnecessary checks and maintainability, on code that already compiles. Start it from the new **Review** status-bar button, the editor title bar, the right-click **BML** submenu or the Command Palette; it never runs by itself. The result opens beside the editor in a fixed order of bullets: Summary, Positives, Negatives (High, Medium, Low, each with category, impact, line link and fix), Rewritten script, Why it is better, Readability improvements, Code size and Compile check. A rewrite is made only when there is at least one negative, and it changes only what the findings cover.

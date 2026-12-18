@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.72",
+  "version": "0.1.73",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -973,6 +973,11 @@
           "type": "boolean",
           "default": true,
           "description": "Hint about print statements left in scripts."
+        },
+        "argano.bml.diagnostics.standards.duplicateDeclaration": {
+          "type": "boolean",
+          "default": true,
+          "description": "Warning when a variable is given a new dict(), json(), jsonarray() or stringbuilder() before the object it held was used. Keep one of the two."
         },
         "argano.bml.ai.claudeBlockCustomerCode": {
           "type": "boolean",

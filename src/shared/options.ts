@@ -7,6 +7,7 @@ export interface StandardsOptions {
   unreachableCode: boolean;
   deprecatedFunction: boolean;
   printStatement: boolean;
+  duplicateDeclaration: boolean;
 }
 
 export interface DiagnosticOptions {
@@ -27,7 +28,7 @@ export const DEFAULT_OPTIONS: DiagnosticOptions = {
   undefinedVariablesWithoutMetadata: true,
   undocumentedSyntax: true,
   undocumentedSyntaxSeverity: "warning",
-  standards: { unusedVariable: true, unreachableCode: true, deprecatedFunction: true, printStatement: true },
+  standards: { unusedVariable: true, unreachableCode: true, deprecatedFunction: true, printStatement: true, duplicateDeclaration: true },
 };
 
 const SEVERITIES: readonly Severity[] = ["error", "warning", "information", "hint"];
@@ -57,6 +58,7 @@ export function readDiagnosticOptions(raw: unknown): DiagnosticOptions {
       unreachableCode: bool(standards.unreachableCode, d.standards.unreachableCode),
       deprecatedFunction: bool(standards.deprecatedFunction, d.standards.deprecatedFunction),
       printStatement: bool(standards.printStatement, d.standards.printStatement),
+      duplicateDeclaration: bool(standards.duplicateDeclaration, d.standards.duplicateDeclaration),
     },
   };
 }

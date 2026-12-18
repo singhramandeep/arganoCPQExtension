@@ -112,3 +112,7 @@ The last **Script review** of one **Script**, with its rewrite, kept in the **En
 **Library directory**:
 A per-**Environment** index of its **Util libraries** and **Commerce libraries**, with signatures and concise summaries so AI assistants and developers can discover reusable functions without scanning every `.bml` file.
 _Avoid_: function list, util index
+
+**Duplicate declaration**:
+A second creation of a variable's object (`dict()`, `json()`, `jsonarray()` or `stringbuilder()`) before the first object was used. BML has no declaration keyword, so a declaration is one of these calls assigned to a name. Reassigning a plain value is never a duplicate declaration.
+_Avoid_: redeclaration, double declaration

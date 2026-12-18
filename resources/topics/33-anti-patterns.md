@@ -27,6 +27,17 @@ Existing site code often works but carries habits that make it slow or fragile. 
 | `integer(x)` used as rounding, `float()`/`floor()` calls | `integer(round(x, 0))`; see `22-math-numbers-currency.md` |
 | meta lists out of step with the code | `03-meta-json.md` |
 
+## Before and after: duplicate declarations
+Before: the same variable is given a new `dict()` twice, so the first one is thrown away without being used. The `duplicate-declaration` warning marks the second line.
+```bml
+httpHeader = dict(dictType: "string");
+httpHeader = dict(dictType: "string");
+```
+After: one declaration. Reassigning a plain value is fine (`x = 1;` then `x = 2;`); the warning is only for `dict()`, `json()`, `jsonarray()` and `stringbuilder()`.
+```bml
+httpHeader = dict(dictType: "string");
+```
+
 ## Before and after: HTML warnings
 Before: a query per warning type, the same HTML block copied per warning, `+` concatenation, no escaping.
 ```bml

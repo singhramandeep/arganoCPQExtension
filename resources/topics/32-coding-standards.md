@@ -74,6 +74,7 @@ return sbtostring(result);
 10. Metadata lists exactly what is read or called.
 11. Every path returns the declared type.
 12. Generated or edited files record the user's prompt in the header (`bml-prompt-comment.instructions.md`).
+13. No duplicate declaration: a variable is not given a new `dict()`, `json()`, `jsonarray()` or `stringbuilder()` before the first object is used; keep one of them.
 
 ## Before and after
 ```bml

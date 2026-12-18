@@ -173,8 +173,13 @@ export function isAssignedBefore(program: Program, name: string, offset: number)
 
 /** Identifier nodes that are read as variables (not assigned, not called, not a member property or library prefix). */
 export function readIdentifiers(program: Program): Identifier[] {
+  return readIdentifiersIn(program);
+}
+
+/** The reads inside one node (an expression, a statement or the whole program), by the same rules as `readIdentifiers`. */
+export function readIdentifiersIn(root: AstNode): Identifier[] {
   const reads: Identifier[] = [];
-  walk(program, (node, parent) => {
+  walk(root, (node, parent) => {
     if (node.kind !== "Identifier" || node.name === "") return;
     if (parent?.kind === "Assign" && parent.target === node) return;
     if (parent?.kind === "For" && parent.variable === node) return;

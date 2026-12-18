@@ -43,6 +43,7 @@ test("settings in the manifest match the options the server reads", () => {
       unreachableCode: props["argano.bml.diagnostics.standards.unreachableCode"].default,
       deprecatedFunction: props["argano.bml.diagnostics.standards.deprecatedFunction"].default,
       printStatement: props["argano.bml.diagnostics.standards.printStatement"].default,
+      duplicateDeclaration: props["argano.bml.diagnostics.standards.duplicateDeclaration"].default,
     },
   };
   assert.deepEqual(readDiagnosticOptions(raw), DEFAULT_OPTIONS);
