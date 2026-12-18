@@ -81,9 +81,13 @@ describe("dataTableDetailViewModel", () => {
       dateCreated: "2026-01-15T10:00:00Z",
       folder: "pricingFolder",
       columns: [
-        { name: "Region", type: "String", description: "ISO", key: true, indexed: true },
-        { name: "Amount", type: "Float", description: "", key: false, indexed: false },
+        { name: "Region", type: "String", description: "ISO", key: true, indexed: true, missingIndex: false },
+        { name: "Amount", type: "Float", description: "", key: false, indexed: false, missingIndex: false },
       ],
+      usageStatus: "not-analyzed",
+      analyzedAt: null,
+      usedInScripts: [],
+      missingIndexes: [],
     });
   });
 

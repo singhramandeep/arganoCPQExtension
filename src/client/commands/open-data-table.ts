@@ -1,12 +1,14 @@
-// Opens a webview for one Data table: schema from metadata/dataTables.json, row count on demand.
+// Opens a webview for one Data table: schema from metadata/dataTables.json, script usage, and row count on demand.
 
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { parseDataTablesJson, withRowCount } from "../../shared/data-tables.ts";
 import { dataTableDetailViewModel, dataTablesMetadataStatus } from "../../shared/data-tables-explorer.ts";
+import { normalizePath } from "../../shared/pathing.ts";
 import { fetchDataTableRowCount } from "../cpq-api.ts";
+import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
 import { dataTableHtml } from "../webviews/data-table-html.ts";
@@ -48,6 +50,31 @@ async function saveRowCount(envPath: string, tableName: string, count: number, o
   }
 }
 
+async function openScriptAtLine(envPath: string, relativePath: string, line: number, output: vscode.OutputChannel): Promise<void> {
+  const root = normalizePath(resolve(envPath));
+  const target = normalizePath(resolve(envPath, relativePath));
+  if (!target.startsWith(`${root}/`)) {
+    log(output, `Refused to open path outside environment: ${relativePath}`);
+    return;
+  }
+  try {
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(resolve(envPath, relativePath)));
+    const editor = await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One });
+    const zeroLine = Math.max(0, Math.min(line - 1, doc.lineCount - 1));
+    const pos = new vscode.Position(zeroLine, 0);
+    editor.selection = new vscode.Selection(pos, pos);
+    editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
+  } catch (error) {
+    log(output, `Could not open script ${relativePath}`, error);
+  }
+}
+
+interface DataTableWebviewMessage {
+  type?: string;
+  relativePath?: string;
+  line?: number;
+}
+
 export async function openDataTableCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
@@ -61,20 +88,38 @@ export async function openDataTableCommand(
     return;
   }
 
-  const model = dataTableDetailViewModel(table);
   const panel = vscode.window.createWebviewPanel(
     "argano.bml.dataTable",
-    `Data table: ${model.name}`,
+    `Data table: ${table.name}`,
     vscode.ViewColumn.Beside,
     { enableScripts: true },
   );
-  panel.webview.html = dataTableHtml({
-    model,
-    nonce: randomBytes(16).toString("hex"),
-    cspSource: panel.webview.cspSource,
-  });
 
-  panel.webview.onDidReceiveMessage(async (message: { type?: string }) => {
+  const render = (usageFile = loadDataTableUsage(args.envPath, output)) => {
+    const model = dataTableDetailViewModel(table, usageFile);
+    panel.webview.html = dataTableHtml({
+      model,
+      nonce: randomBytes(16).toString("hex"),
+      cspSource: panel.webview.cspSource,
+    });
+  };
+  render();
+
+  panel.webview.onDidReceiveMessage(async (message: DataTableWebviewMessage) => {
+    if (message.type === "openScript" && typeof message.relativePath === "string") {
+      await openScriptAtLine(args.envPath, message.relativePath, typeof message.line === "number" ? message.line : 1, output);
+      return;
+    }
+    if (message.type === "refreshUsage") {
+      try {
+        const fresh = await scanAndSaveDataTableUsage(args.envPath, output, true);
+        render(fresh);
+      } catch (error) {
+        log(output, `Data table usage refresh failed for ${args.tableName}`, error);
+        render();
+      }
+      return;
+    }
     if (message.type !== "refreshRowCount") return;
     const selected = service.findEnvironment(args.customer, args.environmentName);
     if (selected === null) {

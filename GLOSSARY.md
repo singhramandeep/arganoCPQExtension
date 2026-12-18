@@ -65,6 +65,9 @@ The folder for one **Environment** of one **Customer**. References never resolve
 A CPQ admin table with a name, columns and keys or indexes. Its schema is cached per **Environment** and used for validation and hover.
 _Avoid_: datatable, DB table
 
+**Data table usage**:
+A per-**Environment** index of which **Scripts** (and **Loose scripts**) query each **Data table** via BMQL, the queries and line numbers where each table appears, and which `WHERE` columns lack an index or key.
+
 ## CPQ server
 
 **CPQ server**:

@@ -3,6 +3,18 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.62 (2026-12-18)
+
+- **Data Table detail tab — script usage, BMQL hover popovers, and missing indexes**:
+  - **BML: Analyze Code** now scans all `.bml` scripts in the environment for both static and intra-script dynamic BMQL queries (`SELECT`, `INSERT`, `UPDATE`, `MODIFY`, `DELETE`, `JOIN`s, `+` concatenation, `stringbuilder()`/`sbappend()`/`sbtostring()`, and `fieldMap` `put()` substitutions) and saves `<customer>/<environment>/metadata/data-table-usage.json`.
+  - **Used in scripts (N)** panel beside the table metadata lists clickable library links (`util.<name>`, `commerce.<name> (<process>)`, or relative path for loose scripts) with `×N` badges and a scrollable list; clicking opens the `.bml` file at the first matching `bmql(...)` line, and hovering shows a popover with each matching line number and BMQL statement.
+  - **Missing indexes**: flags `WHERE` columns on `SELECT`, `UPDATE`, `MODIFY`, and `DELETE` where `Key = No` and `Indexed = No`, shown both in a warning callout in the usage panel and as a **Missing index** badge in the **Columns** grid.
+  - **Refresh** button in the usage panel re-scans the environment (preferring open editor buffers), updates `data-table-usage.json`, and re-renders the tab.
+
+## 0.1.61 (2026-12-17)
+
+- **Analyze Code works the same with Claude Code**: the AI library summary picker now also lists **Claude Code (Haiku)** when Claude Code is installed, next to any Copilot or other VS Code models and **Use static summaries**. Same question, same setting (`argano.bml.ai.librarySummaries`), same output in `library-directory.md`. The extension runs Claude Code's own CLI one-shot (`claude -p`) with every tool and MCP server off, in the temp folder, with the code on stdin: it can only read what it is sent. It uses your Claude plan and takes about 10 seconds a library (5 at a time); unchanged libraries are reused on later runs. If it fails, that library gets a static summary.
+
 ## 0.1.60 (2026-12-17)
 
 - **Claude Code hook that enforces the "no copying customer code" rule**: after **BML: Set Up Claude Code**, a `PreToolUse` hook in `~/.claude/settings.json` blocks `Read`, `Grep` and shell reads (`cat`, `grep`, `Get-Content`, ...) of existing `.bml` and `-meta.json` files inside a downloaded CPQ environment. Claude gets the reason and is pointed to the metadata tools and bundled guides. Allowed: a script you named or opened in the editor, a script Claude created or edited, a script the main agent named in a subagent's task, metadata files and the bundled guides. Projects without a CPQ environment are not affected. If the hook fails it lets the call through. Turn it off with `argano.bml.ai.claudeBlockCustomerCode`, which removes it from `settings.json`.

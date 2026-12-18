@@ -9,6 +9,7 @@ import type { ProcessAttributesFile } from "../../shared/attributes.ts";
 import { commerceProcessesOf, environmentFolderName } from "../../shared/environments.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
+import { scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { generateLibraryDirectory } from "../library-directory.ts";
 import { resolveSelectedEnvironment } from "./download.ts";
 import { isBmlPath, isMetaPath } from "../../shared/file-kinds.ts";
@@ -80,13 +81,19 @@ export async function analyzeCodeCommand(
     }
 
     const libCount = await generateLibraryDirectory(envRoot, label, output);
-    if (summaries.length === 0 && libCount === 0) {
+    const usageReport = await scanAndSaveDataTableUsage(envRoot, output, false);
+    const tableCount = Object.keys(usageReport.tables).length;
+    if (summaries.length === 0 && libCount === 0 && tableCount === 0) {
       void vscode.window.showWarningMessage(`No attributes.json found for ${label}. Run 'BML: Fetch Commerce Attributes' first.`);
       return;
     }
-    const extra = libCount > 0 ? `, ${libCount} libraries indexed` : "";
-    log(output, `Analyzed ${scripts.length} scripts in ${label}: ${summaries.join(", ")}${extra}`);
-    void vscode.window.showInformationMessage(`Analyzed ${scripts.length} scripts in ${label}${summaries.length > 0 ? `: ${summaries.join(", ")}` : ""}${extra}.`);
+    const parts: string[] = [];
+    if (summaries.length > 0) parts.push(summaries.join(", "));
+    if (libCount > 0) parts.push(`${libCount} libraries indexed`);
+    if (tableCount > 0) parts.push(`${tableCount} data tables mapped`);
+    const detail = parts.length > 0 ? `: ${parts.join(", ")}` : "";
+    log(output, `Analyzed ${scripts.length} scripts in ${label}${detail}`);
+    void vscode.window.showInformationMessage(`Analyzed ${scripts.length} scripts in ${label}${detail}.`);
   } catch (error) {
     log(output, `Analyze code for ${label} failed`, error);
     void vscode.window.showErrorMessage(`Analyze code failed: ${error instanceof Error ? error.message : String(error)}`);

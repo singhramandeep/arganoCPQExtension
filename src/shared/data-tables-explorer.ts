@@ -2,6 +2,8 @@
 
 import { parseDataTablesJson } from "./data-tables.ts";
 import type { DataTablesFile, ParsedDataTable } from "./data-tables.ts";
+import { computeMissingIndexes, lookupDataTableUsage } from "./data-table-usage.ts";
+import type { DataTableScriptUsage, DataTableUsageFile, MissingIndexFinding } from "./data-table-usage.ts";
 
 export type DataTablesMetadataStatus =
   | { status: "missing" }
@@ -19,6 +21,7 @@ export interface DataTableDetailColumnRow {
   description: string;
   key: boolean;
   indexed: boolean;
+  missingIndex: boolean;
 }
 
 export interface DataTableDetailViewModel {
@@ -32,6 +35,10 @@ export interface DataTableDetailViewModel {
   dateCreated: string | null;
   folder: string | null;
   columns: DataTableDetailColumnRow[];
+  usageStatus: "not-analyzed" | "ok";
+  analyzedAt: string | null;
+  usedInScripts: DataTableScriptUsage[];
+  missingIndexes: MissingIndexFinding[];
 }
 
 /** Classify on-disk metadata text: valid file, corrupt/unreadable, or absent (pass null when the file is missing). */
@@ -56,8 +63,14 @@ function deployLabel(table: ParsedDataTable): DataTableDetailViewModel["deployLa
   return "";
 }
 
-/** Flattens a ParsedDataTable into the fields the detail webview renders. */
-export function dataTableDetailViewModel(table: ParsedDataTable): DataTableDetailViewModel {
+/** Flattens a ParsedDataTable (and optional usage report) into the fields the detail webview renders. */
+export function dataTableDetailViewModel(
+  table: ParsedDataTable,
+  usageFile: DataTableUsageFile | null = null,
+): DataTableDetailViewModel {
+  const entry = lookupDataTableUsage(usageFile, table.name);
+  const missingIndexes = computeMissingIndexes(table, entry);
+  const missingSet = new Set(missingIndexes.map((m) => m.column.toLowerCase()));
   return {
     name: table.name,
     description: table.description,
@@ -74,6 +87,11 @@ export function dataTableDetailViewModel(table: ParsedDataTable): DataTableDetai
       description: c.description,
       key: c.key,
       indexed: c.index,
+      missingIndex: missingSet.has(c.name.toLowerCase()),
     })),
+    usageStatus: usageFile === null ? "not-analyzed" : "ok",
+    analyzedAt: usageFile?.analyzedAt ?? null,
+    usedInScripts: entry?.scripts ?? [],
+    missingIndexes,
   };
 }
