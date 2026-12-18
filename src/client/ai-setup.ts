@@ -79,7 +79,7 @@ function registerVsCodeTools(context: vscode.ExtensionContext, resourcesPath: st
       lm.registerTool("argano_bml_get_settings", {
         invoke: async () => {
           const cfg = vscode.workspace.getConfiguration("argano.bml");
-          return textResult(aiSettingsReport(cfg.get("ai.maxValidateRetries", 3), cfg.get("ai.includePromptComment", true)));
+          return textResult(aiSettingsReport(cfg.get("ai.maxValidateRetries", 3), cfg.get("ai.includePromptComment", true), cfg.get("authorName", "")));
         },
       }),
     );
@@ -107,13 +107,14 @@ export function knowledgeToolHandlers(resourcesPath: string): Record<string, (in
     },
     argano_bml_get_settings: async () => {
       const cfg = vscode.workspace.getConfiguration("argano.bml");
-      return aiSettingsReport(cfg.get("ai.maxValidateRetries", 3), cfg.get("ai.includePromptComment", true));
+      return aiSettingsReport(cfg.get("ai.maxValidateRetries", 3), cfg.get("ai.includePromptComment", true), cfg.get("authorName", ""));
     },
   };
 }
 
 const PROMPT_SETTING = "argano.bml.ai.includePromptComment";
 const RETRIES_SETTING = "argano.bml.ai.maxValidateRetries";
+const AUTHOR_SETTING = "argano.bml.authorName";
 
 function syncIdeRules(context: vscode.ExtensionContext, resourcesPath: string, ide: "cursor" | "antigravity", output: vscode.OutputChannel): boolean {
   try {
@@ -122,7 +123,8 @@ function syncIdeRules(context: vscode.ExtensionContext, resourcesPath: string, i
     const cfg = vscode.workspace.getConfiguration("argano.bml");
     const includePrompt = cfg.get<boolean>("ai.includePromptComment", true);
     const maxValidateRetries = cfg.get<number>("ai.maxValidateRetries", 3);
-    const rules = composeAiRules(baseRules, promptRules, includePrompt, maxValidateRetries);
+    const authorName = cfg.get<string>("authorName", "");
+    const rules = composeAiRules(baseRules, promptRules, includePrompt, maxValidateRetries, false, authorName);
     if (ide === "cursor") {
       return syncUserFile(join(homedir(), ".cursor", "skills", "argano-bml", "SKILL.md"), buildCursorSkill(context.extensionPath, rules), output);
     }
@@ -160,7 +162,7 @@ export function registerAiKnowledge(context: vscode.ExtensionContext, output: vs
   syncIdeRules(context, resourcesPath, ide, output);
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration(PROMPT_SETTING) || e.affectsConfiguration(RETRIES_SETTING)) {
+      if (e.affectsConfiguration(PROMPT_SETTING) || e.affectsConfiguration(RETRIES_SETTING) || e.affectsConfiguration(AUTHOR_SETTING)) {
         syncIdeRules(context, resourcesPath, ide, output);
       }
     }),

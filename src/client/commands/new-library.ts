@@ -104,8 +104,10 @@ export async function newLibrary(service: EnvironmentService, output: vscode.Out
       void vscode.window.showErrorMessage(`${varName} already exists in this environment.`);
       return;
     }
+    const authorName = vscode.workspace.getConfiguration("argano.bml").get<string>("authorName", "").trim();
+    const codeText = authorName !== "" ? `/*\n * Author: ${authorName.replace(/\*\//g, "* /")}\n */\n\n${files.codeText}` : files.codeText;
     await writeTextFile(files.metaPath, files.metaText);
-    await writeTextFile(files.codePath, files.codeText);
+    await writeTextFile(files.codePath, codeText);
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(files.codePath)));
   } catch (error) {
     log(output, `Could not create library ${varName}`, error);

@@ -12,6 +12,7 @@ export interface EnvironmentsPageInput {
   passwordsSet: ReadonlySet<string>;
   /** Optional per-environment setup progress (`customer/environment`) for progressive Step 1–6 unlocking. */
   envProgress?: ReadonlyMap<string, EnvironmentSetupProgress>;
+  authorName?: string;
   nonce: string;
   cspSource: string;
 }
@@ -110,6 +111,11 @@ function readProcesses(block) {
 document.addEventListener('click', (e) => {
   const action = e.target.dataset && e.target.dataset.action;
   if (!action) return;
+  if (action === 'saveAuthor') {
+    const input = document.getElementById('author-name');
+    vscode.postMessage({ type: 'saveAuthor', name: input ? input.value : '' });
+    return;
+  }
   if (action === 'addProcess') {
     const block = e.target.closest('.env');
     const container = block && block.querySelector('[data-processes]');
@@ -160,8 +166,12 @@ document.addEventListener('click', (e) => {
 `;
 
 export function environmentsHtml(input: EnvironmentsPageInput): string {
+  const author = escapeHtml(input.authorName ?? "");
   const body = `<h1>Customer environments</h1>
 <p class="hint">URLs, user names and commerce processes are saved in your user settings (argano.bml.customers). Passwords are kept in the operating system's secure storage and are never written to settings or files.</p>
+<div class="card"><h2>Author name</h2>
+<p class="hint">Copied into the header comment of generated BML scripts and printed on Data Tables reports (saved in user setting <code>argano.bml.authorName</code>).</p>
+<div class="row"><input id="author-name" placeholder="Your name" value="${author}"><button type="button" data-action="saveAuthor">Save author</button></div></div>
 ${input.customers.map((c) => customerBlock(c, input.passwordsSet, input.envProgress)).join("")}
 <h2>Add customer</h2>
 <div class="row"><input id="new-customer" placeholder="Customer name"><button type="button" data-action="addCustomer">Add customer</button></div>`;

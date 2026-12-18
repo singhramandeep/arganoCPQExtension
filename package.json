@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.62",
+  "version": "0.1.63",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -367,6 +367,12 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.generateDataTablesReport",
+        "title": "Generate Data Tables Report",
+        "category": "BML",
+        "icon": "$(report)"
+      },
+      {
         "command": "argano.bml.openTopic",
         "title": "Open BML Topic",
         "category": "BML"
@@ -567,6 +573,11 @@
         {
           "command": "argano.bml.toggleAttributesSort",
           "when": "view == argano.bml.explorer && viewItem == commerceAttributesGroup",
+          "group": "inline"
+        },
+        {
+          "command": "argano.bml.generateDataTablesReport",
+          "when": "view == argano.bml.explorer && viewItem == dataTablesGroup",
           "group": "inline"
         }
       ],
@@ -962,6 +973,12 @@
           "type": "boolean",
           "default": true,
           "description": "Quietly validate a .bml file on its non-prod CPQ environment after you save it in the editor (requires a stored password). Unchanged files, prod environments and files outside a known environment are skipped; downloads and git operations never trigger it."
+        },
+        "argano.bml.authorName": {
+          "type": "string",
+          "scope": "application",
+          "default": "",
+          "description": "Author name copied into header comments of generated BML scripts and printed on Data Tables reports."
         }
       }
     }

@@ -14,7 +14,7 @@ import type { EnvironmentAction } from "../environment-actions.ts";
 import { environmentsHtml } from "../webviews/environments-html.ts";
 
 interface Message {
-  type: "saveEnvironment" | "deleteEnvironment" | "addCustomer" | "deleteCustomer" | "createFolder" | EnvironmentAction;
+  type: "saveAuthor" | "saveEnvironment" | "deleteEnvironment" | "addCustomer" | "deleteCustomer" | "createFolder" | EnvironmentAction;
   customer?: string;
   name?: string;
   environment?: Partial<Environment>;
@@ -84,10 +84,12 @@ class EnvironmentsPanel {
 
   async render(): Promise<void> {
     const customers = this.service.customers();
+    const authorName = vscode.workspace.getConfiguration("argano.bml").get<string>("authorName", "");
     this.panel.webview.html = environmentsHtml({
       customers,
       passwordsSet: await this.service.passwordKeys(),
       envProgress: this.computeProgress(customers),
+      authorName,
       nonce: randomBytes(16).toString("hex"),
       cspSource: this.panel.webview.cspSource,
     });
@@ -107,6 +109,12 @@ class EnvironmentsPanel {
     const customers = this.service.customers();
     const customer = customers.find((c) => c.name === message.customer);
     switch (message.type) {
+      case "saveAuthor": {
+        const next = (message.name ?? "").trim();
+        await vscode.workspace.getConfiguration("argano.bml").update("authorName", next, vscode.ConfigurationTarget.Global);
+        void vscode.window.showInformationMessage(next !== "" ? `Author name saved: ${next}` : "Author name cleared.");
+        return;
+      }
       case "addCustomer":
         return this.addCustomer(customers, message.name ?? "");
       case "deleteCustomer":

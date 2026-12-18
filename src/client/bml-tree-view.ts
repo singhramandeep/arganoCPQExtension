@@ -16,6 +16,8 @@ import {
   dataTablesExplorerChildren,
   dataTablesMetadataStatus,
 } from "../shared/data-tables-explorer.ts";
+import type { DataTableTreeSeverity } from "../shared/data-tables-explorer.ts";
+import { loadDataTableUsage } from "./data-table-usage-store.ts";
 import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
@@ -47,6 +49,7 @@ interface BmlTreeNode {
   envPath?: string;
   groupKind?: "util" | "commerce" | "dataTables" | "commerceAttributes";
   tableName?: string;
+  dataTableSeverity?: DataTableTreeSeverity;
   processVarName?: string;
   attributes?: ParsedAttribute[];
   menuItems?: ParsedMenuItem[];
@@ -203,12 +206,21 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
           : "folder-library";
       item.iconPath = new vscode.ThemeIcon(icon);
       if (node.groupKind === "commerceAttributes") item.contextValue = "commerceAttributesGroup";
+      else if (node.groupKind === "dataTables") item.contextValue = "dataTablesGroup";
     } else if (node.kind === "script" && node.path !== undefined) {
       item.iconPath = new vscode.ThemeIcon("file-code");
       item.resourceUri = vscode.Uri.file(node.path);
       item.command = { title: "Open BML Script", command: "vscode.open", arguments: [vscode.Uri.file(node.path)] };
     } else if (node.kind === "dataTable" && node.envPath !== undefined && node.customerName !== undefined && node.environmentName !== undefined && node.tableName !== undefined) {
-      item.iconPath = new vscode.ThemeIcon("symbol-ruler");
+      if (node.dataTableSeverity === "error") {
+        item.iconPath = new vscode.ThemeIcon("warning", new vscode.ThemeColor("errorForeground"));
+      } else if (node.dataTableSeverity === "warning") {
+        item.iconPath = new vscode.ThemeIcon("warning", new vscode.ThemeColor("list.warningForeground"));
+      } else if (node.dataTableSeverity === "muted") {
+        item.iconPath = new vscode.ThemeIcon("symbol-ruler", new vscode.ThemeColor("disabledForeground"));
+      } else {
+        item.iconPath = new vscode.ThemeIcon("symbol-ruler");
+      }
       const args: OpenDataTableArgs = {
         customer: node.customerName,
         environmentName: node.environmentName,
@@ -312,7 +324,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         }));
       }
       if (element.groupKind === "dataTables") {
-        const children = dataTablesExplorerChildren(loadDataTablesStatus(element.envPath, this.output));
+        const usage = loadDataTableUsage(element.envPath, this.output);
+        const children = dataTablesExplorerChildren(loadDataTablesStatus(element.envPath, this.output), usage);
         return children.map((child) => {
           if (child.kind === "not-fetched") {
             return {
@@ -338,6 +351,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
             kind: "dataTable" as const,
             label: child.name,
             tableName: child.name,
+            description: child.description,
+            tooltip: child.tooltip,
+            dataTableSeverity: child.severity,
             customerName: element.customerName,
             environmentName: element.environmentName,
             envPath: element.envPath,

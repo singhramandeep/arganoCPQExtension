@@ -33,9 +33,16 @@ const VS_CODE_TOOLS_LINE = /^- \*\*VS Code tools:\*\*[^\n]*\n/m;
 const VS_CODE_METADATA_NOTE = / In VS Code, call the `#bmlMetadata` tool[^\n]*?returns the exact paths\./;
 
 /** Text returned by the `argano_bml_get_settings` LM tool, so agents in VS Code use the user's limits (REVIEW.md B6). */
-export function aiSettingsReport(maxValidateRetries: unknown, includePromptComment: unknown): string {
+export function aiSettingsReport(
+  maxValidateRetries: unknown,
+  includePromptComment: unknown,
+  authorName: unknown = "",
+): string {
   const retries = Math.min(10, Math.max(1, Math.floor(typeof maxValidateRetries === "number" && Number.isFinite(maxValidateRetries) ? maxValidateRetries : 3)));
-  return JSON.stringify({ maxValidateRetries: retries, includePromptComment: includePromptComment !== false });
+  const author = typeof authorName === "string" ? authorName.trim() : "";
+  const payload: Record<string, unknown> = { maxValidateRetries: retries, includePromptComment: includePromptComment !== false };
+  if (author !== "") payload.authorName = author;
+  return JSON.stringify(payload);
 }
 
 export function composeAiRules(
@@ -44,6 +51,7 @@ export function composeAiRules(
   includePromptComment: boolean,
   maxValidateRetries = 3,
   keepToolNotes = false,
+  authorName = "",
 ): string {
   const retries = Math.max(1, Math.floor(Number.isFinite(maxValidateRetries) ? maxValidateRetries : 3));
   const counted = stripFrontmatter(baseRules).replace(/\*\*\d+\*\* validate-and-fix retries/, `**${retries}** validate-and-fix retries`);
@@ -54,8 +62,13 @@ export function composeAiRules(
     .replace(VS_CODE_SETTINGS_NOTE, "")
     .replace(VS_CODE_METADATA_NOTE, "")
     .replace(VS_CODE_TOOLS_LINE, "");
-  if (!includePromptComment) return base;
-  return `${base}\n\n${stripFrontmatter(promptRules)}`;
+  const author = authorName.trim();
+  const authorNote = author !== "" ? `\n\n## Author comment\nWhen creating or editing a \`.bml\` file, include \`* Author: ${author}\` inside the top header comment block.` : "";
+  if (!includePromptComment) return `${base}${authorNote}`;
+  const cleanPrompt = keepToolNotes
+    ? stripFrontmatter(promptRules)
+    : stripFrontmatter(promptRules).replace(/ If `authorName` is configured in `#bmlSettings`, also include `\* Author: <authorName>` at the top of that comment block\./, "");
+  return `${base}\n\n${cleanPrompt}${authorNote}`;
 }
 
 const ATTRIBUTE_LOOKUP_BANNER = [

@@ -7,7 +7,8 @@ import * as vscode from "vscode";
 import { parseDataTablesJson, withRowCount } from "../../shared/data-tables.ts";
 import { dataTableDetailViewModel, dataTablesMetadataStatus } from "../../shared/data-tables-explorer.ts";
 import { normalizePath } from "../../shared/pathing.ts";
-import { fetchDataTableRowCount } from "../cpq-api.ts";
+import { csvToXlsx } from "../../shared/xlsx-writer.ts";
+import { exportDataTableCsv, fetchDataTableRowCount } from "../cpq-api.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
@@ -75,10 +76,64 @@ interface DataTableWebviewMessage {
   line?: number;
 }
 
+async function exportTable(
+  service: EnvironmentService,
+  output: vscode.OutputChannel,
+  args: OpenDataTableArgs,
+  format: "csv" | "xlsx",
+): Promise<void> {
+  const selected = service.findEnvironment(args.customer, args.environmentName);
+  if (selected === null) {
+    void vscode.window.showErrorMessage("Environment is no longer configured.");
+    return;
+  }
+  const password = await resolvePassword(service, selected);
+  if (password === null) return;
+
+  const defaultUri = vscode.Uri.file(join(args.envPath, "exports", `${args.tableName}.${format}`));
+  const targetUri = await vscode.window.showSaveDialog({
+    defaultUri,
+    filters: format === "csv" ? { CSV: ["csv"] } : { Excel: ["xlsx"] },
+    saveLabel: format === "csv" ? "Save CSV" : "Save Excel",
+  });
+  if (targetUri === undefined) return;
+
+  try {
+    const csvText = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Exporting ${args.tableName}`, cancellable: true },
+      async (progress, token) => {
+        const controller = new AbortController();
+        token.onCancellationRequested(() => controller.abort());
+        return exportDataTableCsv(selected.environment, password, args.tableName, (m) => progress.report({ message: m }), controller.signal);
+      },
+    );
+
+    if (format === "xlsx") {
+      await vscode.workspace.fs.writeFile(targetUri, csvToXlsx(csvText, args.tableName));
+      void vscode.window.showInformationMessage(`Saved ${args.tableName} to ${targetUri.fsPath}`);
+    } else {
+      await vscode.workspace.fs.writeFile(targetUri, new TextEncoder().encode(csvText));
+      const action = await vscode.window.showInformationMessage(
+        `Saved ${args.tableName} CSV to ${targetUri.fsPath}`,
+        "Convert to Excel (.xlsx)",
+      );
+      if (action === "Convert to Excel (.xlsx)") {
+        const xlsxPath = targetUri.fsPath.replace(/\.csv$/i, "") + ".xlsx";
+        await vscode.workspace.fs.writeFile(vscode.Uri.file(xlsxPath), csvToXlsx(csvText, args.tableName));
+        void vscode.window.showInformationMessage(`Converted to Excel: ${xlsxPath}`);
+      }
+    }
+  } catch (error) {
+    log(output, `Export of ${args.tableName} failed`, error);
+    void vscode.window.showErrorMessage(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 export async function openDataTableCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
   args: OpenDataTableArgs,
+  onUsageRefreshed?: () => void,
 ): Promise<void> {
   const table = loadTable(args.envPath, args.tableName, output);
   if (table === null) {
@@ -114,10 +169,19 @@ export async function openDataTableCommand(
       try {
         const fresh = await scanAndSaveDataTableUsage(args.envPath, output, true);
         render(fresh);
+        onUsageRefreshed?.();
       } catch (error) {
         log(output, `Data table usage refresh failed for ${args.tableName}`, error);
         render();
       }
+      return;
+    }
+    if (message.type === "exportCsv") {
+      await exportTable(service, output, args, "csv");
+      return;
+    }
+    if (message.type === "exportXlsx") {
+      await exportTable(service, output, args, "xlsx");
       return;
     }
     if (message.type !== "refreshRowCount") return;

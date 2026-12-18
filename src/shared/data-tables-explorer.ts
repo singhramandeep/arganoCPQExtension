@@ -10,10 +10,18 @@ export type DataTablesMetadataStatus =
   | { status: "invalid" }
   | { status: "ok"; file: DataTablesFile };
 
+export type DataTableTreeSeverity = "error" | "warning" | "muted" | "none";
+
 export type DataTablesExplorerChild =
   | { kind: "not-fetched" }
   | { kind: "invalid" }
-  | { kind: "table"; name: string };
+  | {
+      kind: "table";
+      name: string;
+      severity?: DataTableTreeSeverity;
+      description?: string;
+      tooltip?: string;
+    };
 
 export interface DataTableDetailColumnRow {
   name: string;
@@ -48,13 +56,52 @@ export function dataTablesMetadataStatus(text: string | null): DataTablesMetadat
   return file === null ? { status: "invalid" } : { status: "ok", file };
 }
 
-/** Children under an Environment's Data Tables group: sentinel leaves, or sorted table leaves. */
-export function dataTablesExplorerChildren(input: DataTablesMetadataStatus): DataTablesExplorerChild[] {
+/** Children under an Environment's Data Tables group: sentinel leaves, or sorted table leaves with status flags. */
+export function dataTablesExplorerChildren(
+  input: DataTablesMetadataStatus,
+  usageFile: DataTableUsageFile | null = null,
+): DataTablesExplorerChild[] {
   if (input.status === "missing") return [{ kind: "not-fetched" }];
   if (input.status === "invalid") return [{ kind: "invalid" }];
   return [...input.file.tables]
-    .map((t) => ({ kind: "table" as const, name: t.name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((t) => {
+      const hasUndeployed = t.hasUndeployedChanges === true;
+      const usage = usageFile === null ? null : lookupDataTableUsage(usageFile, t.name);
+      const missing = usageFile === null ? [] : computeMissingIndexes(t, usage);
+      const unused = usageFile !== null && (usage === null || usage.scripts.length === 0);
+
+      const tags: string[] = [];
+      const tips: string[] = [t.name];
+      if (hasUndeployed) {
+        tags.push("undeployed");
+        tips.push("Has undeployed changes");
+      }
+      if (missing.length > 0) {
+        tags.push(`${missing.length} missing idx`);
+        tips.push(`Missing indexes: ${missing.map((m) => m.column).join(", ")}`);
+      }
+      if (unused) {
+        tags.push("unused");
+        tips.push("Not referenced by any BML script in this environment");
+      } else if (usage !== null && usage.scripts.length > 0) {
+        tips.push(`Used in ${usage.scripts.length} script${usage.scripts.length === 1 ? "" : "s"}`);
+      }
+
+      const severity: DataTableTreeSeverity = hasUndeployed
+        ? "error"
+        : missing.length > 0
+          ? "warning"
+          : unused
+            ? "muted"
+            : "none";
+
+      const child: DataTablesExplorerChild = { kind: "table", name: t.name };
+      if (severity !== "none") child.severity = severity;
+      if (tags.length > 0) child.description = tags.join(" · ");
+      if (tips.length > 1) child.tooltip = tips.join("\n");
+      return child;
+    });
 }
 
 function deployLabel(table: ParsedDataTable): DataTableDetailViewModel["deployLabel"] {

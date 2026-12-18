@@ -3,6 +3,21 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.63 (2026-12-18)
+
+- **Explorer Data Tables indicators & red undeployed flag**:
+  - Data Tables in the **Argano CPQ** Explorer tree are highlighted by severity: **red** for undeployed changes (`hasUndeployedChanges`), **amber** for missing indexes, and **muted** for tables unused in any BML script (with suffix tags like `undeployed · 2 missing idx` / `unused` and detailed tooltips).
+  - The Data Table detail tab highlights `Has undeployed changes` in **red** next to `State`.
+  - The Explorer tree auto-refreshes after **BML: Analyze Code**, **BML: Fetch Data Tables Metadata**, and the Data Table tab's **Refresh** button.
+- **Data Tables Report (`BML: Generate Data Tables Report`, `.md` + `.pdf`)**:
+  - Inline button on the **Data Tables** Explorer node and Command Palette command.
+  - Generates both `<customer>/<environment>/metadata/data-tables-report.md` (opened as Markdown preview) and `metadata/data-tables-report.pdf` (pure TypeScript, zero external dependencies, with an **Open PDF** button).
+  - Includes Date generated, Author name, Summary, prioritized **Missing Indexes** (multi-file/multi-BMQL tables at the top, with record counts, clickable BML links, and exact BMQL statements), **Unused Data Tables**, and **Undeployed Data Tables**, with an option to use cached row counts or fetch live counts from CPQ.
+- **Data Table Export (CSV & auto-widened Excel `.xlsx`)**:
+  - **Download CSV** and **Download Excel (.xlsx)** buttons on the Data Table detail tab using Oracle CPQ's async `/rest/v19/datatables/actions/export` task API, plus a post-CSV **Convert to Excel (.xlsx)** action with automatically widened columns (pure TypeScript, zero external dependencies).
+- **Author Name (`argano.bml.authorName`)**:
+  - New **Author name** field at the top of **Manage Customer Environments**, copied into header comments of generated `.bml` files (AI rules + `#bmlSettings` + **BML: New Library**) and printed on both Data Tables report formats.
+
 ## 0.1.62 (2026-12-18)
 
 - **Data Table detail tab — script usage, BMQL hover popovers, and missing indexes**:

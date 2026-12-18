@@ -1,6 +1,7 @@
 // Explicit, opt-in CPQ REST client. This is the only module in `src/` allowed to make network calls.
 
 import { isSecureCpqUrl } from "../shared/environments.ts";
+import { extractZip } from "../shared/zip.ts";
 
 export const MAX_PAGINATED_PAGES = 1_000;
 export const MAX_PAGINATED_ITEMS = 500_000;
@@ -272,6 +273,92 @@ export async function fetchDataTableRowCount(
   const count = parseDataTableRowCount(await getJson(url, headers, signal));
   if (count === null) throw new Error(`CPQ API response for ${url} did not include a numeric totalResults`);
   return count;
+}
+
+export function dataTableExportUrl(baseUrl: string): string {
+  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/datatables/actions/export`;
+}
+
+function taskStatusUrl(baseUrl: string, taskId: number): string {
+  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/tasks/${taskId}`;
+}
+
+function taskFilesUrl(baseUrl: string, taskId: number): string {
+  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/tasks/${taskId}/files`;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new Error("Export cancelled")); return; }
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("Export cancelled")); }, { once: true });
+  });
+}
+
+/** Exports one CPQ data table via POST /rest/v19/datatables/actions/export, polls the task, downloads the ZIP, and extracts the CSV text. */
+export async function exportDataTableCsv(
+  env: { url: string; username: string },
+  password: string,
+  tableName: string,
+  onProgress?: (msg: string) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const auth = basicAuthHeader(env.username, password);
+  const jsonHeaders = { Authorization: auth, Accept: "application/json", "Content-Type": "application/json" };
+
+  onProgress?.(`Starting export for ${tableName}...`);
+  const startResp = await cpqRequest(
+    dataTableExportUrl(env.url),
+    { method: "POST", headers: jsonHeaders, body: JSON.stringify({ selections: [tableName] }), signal },
+    JSON_TIMEOUT_MS,
+    async (response) => {
+      if (!response.ok) {
+        const detail = new TextDecoder().decode(await readBoundedBytes(response, 64 * 1024).catch(() => new Uint8Array()));
+        throw new Error(`CPQ export API returned HTTP ${response.status} ${response.statusText}${detail ? `: ${detail.slice(0, 300)}` : ""}`);
+      }
+      return JSON.parse(new TextDecoder().decode(await readBoundedBytes(response, MAX_JSON_RESPONSE_BYTES))) as { taskId?: number };
+    },
+  );
+  if (typeof startResp.taskId !== "number") throw new Error("CPQ export API did not return a numeric taskId");
+  const taskId = startResp.taskId;
+
+  const deadline = Date.now() + ZIP_TIMEOUT_MS;
+  let completed = false;
+  while (Date.now() < deadline) {
+    await sleep(1500, signal);
+    const task = (await getJson(taskStatusUrl(env.url, taskId), { Authorization: auth, Accept: "application/json" }, signal)) as { status?: string; result?: string };
+    const status = (task.status ?? "").toLowerCase();
+    onProgress?.(`Export task #${taskId}: ${task.status ?? "Running"}...`);
+    if (status === "completed") { completed = true; break; }
+    if (status === "failed" || status === "aborted" || status === "cancelled" || status === "error") {
+      throw new Error(`CPQ export task #${taskId} ${task.status}${task.result ? `: ${task.result}` : ""}`);
+    }
+  }
+  if (!completed) throw new Error(`CPQ export task #${taskId} did not complete within ${Math.round(ZIP_TIMEOUT_MS / 1000)} seconds`);
+
+  const filesResp = (await getJson(taskFilesUrl(env.url, taskId), { Authorization: auth, Accept: "application/json" }, signal)) as {
+    items?: { name?: string; links?: { rel?: string; href?: string }[] }[];
+  };
+  const firstFile = filesResp.items?.[0];
+  const fileHref = firstFile?.links?.find((l) => l.href)?.href
+    ?? (firstFile?.name ? `${taskFilesUrl(env.url, taskId)}/${encodeURIComponent(firstFile.name)}` : undefined);
+  if (!fileHref) throw new Error(`Export task #${taskId} completed without downloadable files`);
+
+  onProgress?.(`Downloading exported archive for ${tableName}...`);
+  const zipBytes = await cpqRequest(
+    fileHref,
+    { method: "GET", headers: { Authorization: auth, Accept: "application/zip, application/octet-stream" }, signal },
+    ZIP_TIMEOUT_MS,
+    async (response) => {
+      if (!response.ok) throw new Error(`Downloading export file failed: HTTP ${response.status} ${response.statusText}`);
+      return readBoundedBytes(response);
+    },
+  );
+
+  const entries = extractZip(zipBytes);
+  const csvEntry = entries.find((e) => e.path.toLowerCase().endsWith(".csv"));
+  if (csvEntry === undefined) throw new Error(`Export archive for ${tableName} did not contain a .csv file`);
+  return new TextDecoder("utf-8").decode(csvEntry.data);
 }
 
 /** Posts a zip of BML/meta files to an adminMeta action and returns the zip of log files the server sends back. */

@@ -61,6 +61,8 @@ const vscode = acquireVsCodeApi();
 const countEl = document.getElementById('row-count');
 const errEl = document.getElementById('row-count-error');
 const btn = document.getElementById('refresh-rows');
+const exportCsvBtn = document.getElementById('export-csv');
+const exportXlsxBtn = document.getElementById('export-xlsx');
 const refreshUsageBtn = document.getElementById('refresh-usage');
 const popover = document.getElementById('sql-popover');
 
@@ -73,6 +75,16 @@ btn.addEventListener('click', () => {
   setBusy(true);
   vscode.postMessage({ type: 'refreshRowCount' });
 });
+if (exportCsvBtn) {
+  exportCsvBtn.addEventListener('click', () => {
+    vscode.postMessage({ type: 'exportCsv' });
+  });
+}
+if (exportXlsxBtn) {
+  exportXlsxBtn.addEventListener('click', () => {
+    vscode.postMessage({ type: 'exportXlsx' });
+  });
+}
 if (refreshUsageBtn) {
   refreshUsageBtn.addEventListener('click', () => {
     refreshUsageBtn.disabled = true;
@@ -136,6 +148,8 @@ const STYLE_EXTRA = `
 .missing-callout ul { margin: 0; padding-left: 18px; }
 .missing-callout li { margin: 2px 0; font-size: 0.92em; }
 .missing-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; font-size: 0.8em; font-weight: 600; border-radius: 3px; color: var(--vscode-editorWarning-foreground); border: 1px solid var(--vscode-editorWarning-foreground); }
+.undeployed-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; font-size: 0.85em; font-weight: 600; border-radius: 3px; color: var(--vscode-errorForeground); border: 1px solid var(--vscode-errorForeground); }
+.export-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .grid { border-collapse: collapse; width: 100%; }
 .grid th, .grid td { border: 1px solid var(--vscode-panel-border); padding: 4px 8px; text-align: left; }
 .grid th { background: var(--vscode-editor-inactiveSelectionBackground); }
@@ -150,7 +164,9 @@ const STYLE_EXTRA = `
 
 export function dataTableHtml(input: DataTableHtmlInput): string {
   const { model } = input;
-  const stateText = model.deployLabel !== "" ? `${model.state} (${model.deployLabel})` : model.state;
+  const stateHtml = model.deployLabel === "Has undeployed changes"
+    ? `${escapeHtml(model.state)} <span class="undeployed-badge">Has undeployed changes</span>`
+    : escapeHtml(model.deployLabel !== "" ? `${model.state} (${model.deployLabel})` : model.state);
   const columnRows = model.columns
     .map((c) => {
       const idxCell = c.missingIndex
@@ -170,7 +186,7 @@ export function dataTableHtml(input: DataTableHtmlInput): string {
 ${model.description !== "" ? `<p>${escapeHtml(model.description)}</p>` : ""}
 <div class="header-grid">
 <table class="meta">
-${metaRow("State", stateText)}
+<tr><th>State</th><td>${stateHtml}</td></tr>
 ${metaRow("Columns", String(model.columnCount))}
 ${metaRow("Deployed", model.deployedDate)}
 ${metaRow("Last modified", model.dateModified)}
@@ -179,6 +195,10 @@ ${metaRow("Folder", model.folder)}
 <tr><th>Row count</th><td><span id="row-count">…</span>
 <button type="button" class="secondary" id="refresh-rows">Refresh row count</button>
 <span id="row-count-error" class="error"></span></td></tr>
+<tr><th>Export</th><td><div class="export-actions">
+<button type="button" class="secondary" id="export-csv">Download CSV</button>
+<button type="button" class="secondary" id="export-xlsx">Download Excel (.xlsx)</button>
+</div></td></tr>
 </table>
 <div class="usage-panel">${renderUsagePanel(model)}</div>
 </div>

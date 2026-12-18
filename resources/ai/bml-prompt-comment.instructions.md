@@ -8,7 +8,7 @@ applyTo: "**/*.bml"
 
 Whenever you create a new `.bml` file or edit an existing `.bml` file:
 
-- Record the user's **exact verbatim prompt** inside the top header comment block (`/* ... */`) under a `Prompt History:` section with a timestamp (`YYYY-MM-DD HH:MM`).
+- Record the user's **exact verbatim prompt** inside the top header comment block (`/* ... */`) under a `Prompt History:` section with a timestamp (`YYYY-MM-DD HH:MM`). If `authorName` is configured in `#bmlSettings`, also include `* Author: <authorName>` at the top of that comment block.
 - If the file already has an Oracle CPQ auto-generated header comment at the very top, leave that auto-generated header intact and place or update the `Prompt History:` block immediately below it.
 - On follow-up edits to the same `.bml` file, **keep all previous prompts** and append the new prompt with its timestamp:
   ```bml

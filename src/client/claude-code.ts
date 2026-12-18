@@ -51,6 +51,7 @@ function writeClaudeFiles(context: vscode.ExtensionContext): string[] {
     cfg.get<boolean>("ai.includePromptComment", true),
     cfg.get<number>("ai.maxValidateRetries", 3),
     true,
+    cfg.get<string>("authorName", ""),
   );
   if (writeFileIfChanged(skillPath(), buildClaudeSkill(context.extensionPath, rules, refs))) changed.push("~/.claude/skills/argano-bml/SKILL.md");
 
@@ -141,7 +142,7 @@ export function registerClaudeCode(context: vscode.ExtensionContext, handlers: T
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (context.globalState.get<string>(STATE_KEY) === "done" && (e.affectsConfiguration("argano.bml.ai.includePromptComment") || e.affectsConfiguration("argano.bml.ai.maxValidateRetries") || e.affectsConfiguration("argano.bml.ai.claudeBlockCustomerCode"))) refresh();
+      if (context.globalState.get<string>(STATE_KEY) === "done" && (e.affectsConfiguration("argano.bml.ai.includePromptComment") || e.affectsConfiguration("argano.bml.ai.maxValidateRetries") || e.affectsConfiguration("argano.bml.ai.claudeBlockCustomerCode") || e.affectsConfiguration("argano.bml.authorName"))) refresh();
     }),
   );
 }
