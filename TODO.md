@@ -77,8 +77,43 @@ Not planned unless the product changes: a BML debugger, notebooks, or a source-c
 ----------------
 user should be able to right click on commerce libraries and bml utilities parent folder and he should see a new library in right click dropdown. 
 
-S2: run the BML unit tests (BMLT) from VS Code's Testing panel.
-S6: let the AI run Validate itself as a tool, so Copilot can validate and fix on its own.
-S3: run a Util function on the CPQ server with test inputs and see the result.
-S4: compare a script between two environments, for example DEV and TEST.
-S5: an @bml chat participant, like the one in the cpqVSCode extension.
+## Feature backlog
+
+From `CAPABILITIES.md` (VS Code features, A–E) and `REVIEW.md` section 3 (CPQ features, S). Status as of 0.1.67.
+
+Already done: A1 MCP server for Claude Code (0.1.57), A2 BML Developer agent (0.1.55), A5 metadata tools such as `#bmlAttribute` and `#bmlLibraries` (0.1.55), S1 fixes for B1 and B2 (0.1.48), S6 Validate as an AI tool (`#bmlValidate`, 0.1.55), S7 MCP server for other AI tools (Claude Code only; Cursor and Antigravity still use rule files), B1 workspace symbol search (Ctrl+T, 0.1.71).
+
+### VS Code framework features
+
+- **A1b. MCP server in VS Code's own registry** (`mcpServerDefinitionProviders`). Registers the same `argano-bml` server with VS Code, so Copilot, and any other agent that reads VS Code's MCP list, gets the tools that way. Today only Claude Code uses the MCP server.
+- **A3. Copilot skill** (`chatSkills`). Ships the BML rules as a skill that Copilot loads only when a task needs it, instead of attaching about 11 KB of rules to every `.bml` request. Requests get smaller, and replies come back faster.
+- **A4. Prompt files** (`chatPromptFiles`). Adds ready-made slash commands to the chat, such as `/bml-new-commerce-library`, `/bml-review` and `/bml-fix-validation`. Each one runs a fixed, tested prompt, so results are the same every time and nobody has to retype long instructions.
+- **A6 / S5. `@bml` chat participant.** A chat participant you call with `@bml`, with commands such as `/generate`, `/explain`, `/review` and `/fix-validation`. The extension controls the prompt and picks the right metadata itself, which works even when the user doesn't choose the BML Developer agent.
+- **B2. Refactor and "fix all" code actions.** Moves the existing commands (convert to string builder, add `print` statements and so on) into the light-bulb menu as refactors. Adds a "fix all" action that can run on save, such as replacing every `+` string concatenation in a loop.
+- **B3. Smaller editor features.** Highlights every use of the variable under the cursor, adds smart selection (expand selection to the enclosing block), and folds `if`/`for` blocks. Each one makes everyday editing faster.
+- **B4. Smart paste.** When you paste a JSON sample into a `.bml` file, it offers to turn it into BML (`jsonput` or `json()` code that builds the same structure). It could also paste a list of attribute names as a ready-made `bmql` select.
+- **C1. Quick diff against the last download or deploy.** Gutter marks show the lines changed since the file was last downloaded or deployed. You can see exactly what you're about to send to the server before you deploy.
+- **C2. Timeline view.** A per-file history of Validate, Save and Deploy. *Blocked:* the API is still a VS Code proposal, so an extension installed from a `.vsix` can't use it.
+- **D1. Testing panel (Test Explorer).** Each script shows as a test whose pass or fail comes from server Validate, so you can run one, a folder or all and see the results in one tree. BMLT unit tests (S2) plug into the same tree later.
+- **E1. Workspace Trust.** Blocks Download, Save and Deploy in a folder you haven't marked as trusted, so a cloned or unknown folder can't send code to a customer's environment. Editing and diagnostics still work in restricted mode.
+- **E2. Deep links** (URI handler). A link such as `vscode://argano.argano-oracle-cpq-bml/open?env=DEV&script=…` opens VS Code at that script. Useful in tickets, chat messages and documentation.
+- **E3. Accounts entry for CPQ environments** (authentication provider). Shows your CPQ environments under VS Code's Accounts menu, where you can sign in, sign out and see which ones have a saved password. Later it could support OAuth for CPQ in Fusion (S10).
+- **E4. Sidebar panel for environments.** A richer view in the Argano CPQ sidebar listing each environment with its last download, last deploy and validation status, plus one-click actions. It replaces several command-palette steps.
+
+### CPQ features
+
+- **S2. BMLT unit tests.** Downloads the `.bmlt` test files with the scripts, lists them in the Testing panel, and runs them through Oracle's Developer Toolkit test endpoint. Results appear as pass or fail per test, with the server's message on failure.
+- **S3. Run a Util function on the server.** A "Run…" link above a Util library asks for each parameter's value (the names come from its `-meta.json`) and calls Oracle's debug endpoint. Shows the return value and the log, so you can test a function without building a quote.
+- **S4. Compare with another environment.** Opens a side-by-side diff of a script against the same script in another environment folder (for example DEV against TEST), or against the version currently deployed on the server. It shows drift before you deploy.
+- **S8. Configuration attributes.** Fetches the product family, product line and model attributes (see "Configuration attributes" above). Configuration scripts then get the same hover, completion and undefined-attribute checks that commerce scripts have.
+- **S9. Validate and deploy a single Util function.** Uses Oracle's newer Util Library REST endpoints to validate or deploy one function, without sending the whole Developer Toolkit bundle. It's faster, and there's less risk of deploying something you didn't mean to.
+- **S10. CPQ running inside Oracle Fusion.** Oracle's 26B release brings the Developer Toolkit to CPQ in Fusion. This adds an environment type with Fusion's base path and sign-in, which is likely OAuth instead of a password.
+- **S11. "Ignore this warning" quick fix.** A light-bulb action that adds the `//bml-ignore <rule>` comment for you, plus a list of every ignored warning so they don't get forgotten. (Also listed under Diagnostics Suppression above.)
+- **S12. Rename across files.** Renames a script's `variableName` and updates every `util.` or `commerce.` call to it in the environment, using the references the language server already finds.
+- **S13. Faster diagnostics.** Switches to pull diagnostics, so VS Code asks for problems only in the files it shows, instead of the server rechecking every open file on each keystroke. Large environments stay responsive.
+- **S14. Release channel with update check.** Publishes each `.vsix` to one place (GitHub Releases first) and adds a "newer version available" notice inside VS Code. No more passing files around by hand. (See Distribution above.)
+- **S15. Same BML colours in every theme.** Adds default colours for the extension's semantic tokens (attributes, parameters, deprecated functions), so BML looks the same in every VS Code theme. (Also listed under Extension framework above.)
+
+## Diagnostics
+
+- Quick fix for the duplicate declaration warning (a variable created twice with `dict()`, `json()`, `jsonarray()` or `stringbuilder()` without being used in between): remove the unused first declaration or rename the second one. Deferred because it deletes code, so it needs its own design.
