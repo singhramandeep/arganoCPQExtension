@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.65",
+  "version": "0.1.69",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -86,7 +86,7 @@
         "toolReferenceName": "bmlSettings",
         "canBeReferencedInPrompt": true,
         "userDescription": "Read the Argano BML AI settings (validate-and-fix retry limit, prompt history comment).",
-        "modelDescription": "Returns the user's Argano BML AI settings as JSON: maxValidateRetries (the most validate-and-fix attempts allowed after generating or editing a .bml file) and includePromptComment. Call it before retrying a failed validation.",
+        "modelDescription": "Returns the user's Argano BML AI settings as JSON: maxValidateRetries (the most validate-and-fix attempts allowed after generating or editing a .bml file), includePromptComment, authorName when set, and inlineCommentEveryLines (write about one comment line per this many lines of code; 0 means no inline comments). Call it before retrying a failed validation and when you write or edit a .bml script.",
         "inputSchema": {
           "type": "object",
           "properties": {}
@@ -958,6 +958,13 @@
           "minimum": 1,
           "maximum": 10,
           "description": "Maximum number of validate-and-fix retries AI assistants should attempt after generating or editing .bml files before stopping and asking the user to intervene."
+        },
+        "argano.bml.ai.inlineCommentEveryLines": {
+          "type": "integer",
+          "default": 7,
+          "minimum": 0,
+          "maximum": 50,
+          "markdownDescription": "How many inline comments AI assistants write in `.bml` code: about one comment line for every this many lines of code, each directly above a block. `0` turns inline comments off. Applies only to code the AI writes or changes; the header comment (prompt history, author) is separate, and a request in your prompt wins. Cursor and Antigravity get the number written into their rules file; Copilot and Claude Code read it with the settings tool."
         },
         "argano.bml.ai.librarySummaries": {
           "type": "string",

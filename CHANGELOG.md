@@ -3,6 +3,17 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.69 (2026-12-18)
+
+- **Setting for inline comments in AI-written code**: AI-generated `.bml` code had no comments. The new `argano.bml.ai.inlineCommentEveryLines` (default `7`, `0` turns them off, maximum `50`) tells Copilot, the BML Developer agent, Claude Code, Cursor and Antigravity to write about one comment line for every that many lines of code. Each comment is a short plain-English line directly above a block (a query, a loop, an `if`, a return string) saying what it does or why; blank lines, comment lines and lone braces are not counted, and a script shorter than the number gets none. It applies only to code the AI writes or changes and never touches your existing comments. The header comment (prompt history, author) keeps its own settings, and a request in your prompt wins. Changing the setting rewrites the Cursor/Antigravity rules and the Claude Code files.
+
+## 0.1.68 (2026-12-18)
+
+- **Data table export no longer sends your password to another host**: the export's download link comes from the CPQ server's reply. It is now followed only when it points at the same host as the environment URL; otherwise the export stops with a clear message.
+- **Data Tables Report errors are logged**: a failure while building or writing the report now shows an error message and writes the cause to Output > Argano BML. A damaged `metadata/data-table-usage.json` is also logged, with the hint to run **BML: Analyze Code**.
+- **Author name reaches plain Copilot chat**: with `argano.bml.ai.includePromptComment` off, the BML rules still tell Copilot to read `authorName` with `#bmlSettings` and write `* Author:` in the header comment.
+- Tests added for the data table export (start, poll, download, failed task, foreign host), the Explorer indicators (undeployed, missing index, unused) and the author name.
+
 ## 0.1.65 (2026-12-18)
 
 - **AI points to an existing library instead of creating a wrapper**: asked for a utility that already existed, the BML Developer agent created a new library whose only line called the existing one. The agent and the BML rules (so Cursor, Antigravity and Claude Code too) now say: when an existing library already does the job, create nothing, name the library with its exact signature and an example call, and never create a wrapper. If you asked for a script that uses it, the script is still written and calls the library. If the library almost fits, the AI asks you before changing it, because other scripts may call it.

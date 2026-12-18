@@ -10,6 +10,7 @@ import * as vscode from "vscode";
 import { METADATA_GLOB, metadataReport } from "../shared/metadata-locator.ts";
 import { aiSettingsReport, buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../shared/ai-knowledge.ts";
 import type { TopicFile } from "../shared/ai-knowledge.ts";
+import { normalizeInlineCommentEveryLines } from "../shared/inline-comments.ts";
 import { createCatalog } from "../shared/catalog.ts";
 import type { Catalog } from "../shared/catalog.ts";
 import { log } from "./files.ts";
@@ -49,6 +50,18 @@ export function composeRulesFromSettings(resourcesPath: string, keepToolNotes: b
     cfg.get<number>("ai.maxValidateRetries", 3),
     keepToolNotes,
     cfg.get<string>("authorName", ""),
+    normalizeInlineCommentEveryLines(cfg.get("ai.inlineCommentEveryLines")),
+  );
+}
+
+/** What the settings tool returns (VS Code and the MCP bridge): the user's AI settings as JSON. */
+function aiSettingsFromConfig(): string {
+  const cfg = vscode.workspace.getConfiguration("argano.bml");
+  return aiSettingsReport(
+    cfg.get("ai.maxValidateRetries", 3),
+    cfg.get("ai.includePromptComment", true),
+    cfg.get("authorName", ""),
+    cfg.get("ai.inlineCommentEveryLines"),
   );
 }
 
@@ -90,10 +103,7 @@ function registerVsCodeTools(context: vscode.ExtensionContext, resourcesPath: st
         },
       }),
       lm.registerTool("argano_bml_get_settings", {
-        invoke: async () => {
-          const cfg = vscode.workspace.getConfiguration("argano.bml");
-          return textResult(aiSettingsReport(cfg.get("ai.maxValidateRetries", 3), cfg.get("ai.includePromptComment", true), cfg.get("authorName", "")));
-        },
+        invoke: async () => textResult(aiSettingsFromConfig()),
       }),
       lm.registerTool("argano_bml_get_rules", {
         invoke: async () => textResult(composeRulesFromSettings(resourcesPath, true)),
@@ -121,10 +131,7 @@ export function knowledgeToolHandlers(resourcesPath: string): Record<string, (in
       const files = await vscode.workspace.findFiles(METADATA_GLOB, "**/node_modules/**", 2000);
       return metadataReport(files.map((uri) => uri.fsPath), typeof input.filePath === "string" ? input.filePath : undefined);
     },
-    argano_bml_get_settings: async () => {
-      const cfg = vscode.workspace.getConfiguration("argano.bml");
-      return aiSettingsReport(cfg.get("ai.maxValidateRetries", 3), cfg.get("ai.includePromptComment", true), cfg.get("authorName", ""));
-    },
+    argano_bml_get_settings: async () => aiSettingsFromConfig(),
     argano_bml_get_rules: async () => composeRulesFromSettings(resourcesPath, true),
   };
 }
@@ -132,6 +139,7 @@ export function knowledgeToolHandlers(resourcesPath: string): Record<string, (in
 const PROMPT_SETTING = "argano.bml.ai.includePromptComment";
 const RETRIES_SETTING = "argano.bml.ai.maxValidateRetries";
 const AUTHOR_SETTING = "argano.bml.authorName";
+const INLINE_COMMENT_SETTING = "argano.bml.ai.inlineCommentEveryLines";
 
 function syncIdeRules(context: vscode.ExtensionContext, resourcesPath: string, ide: "cursor" | "antigravity", output: vscode.OutputChannel): boolean {
   try {
@@ -173,7 +181,7 @@ export function registerAiKnowledge(context: vscode.ExtensionContext, output: vs
   syncIdeRules(context, resourcesPath, ide, output);
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration(PROMPT_SETTING) || e.affectsConfiguration(RETRIES_SETTING) || e.affectsConfiguration(AUTHOR_SETTING)) {
+      if (e.affectsConfiguration(PROMPT_SETTING) || e.affectsConfiguration(RETRIES_SETTING) || e.affectsConfiguration(AUTHOR_SETTING) || e.affectsConfiguration(INLINE_COMMENT_SETTING)) {
         syncIdeRules(context, resourcesPath, ide, output);
       }
     }),

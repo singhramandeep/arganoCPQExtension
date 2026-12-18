@@ -1,6 +1,7 @@
 // Pure helpers for bundled AI knowledge: IDE detection, user-level rule/skill generation, and offline doc lookup.
 
 import type { Catalog } from "./catalog.ts";
+import { DEFAULT_INLINE_COMMENT_EVERY_LINES, applyInlineCommentSetting, normalizeInlineCommentEveryLines } from "./inline-comments.ts";
 
 export type IdeKind = "vscode" | "cursor" | "antigravity" | "unknown";
 
@@ -38,10 +39,15 @@ export function aiSettingsReport(
   maxValidateRetries: unknown,
   includePromptComment: unknown,
   authorName: unknown = "",
+  inlineCommentEveryLines: unknown = DEFAULT_INLINE_COMMENT_EVERY_LINES,
 ): string {
   const retries = Math.min(10, Math.max(1, Math.floor(typeof maxValidateRetries === "number" && Number.isFinite(maxValidateRetries) ? maxValidateRetries : 3)));
   const author = typeof authorName === "string" ? authorName.trim() : "";
-  const payload: Record<string, unknown> = { maxValidateRetries: retries, includePromptComment: includePromptComment !== false };
+  const payload: Record<string, unknown> = {
+    maxValidateRetries: retries,
+    includePromptComment: includePromptComment !== false,
+    inlineCommentEveryLines: normalizeInlineCommentEveryLines(inlineCommentEveryLines),
+  };
   if (author !== "") payload.authorName = author;
   return JSON.stringify(payload);
 }
@@ -53,9 +59,14 @@ export function composeAiRules(
   maxValidateRetries = 3,
   keepToolNotes = false,
   authorName = "",
+  inlineCommentEveryLines = DEFAULT_INLINE_COMMENT_EVERY_LINES,
 ): string {
   const retries = Math.max(1, Math.floor(Number.isFinite(maxValidateRetries) ? maxValidateRetries : 3));
-  const counted = stripFrontmatter(baseRules).replace(/\*\*\d+\*\* validate-and-fix retries/, `**${retries}** validate-and-fix retries`);
+  const counted = applyInlineCommentSetting(
+    stripFrontmatter(baseRules).replace(/\*\*\d+\*\* validate-and-fix retries/, `**${retries}** validate-and-fix retries`),
+    normalizeInlineCommentEveryLines(inlineCommentEveryLines),
+    keepToolNotes,
+  );
   // Claude Code keeps the tool notes (rewritten to MCP names by claude-setup.ts); Cursor and Antigravity have no such tools.
   const base = keepToolNotes
     ? counted
