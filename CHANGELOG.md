@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.64 (2026-12-18)
+
+- **BML Developer agent no longer searches outside the workspace**: asked to create a new script, the agent globbed the home folder for `bml.instructions.md`. The rules attach only when a `.bml` file is in context, so a new script got only the file name. The agent now loads the rules with the new `#bmlRules` tool (`argano_bml_get_rules`, also on the Claude Code MCP server) as its first step and is told never to search for the extension's files. The Claude Code subagent keeps the rules built into its own file. The rules point to the bundled topic guides (`#bmlDocs`) instead of `resources/...` paths, and Cursor and Antigravity no longer see the VS Code-only `#bmlDocs`/`#bmlFunction` notes.
+
 ## 0.1.63 (2026-12-18)
 
 - **Explorer Data Tables indicators & red undeployed flag**:

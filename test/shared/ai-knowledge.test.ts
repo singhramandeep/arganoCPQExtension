@@ -169,7 +169,7 @@ test("instructions and integration topics forbid calling nonexistent util/commer
   const index = read("resources/ai/INDEX.md");
   const rules = read("resources/ai/bml.instructions.md");
   assert.match(rules, /never call a `util\.\*` or `commerce\.\*` library that does not exist/i);
-  assert.match(rules, /`resources\/topics\/\*\.md`.*illustrative examples, not built-in/i);
+  assert.match(rules, /bundled BML topic guides.*illustrative examples, not built-in/i);
   assert.match(index, /illustrative examples, not built-in/i);
 
   const specialTables = read("resources/topics/12-special-tables-integration-center-parts.md");

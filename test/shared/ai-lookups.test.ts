@@ -161,8 +161,18 @@ test("the agent never saves or deploys, and every tool it names in its steps is 
   for (const ref of new Set([...agent.matchAll(/`#(bml\w+)`/g)].map((m) => m[1]))) assert.match(agent, new RegExp(`/${ref}$`, "m"), ref);
 });
 
+test("the agent and its rules never send the model looking for the extension's own files", () => {
+  const agent = readFileSync(new URL("../../resources/ai/bml-developer.agent.md", import.meta.url), "utf8");
+  const rules = readFileSync(new URL("../../resources/ai/bml.instructions.md", import.meta.url), "utf8");
+  for (const [name, text] of [["agent", agent], ["rules", rules]]) {
+    assert.doesNotMatch(text, /`bml\.instructions\.md`|`resources\/(ai|topics)\//, `${name} names a bundled file the model cannot reach from the workspace`);
+  }
+  assert.match(agent, /1\. \*\*Load the BML rules\.\*\* Call `#bmlRules`/);
+  assert.ok(pkg.contributes.languageModelTools.some((t: { name: string; toolReferenceName: string }) => t.name === "argano_bml_get_rules" && t.toolReferenceName === "bmlRules"));
+});
+
 test("Cursor and Antigravity rules drop the VS Code tools bullet", () => {
   const rules = readFileSync(new URL("../../resources/ai/bml.instructions.md", import.meta.url), "utf8");
   assert.match(rules, /\*\*VS Code tools:\*\*/);
-  assert.doesNotMatch(composeAiRules(rules, "", false, 3), /VS Code tools|#bmlAttribute/);
+  assert.doesNotMatch(composeAiRules(rules, "", false, 3), /VS Code tools|#bmlAttribute|#bmlDocs|#bmlFunction/);
 });

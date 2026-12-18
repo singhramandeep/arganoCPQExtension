@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { composeAiRules } from "../shared/ai-knowledge.ts";
+import { composeRulesFromSettings } from "./ai-setup.ts";
 import { buildClaudeAgent, buildClaudeSkill, hasMcpServer, hookWrapper, mcpServerEntry, toolReferenceMap, upsertClaudeHook, upsertMcpServer } from "../shared/claude-setup.ts";
 import { writeFileIfChanged } from "./user-file.ts";
 import { startMcpBridge } from "./mcp-bridge.ts";
@@ -45,14 +45,7 @@ function writeClaudeFiles(context: vscode.ExtensionContext): string[] {
   }
 
   const cfg = vscode.workspace.getConfiguration("argano.bml");
-  const rules = composeAiRules(
-    readFileSync(context.asAbsolutePath(join("resources", "ai", "bml.instructions.md")), "utf8"),
-    readFileSync(context.asAbsolutePath(join("resources", "ai", "bml-prompt-comment.instructions.md")), "utf8"),
-    cfg.get<boolean>("ai.includePromptComment", true),
-    cfg.get<number>("ai.maxValidateRetries", 3),
-    true,
-    cfg.get<string>("authorName", ""),
-  );
+  const rules = composeRulesFromSettings(context.asAbsolutePath("resources"), true);
   if (writeFileIfChanged(skillPath(), buildClaudeSkill(context.extensionPath, rules, refs))) changed.push("~/.claude/skills/argano-bml/SKILL.md");
 
   const agent = readFileSync(context.asAbsolutePath(join("resources", "ai", "bml-developer.agent.md")), "utf8");

@@ -90,6 +90,13 @@ export function buildClaudeSkill(extensionPath: string, rulesMarkdown: string, r
 
 const CLAUDE_BUILTIN_TOOLS = ["Read", "Edit", "Write", "Grep", "Glob", "TodoWrite"];
 
+/** With the rules inside the subagent, its "load the rules" step points at them instead of the rules tool. */
+function useEmbeddedRules(body: string): string {
+  return body
+    .replace("They come from `#bmlRules`:", "They are in the BML rules section below:")
+    .replace("Call `#bmlRules` once and follow every rule it returns.", "Follow every rule in the BML rules section below.");
+}
+
 /**
  * The Copilot custom agent (resources/ai/bml-developer.agent.md) as a Claude Code subagent.
  * A Claude subagent sees only its own file (Copilot attaches the rules to .bml work by itself), so the rules go inside it.
@@ -107,7 +114,7 @@ export function buildClaudeAgent(agentMarkdown: string, refs: Map<string, string
     "",
     "<!-- Written by the Argano Oracle CPQ BML extension. It is rewritten on update. -->",
     "",
-    toClaudeWording(body, refs).trim(),
+    toClaudeWording(rulesMarkdown.trim() === "" ? body : useEmbeddedRules(body), refs).trim(),
     "",
     ...(rulesMarkdown.trim() === "" ? [] : ["# BML rules (follow all of them)", "", toClaudeWording(splitFrontmatter(rulesMarkdown).body, refs).trim(), ""]),
   ].join("\n");

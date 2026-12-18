@@ -31,6 +31,7 @@ const VS_CODE_SETTINGS_NOTE = / In VS Code, call the `#bmlSettings` tool[^\n]*?r
 /** The VS Code-only tools bullet; Cursor and Antigravity have none of these tools. */
 const VS_CODE_TOOLS_LINE = /^- \*\*VS Code tools:\*\*[^\n]*\n/m;
 const VS_CODE_METADATA_NOTE = / In VS Code, call the `#bmlMetadata` tool[^\n]*?returns the exact paths\./;
+const VS_CODE_LOOKUP_NOTES = / \(`#bml(Docs|Function)`\)/g;
 
 /** Text returned by the `argano_bml_get_settings` LM tool, so agents in VS Code use the user's limits (REVIEW.md B6). */
 export function aiSettingsReport(
@@ -61,6 +62,7 @@ export function composeAiRules(
     : counted
     .replace(VS_CODE_SETTINGS_NOTE, "")
     .replace(VS_CODE_METADATA_NOTE, "")
+    .replace(VS_CODE_LOOKUP_NOTES, "")
     .replace(VS_CODE_TOOLS_LINE, "");
   const author = authorName.trim();
   const authorNote = author !== "" ? `\n\n## Author comment\nWhen creating or editing a \`.bml\` file, include \`* Author: ${author}\` inside the top header comment block.` : "";

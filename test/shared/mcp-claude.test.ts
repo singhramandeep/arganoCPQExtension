@@ -94,6 +94,19 @@ test("the Claude skill and subagent built from the shipped files mention no Copi
   for (const t of ["Read", "Edit", "mcp__argano-bml__argano_bml_validate", "mcp__argano-bml__argano_bml_find_attribute"]) assert.ok(toolsLine.split(", ").includes(t), t);
   for (const name of toolsLine.split(", ").filter((t) => t.startsWith("mcp__"))) assert.ok(tools.some((t) => claudeToolName(t.name) === name), name);
   assert.doesNotMatch(agent, /#bml[A-Z]|argano\.argano-oracle-cpq-bml\//);
+  assert.doesNotMatch(skill + agent, /in VS Code\)/);
+});
+
+test("the Claude subagent carries the rules itself instead of loading them again with the rules tool", () => {
+  const agent = buildClaudeAgent(readFileSync("resources/ai/bml-developer.agent.md", "utf8"), refs, readFileSync("resources/ai/bml.instructions.md", "utf8"));
+  const steps = agent.slice(agent.indexOf("You are a BML developer"), agent.indexOf("# BML rules"));
+  assert.doesNotMatch(steps, /argano_bml_get_rules/);
+  assert.match(steps, /1\. \*\*Load the BML rules\.\*\* Follow every rule in the BML rules section below\./);
+});
+
+test("every contributed tool has a handler for the MCP bridge", () => {
+  const handlers = readFileSync("src/client/ai-setup.ts", "utf8") + readFileSync("src/client/ai-tools.ts", "utf8");
+  for (const t of tools) assert.match(handlers, new RegExp(`^\\s+${t.name}: (async|\\(input\\))`, "m"), `${t.name} has no MCP handler`);
 });
 
 test("no shipped AI text lets the agent read existing workspace code for patterns", () => {

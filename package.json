@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.63",
+  "version": "0.1.64",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -87,6 +87,18 @@
         "canBeReferencedInPrompt": true,
         "userDescription": "Read the Argano BML AI settings (validate-and-fix retry limit, prompt history comment).",
         "modelDescription": "Returns the user's Argano BML AI settings as JSON: maxValidateRetries (the most validate-and-fix attempts allowed after generating or editing a .bml file) and includePromptComment. Call it before retrying a failed validation.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "argano_bml_get_rules",
+        "displayName": "Get BML Rules",
+        "toolReferenceName": "bmlRules",
+        "canBeReferencedInPrompt": true,
+        "userDescription": "Return the Argano Oracle CPQ BML rules that every generated or edited script must follow.",
+        "modelDescription": "Returns the Argano Oracle CPQ BML rules (Markdown) with the user's current settings applied. Call it once before writing or editing any .bml script and follow every rule. The rules ship inside the extension: never search the file system for them.",
         "inputSchema": {
           "type": "object",
           "properties": {}

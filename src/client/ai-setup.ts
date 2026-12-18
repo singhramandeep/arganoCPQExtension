@@ -39,6 +39,19 @@ function loadCatalog(resourcesPath: string): Catalog {
   return createCatalog(raw, observed);
 }
 
+/** The bundled BML rules with the user's AI settings applied. Tool notes stay for IDEs that have the tools. */
+export function composeRulesFromSettings(resourcesPath: string, keepToolNotes: boolean): string {
+  const cfg = vscode.workspace.getConfiguration("argano.bml");
+  return composeAiRules(
+    readFileSync(join(resourcesPath, "ai", "bml.instructions.md"), "utf8"),
+    readFileSync(join(resourcesPath, "ai", "bml-prompt-comment.instructions.md"), "utf8"),
+    cfg.get<boolean>("ai.includePromptComment", true),
+    cfg.get<number>("ai.maxValidateRetries", 3),
+    keepToolNotes,
+    cfg.get<string>("authorName", ""),
+  );
+}
+
 interface LmToolApi {
   registerTool?: (
     name: string,
@@ -82,6 +95,9 @@ function registerVsCodeTools(context: vscode.ExtensionContext, resourcesPath: st
           return textResult(aiSettingsReport(cfg.get("ai.maxValidateRetries", 3), cfg.get("ai.includePromptComment", true), cfg.get("authorName", "")));
         },
       }),
+      lm.registerTool("argano_bml_get_rules", {
+        invoke: async () => textResult(composeRulesFromSettings(resourcesPath, true)),
+      }),
     );
   } catch (error) {
     log(output, "Could not register VS Code language model tools", error);
@@ -109,6 +125,7 @@ export function knowledgeToolHandlers(resourcesPath: string): Record<string, (in
       const cfg = vscode.workspace.getConfiguration("argano.bml");
       return aiSettingsReport(cfg.get("ai.maxValidateRetries", 3), cfg.get("ai.includePromptComment", true), cfg.get("authorName", ""));
     },
+    argano_bml_get_rules: async () => composeRulesFromSettings(resourcesPath, true),
   };
 }
 
@@ -118,13 +135,7 @@ const AUTHOR_SETTING = "argano.bml.authorName";
 
 function syncIdeRules(context: vscode.ExtensionContext, resourcesPath: string, ide: "cursor" | "antigravity", output: vscode.OutputChannel): boolean {
   try {
-    const baseRules = readFileSync(join(resourcesPath, "ai", "bml.instructions.md"), "utf8");
-    const promptRules = readFileSync(join(resourcesPath, "ai", "bml-prompt-comment.instructions.md"), "utf8");
-    const cfg = vscode.workspace.getConfiguration("argano.bml");
-    const includePrompt = cfg.get<boolean>("ai.includePromptComment", true);
-    const maxValidateRetries = cfg.get<number>("ai.maxValidateRetries", 3);
-    const authorName = cfg.get<string>("authorName", "");
-    const rules = composeAiRules(baseRules, promptRules, includePrompt, maxValidateRetries, false, authorName);
+    const rules = composeRulesFromSettings(resourcesPath, false);
     if (ide === "cursor") {
       return syncUserFile(join(homedir(), ".cursor", "skills", "argano-bml", "SKILL.md"), buildCursorSkill(context.extensionPath, rules), output);
     }
