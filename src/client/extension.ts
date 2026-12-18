@@ -5,6 +5,7 @@ import { LanguageClient, TransportKind } from "vscode-languageclient/node";
 import { knowledgeToolHandlers, registerAiKnowledge, syncAiRulesCommand } from "./ai-setup.ts";
 import { agentToolHandlers, registerAiTools } from "./ai-tools.ts";
 import { registerClaudeCode, setupClaudeCodeCommand } from "./claude-code.ts";
+import { registerOpenCreatedBml } from "./open-created-bml.ts";
 import { checkBmlAssociations } from "./association-check.ts";
 import { registerBmlTasks } from "./bml-tasks.ts";
 import { BmlTreeDataProvider } from "./bml-tree-view.ts";
@@ -77,6 +78,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerLanguageStatus(context, environments);
   registerAiKnowledge(context, output);
   registerAiTools(context, serverDeps);
+  registerOpenCreatedBml(context, output);
   registerClaudeCode(context, { ...knowledgeToolHandlers(context.asAbsolutePath("resources")), ...agentToolHandlers(serverDeps) }, output);
   registerMetadataEditor(context, output);
   registerMetadataPanel(context, output);

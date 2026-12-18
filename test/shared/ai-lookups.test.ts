@@ -171,6 +171,20 @@ test("the agent and its rules never send the model looking for the extension's o
   assert.ok(pkg.contributes.languageModelTools.some((t: { name: string; toolReferenceName: string }) => t.name === "argano_bml_get_rules" && t.toolReferenceName === "bmlRules"));
 });
 
+test("when an existing library already does the job, the agent and the rules say to point to it, not to create a wrapper", () => {
+  const agent = readFileSync(new URL("../../resources/ai/bml-developer.agent.md", import.meta.url), "utf8");
+  const rules = readFileSync(new URL("../../resources/ai/bml.instructions.md", import.meta.url), "utf8");
+  for (const [name, text] of [["agent", agent], ["rules", rules]]) {
+    assert.match(text, /never create a (new )?(library|script)[^\n]*wrapper/i, `${name} must forbid wrapper libraries`);
+    assert.match(text, /already (does|covers|exists)/i, `${name} must cover the already-exists case`);
+  }
+  assert.match(agent, /name the library[^\n]*signature/i);
+  for (const [name, text] of [["agent", agent], ["rules", rules]]) {
+    assert.match(text, /ask the user (first )?before (you )?chang(e|ing) (an existing|a shared) library/i, `${name} must ask before changing a shared library`);
+    assert.match(text, /still (write|create)[^\n]*(requested|asked)/i, `${name} must keep writing the requested script that calls the library`);
+  }
+});
+
 test("Cursor and Antigravity rules drop the VS Code tools bullet", () => {
   const rules = readFileSync(new URL("../../resources/ai/bml.instructions.md", import.meta.url), "utf8");
   assert.match(rules, /\*\*VS Code tools:\*\*/);

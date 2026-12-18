@@ -3,6 +3,11 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.65 (2026-12-18)
+
+- **AI points to an existing library instead of creating a wrapper**: asked for a utility that already existed, the BML Developer agent created a new library whose only line called the existing one. The agent and the BML rules (so Cursor, Antigravity and Claude Code too) now say: when an existing library already does the job, create nothing, name the library with its exact signature and an example call, and never create a wrapper. If you asked for a script that uses it, the script is still written and calls the library. If the library almost fits, the AI asks you before changing it, because other scripts may call it.
+- **New `.bml` scripts open automatically**: when VS Code creates a `.bml` file (for example an AI agent's file create, **New File** or a pasted file), it opens in the editor without taking focus from the chat box. `-meta.json` files stay closed, at most three files open per batch, and **Download Environment Code** does not open any.
+
 ## 0.1.64 (2026-12-18)
 
 - **BML Developer agent no longer searches outside the workspace**: asked to create a new script, the agent globbed the home folder for `bml.instructions.md`. The rules attach only when a `.bml` file is in context, so a new script got only the file name. The agent now loads the rules with the new `#bmlRules` tool (`argano_bml_get_rules`, also on the Claude Code MCP server) as its first step and is told never to search for the extension's files. The Claude Code subagent keeps the rules built into its own file. The rules point to the bundled topic guides (`#bmlDocs`) instead of `resources/...` paths, and Cursor and Antigravity no longer see the VS Code-only `#bmlDocs`/`#bmlFunction` notes.
