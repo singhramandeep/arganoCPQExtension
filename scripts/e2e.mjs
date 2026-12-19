@@ -25,6 +25,28 @@ function seedWorkspace() {
   write(`${lib}/caller/caller-meta.json`, meta("caller"));
   write(`${lib}/messy/messy.bml`, "x=1;y=2;\n");
   write(`${lib}/nometa/nometa.bml`, "return price * 2;\n");
+  write(
+    "acme/dev/metadata/oraclecpqo/attributes.json",
+    JSON.stringify({
+      processVarName: "oraclecpqo",
+      transactionVarName: "transaction",
+      transactionLineVarName: "transactionLine",
+      transaction: [{ variableName: "transactionNumber_t", label: "Tx Num", description: "", userDefault: null, type: "String", usageType: "Standard", dateModified: null }],
+      transactionLine: [{ variableName: "holdCode_l", label: "Hold", description: "", userDefault: null, type: "String", usageType: "Standard", dateModified: null }],
+    }),
+  );
+  write(
+    "acme/dev/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/autosuggest/autosuggest.bml",
+    [
+      'recd = bmql("Select TransactionVersion, VersionReason from VersionDetails");',
+      "for rec in recd {",
+      "  a = get(rec, );",
+      '  b = get(rec, "");',
+      "}",
+      'sbappend(retVal, "1");',
+      "return retVal;",
+    ].join("\n") + "\n",
+  );
 }
 
 try {

@@ -19,6 +19,8 @@ const CALL_PREFIX_CHARS = 1000;
 const GETTER_BEFORE = new RegExp(`(?<![\\w.])(?:${[...RECORD_GETTERS].join("|")})\\s*\\(\\s*([A-Za-z_]\\w*)\\s*,\\s*$`, "i");
 /** `sbappend(` with no parenthesis before a line document number and the string; a nested call stops the match. */
 const LINE_WRITE_BEFORE = /\bsbappend\s*\([^();]*?,\s*(?:[A-Za-z_][\w.]*\._document_number|(\d+))\s*,\s*$/i;
+/** Concatenation with a line document number right before `"~..."`, e.g. `l._document_number + "~"`. */
+const LINE_CONCAT_BEFORE = /(?:[A-Za-z_][\w.]*\._document_number|(?<![\w.])(\d+))\s*\+\s*$/i;
 const NUMBERED_TYPING = /(?:^|\|)(\d+)~[A-Za-z0-9_]*$/;
 const LINE_TYPING = /^~[A-Za-z0-9_]*$/;
 const TILDE_AFTER_NAME = /^[A-Za-z0-9_]*~/;
@@ -100,9 +102,9 @@ export function resultsetFieldCompletions(ctx: ScriptContext, offset: number): C
   }));
 }
 
-/** Whether the string is a line write: `sbappend(sb, <line document number>, "~...")`, not document 1. */
+/** Whether the string is a line write: `sbappend(sb, <line doc>, "~...")` or `<line doc> + "~..."`, not document 1. */
 function isLineWriteCall(before: string): boolean {
-  const match = LINE_WRITE_BEFORE.exec(before);
+  const match = LINE_WRITE_BEFORE.exec(before) ?? LINE_CONCAT_BEFORE.exec(before);
   if (match === null) return false;
   return match[1] === undefined || scopeOfDocumentNumber(Number(match[1])) === "line";
 }

@@ -3,6 +3,11 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.79 (2026-12-20)
+
+- **Fix autosuggest inside strings in VS Code**: enabled `"editor.quickSuggestions": { "other": "on", "comments": "off", "strings": "on" }` in `[bml]` `configurationDefaults` so typing inside `get(record, "...")`, return strings (`"1~..."`, `"~..."`), and `bmql("...")` pops up suggestions automatically (ordinary strings still return no suggestions).
+- **Line return strings with `+` concatenation**: `l._document_number + "~"` and `<n> + "~"` (for `n >= 2`) now also suggest Line attributes, matching `sbappend(..., l._document_number, "~")`.
+
 ## 0.1.78 (2026-12-20)
 
 - **Autocomplete inside string literals**:

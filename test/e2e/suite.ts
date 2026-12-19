@@ -119,4 +119,39 @@ export async function run(): Promise<void> {
     assert.equal(hit.containerName, "acme / dev");
     assert.equal(hit.location.uri.fsPath.toLowerCase(), caller.fsPath.toLowerCase());
   });
+
+  await check("autosuggest inside strings opens for BMQL get() and return-string attributes", async () => {
+    const file = vscode.Uri.file(join(root, "acme/dev/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/autosuggest/autosuggest.bml"));
+    const doc = await vscode.workspace.openTextDocument(file);
+    const editor = await vscode.window.showTextDocument(doc);
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    await wait(600);
+
+    // 1) Typing '"' in get(rec, ) opens SELECT column autosuggest
+    const p1 = new vscode.Position(2, "  a = get(rec, ".length);
+    editor.selection = new vscode.Selection(p1, p1);
+    await vscode.commands.executeCommand("type", { text: '"' });
+    await wait(500);
+    await vscode.commands.executeCommand("acceptSelectedSuggestion");
+    await wait(200);
+    assert.match(doc.lineAt(2).text, /get\(rec, "TransactionVersion"\)/);
+
+    // 2) Typing a letter inside get(rec, "") opens autosuggest (quickSuggestions.strings = "on")
+    const p2 = new vscode.Position(3, '  b = get(rec, "'.length);
+    editor.selection = new vscode.Selection(p2, p2);
+    await vscode.commands.executeCommand("type", { text: "V" });
+    await wait(500);
+    await vscode.commands.executeCommand("acceptSelectedSuggestion");
+    await wait(200);
+    assert.match(doc.lineAt(3).text, /get\(rec, "VersionReason"\)/);
+
+    // 3) Typing '~' after "1 opens Header attribute autosuggest and inserts name~
+    const p3 = new vscode.Position(5, 'sbappend(retVal, "1'.length);
+    editor.selection = new vscode.Selection(p3, p3);
+    await vscode.commands.executeCommand("type", { text: "~" });
+    await wait(500);
+    await vscode.commands.executeCommand("acceptSelectedSuggestion");
+    await wait(200);
+    assert.match(doc.lineAt(5).text, /"1~transactionNumber_t~"/);
+  });
 }

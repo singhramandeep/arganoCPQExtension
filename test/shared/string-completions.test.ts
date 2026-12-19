@@ -91,6 +91,25 @@ test("a header return string suggests only Header attributes after the 1~ prefix
   assert.deepEqual(labels, ["netPrice_t"]);
 });
 
+test("a line return string using + concatenation after l._document_number suggests Line attributes", () => {
+  const labels = labelsAt(`sbappend(retVal, l._document_number + "~${CURSOR}");`, COMMERCE_PATH, true);
+  assert.deepEqual(labels, ["requestedQuantity_l"]);
+});
+
+test("a retVal + l._document_number + tilde return string suggests Line attributes", () => {
+  const labels = labelsAt(`retVal = retVal + l._document_number + "~${CURSOR}";`, COMMERCE_PATH, true);
+  assert.deepEqual(labels, ["requestedQuantity_l"]);
+});
+
+test("a numeric line document number with + concatenation suggests Line attributes", () => {
+  const labels = labelsAt(`retVal = retVal + 2 + "~${CURSOR}";`, COMMERCE_PATH, true);
+  assert.deepEqual(labels, ["requestedQuantity_l"]);
+});
+
+test("a decimal number before + tilde does not suggest Line attributes", () => {
+  assert.deepEqual(labelsAt(`x = 1.2 + "~${CURSOR}";`, COMMERCE_PATH, true), []);
+});
+
 test("a line return string suggests only Line attributes after the line document number", () => {
   const labels = labelsAt(`sbappend(retVal, l._document_number, "~${CURSOR}");`, COMMERCE_PATH, true);
   assert.deepEqual(labels, ["requestedQuantity_l"]);
