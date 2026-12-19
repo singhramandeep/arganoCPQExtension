@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import {
   ALWAYS_TOPICS,
   MAX_EXTRA_TOPICS,
+  buildFindingsPrompt,
   buildFixPrompt,
   buildRepairPrompt,
   buildReviewPrompt,
+  buildRewritePrompt,
   estimateTokens,
   selectReviewTopics,
 } from "../../src/shared/script-review-prompt.ts";
@@ -105,4 +107,26 @@ test("estimateTokens is a cautious size guess so a too-large prompt is caught be
   assert.equal(estimateTokens(""), 0);
   assert.equal(estimateTokens("abcdefghi"), 3);
   assert.equal(estimateTokens("abcdefghij"), 4);
+});
+
+test("buildFindingsPrompt asks for findings only and omits rewrite rules", () => {
+  const prompt = buildFindingsPrompt(input);
+  assert.match(prompt, /"summary"/);
+  assert.match(prompt, /"negatives"/);
+  assert.match(prompt, /separate step handles the rewrite/i);
+  assert.doesNotMatch(prompt, /Rewrite rules:/);
+});
+
+test("buildRewritePrompt includes the Part 1 findings and asks for only the rewrite JSON", () => {
+  const prompt = buildRewritePrompt({
+    topics: input.topics,
+    code: input.code,
+    meta: input.meta,
+    negatives: [{ title: "Dead branch", severity: "medium", category: "unnecessary-code", impact: "Confuses readers", line: 1, fix: "Remove it" }],
+    inlineCommentEveryLines: 7,
+  });
+  assert.match(prompt, /Dead branch/);
+  assert.match(prompt, /"code"/);
+  assert.match(prompt, /"why"/);
+  assert.match(prompt, /Rewrite rules:/);
 });

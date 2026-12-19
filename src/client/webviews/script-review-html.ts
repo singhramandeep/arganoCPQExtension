@@ -6,12 +6,19 @@ import { CATEGORY_LABEL, SEVERITY_LABEL, applyDecision, describeSaving } from ".
 import type { ReviewFinding, SizeMetrics } from "../../shared/script-review.ts";
 import { escapeHtml, page } from "./html.ts";
 
+export type RewriteStatus =
+  | { state: "idle" }
+  | { state: "generating"; message: string }
+  | { state: "failed"; error: string }
+  | { state: "cancelled" };
+
 export interface ReviewPageInput {
   scriptName: string;
   entry: StoredReview;
   state: ReviewState;
   /** Why the review was not saved, or null when it was. */
   saveNote: string | null;
+  rewriteStatus?: RewriteStatus;
   nonce: string;
   cspSource: string;
   timeZone?: string;
@@ -71,9 +78,20 @@ function compileSection(entry: StoredReview): string {
   return lines.length === 0 ? "" : section("Compile check", `<div class="banner ${kind}">${bullets(lines)}</div>`);
 }
 
-function rewriteSections(entry: StoredReview, state: ReviewState): string {
+function pendingRewriteSection(status: RewriteStatus): string {
+  if (status.state === "generating") {
+    return section("Rewritten script", `${banner(status.message)}<p><button data-action="cancel-rewrite" class="secondary">Cancel rewrite</button></p>`);
+  }
+  if (status.state === "failed") {
+    return section("Rewritten script", `${banner(`Rewrite failed: ${status.error}`, "bad")}<p><button data-action="retry-rewrite">Retry rewrite</button></p>`);
+  }
+  const msg = status.state === "cancelled" ? "Rewrite cancelled." : "Rewrite has not been generated yet.";
+  return section("Rewritten script", `${banner(msg)}<p><button data-action="retry-rewrite">Generate rewrite</button></p>`);
+}
+
+function rewriteSections(entry: StoredReview, state: ReviewState, status: RewriteStatus): string {
   const rewrite = entry.review.rewrite;
-  if (rewrite === null) return `<p>No changes recommended.</p>`;
+  if (rewrite === null) return entry.review.negatives.length === 0 ? `<p>No changes recommended.</p>` : pendingRewriteSection(status);
   const decision = applyDecision(entry, state);
   const apply = `<button data-action="apply"${decision.allowed ? "" : ` disabled title="${escapeHtml(decision.reason ?? "")}"`}>Apply rewrite</button>`;
   return [
@@ -112,7 +130,7 @@ export function renderReviewPage(input: ReviewPageInput): string {
     section("Summary", bullets([entry.review.summary])),
     section("Positives", entry.review.positives.length > 0 ? bullets(entry.review.positives) : "<ul><li>None listed</li></ul>"),
     negatives(entry),
-    rewriteSections(entry, state),
+    rewriteSections(entry, state, input.rewriteStatus ?? { state: "idle" }),
     `<p><button data-action="copy" class="secondary">Copy as Markdown</button><button data-action="again" class="secondary">Review again</button></p>`,
   ].join("");
   return page({ title: `Script review: ${input.scriptName}`, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });

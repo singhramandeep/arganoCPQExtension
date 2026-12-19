@@ -37,7 +37,7 @@ export function applyDecision(entry: StoredReview, state: ReviewState): ApplyDec
 /** The question at the top of the model picker: what goes to the model, and how much. */
 export function reviewConsentText(scriptName: string, lines: number, chars: number, tokens: number): string {
   const size = `${lines} ${lines === 1 ? "line" : "lines"}, ${chars.toLocaleString("en-US")} characters, about ${tokens.toLocaleString("en-US")} tokens`;
-  return `Send ${scriptName} (${size}), its -meta.json and bundled BML guidance to an AI model for a Script review?`;
+  return `Send ${scriptName} (${size}), its -meta.json and bundled BML guidance to an AI model for a Script review (findings first, then rewrite)?`;
 }
 
 /** `80% smaller`, `50% larger` or `no change`. */
@@ -66,7 +66,7 @@ function negativeLines(entry: StoredReview): string[] {
 
 function rewriteSections(entry: StoredReview): string[] {
   const rewrite = entry.review.rewrite;
-  if (rewrite === null) return ["", "No changes recommended."];
+  if (rewrite === null) return ["", entry.review.negatives.length === 0 ? "No changes recommended." : "Rewrite not generated yet."];
   const checks = entry.checks;
   const local = checks === null ? [] : [...checks.errors.map((e) => `- Local syntax error: ${e}`), ...checks.warnings.map((w) => `- Local warning: ${w}`)];
   return [

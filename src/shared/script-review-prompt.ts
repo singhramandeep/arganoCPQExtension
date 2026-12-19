@@ -3,6 +3,7 @@
 // so editing the topic can never break the panel.
 
 import { REVIEW_CATEGORIES, REVIEW_SEVERITIES } from "./script-review.ts";
+import type { ReviewFinding } from "./script-review.ts";
 
 /** The bundled topic that holds the Review criteria. */
 export const CRITERIA_TOPIC = "36-script-review.md";
@@ -92,15 +93,16 @@ function replyFormat(): string {
   ].join("\n");
 }
 
-function rewriteRules(everyLines: number): string {
+function rewriteRules(everyLines: number, standalone = false): string {
+  const codeField = standalone ? '"code"' : '"rewrite.code"';
   return [
     "Rewrite rules:",
-    '- If there are no negatives, set "negatives" to [] and "rewrite" to null. Do not rewrite code that has nothing to fix.',
+    ...(standalone ? [] : ['- If there are no negatives, set "negatives" to [] and "rewrite" to null. Do not rewrite code that has nothing to fix.']),
     "- Change only what a negative covers. The rewrite must keep the same behaviour, the same parameters and the same return type.",
     "- Add no new `util.` or `commerce.` calls and no new attributes. If a fix would change behaviour, report it as a negative and leave the code as it is.",
     "- Keep the header comment (the first /* ... */ block) unchanged.",
     `- ${commentRule(everyLines)}`,
-    '- "rewrite.code" has no line numbers. It must compile on Oracle CPQ; follow the BML rules in the topics.',
+    `- ${codeField} has no line numbers. It must compile on Oracle CPQ; follow the BML rules in the topics.`,
   ].join("\n");
 }
 
@@ -111,6 +113,70 @@ function topicsSection(topics: readonly TopicText[]): string {
 function diagnosticsSection(diagnostics: ReviewPromptInput["diagnostics"]): string {
   if (diagnostics.length === 0) return "none reported";
   return diagnostics.map((d) => `- line ${d.line}: ${d.message}`).join("\n");
+}
+
+function findingsReplyFormat(): string {
+  return [
+    "Reply with only a JSON object and nothing else (no markdown fence, no prose), in this shape:",
+    "{",
+    '  "summary": "one sentence verdict",',
+    '  "positives": ["what is already good, one short bullet each"],',
+    `  "negatives": [{ "title": "short name", "severity": "${REVIEW_SEVERITIES.join(" | ")}", "category": "${REVIEW_CATEGORIES.join(" | ")}",`,
+    '                  "impact": "one sentence on what it costs", "line": 12, "fix": "what to change" }]',
+    "}",
+    '"line" is the 1-based line in the numbered code below, or null when the finding is about the whole script.',
+    "Do not include a rewritten script in this reply; a separate step handles the rewrite.",
+  ].join("\n");
+}
+
+function rewriteReplyFormat(): string {
+  return [
+    "Reply with only a JSON object and nothing else (no markdown fence, no prose), in this shape:",
+    "{",
+    '  "code": "the full rewritten script",',
+    '  "why": ["why each change is better, tied to a finding"],',
+    '  "readability": ["how it reads better"]',
+    "}",
+  ].join("\n");
+}
+
+/** Part 1 of a two-step Script review: findings only (summary, positives, negatives), no rewrite. */
+export function buildFindingsPrompt(input: ReviewPromptInput): string {
+  return [
+    "You review one Oracle CPQ BML script. Assume it already compiles and works; judge best practices, readability, ambiguity, unnecessary checks and maintainability.",
+    "## Review criteria\n" + input.criteria.trim(),
+    "## Reference topics\n" + topicsSection(input.topics),
+    "## Already reported by the editor (do not repeat these)\n" + diagnosticsSection(input.diagnostics),
+    "## Meta file\n" + (input.meta ?? "No meta file."),
+    "## Output\n" + findingsReplyFormat(),
+    "## Script (line numbers added for reference)\n" + numbered(input.code),
+  ].join("\n\n");
+}
+
+export interface RewritePromptInput {
+  topics: readonly TopicText[];
+  code: string;
+  meta: string | null;
+  negatives: readonly ReviewFinding[];
+  inlineCommentEveryLines: number;
+}
+
+function findingsSection(negatives: readonly ReviewFinding[]): string {
+  return negatives
+    .map((n, i) => `${i + 1}. [${n.severity}/${n.category}${n.line === null ? "" : `, line ${n.line}`}] ${n.title} — Impact: ${n.impact} — Fix: ${n.fix}`)
+    .join("\n");
+}
+
+/** Part 2 of a two-step Script review: generates only the rewrite addressing the Part 1 findings. */
+export function buildRewritePrompt(input: RewritePromptInput): string {
+  return [
+    "Rewrite this Oracle CPQ BML script to address only the review findings listed below.",
+    "## Review findings to address\n" + findingsSection(input.negatives),
+    "## Reference topics\n" + topicsSection(input.topics),
+    "## Meta file\n" + (input.meta ?? "No meta file."),
+    "## Output\n" + rewriteReplyFormat() + "\n\n" + rewriteRules(input.inlineCommentEveryLines, true),
+    "## Script (line numbers added for reference)\n" + numbered(input.code),
+  ].join("\n\n");
 }
 
 /** The full request for a Script review. */

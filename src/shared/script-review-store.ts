@@ -2,7 +2,7 @@
 // The file holds customer code, so AI assistants must never read it (claude-hook-policy.ts blocks it).
 
 import { createHash } from "node:crypto";
-import { parseReviewReply } from "./script-review.ts";
+import { parseFindingsReply, parseReviewReply } from "./script-review.ts";
 import type { ScriptReview, SizeMetrics } from "./script-review.ts";
 import type { RewriteCheck } from "./script-review-checks.ts";
 
@@ -85,7 +85,8 @@ function parseEntry(raw: unknown): StoredReview | null {
   if (!validCompile(raw.compile) || !validChecks(raw.checks)) return null;
   if (raw.rewriteHash !== null && typeof raw.rewriteHash !== "string") return null;
   if (raw.appliedAt !== null && typeof raw.appliedAt !== "string") return null;
-  const review = parseReviewReply(JSON.stringify(raw.review));
+  const hasRewrite = isObject(raw.review) && raw.review.rewrite != null;
+  const review = hasRewrite ? parseReviewReply(JSON.stringify(raw.review)) : parseFindingsReply(JSON.stringify(raw.review));
   return review.ok ? { ...(raw as unknown as StoredReview), review: review.review } : null;
 }
 

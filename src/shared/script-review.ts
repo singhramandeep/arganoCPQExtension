@@ -90,23 +90,44 @@ function bySeverity(negatives: ReviewFinding[]): ReviewFinding[] {
   return negatives.map((f, i) => ({ f, i })).sort((a, b) => rank(a.f) - rank(b.f) || a.i - b.i).map(({ f }) => f);
 }
 
-function buildReview(raw: unknown): ScriptReview {
+function buildReview(raw: unknown, allowMissingRewrite: boolean): ScriptReview {
   if (!isObject(raw)) throw new Error("The reply is not a JSON object.");
   if (!isText(raw.summary)) throw new Error('"summary" must be non-empty text.');
   if (!Array.isArray(raw.negatives)) throw new Error('"negatives" must be a list.');
   const negatives = bySeverity(raw.negatives.map(parseFinding));
+  const rewrite = allowMissingRewrite || negatives.length === 0 ? null : parseRewrite(raw.rewrite);
   return {
     summary: raw.summary,
     positives: textList(raw.positives ?? [], "positives"),
     negatives,
-    rewrite: negatives.length === 0 ? null : parseRewrite(raw.rewrite),
+    rewrite,
   };
 }
 
-/** Reads a model's reply. On failure the error says what to fix, so it can go back to the model. */
+/** Reads a model's combined review reply. On failure the error says what to fix, so it can go back to the model. */
 export function parseReviewReply(reply: string): ReviewParse {
   try {
-    return { ok: true, review: buildReview(extractJson(reply)) };
+    return { ok: true, review: buildReview(extractJson(reply), false) };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** Reads a Part 1 findings-only reply: summary, positives and negatives, with no rewrite yet. */
+export function parseFindingsReply(reply: string): ReviewParse {
+  try {
+    return { ok: true, review: { ...buildReview(extractJson(reply), true), rewrite: null } };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export type RewriteParse = { ok: true; rewrite: ReviewRewrite } | { ok: false; error: string };
+
+/** Reads a Part 2 rewrite reply: `{ code, why, readability }`. */
+export function parseRewriteReply(reply: string): RewriteParse {
+  try {
+    return { ok: true, rewrite: parseRewrite(extractJson(reply)) };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }

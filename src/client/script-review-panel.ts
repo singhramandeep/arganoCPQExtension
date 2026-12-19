@@ -12,6 +12,7 @@ import { log } from "./files.ts";
 import { locateReview, writeSavedReview } from "./script-review-store-io.ts";
 import type { ReviewLocation } from "./script-review-store-io.ts";
 import { renderReviewPage } from "./webviews/script-review-html.ts";
+import type { RewriteStatus } from "./webviews/script-review-html.ts";
 
 const DIFF_SCHEME = "argano-bml-review";
 const UNCHECKED_CONFIRM = "The CPQ server could not check this rewrite, and the same behaviour is not proven. Apply it anyway? You can undo it with Ctrl+Z.";
@@ -20,6 +21,7 @@ interface HeldReview {
   uri: vscode.Uri;
   entry: StoredReview;
   saveNote: string | null;
+  rewriteStatus: RewriteStatus;
   location: ReviewLocation | null;
   panel: vscode.WebviewPanel;
 }
@@ -42,26 +44,43 @@ class RewriteContent implements vscode.TextDocumentContentProvider {
   }
 }
 
+export interface ReviewPanelCallbacks {
+  reviewAgain: (uri: vscode.Uri) => void;
+  retryRewrite: (uri: vscode.Uri, entry: StoredReview) => void;
+  cancelRewrite: (uri: vscode.Uri) => void;
+}
+
 export class ReviewPanels implements vscode.Disposable {
   private readonly held = new Map<string, HeldReview>();
   private readonly content = new RewriteContent();
   private readonly registration: vscode.Disposable;
   private readonly output: vscode.OutputChannel;
-  private readonly reviewAgain: (uri: vscode.Uri) => void;
+  private readonly callbacks: ReviewPanelCallbacks;
 
-  constructor(output: vscode.OutputChannel, reviewAgain: (uri: vscode.Uri) => void) {
+  constructor(output: vscode.OutputChannel, callbacks: ReviewPanelCallbacks) {
     this.output = output;
-    this.reviewAgain = reviewAgain;
+    this.callbacks = callbacks;
     this.registration = vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, this.content);
   }
 
   /** Shows (or refreshes) the review of a script in the side panel. */
-  async show(uri: vscode.Uri, entry: StoredReview, saveNote: string | null): Promise<void> {
+  async show(uri: vscode.Uri, entry: StoredReview, saveNote: string | null, rewriteStatus: RewriteStatus = { state: "idle" }): Promise<void> {
     const existing = this.held.get(uri.fsPath);
-    const held = existing ?? this.open(uri, entry, saveNote);
+    const held = existing ?? this.open(uri, entry, saveNote, rewriteStatus);
     held.entry = entry;
     held.saveNote = saveNote;
+    held.rewriteStatus = rewriteStatus;
     held.panel.reveal(undefined, true);
+    await this.render(held);
+  }
+
+  /** Updates the panel only if it is still open; never reopens a panel the user closed. */
+  async updateIfOpen(uri: vscode.Uri, entry: StoredReview, saveNote: string | null, rewriteStatus: RewriteStatus = { state: "idle" }): Promise<void> {
+    const held = this.held.get(uri.fsPath);
+    if (held === undefined) return;
+    held.entry = entry;
+    held.saveNote = saveNote;
+    held.rewriteStatus = rewriteStatus;
     await this.render(held);
   }
 
@@ -70,9 +89,9 @@ export class ReviewPanels implements vscode.Disposable {
     for (const { panel } of [...this.held.values()]) panel.dispose();
   }
 
-  private open(uri: vscode.Uri, entry: StoredReview, saveNote: string | null): HeldReview {
+  private open(uri: vscode.Uri, entry: StoredReview, saveNote: string | null, rewriteStatus: RewriteStatus): HeldReview {
     const panel = vscode.window.createWebviewPanel("argano.bml.scriptReview", `Review: ${basename(uri.fsPath)}`, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true });
-    const held: HeldReview = { uri, entry, saveNote, location: locateReview(uri.fsPath), panel };
+    const held: HeldReview = { uri, entry, saveNote, rewriteStatus, location: locateReview(uri.fsPath), panel };
     this.held.set(uri.fsPath, held);
     panel.webview.onDidReceiveMessage((message: PanelMessage) => void this.handle(held, message));
     panel.onDidChangeViewState((e) => {
@@ -89,6 +108,7 @@ export class ReviewPanels implements vscode.Disposable {
       entry: held.entry,
       state: reviewState(held.entry, text),
       saveNote: held.saveNote,
+      rewriteStatus: held.rewriteStatus,
       nonce: randomBytes(16).toString("hex"),
       cspSource: held.panel.webview.cspSource,
     });
@@ -100,7 +120,9 @@ export class ReviewPanels implements vscode.Disposable {
       else if (message.type === "diff") await this.showDiff(held);
       else if (message.type === "apply") await this.apply(held);
       else if (message.type === "copy") await this.copy(held);
-      else if (message.type === "again") this.reviewAgain(held.uri);
+      else if (message.type === "again") this.callbacks.reviewAgain(held.uri);
+      else if (message.type === "retry-rewrite") this.callbacks.retryRewrite(held.uri, held.entry);
+      else if (message.type === "cancel-rewrite") this.callbacks.cancelRewrite(held.uri);
     } catch (error) {
       log(this.output, `Script review panel action "${message.type}" failed`, error);
       void vscode.window.showErrorMessage(`Script review: ${error instanceof Error ? error.message : String(error)}`);

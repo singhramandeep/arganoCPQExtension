@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseReviewReply, sizeMetrics } from "../../src/shared/script-review.ts";
+import { parseFindingsReply, parseReviewReply, parseRewriteReply, sizeMetrics } from "../../src/shared/script-review.ts";
 
 const finding = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   title: "Variable first set inside a branch",
@@ -97,4 +97,20 @@ test("sizeMetrics reports lines and characters before and after, with the percen
 test("sizeMetrics shows a negative saving when the rewrite is longer, and 0 for an empty original", () => {
   assert.equal(sizeMetrics("a;\n", "a;\nb;\n").linesSavedPercent, -100);
   assert.equal(sizeMetrics("", "a;\n").linesSavedPercent, 0);
+});
+
+test("parseFindingsReply accepts findings with negatives and no rewrite", () => {
+  const parsed = parseFindingsReply(JSON.stringify({ summary: "Has one issue.", positives: ["Clear"], negatives: [finding()] }));
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.review.negatives.length, 1);
+    assert.equal(parsed.review.rewrite, null);
+  }
+});
+
+test("parseRewriteReply parses a standalone rewrite object and rejects empty code", () => {
+  const ok = parseRewriteReply(JSON.stringify({ code: "return 1;\n", why: ["Simpler"], readability: ["Shorter"] }));
+  assert.equal(ok.ok, true);
+  if (ok.ok) assert.equal(ok.rewrite.code, "return 1;\n");
+  assert.equal(parseRewriteReply(JSON.stringify({ code: "", why: ["Simpler"] })).ok, false);
 });

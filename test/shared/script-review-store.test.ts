@@ -153,3 +153,19 @@ test("clearing removes unreadable entries too, because the user confirmed deleti
   const parsed = parseReviewStore(withUnreadable());
   assert.deepEqual(JSON.parse(serializeReviewStore(clearReviews(parsed.store))).reviews, {});
 });
+
+test("a findings-only entry (negatives present, rewrite null) round-trips cleanly through the store", () => {
+  const findingsOnly = entry({
+    review: { ...entry().review, rewrite: null },
+    size: null,
+    rewriteHash: null,
+    checks: null,
+    compile: null,
+  });
+  const text = serializeReviewStore(putReview(emptyStore(), "developerTools/part1.bml", findingsOnly));
+  const parsed = parseReviewStore(text);
+  assert.equal(parsed.problem, null);
+  assert.deepEqual(parsed.skipped, []);
+  assert.equal(parsed.store.reviews["developerTools/part1.bml"].review.negatives.length, 1);
+  assert.equal(parsed.store.reviews["developerTools/part1.bml"].review.rewrite, null);
+});

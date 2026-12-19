@@ -3,8 +3,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type * as vscode from "vscode";
-import { parseReviewReply } from "../shared/script-review.ts";
-import type { ScriptReview } from "../shared/script-review.ts";
+import { parseFindingsReply, parseReviewReply, parseRewriteReply } from "../shared/script-review.ts";
+import type { ReviewRewrite, ScriptReview } from "../shared/script-review.ts";
 import { CRITERIA_TOPIC, buildRepairPrompt, selectReviewTopics } from "../shared/script-review-prompt.ts";
 import type { TopicText } from "../shared/script-review-prompt.ts";
 import { log } from "./files.ts";
@@ -26,15 +26,41 @@ export function loadReviewKnowledge(resourcesPath: string, code: string): Review
 }
 
 export type ReviewRequest = { ok: true; review: ScriptReview } | { ok: false; error: string; raw: string };
+export type RewriteRequest = { ok: true; rewrite: ReviewRewrite } | { ok: false; error: string; raw: string };
 
-/** Asks for the review. A reply in the wrong shape gets one more try with the problem named; then the raw reply is returned. */
-export async function requestReview(model: LmChatModel, prompt: string, token: vscode.CancellationToken, output: vscode.OutputChannel): Promise<ReviewRequest> {
+async function requestWithRepair<T>(
+  model: LmChatModel,
+  prompt: string,
+  parse: (reply: string) => { ok: true; value: T } | { ok: false; error: string },
+  label: string,
+  token: vscode.CancellationToken,
+  output: vscode.OutputChannel,
+): Promise<{ ok: true; value: T } | { ok: false; error: string; raw: string }> {
   const first = await completeWithModel(model, prompt, token);
-  const parsed = parseReviewReply(first);
+  if (token.isCancellationRequested) return { ok: false, error: "Cancelled.", raw: first };
+  const parsed = parse(first);
   if (parsed.ok) return parsed;
-  log(output, `Script review reply could not be used (${parsed.error}); asking once more.`);
+  log(output, `${label} reply could not be used (${parsed.error}); asking once more.`);
   const second = await completeWithModel(model, `${prompt}\n\n## Your previous reply\n${first}\n\n${buildRepairPrompt(parsed.error)}`, token);
-  const again = parseReviewReply(second);
-  if (!again.ok) log(output, `Script review reply could not be used after a second try: ${again.error}`);
+  const again = parse(second);
+  if (!again.ok) log(output, `${label} reply could not be used after a second try: ${again.error}`);
   return again.ok ? again : { ok: false, error: again.error, raw: second };
+}
+
+/** Asks for the combined review. */
+export async function requestReview(model: LmChatModel, prompt: string, token: vscode.CancellationToken, output: vscode.OutputChannel): Promise<ReviewRequest> {
+  const r = await requestWithRepair(model, prompt, (s) => { const p = parseReviewReply(s); return p.ok ? { ok: true, value: p.review } : p; }, "Script review", token, output);
+  return r.ok ? { ok: true, review: r.value } : r;
+}
+
+/** Part 1: asks for findings only (summary, positives, negatives). */
+export async function requestFindings(model: LmChatModel, prompt: string, token: vscode.CancellationToken, output: vscode.OutputChannel): Promise<ReviewRequest> {
+  const r = await requestWithRepair(model, prompt, (s) => { const p = parseFindingsReply(s); return p.ok ? { ok: true, value: p.review } : p; }, "Script review findings", token, output);
+  return r.ok ? { ok: true, review: r.value } : r;
+}
+
+/** Part 2: asks for the rewrite only, given the Part 1 findings. */
+export async function requestRewrite(model: LmChatModel, prompt: string, token: vscode.CancellationToken, output: vscode.OutputChannel): Promise<RewriteRequest> {
+  const r = await requestWithRepair(model, prompt, (s) => { const p = parseRewriteReply(s); return p.ok ? { ok: true, value: p.rewrite } : p; }, "Script review rewrite", token, output);
+  return r.ok ? { ok: true, rewrite: r.value } : r;
 }

@@ -3,6 +3,11 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.74 (2026-12-19)
+
+- **Two-step Script review (findings first, rewrite in background)**: **BML: Review Script** now splits its work into two steps so results appear much faster. Part 1 asks the model only for **Summary**, **Positives** and **Negatives**, saves the findings to `metadata/script-reviews.json` immediately, and opens the side panel right away. When there is at least one negative, Part 2 runs automatically in the background to generate the rewrite and run the local + CPQ server compile checks, then updates the panel in place (or saves silently if you closed the panel).
+- **Cancel and retry rewrite**: while Part 2 is running, you can cancel it from the panel or the progress notification without losing Part 1's findings. If Part 2 is cancelled, fails, or was interrupted, the panel (and **BML: Show Last Review**) shows a **Generate rewrite** / **Retry rewrite** button that runs only Part 2. Clicking **Review again** while Part 2 is running cancels Part 2 and starts a fresh review.
+
 ## 0.1.73 (2026-12-19)
 
 - **Duplicate declaration warning**: a variable that is given a new `dict()`, `json()`, `jsonarray()` or `stringbuilder()` before the object it held was used is flagged on the second declaration, with "keep one of them". BML has no declaration keyword, so a declaration is one of these calls assigned to a name. Reassigning plain values is never flagged, and the two branches of one `if`/`else` are never flagged against each other. A declaration that is unread on only some paths is flagged. Turn it off with `argano.bml.diagnostics.standards.duplicateDeclaration`, or suppress one line with `//bml-ignore duplicate-declaration`.

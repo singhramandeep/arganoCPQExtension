@@ -101,3 +101,26 @@ test("the page carries a nonce script and a content security policy", () => {
   assert.match(html, /<script nonce="N0NCE">/);
   assert.match(html, /Content-Security-Policy/);
 });
+
+test("a findings-only review shows generating, failed, cancelled and idle rewrite states", () => {
+  const base = storedReview();
+  const findingsOnly = { ...base, review: { ...base.review, rewrite: null }, size: null, rewriteHash: null, checks: null, compile: null };
+  const renderWith = (rewriteStatus: Parameters<typeof renderReviewPage>[0]["rewriteStatus"]) =>
+    renderReviewPage({ scriptName: "calc.bml", entry: findingsOnly, state: "current", saveNote: null, rewriteStatus, nonce: "N0NCE", cspSource: "vscode-webview://test", timeZone: "UTC" });
+
+  const gen = renderWith({ state: "generating", message: "Generating rewrite in the background..." });
+  assert.match(gen, /Generating rewrite in the background/);
+  assert.match(gen, /data-action="cancel-rewrite"/);
+
+  const failed = renderWith({ state: "failed", error: "Timed out" });
+  assert.match(failed, /Rewrite failed: Timed out/);
+  assert.match(failed, /data-action="retry-rewrite"/);
+
+  const cancelled = renderWith({ state: "cancelled" });
+  assert.match(cancelled, /Rewrite cancelled\./);
+  assert.match(cancelled, /data-action="retry-rewrite"/);
+
+  const idle = renderWith({ state: "idle" });
+  assert.match(idle, /Rewrite has not been generated yet\./);
+  assert.match(idle, /data-action="retry-rewrite"/);
+});

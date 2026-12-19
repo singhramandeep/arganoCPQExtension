@@ -12,7 +12,7 @@ import { readDiagnosticOptions } from "../shared/options.ts";
 import { sizeMetrics } from "../shared/script-review.ts";
 import type { ScriptReview } from "../shared/script-review.ts";
 import { checkRewrite } from "../shared/script-review-checks.ts";
-import { buildReviewPrompt, estimateTokens } from "../shared/script-review-prompt.ts";
+import { buildFindingsPrompt, buildReviewPrompt, buildRewritePrompt, estimateTokens } from "../shared/script-review-prompt.ts";
 import { hashText } from "../shared/script-review-store.ts";
 import type { StoredReview } from "../shared/script-review-store.ts";
 import { reviewConsentText } from "../shared/script-review-view.ts";
@@ -23,8 +23,8 @@ import { log, metaPathOf } from "./files.ts";
 import { chooseModel } from "./lm-models.ts";
 import type { LmChatModel } from "./lm-models.ts";
 import { compileRewrite, compileTargetFor } from "./script-review-compile.ts";
-import { loadReviewKnowledge, requestReview } from "./script-review-model.ts";
-import type { ReviewRequest } from "./script-review-model.ts";
+import { loadReviewKnowledge, requestFindings, requestRewrite } from "./script-review-model.ts";
+import type { ReviewKnowledge, ReviewRequest } from "./script-review-model.ts";
 import { registerReviewButton } from "./script-review-button.ts";
 import { ReviewPanels } from "./script-review-panel.ts";
 import { clearSavedReviews, locateReview, readSavedReview, writeSavedReview } from "./script-review-store-io.ts";
@@ -50,16 +50,28 @@ export class ScriptReviewer implements vscode.Disposable {
   private readonly panels: ReviewPanels;
   private readonly onChange: () => void;
   private readonly busy = new Set<string>();
+  private readonly rewriteCancels = new Map<string, vscode.CancellationTokenSource>();
   private catalog: Catalog | null = null;
 
   constructor(deps: ReviewerDeps, onChange: () => void) {
     this.deps = deps;
     this.onChange = onChange;
-    this.panels = new ReviewPanels(deps.output, (uri) => void this.review(uri));
+    this.panels = new ReviewPanels(deps.output, {
+      reviewAgain: (uri) => void this.review(uri),
+      retryRewrite: (uri, entry) => void this.retryRewrite(uri, entry),
+      cancelRewrite: (uri) => this.cancelRewrite(uri.fsPath),
+    });
   }
 
   dispose(): void {
+    for (const cts of this.rewriteCancels.values()) cts.dispose();
+    this.rewriteCancels.clear();
     this.panels.dispose();
+  }
+
+  private cancelRewrite(fsPath: string): void {
+    const cts = this.rewriteCancels.get(fsPath);
+    if (cts !== undefined) cts.cancel();
   }
 
   /** The command: review the open (or given) .bml file. Runs only on this call, never in the background. */
@@ -67,6 +79,7 @@ export class ScriptReviewer implements vscode.Disposable {
     const uri = resolveTargetUri(targetArg);
     if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to review.");
     if (this.busy.has(uri.fsPath)) return void vscode.window.showInformationMessage("This script is already being reviewed.");
+    this.cancelRewrite(uri.fsPath);
     this.busy.add(uri.fsPath);
     try {
       await this.runReview(uri);
@@ -88,7 +101,8 @@ export class ScriptReviewer implements vscode.Disposable {
     const saved = await readSavedReview(location, this.deps.output);
     if (saved.problem !== null) return void vscode.window.showWarningMessage(`Saved reviews could not be read: ${saved.problem}`);
     if (saved.entry === null) return void vscode.window.showInformationMessage("This script has no saved review yet. Run BML: Review Script.");
-    await this.panels.show(uri, saved.entry, null);
+    const status = this.rewriteCancels.has(uri.fsPath) ? ({ state: "generating", message: "Generating rewrite in the background..." } as const) : ({ state: "idle" } as const);
+    await this.panels.show(uri, saved.entry, null, status);
   }
 
   /** The command: delete every saved review of the active script's environment, after asking. */
@@ -107,17 +121,100 @@ export class ScriptReviewer implements vscode.Disposable {
     const input = await this.readInput(uri);
     if (input === null) return;
     const knowledge = loadReviewKnowledge(this.deps.resourcesPath, input.code);
-    const prompt = buildReviewPrompt({ ...knowledge, ...input, diagnostics: localDiagnostics(uri), inlineCommentEveryLines: inlineCommentEveryLines() });
-    const model = await this.pickModel(uri, input.code, prompt);
+    const promptInput = { ...knowledge, ...input, diagnostics: localDiagnostics(uri), inlineCommentEveryLines: inlineCommentEveryLines() };
+    const findingsPrompt = buildFindingsPrompt(promptInput);
+    const model = await this.pickModel(uri, input.code, findingsPrompt, buildReviewPrompt(promptInput));
     if (model === null) return;
-    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Reviewing ${basename(uri.fsPath)}...`, cancellable: true }, async (progress, token) => {
-      const reply = await requestReview(model, prompt, token, this.deps.output);
-      if (!reply.ok) return this.reportBadReply(reply);
-      progress.report({ message: "Checking the rewrite..." });
-      const entry = await this.completeEntry(uri, input, reply.review, model, token);
-      const note = await writeSavedReview(locateReview(uri.fsPath), entry, this.deps.output);
-      await this.panels.show(uri, entry, note);
-    });
+    const findings = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Reviewing ${basename(uri.fsPath)}...`, cancellable: true },
+      (_progress, token) => requestFindings(model, findingsPrompt, token, this.deps.output),
+    );
+    if (!findings.ok) return this.reportBadReply(findings);
+    const entry = this.baseEntry(input.code, findings.review, model);
+    const note = await writeSavedReview(locateReview(uri.fsPath), entry, this.deps.output);
+    const hasNegatives = findings.review.negatives.length > 0;
+    await this.panels.show(uri, entry, note, hasNegatives ? { state: "generating", message: "Generating rewrite in the background..." } : { state: "idle" });
+    if (hasNegatives) void this.runRewriteInBackground(uri, input, knowledge, entry, model);
+  }
+
+  private async retryRewrite(uri: vscode.Uri, entry: StoredReview): Promise<void> {
+    if (this.rewriteCancels.has(uri.fsPath) || this.busy.has(uri.fsPath)) return;
+    try {
+      const input = await this.readInput(uri);
+      if (input === null) return;
+      const knowledge = loadReviewKnowledge(this.deps.resourcesPath, input.code);
+      const prompt = buildRewritePrompt({ topics: knowledge.topics, ...input, negatives: entry.review.negatives, inlineCommentEveryLines: inlineCommentEveryLines() });
+      const model = await this.pickModel(uri, input.code, prompt, prompt);
+      if (model === null) return;
+      await this.panels.updateIfOpen(uri, entry, null, { state: "generating", message: "Generating rewrite in the background..." });
+      void this.runRewriteInBackground(uri, input, knowledge, entry, model);
+    } catch (error) {
+      log(this.deps.output, `Script review rewrite retry of ${uri.fsPath} failed`, error);
+      void vscode.window.showErrorMessage(`Script review rewrite failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private async runRewriteInBackground(uri: vscode.Uri, input: ReviewInput, knowledge: ReviewKnowledge, entry: StoredReview, model: LmChatModel): Promise<void> {
+    const cts = new vscode.CancellationTokenSource();
+    this.rewriteCancels.set(uri.fsPath, cts);
+    const isActive = (): boolean => this.rewriteCancels.get(uri.fsPath) === cts && !this.busy.has(uri.fsPath);
+    try {
+      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Generating rewrite for ${basename(uri.fsPath)}...`, cancellable: true }, async (progress, token) => {
+        const sub = token.onCancellationRequested(() => cts.cancel());
+        try {
+          await this.executeRewrite(uri, input, knowledge, entry, model, progress, cts.token, isActive);
+        } finally {
+          sub.dispose();
+        }
+      });
+    } catch (error) {
+      if (cts.token.isCancellationRequested) {
+        if (isActive()) await this.panels.updateIfOpen(uri, entry, null, { state: "cancelled" });
+      } else {
+        const msg = error instanceof Error ? error.message : String(error);
+        log(this.deps.output, `Script review rewrite of ${uri.fsPath} failed`, error);
+        if (isActive()) await this.panels.updateIfOpen(uri, entry, null, { state: "failed", error: msg });
+      }
+    } finally {
+      if (this.rewriteCancels.get(uri.fsPath) === cts) this.rewriteCancels.delete(uri.fsPath);
+      cts.dispose();
+      this.onChange();
+    }
+  }
+
+  private async executeRewrite(
+    uri: vscode.Uri,
+    input: ReviewInput,
+    knowledge: ReviewKnowledge,
+    entry: StoredReview,
+    model: LmChatModel,
+    progress: vscode.Progress<{ message?: string }>,
+    token: vscode.CancellationToken,
+    isActive: () => boolean,
+  ): Promise<void> {
+    const prompt = buildRewritePrompt({ topics: knowledge.topics, ...input, negatives: entry.review.negatives, inlineCommentEveryLines: inlineCommentEveryLines() });
+    const reply = await requestRewrite(model, prompt, token, this.deps.output);
+    if (token.isCancellationRequested) {
+      if (isActive()) await this.panels.updateIfOpen(uri, entry, null, { state: "cancelled" });
+      return;
+    }
+    if (!reply.ok) {
+      log(this.deps.output, `Script review rewrite: reply could not be used (${reply.error}). Raw reply:\n${reply.raw}`);
+      if (isActive()) await this.panels.updateIfOpen(uri, entry, null, { state: "failed", error: reply.error });
+      return;
+    }
+    progress.report({ message: "Checking the rewrite..." });
+    const completed = await this.completeEntry(uri, input, { ...entry.review, rewrite: reply.rewrite }, model, token, entry.codeHash);
+    if (token.isCancellationRequested) {
+      if (isActive()) await this.panels.updateIfOpen(uri, entry, null, { state: "cancelled" });
+      return;
+    }
+    const note = await writeSavedReview(locateReview(uri.fsPath), completed, this.deps.output);
+    if (isActive()) await this.panels.updateIfOpen(uri, completed, note, { state: "idle" });
+  }
+
+  private baseEntry(code: string, review: ScriptReview, model: LmChatModel): StoredReview {
+    return { reviewedAt: new Date().toISOString(), model: { name: model.name, vendor: model.vendor }, codeHash: hashText(code), review, size: null, rewriteHash: null, checks: null, compile: null, appliedAt: null };
   }
 
   private async readInput(uri: vscode.Uri): Promise<ReviewInput | null> {
@@ -130,7 +227,7 @@ export class ScriptReviewer implements vscode.Disposable {
   }
 
   /** Picks the model, or null (after saying why) when nothing may be sent or the script does not fit. */
-  private async pickModel(uri: vscode.Uri, code: string, prompt: string): Promise<LmChatModel | null> {
+  private async pickModel(uri: vscode.Uri, code: string, prompt: string, fallbackCopyPrompt: string): Promise<LmChatModel | null> {
     const tokens = estimateTokens(prompt);
     const choice = await chooseModel({
       mode: librarySummaryMode(vscode.workspace.getConfiguration("argano.bml").inspect<string>(SCRIPT_REVIEW_SETTING)?.globalValue),
@@ -145,7 +242,7 @@ export class ScriptReviewer implements vscode.Disposable {
       output: this.deps.output,
     });
     if (choice.model === null) {
-      await this.explainNoModel(choice.reason, prompt);
+      await this.explainNoModel(choice.reason, fallbackCopyPrompt);
       return null;
     }
     const limit = choice.model.maxInputTokens;
@@ -172,8 +269,8 @@ export class ScriptReviewer implements vscode.Disposable {
   }
 
   /** Adds the checks of the rewrite (CPQ server, then local rules) and the size comparison to a review. */
-  private async completeEntry(uri: vscode.Uri, input: ReviewInput, review: ScriptReview, model: LmChatModel, token: vscode.CancellationToken): Promise<StoredReview> {
-    const base: StoredReview = { reviewedAt: new Date().toISOString(), model: { name: model.name, vendor: model.vendor }, codeHash: hashText(input.code), review, size: null, rewriteHash: null, checks: null, compile: null, appliedAt: null };
+  private async completeEntry(uri: vscode.Uri, input: ReviewInput, review: ScriptReview, model: LmChatModel, token: vscode.CancellationToken, codeHash?: string): Promise<StoredReview> {
+    const base = { ...this.baseEntry(input.code, review, model), ...(codeHash === undefined ? {} : { codeHash }) };
     if (review.rewrite === null) return base;
     const compiled = await compileRewrite({
       lookup: await compileTargetFor(this.deps.service, uri.fsPath),
