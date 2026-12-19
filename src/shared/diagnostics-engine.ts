@@ -2,6 +2,7 @@
 
 import type { Diagnostic } from "./diagnostics.ts";
 import { bmqlSchemaRule } from "./rules/bmql.ts";
+import { bmqlResultsetRule } from "./rules/bmql-resultset.ts";
 import { functionRule } from "./rules/functions.ts";
 import { libraryRule, missingReturnRule } from "./rules/libraries.ts";
 import { complexityRule, printStatementRule, stringConcatAppendRule, stringConcatInLoopRule, unreachableCodeRule } from "./rules/standards.ts";
@@ -33,6 +34,7 @@ const RULES: readonly Rule[] = [
   stringConcatAppendRule,
   complexityRule,
   bmqlSchemaRule,
+  bmqlResultsetRule,
 ];
 
 export function diagnose(input: ScriptContextInput): Diagnostic[] {

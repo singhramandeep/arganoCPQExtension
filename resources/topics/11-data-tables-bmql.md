@@ -131,4 +131,10 @@ Inside Configuration advanced functions and recommendation rules, `bmql("SELECT 
 - Menu values return translations for the user's language; currency values apply the session exchange rate.
 - Approval Comments, History, RTE, HTML, and File Attachment attributes are not available.
 
+## BMQL SELECT vs `get()` rules
+When iterating a static `bmql("SELECT col1, col2 FROM ...")` recordset with `for record in results`, every `get()`, `getfloat()`, `getint()`, `getdate()`, and `getcurrency()` call must match the `SELECT` list (case-insensitive):
+- **Never fetch an unselected column (`bmql-get-unselected-column`, error):** only read columns that appear in the `SELECT` clause.
+- **No duplicate fetches or duplicate `SELECT` columns (`bmql-duplicate-column`, warning):** do not list the same column twice in `SELECT` or call `get(record, "Col")` twice on the same flow in the loop (catches copy-paste mistakes such as assigning `"TransactionNumber"` to both `tNumber` and `tName`). Separate `if`/`else` branches are allowed.
+- **No unused `SELECT` columns (`bmql-unused-select-column`, warning):** every column listed in `SELECT` should be fetched in the loop; remove unused columns from `SELECT`.
+
 System tables (Integration Center connections, `_parts`) and per-environment settings tables: `12-special-tables-integration-center-parts.md`.

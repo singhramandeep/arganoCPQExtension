@@ -38,6 +38,27 @@ After: one declaration. Reassigning a plain value is fine (`x = 1;` then `x = 2;
 httpHeader = dict(dictType: "string");
 ```
 
+## Before and after: BMQL SELECT and `get()` mismatches
+Before: `TransactionName` is fetched twice or omitted from `SELECT`, or `ExtraCol` is selected but never read (`bmql-get-unselected-column`, `bmql-duplicate-column`, `bmql-unused-select-column`).
+```bml
+rcrd = bmql("Select TransactionNumber, TransactionName, ExtraCol from VersionDetails where Bs_Id=$x");
+for record in rcrd {
+	tNumber = get(record, "TransactionNumber");
+	tName = get(record, "TransactionNumber");
+	tMissing = get(record, "NotSelected");
+	break;
+}
+```
+After: `SELECT` lists only the columns fetched in the loop, each fetched once with the right name.
+```bml
+rcrd = bmql("Select TransactionNumber, TransactionName from VersionDetails where Bs_Id=$x");
+for record in rcrd {
+	tNumber = get(record, "TransactionNumber");
+	tName = get(record, "TransactionName");
+	break;
+}
+```
+
 ## Before and after: HTML warnings
 Before: a query per warning type, the same HTML block copied per warning, `+` concatenation, no escaping.
 ```bml

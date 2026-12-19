@@ -3,6 +3,14 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.77 (2026-12-20)
+
+- **BMQL `SELECT` vs `get()` diagnostics**: inside `for record in rcrd` loops over a static `bmql("SELECT ...")` query, the extension now checks `get`, `getfloat`, `getint`, `getdate`, and `getcurrency` calls (case-insensitive; `SELECT *` and dynamic queries/keys are skipped):
+  - **Error (`bmql-get-unselected-column`)**: fetching a column that was not listed in the `SELECT` clause.
+  - **Warning (`bmql-duplicate-column`)**: listing the same column twice in `SELECT` or fetching the same column twice on one flow in the loop (separate `if`/`else` branches are not flagged).
+  - **Warning (`bmql-unused-select-column`)**: selecting a column in `SELECT` that is never fetched in the loop.
+- Documented all three rules in `11-data-tables-bmql.md`, `32-coding-standards.md`, `33-anti-patterns.md`, `bml.instructions.md`, and `bml-developer.agent.md`.
+
 ## 0.1.76 (2026-12-20)
 
 - **Fix huge Data Table Excel (`.xlsx`) downloads**: `createZip()` previously wrote every ZIP entry uncompressed (`STORE`, method 0), making `.xlsx` exports ~6× larger than the raw CSV. `createZip()` now supports DEFLATE compression (`method 8`, via Node's built-in `node:zlib`), and `csvToXlsx()` enables it while skipping empty body cells and redundant `xml:space="preserve"` attributes — shrinking typical exports by ~95% (~22× smaller, roughly 0.28× of raw CSV).
