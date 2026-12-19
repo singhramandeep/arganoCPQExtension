@@ -2,8 +2,8 @@ import { assignedNames } from "../analysis.ts";
 import { bmqlCursorContext, findBmqlStringCalls } from "../bmql.ts";
 import { KEYWORDS, LITERALS } from "../keywords.ts";
 import { dataTableColumnMarkdown, dataTableMarkdown } from "./data-table-docs.ts";
-import { attributeMarkdown } from "./attribute-docs.ts";
 import { functionMarkdown, libraryMarkdown } from "./docs.ts";
+import { attributeEntry, insideStringOrComment, resultsetFieldCompletions, returnStringAttributeCompletions } from "./string-completions.ts";
 import type { ScriptKind } from "../pathing.ts";
 import type { ScriptContext } from "../script-context.ts";
 
@@ -17,18 +17,11 @@ export interface CompletionEntry {
   documentation?: string;
   /** Snippet syntax (`${1:name}`) when set. */
   insertText?: string;
+  /** Sort key for the editor's list; items without one sort by label. */
+  sortText?: string;
 }
 
 const LIBRARY_PREFIX = /\b(util|commerce)\s*\.\s*[A-Za-z0-9_]*$/i;
-
-function insideStringOrComment(ctx: ScriptContext, offset: number): boolean {
-  const inComment = ctx.parsed.comments.some((c) => c.start < offset && (c.block ? offset < c.end : offset <= c.end));
-  const inString = ctx.parsed.tokens.some((t) => {
-    const terminated = t.text.length > 1 && t.text.endsWith('"');
-    return t.kind === "string" && t.start < offset && (terminated ? offset < t.end : offset <= t.end);
-  });
-  return inComment || inString;
-}
 
 function snippet(name: string, parameters: readonly string[]): string {
   if (parameters.length === 0) return `${name}()`;
@@ -72,17 +65,7 @@ function commerceAttributeEntries(ctx: ScriptContext, existingNames: ReadonlySet
   return ctx.index
     .commerceAttributes(ctx.path)
     .filter((e) => !existingNames.has(e.attribute.variableName))
-    .map((e) => {
-      const scopeLabel = e.scope === "mainDocAttributes" ? "Header" : "Line";
-      const typeLabel = e.attribute.type ?? "attribute";
-      const labelSuffix = e.attribute.label !== "" ? ` — ${e.attribute.label}` : "";
-      return {
-        label: e.attribute.variableName,
-        kind: "variable" as const,
-        detail: `${scopeLabel} (${typeLabel})${labelSuffix}`,
-        documentation: attributeMarkdown(e),
-      };
-    });
+    .map(attributeEntry);
 }
 
 function bmqlCompletionsAt(ctx: ScriptContext, offset: number): CompletionEntry[] | null {
@@ -118,6 +101,10 @@ function bmqlCompletionsAt(ctx: ScriptContext, offset: number): CompletionEntry[
 export function completionsAt(ctx: ScriptContext, offset: number): CompletionEntry[] {
   const bmql = bmqlCompletionsAt(ctx, offset);
   if (bmql !== null) return bmql;
+  const fields = resultsetFieldCompletions(ctx, offset);
+  if (fields !== null) return fields;
+  const returnAttributes = returnStringAttributeCompletions(ctx, offset);
+  if (returnAttributes !== null) return returnAttributes;
   if (insideStringOrComment(ctx, offset)) return [];
   const before = ctx.source.slice(0, offset);
   const prefix = LIBRARY_PREFIX.exec(before);

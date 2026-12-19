@@ -24,7 +24,8 @@ export function attributeListOf(scope: ReturnStringScope): "mainDocAttributes" |
   return scope === "header" ? "mainDocAttributes" : "subDocAttributes";
 }
 
-function scopeOfDocumentNumber(value: number): ReturnStringScope | null {
+/** The scope a document number writes to: `1` is the header, `2` and up are line documents. */
+export function scopeOfDocumentNumber(value: number): ReturnStringScope | null {
   if (value === 1) return "header";
   return Number.isInteger(value) && value >= 2 ? "line" : null;
 }

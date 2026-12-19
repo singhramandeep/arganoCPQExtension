@@ -117,4 +117,3 @@ Already done: A1 MCP server for Claude Code (0.1.57), A2 BML Developer agent (0.
 ## Diagnostics
 
 - Quick fix for the duplicate declaration warning (a variable created twice with `dict()`, `json()`, `jsonarray()` or `stringbuilder()` without being used in between): remove the unused first declaration or rename the second one. Deferred because it deletes code, so it needs its own design.
-- Autocomplete for `get(record, "...")` inside a `for record in rcrd` loop suggesting the columns from the `bmql("SELECT ...")` clause.

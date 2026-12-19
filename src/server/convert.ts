@@ -50,6 +50,7 @@ export function fromLspDiagnostic(d: LspDiagnostic): Diagnostic {
 export function toCompletionItem(entry: CompletionEntry): CompletionItem {
   const item: CompletionItem = { label: entry.label, kind: COMPLETION_KIND[entry.kind], detail: entry.detail };
   if (entry.documentation !== undefined) item.documentation = { kind: MarkupKind.Markdown, value: entry.documentation };
+  if (entry.sortText !== undefined) item.sortText = entry.sortText;
   if (entry.insertText !== undefined) {
     item.insertText = entry.insertText;
     item.insertTextFormat = InsertTextFormat.Snippet;

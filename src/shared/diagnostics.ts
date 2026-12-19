@@ -35,7 +35,6 @@ export const DIAGNOSTIC_CODES: readonly string[] = [
   "verify-variable",
   "unknown-ignore-rule",
   "return-string-scope",
-  "return-string-unknown",
   "return-string-overwritten",
 ];
 

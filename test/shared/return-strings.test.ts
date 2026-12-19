@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { diagnose } from "../../src/shared/diagnostics-engine.ts";
+import { DIAGNOSTIC_CODES } from "../../src/shared/diagnostics.ts";
 import { DEFAULT_OPTIONS } from "../../src/shared/options.ts";
 import { overwrittenReturnStringWrites, returnStringWrites } from "../../src/shared/return-strings.ts";
 import type { Program } from "../../src/shared/ast.ts";
@@ -79,13 +80,12 @@ test("a header attribute written after a line document number is a scope warning
   assert.deepEqual(diags.map((d) => d.code), ["return-string-scope"]);
 });
 
-test("an attribute missing from attributes.json and the meta file is an unknown warning", () => {
-  const diags = diagnosticsOf(`sbappend(retVal, "1~fooBar_t~" + a + "|");\nreturn retVal;\n`);
-  assert.deepEqual(diags.map((d) => d.code), ["return-string-unknown"]);
+test("an attribute missing from attributes.json and the meta file is not reported", () => {
+  assert.deepEqual(diagnosticsOf(`sbappend(retVal, "1~fooBar_t~" + a + "|");\nreturn retVal;\n`), []);
 });
 
-test("unknown attribute warnings only run when attributes.json is loaded", () => {
-  assert.deepEqual(diagnosticsOf(`sbappend(retVal, "1~fooBar_t~" + a + "|");\nreturn retVal;\n`, false), []);
+test("the unknown-attribute return-string warning no longer exists", () => {
+  assert.equal(DIAGNOSTIC_CODES.includes("return-string-unknown"), false);
 });
 
 test("a valid header write produces no return string diagnostics", () => {

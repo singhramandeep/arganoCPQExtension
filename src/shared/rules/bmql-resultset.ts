@@ -6,13 +6,13 @@
 
 import { childrenOf } from "../analysis.ts";
 import type { AstNode } from "../analysis.ts";
-import type { CallExpression, ForStatement, IfStatement, Statement } from "../ast.ts";
+import type { CallExpression, ForStatement, IfStatement, Program, Statement } from "../ast.ts";
 import { parseBmqlQuery } from "../bmql.ts";
 import type { BmqlSpan } from "../bmql.ts";
 import type { Diagnostic } from "../diagnostics.ts";
 import type { ScriptContext } from "../script-context.ts";
 
-const RECORD_GETTERS: ReadonlySet<string> = new Set(["get", "getfloat", "getint", "getdate", "getcurrency"]);
+export const RECORD_GETTERS: ReadonlySet<string> = new Set(["get", "getfloat", "getint", "getdate", "getcurrency"]);
 
 interface RecordsetInfo {
   columns: BmqlSpan[];
@@ -21,6 +21,16 @@ interface RecordsetInfo {
   used: Set<string>;
   hasLoop: boolean;
   dynamicGet: boolean;
+  /** Every `for` loop that iterates this recordset. */
+  loops: ForStatement[];
+}
+
+/** A `for` loop over a static BMQL recordset, with the SELECT columns its `get()` calls may fetch. */
+export interface ResultsetLoop {
+  variable: string;
+  columns: string[];
+  bodyStart: number;
+  bodyEnd: number;
 }
 
 function isStaticBmqlCall(expr: AstNode): { sql: string; contentStart: number } | null {
@@ -60,7 +70,7 @@ function recordBmqlAssign(
       uniqueCols.push(col);
     }
   }
-  const info: RecordsetInfo = { columns: uniqueCols, lowerSet: seen, contentStart: call.contentStart, used: new Set(), hasLoop: false, dynamicGet: false };
+  const info: RecordsetInfo = { columns: uniqueCols, lowerSet: seen, contentStart: call.contentStart, used: new Set(), hasLoop: false, dynamicGet: false, loops: [] };
   active.set(name, info);
   all.push(info);
 }
@@ -167,18 +177,34 @@ function checkForLoop(node: ForStatement, active: Map<string, RecordsetInfo>, al
     const info = active.get(node.iterable.name);
     if (info !== undefined) {
       info.hasLoop = true;
+      info.loops.push(node);
       walkLoopStatements(node.body.body, node.variable.name, info, new Set(), out);
     }
   }
   walkTopStatements(node.body.body, new Map(active), all, out);
 }
 
-export function bmqlResultsetRule(ctx: ScriptContext): Diagnostic[] {
-  const active = new Map<string, RecordsetInfo>();
+function analyseResultsets(program: Program): { all: RecordsetInfo[]; out: Diagnostic[] } {
   const all: RecordsetInfo[] = [];
   const out: Diagnostic[] = [];
+  walkTopStatements(program.body, new Map<string, RecordsetInfo>(), all, out);
+  return { all, out };
+}
 
-  walkTopStatements(ctx.program.body, active, all, out);
+/** Every `for` loop over a static BMQL recordset, with the SELECT columns (in SELECT order, duplicates removed). Pure. */
+export function resultsetLoops(program: Program): ResultsetLoop[] {
+  return analyseResultsets(program).all.flatMap((info) =>
+    info.loops.map((loop) => ({
+      variable: loop.variable.name,
+      columns: info.columns.map((col) => col.name),
+      bodyStart: loop.body.start,
+      bodyEnd: loop.body.end,
+    })),
+  );
+}
+
+export function bmqlResultsetRule(ctx: ScriptContext): Diagnostic[] {
+  const { all, out } = analyseResultsets(ctx.program);
 
   for (const info of all) {
     if (!info.hasLoop || info.dynamicGet) continue;

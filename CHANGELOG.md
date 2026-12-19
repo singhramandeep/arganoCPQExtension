@@ -3,6 +3,14 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.78 (2026-12-20)
+
+- **Autocomplete inside string literals**:
+  - **SELECT columns in `get()`**: typing `"` in `get(record, "...")` (also `getfloat`, `getint`, `getdate`, `getcurrency`) inside a `for record in rcrd` loop over a static `bmql("SELECT ...")` query lists every column from that `SELECT` clause, in SELECT order.
+  - **Attributes in return strings**: in a commerce script, typing `~` after `1~` lists Header attributes, and typing `~` after a line document number (`l._document_number`, or `2~` and up) lists Line attributes, both from `attributes.json`. Accepting one inserts `<attr>~`, and adds the trailing `~` only when none already follows the cursor.
+- **Removed the `return-string-unknown` warning**: attribute names inside return strings are no longer flagged when they are missing from `-meta.json`, so return strings no longer produce false warnings. Scope (`return-string-scope`) and overwrite (`return-string-overwritten`) warnings are unchanged.
+- Updated the user guide, README, `04-setting-attributes.md` and the AI rules to match.
+
 ## 0.1.77 (2026-12-20)
 
 - **BMQL `SELECT` vs `get()` diagnostics**: inside `for record in rcrd` loops over a static `bmql("SELECT ...")` query, the extension now checks `get`, `getfloat`, `getint`, `getdate`, and `getcurrency` calls (case-insensitive; `SELECT *` and dynamic queries/keys are skipped):

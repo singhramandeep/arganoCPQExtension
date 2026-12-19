@@ -20,26 +20,18 @@ function scopeDiagnostic(ctx: ScriptContext, write: ReturnStringWrite): Diagnost
   return { code: "return-string-scope", severity: "warning", message, start: write.start, end: write.end, data: { name: write.name } };
 }
 
-function unknownDiagnostic(ctx: ScriptContext, write: ReturnStringWrite): Diagnostic | null {
-  if (ctx.index.commerceAttributes(ctx.path).length === 0) return null;
-  if (declaredIn(ctx, write.name, "header") || declaredIn(ctx, write.name, "line")) return null;
-  const message = `'${write.name}' is not in attributes.json or this script's attribute lists (possible typo)`;
-  return { code: "return-string-unknown", severity: "warning", message, start: write.start, end: write.end, data: { name: write.name } };
-}
-
 function overwrittenDiagnostic(write: ReturnStringWrite): Diagnostic {
   const message = `'${write.name}' is set again later in the same flow; only the last set takes effect, so this value is lost`;
   return { code: "return-string-overwritten", severity: "warning", message, start: write.start, end: write.end, data: { name: write.name } };
 }
 
-/** Return-string writes that go to the wrong scope, name no known attribute, or are overwritten in the same flow. Warnings only. */
+/** Return-string writes that go to the wrong scope or are overwritten in the same flow. Warnings only. */
 export function returnStringRule(ctx: ScriptContext): Diagnostic[] {
   if (ctx.kind !== "commerce") return [];
   const diagnostics: Diagnostic[] = [];
   for (const write of returnStringWrites(ctx.program)) {
-    for (const diagnostic of [scopeDiagnostic(ctx, write), unknownDiagnostic(ctx, write)]) {
-      if (diagnostic !== null) diagnostics.push(diagnostic);
-    }
+    const diagnostic = scopeDiagnostic(ctx, write);
+    if (diagnostic !== null) diagnostics.push(diagnostic);
   }
   for (const write of overwrittenReturnStringWrites(ctx.program)) diagnostics.push(overwrittenDiagnostic(write));
   return diagnostics;
