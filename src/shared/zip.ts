@@ -1,6 +1,6 @@
 // Pure ZIP reader over Node's built-in `node:zlib` (supports STORE and DEFLATE, zero dependencies).
 
-import { inflateRawSync } from "node:zlib";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 export interface ZipFileEntry {
   path: string;
@@ -137,35 +137,46 @@ function crc32(data: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** Creates a valid uncompressed (STORE) ZIP archive with IEEE CRC-32 checksums. */
-export function createZip(entries: readonly ZipFileEntry[]): Uint8Array {
+export interface CreateZipOptions {
+  /** Use DEFLATE (method 8) when it shrinks an entry; defaults to false (STORE) for maximum server compatibility. */
+  compress?: boolean;
+}
+
+/** Creates a valid ZIP archive with IEEE CRC-32 checksums (STORE by default, or DEFLATE when `options.compress` is true). */
+export function createZip(entries: readonly ZipFileEntry[], options: CreateZipOptions = {}): Uint8Array {
   const localParts: Buffer[] = [];
   const centralParts: Buffer[] = [];
   let offset = 0;
 
   for (const entry of entries) {
     const nameBuf = Buffer.from(safeZipEntryPath(entry.path), "utf8");
-    const dataBuf = Buffer.from(entry.data.buffer, entry.data.byteOffset, entry.data.byteLength);
-    const crc = crc32(dataBuf);
+    const rawBuf = Buffer.from(entry.data.buffer, entry.data.byteOffset, entry.data.byteLength);
+    const crc = crc32(rawBuf);
+    const deflated = options.compress === true ? deflateRawSync(rawBuf, { level: 6 }) : null;
+    const useDeflate = deflated !== null && deflated.length < rawBuf.length;
+    const payload = useDeflate ? deflated : rawBuf;
+    const method = useDeflate ? 8 : 0;
 
-    const local = Buffer.alloc(30 + nameBuf.length + dataBuf.length);
+    const local = Buffer.alloc(30 + nameBuf.length + payload.length);
     local.writeUInt32LE(LOCAL_SIG, 0);
     local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(method, 8);
     local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(dataBuf.length, 18);
-    local.writeUInt32LE(dataBuf.length, 22);
+    local.writeUInt32LE(payload.length, 18);
+    local.writeUInt32LE(rawBuf.length, 22);
     local.writeUInt16LE(nameBuf.length, 26);
     nameBuf.copy(local, 30);
-    dataBuf.copy(local, 30 + nameBuf.length);
+    payload.copy(local, 30 + nameBuf.length);
     localParts.push(local);
 
     const central = Buffer.alloc(46 + nameBuf.length);
     central.writeUInt32LE(CENTRAL_SIG, 0);
     central.writeUInt16LE(20, 4);
     central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(method, 10);
     central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(dataBuf.length, 20);
-    central.writeUInt32LE(dataBuf.length, 24);
+    central.writeUInt32LE(payload.length, 20);
+    central.writeUInt32LE(rawBuf.length, 24);
     central.writeUInt16LE(nameBuf.length, 28);
     central.writeUInt32LE(offset, 42);
     nameBuf.copy(central, 46);

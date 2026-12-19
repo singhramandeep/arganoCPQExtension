@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.76 (2026-12-20)
+
+- **Fix huge Data Table Excel (`.xlsx`) downloads**: `createZip()` previously wrote every ZIP entry uncompressed (`STORE`, method 0), making `.xlsx` exports ~6× larger than the raw CSV. `createZip()` now supports DEFLATE compression (`method 8`, via Node's built-in `node:zlib`), and `csvToXlsx()` enables it while skipping empty body cells and redundant `xml:space="preserve"` attributes — shrinking typical exports by ~95% (~22× smaller, roughly 0.28× of raw CSV).
+
 ## 0.1.75 (2026-12-19)
 
 - **Structured, Argano-branded Data Tables PDF Report**: upgraded `metadata/data-tables-report.pdf` (still pure TypeScript, zero dependencies) with an Argano Navy & Blue title banner, a 5-card KPI summary strip (Total, Used, Missing Indexes, Unused, Undeployed), bordered tables with shaded headers and alternating row stripes that repeat their header row across page breaks, colored priority/undeployed badges, shaded monospace boxes for BMQL statements, and running headers + page-number footers. `metadata/data-tables-report.md` is unchanged.

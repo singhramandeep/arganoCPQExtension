@@ -99,7 +99,11 @@ function buildSheetXml(rows: readonly (readonly string[])[]): string {
       const rowNum = rIdx + 1;
       const styleAttr = rIdx === 0 ? ` s="1"` : "";
       const cells = r
-        .map((val, cIdx) => `<c r="${colLetter(cIdx)}${rowNum}" t="inlineStr"${styleAttr}><is><t xml:space="preserve">${escapeXml(val)}</t></is></c>`)
+        .map((val, cIdx) => {
+          if (val === "" && rIdx > 0) return "";
+          const preserve = /^\s|\s$/.test(val) ? ' xml:space="preserve"' : "";
+          return `<c r="${colLetter(cIdx)}${rowNum}" t="inlineStr"${styleAttr}><is><t${preserve}>${escapeXml(val)}</t></is></c>`;
+        })
         .join("");
       return `<row r="${rowNum}">${cells}</row>`;
     })
@@ -147,12 +151,15 @@ export function csvToXlsx(csvText: string, sheetName = "Sheet1"): Uint8Array {
   <sheets><sheet name="${safeName}" sheetId="1" r:id="rId1"/></sheets>
 </workbook>`;
 
-  return createZip([
-    { path: "[Content_Types].xml", data: enc.encode(CONTENT_TYPES_XML) },
-    { path: "_rels/.rels", data: enc.encode(ROOT_RELS_XML) },
-    { path: "xl/workbook.xml", data: enc.encode(workbookXml) },
-    { path: "xl/_rels/workbook.xml.rels", data: enc.encode(WORKBOOK_RELS_XML) },
-    { path: "xl/styles.xml", data: enc.encode(STYLES_XML) },
-    { path: "xl/worksheets/sheet1.xml", data: enc.encode(buildSheetXml(rows)) },
-  ]);
+  return createZip(
+    [
+      { path: "[Content_Types].xml", data: enc.encode(CONTENT_TYPES_XML) },
+      { path: "_rels/.rels", data: enc.encode(ROOT_RELS_XML) },
+      { path: "xl/workbook.xml", data: enc.encode(workbookXml) },
+      { path: "xl/_rels/workbook.xml.rels", data: enc.encode(WORKBOOK_RELS_XML) },
+      { path: "xl/styles.xml", data: enc.encode(STYLES_XML) },
+      { path: "xl/worksheets/sheet1.xml", data: enc.encode(buildSheetXml(rows)) },
+    ],
+    { compress: true },
+  );
 }
