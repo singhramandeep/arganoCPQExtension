@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.75 (2026-12-19)
+
+- **Structured, Argano-branded Data Tables PDF Report**: upgraded `metadata/data-tables-report.pdf` (still pure TypeScript, zero dependencies) with an Argano Navy & Blue title banner, a 5-card KPI summary strip (Total, Used, Missing Indexes, Unused, Undeployed), bordered tables with shaded headers and alternating row stripes that repeat their header row across page breaks, colored priority/undeployed badges, shaded monospace boxes for BMQL statements, and running headers + page-number footers. `metadata/data-tables-report.md` is unchanged.
+
 ## 0.1.74 (2026-12-19)
 
 - **Two-step Script review (findings first, rewrite in background)**: **BML: Review Script** now splits its work into two steps so results appear much faster. Part 1 asks the model only for **Summary**, **Positives** and **Negatives**, saves the findings to `metadata/script-reviews.json` immediately, and opens the side panel right away. When there is at least one negative, Part 2 runs automatically in the background to generate the rewrite and run the local + CPQ server compile checks, then updates the panel in place (or saves silently if you closed the panel).

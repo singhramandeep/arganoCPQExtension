@@ -3,8 +3,8 @@
 import type { ParsedDataTable } from "./data-tables.ts";
 import { computeMissingIndexes, lookupDataTableUsage } from "./data-table-usage.ts";
 import type { DataTableQueryMatch, DataTableUsageFile } from "./data-table-usage.ts";
-import { buildPdfDocument } from "./pdf-writer.ts";
-import type { PdfLine } from "./pdf-writer.ts";
+import { buildStyledPdfDocument } from "./pdf-writer.ts";
+import type { PdfBlock, Rgb } from "./pdf-writer.ts";
 
 export interface ReportScriptHit {
   relativePath: string;
@@ -201,68 +201,153 @@ export function renderDataTablesReportMarkdown(report: DataTablesReportModel): s
   return out.join("\n");
 }
 
-/** Renders the report as a multi-page PDF document (pure TypeScript, zero dependencies). */
-export function renderDataTablesReportPdf(report: DataTablesReportModel): Uint8Array {
-  const lines: PdfLine[] = [
-    { text: `Data Tables Report - ${report.environment}`, font: "F2", size: 16, gapAfter: 4 },
-    { text: `Generated: ${report.generatedAt}`, font: "F1", size: 9 },
-  ];
-  if (report.authorName !== "") {
-    lines.push({ text: `Author: ${report.authorName}`, font: "F1", size: 9, gapAfter: 8 });
-  } else {
-    lines[lines.length - 1].gapAfter = 8;
-  }
+// Argano brand palette + semantic status colors for the PDF report.
+const ARGANO_NAVY: Rgb = [0.039, 0.133, 0.251]; // #0A2240
+const ARGANO_BLUE: Rgb = [0.0, 0.467, 0.784]; // #0077C8
+const ARGANO_ICE: Rgb = [0.941, 0.961, 0.98]; // #F0F5FA
+const BORDER: Rgb = [0.81, 0.85, 0.9];
+const TEXT: Rgb = [0.118, 0.161, 0.231];
+const MUTED: Rgb = [0.392, 0.455, 0.545];
+const WHITE: Rgb = [1, 1, 1];
+const RED: Rgb = [0.776, 0.157, 0.157]; // #C62828
+const RED_BG: Rgb = [0.996, 0.949, 0.949];
+const AMBER: Rgb = [0.706, 0.325, 0.035]; // #B45309
+const AMBER_BG: Rgb = [1.0, 0.984, 0.922];
+const GREEN: Rgb = [0.082, 0.502, 0.239];
+const GREEN_BG: Rgb = [0.941, 0.992, 0.957];
 
-  lines.push(
-    { text: "Summary", font: "F2", size: 13, gapAfter: 3 },
-    { text: `Total Data Tables: ${report.summary.totalTables}   |   Used in BML: ${report.summary.usedTables}   |   Unused in BML: ${report.summary.unusedTables}`, font: "F1", size: 10 },
-    { text: `Tables with Missing Indexes: ${report.summary.missingIndexTables}   |   Undeployed Changes: ${report.summary.undeployedTables}`, font: "F1", size: 10, gapAfter: 10 },
-    { text: "Tables with Missing Indexes", font: "F2", size: 13, gapAfter: 4 },
-  );
-
+function addMissingIndexBlocks(blocks: PdfBlock[], report: DataTablesReportModel): void {
+  blocks.push({ kind: "section", title: "Tables with Missing Indexes", color: ARGANO_NAVY, accent: ARGANO_BLUE });
   if (report.missingIndexTables.length === 0) {
-    lines.push({ text: "No missing indexes detected across analyzed BML scripts.", font: "F1", size: 10, gapAfter: 10 });
-  } else {
-    for (const t of report.missingIndexTables) {
-      const badge = t.multiHit ? " [HIGH PRIORITY]" : "";
-      const undep = t.hasUndeployedChanges ? " [UNDEPLOYED]" : "";
-      lines.push(
-        { text: `${t.tableName}${badge}${undep}`, font: "F2", size: 11, gapAfter: 1 },
-        { text: `Records: ${fmtRows(t.rowCount)} | Missing columns: ${t.missingColumns.join(", ")} | ${t.scriptCount} script(s), ${t.missingQueryCount} query(ies)`, font: "F1", size: 9, indent: 8, gapAfter: 2 },
-      );
-      for (const s of t.scripts) {
-        lines.push({ text: `${s.label} (${s.relativePath})`, font: "F2", size: 9, indent: 14 });
-        for (const q of s.queries) {
-          const tag = q.dynamic ? " (dynamic)" : "";
-          lines.push({ text: `Line ${q.line}${tag}: ${q.sql}`, font: "F3", size: 8, indent: 22, gapAfter: 2 });
-        }
-      }
-      lines.push({ text: "", font: "F1", size: 6 });
+    blocks.push({ kind: "paragraph", text: "No missing indexes detected across analyzed BML scripts.", color: GREEN, gapAfter: 8 });
+    return;
+  }
+  blocks.push({
+    kind: "table",
+    columns: [
+      { header: "Table", width: 0.25 },
+      { header: "Priority", width: 0.11 },
+      { header: "Records", width: 0.12, align: "right" },
+      { header: "Scripts", width: 0.09, align: "right" },
+      { header: "Queries", width: 0.09, align: "right" },
+      { header: "Missing Index Columns", width: 0.34 },
+    ],
+    rows: report.missingIndexTables.map((t) => [
+      { text: t.tableName, bold: true },
+      t.multiHit ? { text: "HIGH", color: RED, bold: true } : { text: "Normal", color: MUTED },
+      fmtRows(t.rowCount),
+      String(t.scriptCount),
+      String(t.missingQueryCount),
+      t.missingColumns.join(", "),
+    ]),
+    headerBg: ARGANO_NAVY,
+    stripeBg: ARGANO_ICE,
+    border: BORDER,
+    textColor: TEXT,
+  });
+  blocks.push({ kind: "section", title: "Missing Index Details & BMQL Queries", color: ARGANO_NAVY, accent: ARGANO_BLUE });
+  for (const t of report.missingIndexTables) {
+    const badges: { text: string; bg: Rgb; fg: Rgb }[] = [];
+    if (t.multiHit) badges.push({ text: "HIGH PRIORITY", bg: RED, fg: WHITE });
+    if (t.hasUndeployedChanges) badges.push({ text: "UNDEPLOYED", bg: AMBER, fg: WHITE });
+    blocks.push({
+      kind: "cardHeader",
+      title: t.tableName,
+      badges,
+      subtitle: `Records: ${fmtRows(t.rowCount)}  |  Missing columns: ${t.missingColumns.join(", ")}  |  ${t.scriptCount} script(s), ${t.missingQueryCount} query(ies)`,
+      accent: t.multiHit ? RED : AMBER,
+      bg: t.multiHit ? RED_BG : AMBER_BG,
+      titleColor: ARGANO_NAVY,
+      subColor: TEXT,
+    });
+    for (const s of t.scripts) {
+      blocks.push({
+        kind: "codeBox",
+        label: `${s.label} (${s.relativePath})`,
+        lines: s.queries.map((q) => `Line ${q.line}${q.dynamic ? " (dynamic)" : ""}: ${q.sql}`),
+        bg: ARGANO_ICE,
+        accent: ARGANO_BLUE,
+        labelColor: ARGANO_NAVY,
+        codeColor: TEXT,
+      });
     }
   }
+}
 
-  lines.push({ text: "Unused Data Tables", font: "F2", size: 13, gapAfter: 4 });
+function addUnusedAndUndeployedBlocks(blocks: PdfBlock[], report: DataTablesReportModel): void {
+  blocks.push({ kind: "section", title: "Unused Data Tables", color: ARGANO_NAVY, accent: ARGANO_BLUE });
   if (report.unusedTables.length === 0) {
-    lines.push({ text: "All data tables are referenced by at least one BML script.", font: "F1", size: 10, gapAfter: 8 });
+    blocks.push({ kind: "paragraph", text: "All data tables are referenced by at least one BML script.", color: GREEN, gapAfter: 8 });
   } else {
-    for (const t of report.unusedTables) {
-      const undep = t.hasUndeployedChanges ? " [UNDEPLOYED]" : "";
-      lines.push({ text: `- ${t.tableName} (Records: ${fmtRows(t.rowCount)})${undep}`, font: "F1", size: 9, indent: 8 });
-    }
-    lines.push({ text: "", font: "F1", size: 6 });
+    blocks.push({
+      kind: "table",
+      columns: [
+        { header: "Table", width: 0.56 },
+        { header: "Records", width: 0.2, align: "right" },
+        { header: "Undeployed Changes", width: 0.24 },
+      ],
+      rows: report.unusedTables.map((t) => [
+        t.tableName,
+        fmtRows(t.rowCount),
+        t.hasUndeployedChanges ? { text: "Yes", color: RED, bold: true } : { text: "No", color: MUTED },
+      ]),
+      headerBg: ARGANO_NAVY,
+      stripeBg: ARGANO_ICE,
+      border: BORDER,
+      textColor: TEXT,
+    });
   }
 
-  lines.push({ text: "Tables with Undeployed Changes", font: "F2", size: 13, gapAfter: 4 });
+  blocks.push({ kind: "section", title: "Tables with Undeployed Changes", color: ARGANO_NAVY, accent: RED });
   if (report.undeployedTables.length === 0) {
-    lines.push({ text: "No tables have undeployed changes.", font: "F1", size: 10 });
+    blocks.push({ kind: "paragraph", text: "No tables have undeployed changes.", color: GREEN });
   } else {
-    for (const t of report.undeployedTables) {
-      lines.push({ text: `- ${t.tableName} (Records: ${fmtRows(t.rowCount)})`, font: "F1", size: 9, indent: 8 });
-    }
+    blocks.push({
+      kind: "table",
+      columns: [
+        { header: "Table", width: 0.72 },
+        { header: "Records", width: 0.28, align: "right" },
+      ],
+      rows: report.undeployedTables.map((t) => [{ text: t.tableName, bold: true, color: RED }, fmtRows(t.rowCount)]),
+      headerBg: ARGANO_NAVY,
+      stripeBg: RED_BG,
+      border: BORDER,
+      textColor: TEXT,
+    });
   }
+}
 
-  return buildPdfDocument(lines, {
+/** Renders the report as a styled, Argano-branded multi-page PDF document (pure TypeScript, zero dependencies). */
+export function renderDataTablesReportPdf(report: DataTablesReportModel): Uint8Array {
+  const metaLines = [`Generated: ${report.generatedAt}`];
+  if (report.authorName !== "") metaLines.push(`Author: ${report.authorName}`);
+  const blocks: PdfBlock[] = [
+    {
+      kind: "banner",
+      title: "Data Tables Report",
+      subtitle: report.environment,
+      meta: metaLines,
+      bg: ARGANO_NAVY,
+      accent: ARGANO_BLUE,
+    },
+    {
+      kind: "kpiRow",
+      items: [
+        { label: "Total Tables", value: String(report.summary.totalTables), accent: ARGANO_NAVY, bg: ARGANO_ICE },
+        { label: "Used in BML", value: String(report.summary.usedTables), accent: GREEN, bg: GREEN_BG },
+        { label: "Missing Indexes", value: String(report.summary.missingIndexTables), accent: AMBER, bg: AMBER_BG },
+        { label: "Unused in BML", value: String(report.summary.unusedTables), accent: MUTED, bg: ARGANO_ICE },
+        { label: "Undeployed", value: String(report.summary.undeployedTables), accent: RED, bg: RED_BG },
+      ],
+    },
+  ];
+  addMissingIndexBlocks(blocks, report);
+  addUnusedAndUndeployedBlocks(blocks, report);
+
+  return buildStyledPdfDocument(blocks, {
     title: `Data Tables Report - ${report.environment}`,
     author: report.authorName || undefined,
+    headerText: `Data Tables Report - ${report.environment}`,
+    footerLeft: "Argano Oracle CPQ BML",
   });
 }

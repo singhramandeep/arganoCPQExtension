@@ -82,5 +82,8 @@ test("buildDataTablesReport ranks multi-hit missing-index tables first and inclu
   assert.ok(pdfText.startsWith("%PDF-1.4"));
   assert.ok(pdfText.includes("Author: Jane Doe"));
   assert.ok(pdfText.includes("MultiHit"));
+  assert.ok(pdfText.includes("HIGH PRIORITY"));
+  assert.ok(pdfText.includes("0.039 0.133 0.251 rg"));
+  assert.ok(pdfText.includes("Argano Oracle CPQ BML"));
   assert.ok(pdfText.includes("%%EOF"));
 });

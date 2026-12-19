@@ -1,5 +1,9 @@
 // Pure-TypeScript multi-page PDF 1.4 writer (Helvetica, Helvetica-Bold, Courier; zero dependencies).
 
+import { buildStyledPages, escapePdfString, wrapText } from "./pdf-blocks.ts";
+import type { PdfBlock, StyledPdfMeta } from "./pdf-blocks.ts";
+export type { PdfBlock, PdfFont, PdfTableCell, PdfTableColumn, Rgb, StyledPdfMeta } from "./pdf-blocks.ts";
+
 export interface PdfLine {
   text: string;
   font: "F1" | "F2" | "F3";
@@ -13,34 +17,6 @@ const PAGE_H = 792;
 const MARGIN_X = 48;
 const MARGIN_TOP = 54;
 const MARGIN_BOTTOM = 54;
-
-function sanitizeAscii(text: string): string {
-  return text
-    .replace(/[\u2014\u2013]/g, "-")
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/\u2022/g, "*")
-    .replace(/\u00D7/g, "x")
-    .replace(/[^\x20-\x7E]/g, " ");
-}
-
-function escapePdfString(text: string): string {
-  return sanitizeAscii(text).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-}
-
-function wrapText(text: string, maxChars: number): string[] {
-  if (text.length <= maxChars) return [text];
-  const out: string[] = [];
-  let rest = text;
-  while (rest.length > maxChars) {
-    let split = rest.lastIndexOf(" ", maxChars);
-    if (split < Math.floor(maxChars * 0.4)) split = maxChars;
-    out.push(rest.slice(0, split));
-    rest = rest.slice(split).trimStart();
-  }
-  if (rest.length > 0) out.push(rest);
-  return out;
-}
 
 function buildPages(lines: readonly PdfLine[]): string[] {
   const pages: string[][] = [];
@@ -78,9 +54,7 @@ function buildPages(lines: readonly PdfLine[]): string[] {
   });
 }
 
-/** Builds a valid PDF 1.4 document from styled text lines. */
-export function buildPdfDocument(lines: readonly PdfLine[], meta: { title?: string; author?: string } = {}): Uint8Array {
-  const pageStreams = buildPages(lines);
+function serializePdf(pageStreams: readonly string[], meta: { title?: string; author?: string }): Uint8Array {
   const objects: string[] = [];
   const addObj = (body: string): number => {
     objects.push(body);
@@ -124,4 +98,14 @@ export function buildPdfDocument(lines: readonly PdfLine[], meta: { title?: stri
   const infoRef = infoId !== null ? ` /Info ${infoId} 0 R` : "";
   pdf += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R${infoRef} >>\nstartxref\n${xrefPos}\n%%EOF\n`;
   return new TextEncoder().encode(pdf);
+}
+
+/** Builds a valid PDF 1.4 document from styled text lines. */
+export function buildPdfDocument(lines: readonly PdfLine[], meta: { title?: string; author?: string } = {}): Uint8Array {
+  return serializePdf(buildPages(lines), meta);
+}
+
+/** Builds a styled multi-page PDF 1.4 document from structured layout blocks (banners, KPIs, tables, code boxes). */
+export function buildStyledPdfDocument(blocks: readonly PdfBlock[], meta: StyledPdfMeta = {}): Uint8Array {
+  return serializePdf(buildStyledPages(blocks, meta), meta);
 }
