@@ -116,6 +116,11 @@ test("every command hidden from the palette still has another entry point", () =
   }
 });
 
+test("the Problems in Current File view sits in the Argano CPQ container", () => {
+  const ids = (manifest.contributes.views["argano-cpq"] as { id: string }[]).map((v) => v.id);
+  assert.ok(ids.includes("argano.bml.currentFileProblems"));
+});
+
 test("right-click BML operations are grouped under one BML submenu in the explorer and editor", () => {
   const { menus, submenus } = manifest.contributes;
   assert.deepEqual(submenus, [{ id: "argano.bml.contextMenu", label: "BML" }]);

@@ -14,6 +14,7 @@ import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
 import { registerTopicsBrowser } from "./topics-tree-view.ts";
+import { registerCurrentFileProblems } from "./problems-view.ts";
 import { analyzeCodeCommand } from "./commands/analyze-code.ts";
 import { generateDataTablesReportCommand } from "./commands/data-tables-report.ts";
 import { commentAllPrintsCommand, registerCodeActionCommands } from "./commands/code-actions.ts";
@@ -92,6 +93,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerLibrarySummaryHover(context, output);
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);
+  registerCurrentFileProblems(context);
   registerServerActionButtons(context);
   registerScriptReview(context, environments, output);
   // Auto-validate only files the user saves in the editor. A file watcher would also fire for downloads,

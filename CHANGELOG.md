@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.82 (2026-12-20)
+
+- **Problems in Current File view**: a new view in the Argano CPQ sidebar lists the problems of the active `.bml` file only, in line order, with a count in its title (for example `2 errors, 1 warning`). Clicking a problem goes to it. It updates when diagnostics change or you switch files. The built-in Problems panel is unchanged, because VS Code has no API to set its "Show Active File Only" filter from an extension.
+
 ## 0.1.81 (2026-12-20)
 
 - **Rename parameters**: **Rename Symbol** (`F2`, or right-click) now works on a script's parameters as well as its local variables. A parameter's declaration changes with it: its entry in the `-meta.json` `parameters` list, or its `// PARAM:` line when the script has no meta file. If the meta file cannot be read or does not declare the parameter, nothing is renamed. Commerce attributes are still not renamable.
