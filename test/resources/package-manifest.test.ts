@@ -130,6 +130,7 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     "argano.bml.regenerateMetadata",
     "argano.bml.reviewScript",
     "argano.bml.saveToServer",
+    "argano.bml.selectOccurrences",
     "argano.bml.validateOnServer",
   ]);
   for (const context of ["explorer/context", "editor/context"]) {

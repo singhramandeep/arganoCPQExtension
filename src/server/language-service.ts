@@ -17,8 +17,8 @@ import { hoverAt } from "../shared/features/hover.ts";
 import { inlayHintsIn } from "../shared/features/inlay-hints.ts";
 import type { InlayHint } from "../shared/features/inlay-hints.ts";
 import type { Hover } from "../shared/features/hover.ts";
-import { definitionAt, prepareRename, referencesAt, renameAt } from "../shared/features/navigation.ts";
-import type { Location, RenameTarget, TextEdit } from "../shared/features/navigation.ts";
+import { definitionAt, highlightsAt, prepareRename, referencesAt, renameAt } from "../shared/features/navigation.ts";
+import type { Location, RenameResult, RenameTarget } from "../shared/features/navigation.ts";
 import { semanticTokensOf } from "../shared/features/semantic-tokens.ts";
 import type { BmlSemanticToken } from "../shared/features/semantic-tokens.ts";
 import { signatureHelpAt } from "../shared/features/signature-help.ts";
@@ -83,9 +83,19 @@ export class LanguageService {
     return ctx === undefined ? null : prepareRename(ctx, offset);
   }
 
-  rename(path: string, offset: number, newName: string): TextEdit[] | string {
+  rename(path: string, offset: number, newName: string, metaText: string | null): RenameResult | string {
     const ctx = this.context(path);
-    return ctx === undefined ? "Script not found." : renameAt(ctx, offset, newName);
+    return ctx === undefined ? "Script not found." : renameAt(ctx, offset, newName, metaText);
+  }
+
+  /** The script's `-meta.json` path, or null when it is not in an environment folder. */
+  metaPathOf(path: string): string | null {
+    return this.index.entry(path)?.metaPath ?? null;
+  }
+
+  highlights(path: string, offset: number): { start: number; end: number }[] {
+    const ctx = this.context(path);
+    return ctx === undefined ? [] : highlightsAt(ctx, offset);
   }
 
   /** The formatted text, or null when the document is already formatted (or cannot be formatted). */

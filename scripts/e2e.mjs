@@ -23,6 +23,8 @@ function seedWorkspace() {
   write(`${lib}/helper/helper-meta.json`, meta("helper", [{ name: "p", type: "String" }]));
   write(`${lib}/caller/caller.bml`, 'x = util.helper("a");\nreturn x + util.missing(1);\n');
   write(`${lib}/caller/caller-meta.json`, meta("caller"));
+  write(`${lib}/selectme/selectme.bml`, "total = p + 1;\nreturn total + p;\n");
+  write(`${lib}/selectme/selectme-meta.json`, meta("selectme", [{ name: "p", type: "Integer" }]));
   write(`${lib}/messy/messy.bml`, "x=1;y=2;\n");
   write(`${lib}/nometa/nometa.bml`, "return price * 2;\n");
   write(

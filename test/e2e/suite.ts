@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 
-const COMMANDS = ["newLibrary", "editMetadata", "generateMetadata", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews"].map((c) => `argano.bml.${c}`);
+const COMMANDS = ["newLibrary", "selectOccurrences", "editMetadata", "generateMetadata", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews"].map((c) => `argano.bml.${c}`);
 
 async function until<T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs = 20000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -153,5 +153,31 @@ export async function run(): Promise<void> {
     await vscode.commands.executeCommand("acceptSelectedSuggestion");
     await wait(200);
     assert.match(doc.lineAt(5).text, /"1~transactionNumber_t~"/);
+  });
+
+  const selectme = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/selectme/selectme.bml"));
+  const parameterAt = new vscode.Position(0, "total = ".length);
+
+  await check("select occurrences selects every use of the parameter under the cursor", async () => {
+    const doc = await vscode.workspace.openTextDocument(selectme);
+    const editor = await vscode.window.showTextDocument(doc);
+    editor.selection = new vscode.Selection(parameterAt, parameterAt);
+    await until("the parameter highlights", async () => {
+      const highlights = await vscode.commands.executeCommand<vscode.DocumentHighlight[]>("vscode.executeDocumentHighlights", selectme, parameterAt);
+      return highlights.length === 2 ? highlights : undefined;
+    });
+    await vscode.commands.executeCommand("argano.bml.selectOccurrences");
+    assert.equal(editor.selections.length, 2);
+  });
+
+  await check("renaming a parameter renames its declaration in the meta file too", async () => {
+    const doc = await vscode.workspace.openTextDocument(selectme);
+    const edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit>("vscode.executeDocumentRenameProvider", selectme, parameterAt, "amount");
+    assert.ok(edit, "the rename provider returned edits");
+    assert.ok(await vscode.workspace.applyEdit(edit), "the edits applied");
+    assert.equal(doc.getText(), "total = amount + 1;\nreturn total + amount;\n");
+    const meta = await vscode.workspace.openTextDocument(vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/selectme/selectme-meta.json")));
+    assert.match(meta.getText(), /"name"\s*:\s*"amount"/);
+    assert.doesNotMatch(meta.getText(), /"name"\s*:\s*"p"/);
   });
 }

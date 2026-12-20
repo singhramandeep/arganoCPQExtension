@@ -27,6 +27,7 @@ import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { openUserGuide } from "./commands/guide.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
 import { newLibrary } from "./commands/new-library.ts";
+import { selectOccurrences } from "./commands/select-occurrences.ts";
 import { prePublishCheckCommand } from "./commands/pre-publish.ts";
 import { insertExample, searchDocs } from "./commands/resources.ts";
 import { publishBmlCommand } from "./commands/publish.ts";
@@ -136,6 +137,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand(SHOW_VALIDATION_OUTPUT_CMD, () => output.show(true)),
     vscode.commands.registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary(environments, output, libraryPresetForGroup(node))),
+    vscode.commands.registerCommand("argano.bml.selectOccurrences", () => selectOccurrences()),
     vscode.commands.registerCommand("argano.bml.manageEnvironments", () => manageEnvironments(context, environments, output)),
     vscode.commands.registerCommand("argano.bml.downloadEnvironment", (preselected?: unknown) => downloadEnvironmentCode(environments, output, preselected, validationTracker)),
     vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", async (preselected?: unknown) => {

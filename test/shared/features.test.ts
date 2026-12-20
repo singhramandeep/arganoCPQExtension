@@ -129,24 +129,23 @@ test("references of a library call are all call sites in the environment; variab
   assert.equal(referencesAt(variable.ctx, variable.offset, true).length, 3);
 });
 
-test("rename works for local variables only", () => {
+test("rename works for local variables and parameters, not for built-ins", () => {
   const local = at(caller("tot|al = 1;\nreturn total + len(total);\n"));
   const prepared = prepareRename(local.ctx, local.offset);
   assert.deepEqual(prepared, { start: 0, end: 5, placeholder: "total" });
-  const edits = renameAt(local.ctx, local.offset, "sum");
-  assert.ok(Array.isArray(edits));
-  assert.equal(Array.isArray(edits) && edits.length, 3);
+  const edits = renameAt(local.ctx, local.offset, "sum", null);
+  assert.equal(typeof edits === "string" ? -1 : edits.edits.length, 3);
 
   const param = at(caller("return |x;\n"));
-  assert.equal(prepareRename(param.ctx, param.offset), null, "parameters are declared in the metadata");
+  assert.deepEqual(prepareRename(param.ctx, param.offset), { start: 7, end: 8, placeholder: "x" });
   const builtin = at(caller("a = le|n(x);\nreturn a;\n"));
   assert.equal(prepareRename(builtin.ctx, builtin.offset), null);
 });
 
 test("rename rejects invalid or clashing names", () => {
   const { ctx, offset } = at(caller("tot|al = 1;\nother = 2;\nreturn total + other;\n"));
-  assert.match(String(renameAt(ctx, offset, "1abc")), /valid/i);
-  assert.match(String(renameAt(ctx, offset, "other")), /already/i);
-  assert.match(String(renameAt(ctx, offset, "return")), /reserved/i);
-  assert.match(String(renameAt(ctx, offset, "x")), /already/i, "parameter names clash too");
+  assert.match(String(renameAt(ctx, offset, "1abc", null)), /valid/i);
+  assert.match(String(renameAt(ctx, offset, "other", null)), /already/i);
+  assert.match(String(renameAt(ctx, offset, "return", null)), /reserved/i);
+  assert.match(String(renameAt(ctx, offset, "x", null)), /already/i, "parameter names clash too");
 });

@@ -3,6 +3,12 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.81 (2026-12-20)
+
+- **Rename parameters**: **Rename Symbol** (`F2`, or right-click) now works on a script's parameters as well as its local variables. A parameter's declaration changes with it: its entry in the `-meta.json` `parameters` list, or its `// PARAM:` line when the script has no meta file. If the meta file cannot be read or does not declare the parameter, nothing is renamed. Commerce attributes are still not renamable.
+- **Highlight all uses**: clicking a local variable or parameter highlights every use of it in the file (document highlights).
+- **Select All Occurrences of Variable**: new BML command (Command Palette and the right-click **BML** menu) that selects every use of the variable under the cursor as multiple cursors.
+
 ## 0.1.80 (2026-12-20)
 
 - **New library from the explorer**: right-click the **Util Libraries** or **Commerce Libraries** group and choose **New Library**. The kind and environment are taken from the group, so only the process (commerce), variable name and display name are asked. The Command Palette entry still asks for everything.

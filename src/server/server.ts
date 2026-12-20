@@ -1,6 +1,6 @@
 // Language server entry point: wires the language service to the LSP connection.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -15,7 +15,7 @@ import {
   TextDocuments,
   createConnection,
 } from "vscode-languageserver/node";
-import type { CallHierarchyItem, CodeAction, DocumentSymbol, InitializeParams, InitializeResult, SymbolInformation } from "vscode-languageserver/node";
+import type { CallHierarchyItem, CodeAction, DocumentSymbol, InitializeParams, InitializeResult, Range, SymbolInformation } from "vscode-languageserver/node";
 import { ACTIVE_EDITOR_NOTIFICATION, workspaceSymbols } from "../shared/features/workspace-symbols.ts";
 import type { WorkspaceSymbolItem, WorkspaceSymbolKind } from "../shared/features/workspace-symbols.ts";
 import { TextDocument } from "vscode-languageserver-textdocument";
@@ -23,9 +23,10 @@ import { createCatalog } from "../shared/catalog.ts";
 import type { RawCatalog } from "../shared/catalog.ts";
 import type { BmlCallHierarchyItem } from "../shared/features/call-hierarchy.ts";
 import { SEMANTIC_TOKEN_MODIFIERS, SEMANTIC_TOKEN_TYPES, semanticTokenEncoding } from "../shared/features/semantic-tokens.ts";
+import { NOT_RENAMABLE_MESSAGE } from "../shared/features/navigation.ts";
 import { readDiagnosticOptions } from "../shared/options.ts";
 import { quickFixesFor } from "../shared/quick-fixes.ts";
-import { fromLspDiagnostic, toCompletionItem, toLspDiagnostic, toLspInlayHint, toLspLocation, toLspSignatureHelp, toRange, uriToPath } from "./convert.ts";
+import { fromLspDiagnostic, pathToUri, toCompletionItem, toLspDiagnostic, toLspInlayHint, toLspLocation, toLspSignatureHelp, toRange, uriToPath } from "./convert.ts";
 import { LanguageService } from "./language-service.ts";
 import { WorkspaceLoader } from "./workspace-loader.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
@@ -93,6 +94,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
       definitionProvider: true,
       referencesProvider: true,
       renameProvider: { prepareProvider: true },
+      documentHighlightProvider: true,
       documentFormattingProvider: true,
       inlayHintProvider: true,
       documentSymbolProvider: true,
@@ -186,17 +188,45 @@ connection.onReferences((params) =>
 connection.onPrepareRename((params) =>
   withDocument(params.textDocument.uri, null, (document, path) => {
     const target = service.prepareRename(path, document.offsetAt(params.position));
-    if (target === null) throw new ResponseError(ErrorCodes.InvalidRequest, "Only local variables assigned in this script can be renamed.");
+    if (target === null) throw new ResponseError(ErrorCodes.InvalidRequest, NOT_RENAMABLE_MESSAGE);
     return { range: toRange(document, target.start, target.end), placeholder: target.placeholder };
   }),
 );
 
+/** The script's `-meta.json` text, or null when there is none. A read error is logged and treated as no text. */
+function metaTextOf(metaPath: string | null): string | null {
+  if (metaPath === null || !existsSync(metaPath)) return null;
+  try {
+    return readFileSync(metaPath, "utf8");
+  } catch (error) {
+    connection.console.error(`Could not read ${metaPath}: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}
+
+function lspEdits(document: TextDocument, edits: readonly { start: number; end: number; newText: string }[]): { range: Range; newText: string }[] {
+  return edits.map((e) => ({ range: toRange(document, e.start, e.end), newText: e.newText }));
+}
+
 connection.onRenameRequest((params) =>
   withDocument(params.textDocument.uri, null, (document, path) => {
-    const result = service.rename(path, document.offsetAt(params.position), params.newName);
+    const metaPath = service.metaPathOf(path);
+    const metaText = metaTextOf(metaPath);
+    const result = service.rename(path, document.offsetAt(params.position), params.newName, metaText);
     if (typeof result === "string") throw new ResponseError(ErrorCodes.InvalidRequest, result);
-    return { changes: { [params.textDocument.uri]: result.map((e) => ({ range: toRange(document, e.start, e.end), newText: e.newText })) } };
+    const changes: Record<string, { range: Range; newText: string }[]> = { [params.textDocument.uri]: lspEdits(document, result.edits) };
+    if (metaPath !== null && result.metaEdits.length > 0) {
+      const metaDocument = TextDocument.create(pathToUri(metaPath), "json", 0, metaText ?? "");
+      changes[pathToUri(metaPath)] = lspEdits(metaDocument, result.metaEdits);
+    }
+    return { changes };
   }),
+);
+
+connection.onDocumentHighlight((params) =>
+  withDocument(params.textDocument.uri, [], (document, path) =>
+    service.highlights(path, document.offsetAt(params.position)).map((span) => ({ range: toRange(document, span.start, span.end) })),
+  ),
 );
 
 connection.onDocumentFormatting((params) =>
