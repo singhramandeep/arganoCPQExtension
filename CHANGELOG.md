@@ -3,6 +3,9 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.83 (2026-12-20)
+
+- **Ignore this warning quick fix**: press `Ctrl+.` on a warning (or any rule problem except `//VERIFY_VARIABLE` and the unknown-rule notice) and choose **Ignore this warning (rule) on this line**. It adds `//bml-ignore <rule>` at the end of that line only. If the line already has a `//bml-ignore` comment, the rule is added to it after a comma. A line with another `//` comment does not get the action, because a line can carry only one line comment. A `//` inside a string is not treated as a comment.
 ## 0.1.82 (2026-12-20)
 
 - **Problems in Current File view**: a new view in the Argano CPQ sidebar lists the problems of the active `.bml` file only, in line order, with a count in its title (for example `2 errors, 1 warning`). Clicking a problem goes to it. It updates when diagnostics change or you switch files. The built-in Problems panel is unchanged, because VS Code has no API to set its "Show Active File Only" filter from an extension.

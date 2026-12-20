@@ -86,6 +86,8 @@ export async function run(): Promise<void> {
     const diagnostic = await until("undefined-variable diagnostic", () => vscode.languages.getDiagnostics(script).find((d) => d.code === "undefined-variable"));
     const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>("vscode.executeCodeActionProvider", script, diagnostic.range);
     assert.ok(actions.some((a) => a.title === "Generate metadata file"), "expected the generate-metadata quick fix");
+    const ignore = actions.find((a) => a.title.startsWith("Ignore this warning (undefined-variable)"));
+    assert.ok(ignore?.edit?.get(script).some((e) => e.newText.includes("//bml-ignore undefined-variable")), "expected the ignore-this-warning quick fix to add its comment");
   });
 
   await check("the generate-metadata command creates the meta file", async () => {

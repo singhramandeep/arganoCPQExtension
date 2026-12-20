@@ -42,15 +42,20 @@ interface LineDirectives {
   unknown: Diagnostic[];
 }
 
+/** The rule codes a `//bml-ignore` comment lists (commas or spaces between them); null when the comment is not one. */
+export function ignoredCodesOf(commentText: string): string[] | null {
+  const ignore = IGNORE_RE.exec(commentText);
+  return ignore === null ? null : ignore[1].split(/[\s,]+/).filter((c) => c !== "");
+}
+
 function readDirectives(comments: readonly Comment[], lineStarts: readonly number[]): LineDirectives {
   const directives: LineDirectives = { ignored: new Map(), verify: new Map(), unknown: [] };
   for (const comment of comments) {
     if (comment.block) continue;
     const line = lineOf(lineStarts, comment.start);
     if (VERIFY_RE.test(comment.text)) directives.verify.set(line, comment);
-    const ignore = IGNORE_RE.exec(comment.text);
-    if (ignore === null) continue;
-    const codes = ignore[1].split(/[\s,]+/).filter((c) => c !== "");
+    const codes = ignoredCodesOf(comment.text);
+    if (codes === null) continue;
     directives.ignored.set(line, new Set(codes));
     for (const code of codes.filter((c) => !DIAGNOSTIC_CODES.includes(c))) {
       directives.unknown.push({ code: "unknown-ignore-rule", severity: "warning", message: `Unknown rule '${code}' in //bml-ignore`, start: comment.start, end: comment.end });

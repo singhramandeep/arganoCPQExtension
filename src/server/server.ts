@@ -15,7 +15,7 @@ import {
   TextDocuments,
   createConnection,
 } from "vscode-languageserver/node";
-import type { CallHierarchyItem, CodeAction, DocumentSymbol, InitializeParams, InitializeResult, Range, SymbolInformation } from "vscode-languageserver/node";
+import type { CallHierarchyItem, CodeAction, Diagnostic as LspDiagnostic, DocumentSymbol, InitializeParams, InitializeResult, Range, SymbolInformation } from "vscode-languageserver/node";
 import { ACTIVE_EDITOR_NOTIFICATION, workspaceSymbols } from "../shared/features/workspace-symbols.ts";
 import type { WorkspaceSymbolItem, WorkspaceSymbolKind } from "../shared/features/workspace-symbols.ts";
 import { TextDocument } from "vscode-languageserver-textdocument";
@@ -236,9 +236,33 @@ connection.onDocumentFormatting((params) =>
   }),
 );
 
+/**
+ * The "Ignore this warning" actions for the diagnostics: each adds `//bml-ignore <code>` to its line. One action per
+ * line and code, so two warnings of the same code on one line offer it once.
+ */
+function ignoreActionsFor(diagnostics: readonly LspDiagnostic[], document: TextDocument, path: string): CodeAction[] {
+  const seen = new Set<string>();
+  return diagnostics.flatMap((d): CodeAction[] => {
+    const code = fromLspDiagnostic(d).code;
+    const key = `${d.range.start.line}:${code}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    const edit = service.ignoreEdit(path, d.range.start.line, code);
+    if (edit === null) return [];
+    return [
+      {
+        title: `Ignore this warning (${code}) on this line`,
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [d],
+        edit: { changes: { [document.uri]: [{ range: toRange(document, edit.start, edit.end), newText: edit.newText }] } },
+      },
+    ];
+  });
+}
+
 connection.onCodeAction((params) =>
-  withDocument(params.textDocument.uri, [], (_document, path) =>
-    params.context.diagnostics.flatMap((d): CodeAction[] =>
+  withDocument(params.textDocument.uri, [], (document, path) => [
+    ...params.context.diagnostics.flatMap((d): CodeAction[] =>
       quickFixesFor(fromLspDiagnostic(d), path).map((fix) => ({
         title: fix.title,
         kind: CodeActionKind.QuickFix,
@@ -246,7 +270,8 @@ connection.onCodeAction((params) =>
         command: { title: fix.title, command: fix.command, arguments: fix.args },
       })),
     ),
-  ),
+    ...ignoreActionsFor(params.context.diagnostics, document, path),
+  ]),
 );
 
 function toCallHierarchyItem(item: BmlCallHierarchyItem): CallHierarchyItem {

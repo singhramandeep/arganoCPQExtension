@@ -14,6 +14,8 @@ import type { BmlDocumentSymbol } from "../shared/features/document-symbols.ts";
 import { foldingRangesOf } from "../shared/features/folding.ts";
 import type { BmlFoldingRange } from "../shared/features/folding.ts";
 import { hoverAt } from "../shared/features/hover.ts";
+import { ignoreEditFor } from "../shared/ignore-fix.ts";
+import type { IgnoreEdit } from "../shared/ignore-fix.ts";
 import { inlayHintsIn } from "../shared/features/inlay-hints.ts";
 import type { InlayHint } from "../shared/features/inlay-hints.ts";
 import type { Hover } from "../shared/features/hover.ts";
@@ -96,6 +98,11 @@ export class LanguageService {
   highlights(path: string, offset: number): { start: number; end: number }[] {
     const ctx = this.context(path);
     return ctx === undefined ? [] : highlightsAt(ctx, offset);
+  }
+
+  ignoreEdit(path: string, line: number, code: string): IgnoreEdit | null {
+    const ctx = this.context(path);
+    return ctx === undefined ? null : ignoreEditFor(ctx.source, ctx.parsed.comments, line, code);
   }
 
   /** The formatted text, or null when the document is already formatted (or cannot be formatted). */
