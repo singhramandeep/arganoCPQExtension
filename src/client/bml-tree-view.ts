@@ -158,6 +158,14 @@ function attributeProcessChildren(
   ];
 }
 
+/** Icon and context value of each group under an environment. The context values drive the group's right-click menu in package.json. */
+const GROUP_DECORATION: Readonly<Record<NonNullable<BmlTreeNode["groupKind"]>, { icon: string; contextValue: string }>> = {
+  util: { icon: "folder-library", contextValue: "utilLibrariesGroup" },
+  commerce: { icon: "folder-library", contextValue: "commerceLibrariesGroup" },
+  dataTables: { icon: "table", contextValue: "dataTablesGroup" },
+  commerceAttributes: { icon: "symbol-property", contextValue: "commerceAttributesGroup" },
+};
+
 export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode> {
   private readonly emitter = new vscode.EventEmitter<BmlTreeNode | undefined>();
   private readonly service: EnvironmentService;
@@ -199,14 +207,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     if (node.kind === "customer") item.iconPath = new vscode.ThemeIcon("organization");
     else if (node.kind === "environment") item.iconPath = new vscode.ThemeIcon("server-environment");
     else if (node.kind === "group") {
-      const icon = node.groupKind === "dataTables"
-        ? "table"
-        : node.groupKind === "commerceAttributes"
-          ? "symbol-property"
-          : "folder-library";
-      item.iconPath = new vscode.ThemeIcon(icon);
-      if (node.groupKind === "commerceAttributes") item.contextValue = "commerceAttributesGroup";
-      else if (node.groupKind === "dataTables") item.contextValue = "dataTablesGroup";
+      const decoration = node.groupKind === undefined ? undefined : GROUP_DECORATION[node.groupKind];
+      item.iconPath = new vscode.ThemeIcon(decoration?.icon ?? "folder-library");
+      if (decoration !== undefined) item.contextValue = decoration.contextValue;
     } else if (node.kind === "script" && node.path !== undefined) {
       item.iconPath = new vscode.ThemeIcon("file-code");
       item.resourceUri = vscode.Uri.file(node.path);

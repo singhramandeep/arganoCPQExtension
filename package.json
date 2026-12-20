@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.79",
+  "version": "0.1.80",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -607,6 +607,11 @@
           "command": "argano.bml.generateDataTablesReport",
           "when": "view == argano.bml.explorer && viewItem == dataTablesGroup",
           "group": "inline"
+        },
+        {
+          "command": "argano.bml.newLibrary",
+          "when": "view == argano.bml.explorer && (viewItem == utilLibrariesGroup || viewItem == commerceLibrariesGroup)",
+          "group": "navigation"
         }
       ],
       "explorer/context": [

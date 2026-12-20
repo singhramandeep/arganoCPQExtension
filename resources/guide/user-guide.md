@@ -377,6 +377,8 @@ In `helper.bml`, change the text to `return util.caller();` and save (`Ctrl+S`).
 
 Run **BML: New Library**. **Expect:** a question for the kind of library, then the environment, a variable name and a display name, and then a new folder with `.bml` and `-meta.json` files, opened in the editor.
 
+Or right-click the **Util Libraries** or **Commerce Libraries** group in the Explorer and choose **New Library**. **Expect:** the kind and environment are not asked again, so only the process (commerce libraries), the variable name and the display name are asked.
+
 ![New Library prompt](images/new-library.png)
 
 ### 11. Insert Example and Search Docs

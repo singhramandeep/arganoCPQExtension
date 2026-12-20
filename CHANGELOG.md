@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.80 (2026-12-20)
+
+- **New library from the explorer**: right-click the **Util Libraries** or **Commerce Libraries** group and choose **New Library**. The kind and environment are taken from the group, so only the process (commerce), variable name and display name are asked. The Command Palette entry still asks for everything.
+
 ## 0.1.79 (2026-12-20)
 
 - **Fix autosuggest inside strings in VS Code**: enabled `"editor.quickSuggestions": { "other": "on", "comments": "off", "strings": "on" }` in `[bml]` `configurationDefaults` so typing inside `get(record, "...")`, return strings (`"1~..."`, `"~..."`), and `bmql("...")` pops up suggestions automatically (ordinary strings still return no suggestions).

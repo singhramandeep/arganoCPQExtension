@@ -37,6 +37,8 @@ import { registerLanguageStatus } from "./language-status-item.ts";
 import { ValidationTracker } from "./validation-tracker.ts";
 import { SerialQueue } from "../shared/auto-validate.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
+import { libraryPresetForGroup } from "../shared/new-library.ts";
+import type { LibraryGroupNode } from "../shared/new-library.ts";
 import { registerActiveEditorSync } from "./active-editor-sync.ts";
 
 let client: LanguageClient | undefined;
@@ -133,7 +135,7 @@ export function activate(context: vscode.ExtensionContext): void {
       validationTracker.notifyFileChanged(document.uri.fsPath);
     }),
     vscode.commands.registerCommand(SHOW_VALIDATION_OUTPUT_CMD, () => output.show(true)),
-    vscode.commands.registerCommand("argano.bml.newLibrary", () => newLibrary(environments, output)),
+    vscode.commands.registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary(environments, output, libraryPresetForGroup(node))),
     vscode.commands.registerCommand("argano.bml.manageEnvironments", () => manageEnvironments(context, environments, output)),
     vscode.commands.registerCommand("argano.bml.downloadEnvironment", (preselected?: unknown) => downloadEnvironmentCode(environments, output, preselected, validationTracker)),
     vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", async (preselected?: unknown) => {

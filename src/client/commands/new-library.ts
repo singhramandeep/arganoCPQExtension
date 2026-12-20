@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 import { commerceProcessesOf, defaultCommerceProcess, ENV_MARKER, environmentFolderName } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { libraryFiles, normalizeLibraryVarName, validateVariableName } from "../../shared/new-library.ts";
+import type { NewLibraryPreset } from "../../shared/new-library.ts";
 import type { ScriptKind } from "../../shared/pathing.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, writeTextFile } from "../files.ts";
@@ -84,12 +85,28 @@ async function askKind(): Promise<ScriptKind | undefined> {
   return pick?.scriptKind;
 }
 
-export async function newLibrary(service: EnvironmentService, output: vscode.OutputChannel): Promise<void> {
+interface LibraryTarget {
+  kind: ScriptKind;
+  root: string;
+  env?: Environment;
+}
+
+/** From a Libraries group the kind and environment are known; otherwise the user picks them. */
+async function chooseTarget(service: EnvironmentService, preset: NewLibraryPreset | undefined): Promise<LibraryTarget | undefined> {
+  if (preset !== undefined) {
+    return { kind: preset.kind, root: preset.root, env: service.findEnvironment(preset.customerName, preset.environmentName)?.environment };
+  }
   const kind = await askKind();
-  if (kind === undefined) return;
+  if (kind === undefined) return undefined;
   const chosen = await pickEnvironment(service);
-  if (chosen === undefined) return;
-  const process = kind === "commerce" ? await pickProcess(chosen.root, chosen.env) : undefined;
+  return chosen === undefined ? undefined : { kind, ...chosen };
+}
+
+export async function newLibrary(service: EnvironmentService, output: vscode.OutputChannel, preset?: NewLibraryPreset): Promise<void> {
+  const target = await chooseTarget(service, preset);
+  if (target === undefined) return;
+  const { kind } = target;
+  const process = kind === "commerce" ? await pickProcess(target.root, target.env) : undefined;
   if (kind === "commerce" && process === undefined) return;
   const rawVarName = await vscode.window.showInputBox({
     title: kind === "commerce" ? "Variable name (_c will be appended automatically if missing)" : "Variable name (used as util.<name>)",
@@ -98,7 +115,7 @@ export async function newLibrary(service: EnvironmentService, output: vscode.Out
   if (rawVarName === undefined) return;
   const varName = normalizeLibraryVarName(kind, rawVarName);
   const displayName = (await vscode.window.showInputBox({ title: "Display name", value: varName })) ?? varName;
-  const files = libraryFiles({ kind, root: chosen.root, varName, displayName, process });
+  const files = libraryFiles({ kind, root: target.root, varName, displayName, process });
   try {
     if (await fileExists(vscode.Uri.file(files.codePath))) {
       void vscode.window.showErrorMessage(`${varName} already exists in this environment.`);

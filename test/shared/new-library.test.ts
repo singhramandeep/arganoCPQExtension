@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commerceProcesses, libraryFiles, normalizeLibraryVarName, validateVariableName } from "../../src/shared/new-library.ts";
+import { commerceProcesses, libraryFiles, libraryPresetForGroup, normalizeLibraryVarName, validateVariableName } from "../../src/shared/new-library.ts";
 import { classifyScriptFile } from "../../src/shared/pathing.ts";
 import { parseMeta } from "../../src/shared/meta.ts";
 import { WorkspaceIndex } from "../../src/shared/workspace-index.ts";
@@ -45,6 +46,30 @@ test("normalizeLibraryVarName auto-appends _c only for commerce libraries", () =
 
 test("a commerce library needs a process", () => {
   assert.throws(() => libraryFiles({ kind: "commerce", root: "/ws/a/b", varName: "x", displayName: "x" }), /process/i);
+});
+
+const GROUP = { envPath: "/ws/Acme/DEV", customerName: "Acme", environmentName: "DEV" };
+
+test("right-clicking the Util Libraries group presets a util library in that environment", () => {
+  assert.deepEqual(libraryPresetForGroup({ groupKind: "util", ...GROUP }), { kind: "util", root: "/ws/Acme/DEV", customerName: "Acme", environmentName: "DEV" });
+});
+
+test("right-clicking the Commerce Libraries group presets a commerce library in that environment", () => {
+  assert.deepEqual(libraryPresetForGroup({ groupKind: "commerce", ...GROUP }), { kind: "commerce", root: "/ws/Acme/DEV", customerName: "Acme", environmentName: "DEV" });
+});
+
+test("the Util and Commerce Libraries right-click entries match the tree's context values", () => {
+  const manifest = JSON.parse(readFileSync("package.json", "utf8")) as { contributes: { menus: Record<string, { command: string; when: string }[]> } };
+  const entry = manifest.contributes.menus["view/item/context"].find((m) => m.command === "argano.bml.newLibrary");
+  assert.match(entry?.when ?? "", /viewItem == utilLibrariesGroup/);
+  assert.match(entry?.when ?? "", /viewItem == commerceLibrariesGroup/);
+});
+
+test("no preset for other groups, a missing group or a group without its environment", () => {
+  assert.equal(libraryPresetForGroup({ groupKind: "dataTables", ...GROUP }), undefined);
+  assert.equal(libraryPresetForGroup({ ...GROUP }), undefined);
+  assert.equal(libraryPresetForGroup(undefined), undefined);
+  assert.equal(libraryPresetForGroup({ groupKind: "util", customerName: "Acme", environmentName: "DEV" }), undefined);
 });
 
 test("commerceProcesses lists the processes of one environment", () => {

@@ -25,6 +25,31 @@ export interface NewLibraryFiles {
   metaText: string;
 }
 
+/** What the explorer knows when "New Library" is run from a Util or Commerce Libraries group. */
+export interface NewLibraryPreset {
+  kind: ScriptKind;
+  /** The environment folder of the group. */
+  root: string;
+  customerName: string;
+  environmentName: string;
+}
+
+export interface LibraryGroupNode {
+  groupKind?: string;
+  envPath?: string;
+  customerName?: string;
+  environmentName?: string;
+}
+
+const GROUP_KINDS: Readonly<Record<string, ScriptKind>> = { util: "util", commerce: "commerce" };
+
+/** The preset for a Util or Commerce Libraries group node, or undefined when the command was not run from one. */
+export function libraryPresetForGroup(node: LibraryGroupNode | undefined): NewLibraryPreset | undefined {
+  const kind = node?.groupKind === undefined ? undefined : GROUP_KINDS[node.groupKind];
+  if (kind === undefined || node?.envPath === undefined || node.customerName === undefined || node.environmentName === undefined) return undefined;
+  return { kind, root: node.envPath, customerName: node.customerName, environmentName: node.environmentName };
+}
+
 export function validateVariableName(name: string): string | null {
   if (name === "") return "A variable name is required.";
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return "Use letters, digits and underscores, starting with a letter or underscore.";
