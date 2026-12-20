@@ -171,7 +171,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", serverDeps, uri)),
     vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
     vscode.commands.registerCommand("argano.bml.prePublishCheck", () => prePublishCheckCommand(output, validationTracker)),
-    vscode.commands.registerCommand("argano.bml.commentAllPrints", () => commentAllPrintsCommand(output)),
+    vscode.commands.registerCommand("argano.bml.commentAllPrints", (uri?: vscode.Uri) => commentAllPrintsCommand(output, uri)),
     vscode.commands.registerCommand("argano.bml.insertExample", () => insertExample(resources, output)),
     vscode.commands.registerCommand("argano.bml.searchDocs", () => searchDocs(resources, output)),
     vscode.commands.registerCommand("argano.bml.openUserGuide", () => openUserGuide(context, output)),

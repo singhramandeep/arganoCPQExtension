@@ -126,6 +126,7 @@ test("right-click BML operations are grouped under one BML submenu in the explor
   assert.deepEqual(submenus, [{ id: "argano.bml.contextMenu", label: "BML" }]);
   const submenuEntries = menus["argano.bml.contextMenu"].map((m: { command: string }) => m.command).sort();
   assert.deepEqual(submenuEntries, [
+    "argano.bml.commentAllPrints",
     "argano.bml.convertAllStringConcats",
     "argano.bml.convertSelectionToStringBuilder",
     "argano.bml.deployToServer",
@@ -138,6 +139,10 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     "argano.bml.selectOccurrences",
     "argano.bml.validateOnServer",
   ]);
+  for (const command of ["argano.bml.commentAllPrints", "argano.bml.convertAllStringConcats"]) {
+    const entry = menus["argano.bml.contextMenu"].find((m: { command: string }) => m.command === command);
+    assert.ok(entry?.when?.includes("resourceExtname == .bml"), `${command} must appear in explorer right-click for .bml files`);
+  }
   for (const context of ["explorer/context", "editor/context"]) {
     const entries = menus[context];
     assert.deepEqual(entries.map((m: { submenu?: string }) => m.submenu), ["argano.bml.contextMenu"], `${context} must hold only the BML submenu`);

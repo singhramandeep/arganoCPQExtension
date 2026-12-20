@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.84 (2026-12-21)
+
+- **File right-click for print commenting and stringbuilder conversion**: **Comment All print Statements** and **Convert all string concatenations to stringbuilder** are now available in the **BML** submenu when right-clicking a `.bml` file in the VS Code File Explorer as well as in the `.bml` editor. Right-clicking a file acts directly on that file (skipping the workspace scope prompt for print statements), opens it in an editor with the edit applied unsaved so you can review or undo before saving, and shows an info message if there is nothing to change.
+
 ## 0.1.83 (2026-12-20)
 
 - **Ignore this warning quick fix**: press `Ctrl+.` on a warning (or any rule problem except `//VERIFY_VARIABLE` and the unknown-rule notice) and choose **Ignore this warning (rule) on this line**. It adds `//bml-ignore <rule>` at the end of that line only. If the line already has a `//bml-ignore` comment, the rule is added to it after a comma. A line with another `//` comment does not get the action, because a line can carry only one line comment. A `//` inside a string is not treated as a comment.

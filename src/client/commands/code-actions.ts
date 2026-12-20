@@ -69,11 +69,22 @@ export async function convertSelectionToStringBuilderCommand(output: vscode.Outp
   refreshMenuContext(editor);
 }
 
-export async function convertAllStringConcatsCommand(output: vscode.OutputChannel): Promise<void> {
+async function openBmlEditor(uri?: vscode.Uri): Promise<vscode.TextEditor | undefined> {
+  if (uri !== undefined) {
+    const doc = await vscode.workspace.openTextDocument(uri);
+    if (doc.languageId !== "bml" && !isBmlPath(uri.fsPath)) return undefined;
+    return vscode.window.showTextDocument(doc);
+  }
   const editor = vscode.window.activeTextEditor;
-  if (editor === undefined || editor.document.languageId !== "bml") return;
+  return editor !== undefined && editor.document.languageId === "bml" ? editor : undefined;
+}
+
+export async function convertAllStringConcatsCommand(output: vscode.OutputChannel, uri?: vscode.Uri): Promise<void> {
+  const editor = await openBmlEditor(uri);
+  if (editor === undefined) return;
   const { text, count } = convertAllStringConcats(editor.document.getText());
   if (count === 0 || text === editor.document.getText()) {
+    void vscode.window.showInformationMessage("No convertible string concatenations found.");
     refreshMenuContext(editor);
     return;
   }
@@ -102,7 +113,44 @@ async function applyTransformToFile(
   }
 }
 
-export async function commentAllPrintsCommand(output: vscode.OutputChannel): Promise<void> {
+async function commentPrintsInEditor(editor: vscode.TextEditor, output: vscode.OutputChannel): Promise<void> {
+  const { text, count } = commentAllPrintStatements(editor.document.getText());
+  if (count === 0 || text === editor.document.getText()) {
+    void vscode.window.showInformationMessage("No active print statements found.");
+    return;
+  }
+  await replaceActiveBml(editor, text);
+  log(output, `Commented out ${count} print statement(s) in ${editor.document.uri.fsPath}`);
+  void vscode.window.showInformationMessage(`Commented out ${count} print statement(s).`);
+  refreshMenuContext(editor);
+}
+
+async function commentPrintsInUris(uris: readonly vscode.Uri[], output: vscode.OutputChannel): Promise<void> {
+  let filesChanged = 0;
+  let totalCommented = 0;
+  for (const targetUri of uris) {
+    const doc = await vscode.workspace.openTextDocument(targetUri);
+    const { text, count } = commentAllPrintStatements(doc.getText());
+    if (count > 0 && text !== doc.getText()) {
+      await replaceTextFile(targetUri.fsPath, text);
+      filesChanged++;
+      totalCommented += count;
+    }
+  }
+  log(output, `Commented out ${totalCommented} print statement(s) across ${filesChanged} file(s).`);
+  if (totalCommented === 0) {
+    void vscode.window.showInformationMessage("No active print statements found.");
+  } else {
+    void vscode.window.showInformationMessage(`Commented out ${totalCommented} print statement(s) in ${filesChanged} file(s).`);
+  }
+}
+
+export async function commentAllPrintsCommand(output: vscode.OutputChannel, uri?: vscode.Uri): Promise<void> {
+  if (uri !== undefined) {
+    const editor = await openBmlEditor(uri);
+    if (editor !== undefined) await commentPrintsInEditor(editor, output);
+    return;
+  }
   const active = vscode.window.activeTextEditor?.document;
   const activeIsBml = active !== undefined && isBmlPath(active.uri.fsPath);
 
@@ -119,25 +167,7 @@ export async function commentAllPrintsCommand(output: vscode.OutputChannel): Pro
     scope.scope === "current" && active !== undefined
       ? [active.uri]
       : await vscode.workspace.findFiles("**/*.bml", "**/node_modules/**");
-
-  let filesChanged = 0;
-  let totalCommented = 0;
-  for (const uri of uris) {
-    const doc = await vscode.workspace.openTextDocument(uri);
-    const { text, count } = commentAllPrintStatements(doc.getText());
-    if (count > 0 && text !== doc.getText()) {
-      await replaceTextFile(uri.fsPath, text);
-      filesChanged++;
-      totalCommented += count;
-    }
-  }
-
-  log(output, `Commented out ${totalCommented} print statement(s) across ${filesChanged} file(s).`);
-  if (totalCommented === 0) {
-    void vscode.window.showInformationMessage("No active print statements found.");
-  } else {
-    void vscode.window.showInformationMessage(`Commented out ${totalCommented} print statement(s) in ${filesChanged} file(s).`);
-  }
+  await commentPrintsInUris(uris, output);
 }
 
 export function registerCodeActionCommands(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
@@ -158,7 +188,7 @@ export function registerCodeActionCommands(context: vscode.ExtensionContext, out
       applyTransformToFile(path, (src) => convertAssignToStringBuilder(src, Number(start), Number(end)) ?? convertStringConcatAt(src, Number(start)), output),
     ),
     vscode.commands.registerCommand(COMMANDS.convertSelectionToStringBuilder, () => convertSelectionToStringBuilderCommand(output)),
-    vscode.commands.registerCommand(COMMANDS.convertAllStringConcats, () => convertAllStringConcatsCommand(output)),
+    vscode.commands.registerCommand(COMMANDS.convertAllStringConcats, (uri?: vscode.Uri) => convertAllStringConcatsCommand(output, uri)),
     vscode.commands.registerCommand(COMMANDS.markVariableVerified, (path?: string, start?: string) => markVariableVerifiedCommand(output, path, start)),
   );
 }
