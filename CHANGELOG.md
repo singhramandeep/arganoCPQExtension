@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.86 (2026-12-21)
+
+- **Fusion CPQ support**: each environment in **BML: Manage Customer Environments** now has a **Platform** selector: **Standalone CPQ** (default, Basic auth, `/rest/v19/...`) or **Fusion CPQ** (OAuth 2.0 `client_credentials` Bearer auth, `/cpq/rest/v19/...`). For Fusion CPQ, enter the URL, OAuth Token URL, OAuth Client ID, OAuth Client Secret (stored only in OS secure storage, never in settings), and OAuth Scope. Bearer tokens are cached in memory until 60 seconds before expiry and refreshed automatically on `401`. All server commands (Download, Validate, Save, Deploy, Fetch Attributes, Fetch Data Tables, Open Data Table) work with both platforms.
+
 ## 0.1.85 (2026-12-21)
 
 - **`Ctrl+N` for New Library**: pressing `Ctrl+N` (`Cmd+N` on macOS) while a `.bml` editor or the Argano CPQ Explorer is focused opens **BML: New Library** without affecting `Ctrl+N` in other file types.

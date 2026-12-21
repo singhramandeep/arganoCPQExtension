@@ -6,6 +6,7 @@ import { normalizePath } from "./pathing.ts";
 export const ENV_MARKER = ".bmlenv.json";
 
 export type EnvironmentType = "non-prod" | "prod";
+export type CpqPlatform = "standalone" | "fusion";
 
 export interface CommerceProcessConfig {
   processVarName: string;
@@ -38,9 +39,25 @@ export function nextCommerceProcessDefault(existingCount: number): CommerceProce
 export interface Environment {
   name: string;
   type: EnvironmentType;
+  /** Defaults to "standalone" when omitted. */
+  platform?: CpqPlatform;
   url: string;
   username: string;
+  /** Fusion CPQ OAuth 2.0 fields (non-secret; client secret lives in OS SecretStorage). */
+  oauthTokenUrl?: string;
+  oauthClientId?: string;
+  oauthScope?: string;
   commerceProcesses?: CommerceProcessConfig[];
+}
+
+export function environmentPlatform(env: { platform?: CpqPlatform }): CpqPlatform {
+  return env.platform === "fusion" ? "fusion" : "standalone";
+}
+
+/** REST v19 base URL: `<url>/rest/v19` for Standalone CPQ, `<url>/cpq/rest/v19` for Fusion CPQ. */
+export function cpqRestBase(env: { url: string; platform?: CpqPlatform }): string {
+  const base = env.url.replace(/\/+$/, "");
+  return environmentPlatform(env) === "fusion" ? `${base}/cpq/rest/v19` : `${base}/rest/v19`;
 }
 
 export function commerceProcessesOf(env: Environment): CommerceProcessConfig[] {
@@ -82,8 +99,17 @@ export function validateEnvironment(env: Partial<Record<keyof Environment, unkno
   const errors: string[] = [];
   if (typeof env.name !== "string" || env.name.trim() === "") errors.push("Environment name is required (for example DEV or TEST1).");
   if (env.type !== "non-prod" && env.type !== "prod") errors.push('Environment type must be "non-prod" or "prod".');
-  if (typeof env.username !== "string" || env.username.trim() === "") errors.push("User name is required.");
-  errors.push(...validateUrl(env.url));
+  if (env.platform !== undefined && env.platform !== "standalone" && env.platform !== "fusion") {
+    errors.push('Platform must be "standalone" or "fusion".');
+  }
+  errors.push(...validateUrl(env.url, "URL"));
+  if (env.platform === "fusion") {
+    errors.push(...validateUrl(env.oauthTokenUrl, "OAuth Token URL"));
+    if (typeof env.oauthClientId !== "string" || env.oauthClientId.trim() === "") errors.push("OAuth Client ID is required.");
+    if (typeof env.oauthScope !== "string" || env.oauthScope.trim() === "") errors.push("OAuth Scope is required.");
+  } else if (typeof env.username !== "string" || env.username.trim() === "") {
+    errors.push("User name is required.");
+  }
   return errors;
 }
 
@@ -113,14 +139,14 @@ export function sameOriginUrl(baseUrl: string, href: string): string | null {
   }
 }
 
-function validateUrl(url: unknown): string[] {
-  if (typeof url !== "string") return ["URL is required."];
+function validateUrl(url: unknown, label = "URL"): string[] {
+  if (typeof url !== "string" || url.trim() === "") return [`${label} is required.`];
   try {
     new URL(url);
   } catch {
-    return ["URL is not valid."];
+    return [`${label} is not valid.`];
   }
-  return isSecureCpqUrl(url) ? [] : ["URL must start with https:// (http:// is allowed only for localhost)."];
+  return isSecureCpqUrl(url) ? [] : [`${label} must start with https:// (http:// is allowed only for localhost).`];
 }
 
 function readCommerceProcesses(raw: unknown): CommerceProcessConfig[] | undefined {
@@ -152,7 +178,19 @@ function readEnvironment(raw: unknown, customer: string, errors: string[]): Envi
     return null;
   }
   const commerceProcesses = readCommerceProcesses(raw.commerceProcesses);
-  const env: Environment = { name: String(raw.name).trim(), type: raw.type as EnvironmentType, url: String(raw.url), username: String(raw.username) };
+  const platform: CpqPlatform = raw.platform === "fusion" ? "fusion" : "standalone";
+  const env: Environment = {
+    name: String(raw.name).trim(),
+    type: raw.type as EnvironmentType,
+    url: String(raw.url),
+    username: typeof raw.username === "string" ? raw.username : "",
+  };
+  if (platform === "fusion") {
+    env.platform = "fusion";
+    env.oauthTokenUrl = String(raw.oauthTokenUrl).trim();
+    env.oauthClientId = String(raw.oauthClientId).trim();
+    env.oauthScope = String(raw.oauthScope).trim();
+  }
   if (commerceProcesses !== undefined) env.commerceProcesses = commerceProcesses;
   return env;
 }

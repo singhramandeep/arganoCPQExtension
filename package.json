@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.85",
+  "version": "0.1.86",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -909,8 +909,7 @@
                   "required": [
                     "name",
                     "type",
-                    "url",
-                    "username"
+                    "url"
                   ],
                   "properties": {
                     "name": {
@@ -924,12 +923,35 @@
                         "prod"
                       ]
                     },
+                    "platform": {
+                      "type": "string",
+                      "enum": [
+                        "standalone",
+                        "fusion"
+                      ],
+                      "default": "standalone",
+                      "description": "CPQ platform: standalone (Basic auth, /rest/v19) or fusion (OAuth 2.0 Bearer auth, /cpq/rest/v19)."
+                    },
                     "url": {
                       "type": "string",
                       "format": "uri"
                     },
                     "username": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Standalone CPQ user name."
+                    },
+                    "oauthTokenUrl": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Fusion CPQ OAuth 2.0 token URL (e.g. IDCS /oauth2/v1/token)."
+                    },
+                    "oauthClientId": {
+                      "type": "string",
+                      "description": "Fusion CPQ OAuth 2.0 client ID."
+                    },
+                    "oauthScope": {
+                      "type": "string",
+                      "description": "Fusion CPQ OAuth 2.0 scope (e.g. urn:opc:resource:fusion:<pod>:cpq/)."
                     },
                     "commerceProcesses": {
                       "type": "array",

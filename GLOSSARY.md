@@ -56,7 +56,13 @@ _Avoid_: concat string, commerce output string
 A client of Argano. Has one or more **Environments**.
 
 **Environment**:
-A CPQ site of a **Customer**, with a name (for example DEV or TEST1), a type (`non-prod` or `prod`), a URL and a username.
+A CPQ site of a **Customer**, with a name (for example DEV or TEST1), a type (`non-prod` or `prod`), a platform (**Standalone CPQ** or **Fusion CPQ**), a URL and credentials (username/password for Standalone, or OAuth 2.0 client credentials for Fusion). Secrets are stored in OS secure storage, never in settings.
+
+**Standalone CPQ**:
+A standalone Oracle CPQ site (the default platform). Uses Basic auth and `/rest/v19/...` endpoints.
+
+**Fusion CPQ**:
+Oracle CPQ running inside Oracle Fusion Cloud. Uses OAuth 2.0 client-credentials Bearer auth (Token URL, Client ID, Client Secret, Scope) and `/cpq/rest/v19/...` endpoints.
 
 **Index root**:
 The folder for one **Environment** of one **Customer**. References never resolve across index roots. Navigation is the exception: a **Workspace symbol** search may list names from every index root.

@@ -1,7 +1,7 @@
 // The "Manage Environments" page. Messages posted back: saveEnvironment, deleteEnvironment, addCustomer, deleteCustomer, createFolder, downloadEnvironment, fetchAttributes.
 
-import { commerceProcessesOf, DEFAULT_COMMERCE_PROCESS, environmentKey } from "../../shared/environments.ts";
-import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
+import { commerceProcessesOf, DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform } from "../../shared/environments.ts";
+import type { CommerceProcessConfig, CpqPlatform, Customer, Environment } from "../../shared/environments.ts";
 import { environmentStepState } from "../../shared/onboarding-release.ts";
 import type { EnvironmentSetupProgress, SetupStepAction } from "../../shared/onboarding-release.ts";
 import { escapeHtml, page } from "./html.ts";
@@ -32,18 +32,35 @@ function processRow(proc: CommerceProcessConfig, groupName: string, checked: boo
 <div style="flex:0 0 auto"><label>&nbsp;</label><button type="button" class="secondary" data-action="removeProcess">Remove</button></div></div>`;
 }
 
+function platformOptions(selected: CpqPlatform): string {
+  return (
+    `<option value="standalone"${selected === "standalone" ? " selected" : ""}>Standalone CPQ</option>` +
+    `<option value="fusion"${selected === "fusion" ? " selected" : ""}>Fusion CPQ</option>`
+  );
+}
+
 function environmentFields(customerName: string, env: Environment | null, hasPassword: boolean): string {
-  const e = env ?? { name: "", type: "non-prod", url: "", username: "" };
+  const e = env ?? { name: "", type: "non-prod" as const, platform: "standalone" as const, url: "", username: "", oauthTokenUrl: "", oauthClientId: "", oauthScope: "" };
+  const platform = environmentPlatform(e);
+  const isFusion = platform === "fusion";
   const processes = env === null ? [DEFAULT_COMMERCE_PROCESS] : commerceProcessesOf(env);
   const groupName = `defproc-${customerName}-${env?.name ?? "new"}`;
   const hasExplicitDefault = processes.some((p) => p.isDefault);
-  const passwordNote = env === null ? "" : `<span class="hint">${hasPassword ? "Password stored" : "No password stored"}</span>`;
+  const secretLabel = isFusion ? "Client secret" : "Password";
+  const passwordNote = env === null ? "" : `<span class="hint">${hasPassword ? `${secretLabel} stored` : `No ${secretLabel.toLowerCase()} stored`}</span>`;
   return `<div class="row">
 <div><label>Name</label><input data-field="name" value="${escapeHtml(e.name)}" placeholder="DEV, TEST1, PROD"${env === null ? "" : " readonly"}></div>
-<div><label>Type</label><select data-field="type">${typeOptions(e.type)}</select></div></div>
-<label>URL</label><input data-field="url" value="${escapeHtml(e.url)}" placeholder="https://yourcompany.bigmachines.com">
-<div class="row"><div><label>User name</label><input data-field="username" value="${escapeHtml(e.username)}"></div>
+<div><label>Type</label><select data-field="type">${typeOptions(e.type)}</select></div>
+<div><label>Platform</label><select data-field="platform">${platformOptions(platform)}</select></div></div>
+<label>URL</label><input data-field="url" value="${escapeHtml(e.url)}" placeholder="${isFusion ? "https://pod.fa.ocs.oraclecloud.com" : "https://yourcompany.bigmachines.com"}">
+<div class="row" data-platform-fields="standalone"${isFusion ? ' style="display:none"' : ""}><div><label>User name</label><input data-field="username" value="${escapeHtml(e.username)}"></div>
 <div><label>Password</label><input data-field="password" type="password" autocomplete="off" placeholder="${env === null ? "" : "leave empty to keep"}"></div></div>
+<div data-platform-fields="fusion"${isFusion ? "" : ' style="display:none"'}>
+<label>OAuth Token URL</label><input data-field="oauthTokenUrl" value="${escapeHtml(e.oauthTokenUrl ?? "")}" placeholder="https://idcs-....identity.oraclecloud.com:443/oauth2/v1/token">
+<div class="row"><div><label>OAuth Client ID</label><input data-field="oauthClientId" value="${escapeHtml(e.oauthClientId ?? "")}"></div>
+<div><label>OAuth Client Secret</label><input data-field="oauthClientSecret" type="password" autocomplete="off" placeholder="${env === null ? "" : "leave empty to keep"}"></div></div>
+<label>OAuth Scope</label><input data-field="oauthScope" value="${escapeHtml(e.oauthScope ?? "")}" placeholder="urn:opc:resource:fusion:pod-dev1:cpq/">
+</div>
 ${passwordNote}
 <div data-processes data-radio-group="${escapeHtml(groupName)}">${processes.map((p, idx) => processRow(p, groupName, hasExplicitDefault ? Boolean(p.isDefault) : idx === 0)).join("")}</div>
 <button type="button" class="secondary" data-action="addProcess">+ Add commerce process</button>`;
@@ -108,6 +125,16 @@ function readProcesses(block) {
     isDefault: Boolean(row.querySelector('[data-proc="isDefault"]')?.checked),
   })).filter((p) => p.processVarName && p.transactionVarName && p.transactionLineVarName);
 }
+document.addEventListener('change', (e) => {
+  if (!e.target || e.target.dataset?.field !== 'platform') return;
+  const block = e.target.closest('.env');
+  if (!block) return;
+  const isFusion = e.target.value === 'fusion';
+  const standalone = block.querySelector('[data-platform-fields="standalone"]');
+  const fusion = block.querySelector('[data-platform-fields="fusion"]');
+  if (standalone) standalone.style.display = isFusion ? 'none' : '';
+  if (fusion) fusion.style.display = isFusion ? '' : 'none';
+});
 document.addEventListener('click', (e) => {
   const action = e.target.dataset && e.target.dataset.action;
   if (!action) return;
@@ -149,17 +176,25 @@ document.addEventListener('click', (e) => {
   } else if (action === 'deleteCustomer') {
     vscode.postMessage({ type: 'deleteCustomer', customer });
   } else {
+    const platform = value('platform') === 'fusion' ? 'fusion' : 'standalone';
+    const environment = {
+      name: value('name').trim(),
+      type: value('type'),
+      platform: platform === 'fusion' ? 'fusion' : undefined,
+      url: value('url').trim(),
+      username: platform === 'fusion' ? '' : value('username').trim(),
+      ...(platform === 'fusion' ? {
+        oauthTokenUrl: value('oauthTokenUrl').trim(),
+        oauthClientId: value('oauthClientId').trim(),
+        oauthScope: value('oauthScope').trim(),
+      } : {}),
+      commerceProcesses: readProcesses(block),
+    };
     vscode.postMessage({
       type: action,
       customer,
-      environment: {
-        name: value('name').trim(),
-        type: value('type'),
-        url: value('url').trim(),
-        username: value('username').trim(),
-        commerceProcesses: readProcesses(block),
-      },
-      password: value('password'),
+      environment,
+      password: platform === 'fusion' ? value('oauthClientSecret') : value('password'),
     });
   }
 });

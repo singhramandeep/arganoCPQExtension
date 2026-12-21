@@ -1,7 +1,25 @@
 // Explicit, opt-in CPQ REST client. This is the only module in `src/` allowed to make network calls.
 
-import { isSecureCpqUrl, sameOriginUrl } from "../shared/environments.ts";
+import { cpqRestBase, environmentPlatform, isSecureCpqUrl, sameOriginUrl } from "../shared/environments.ts";
+import type { CpqPlatform } from "../shared/environments.ts";
 import { extractZip } from "../shared/zip.ts";
+
+export interface CpqEnvRef {
+  url: string;
+  username: string;
+  platform?: CpqPlatform;
+  oauthTokenUrl?: string;
+  oauthClientId?: string;
+  oauthScope?: string;
+}
+
+const TOKEN_SAFETY_MARGIN_MS = 60_000;
+const oauthTokenCache = new Map<string, { token: string; expiresAt: number }>();
+
+/** Clears the in-memory OAuth token cache (used on 401 refresh and in tests). */
+export function clearOAuthTokenCache(): void {
+  oauthTokenCache.clear();
+}
 
 export const MAX_PAGINATED_PAGES = 1_000;
 export const MAX_PAGINATED_ITEMS = 500_000;
@@ -55,8 +73,24 @@ async function getJson(url: string, headers: Record<string, string>, signal?: Ab
   });
 }
 
-export function adminMetaUrl(baseUrl: string): string {
-  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/adminMeta`;
+/** GET JSON with environment auth, refreshing a Fusion Bearer token once on HTTP 401. */
+async function getJsonAuthed(env: CpqEnvRef, secret: string, url: string, signal?: AbortSignal): Promise<unknown> {
+  const run = async (forceRefresh: boolean): Promise<unknown> => {
+    const headers = { Authorization: await cpqAuthHeader(env, secret, signal, forceRefresh), Accept: "application/json" };
+    return cpqRequest(url, { method: "GET", headers, signal }, JSON_TIMEOUT_MS, async (response) => {
+      if (response.status === 401 && !forceRefresh && environmentPlatform(env) === "fusion") {
+        await response.body?.cancel().catch(() => undefined);
+        return run(true);
+      }
+      await failOnHttpError(response, url);
+      return readBoundedJson(response);
+    });
+  };
+  return run(false);
+}
+
+export function adminMetaUrl(baseUrl: string, platform?: CpqPlatform): string {
+  return `${cpqRestBase({ url: baseUrl, platform })}/adminMeta`;
 }
 
 /**
@@ -66,16 +100,62 @@ export function adminMetaUrl(baseUrl: string): string {
  */
 export type AdminMetaAction = "validate" | "forceSave" | "deploy" | "forceDeploy";
 
-export function adminMetaActionUrl(baseUrl: string, action: AdminMetaAction): string {
-  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/adminMeta/actions/${action}`;
+export function adminMetaActionUrl(baseUrl: string, action: AdminMetaAction, platform?: CpqPlatform): string {
+  return `${cpqRestBase({ url: baseUrl, platform })}/adminMeta/actions/${action}`;
 }
 
-export function adminMetaValidateUrl(baseUrl: string): string {
-  return adminMetaActionUrl(baseUrl, "validate");
+export function adminMetaValidateUrl(baseUrl: string, platform?: CpqPlatform): string {
+  return adminMetaActionUrl(baseUrl, "validate", platform);
 }
 
 export function basicAuthHeader(username: string, password: string): string {
   return `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
+}
+
+/** Exchanges Fusion OAuth 2.0 client credentials for a Bearer token (cached in memory until 60s before expiry). */
+export async function fetchOAuthBearerToken(
+  env: CpqEnvRef,
+  clientSecret: string,
+  signal?: AbortSignal,
+  forceRefresh = false,
+): Promise<string> {
+  const tokenUrl = env.oauthTokenUrl?.trim() ?? "";
+  const clientId = env.oauthClientId?.trim() ?? "";
+  const scope = env.oauthScope?.trim() ?? "";
+  if (tokenUrl === "" || clientId === "" || scope === "") {
+    throw new Error("Fusion CPQ environment is missing OAuth Token URL, Client ID, or Scope. Fix it in BML: Manage Customer Environments.");
+  }
+  const cacheKey = `${tokenUrl}|${clientId}|${scope}`;
+  if (!forceRefresh) {
+    const cached = oauthTokenCache.get(cacheKey);
+    if (cached !== undefined && cached.expiresAt > Date.now() + TOKEN_SAFETY_MARGIN_MS) return cached.token;
+  }
+  const body = new URLSearchParams({ grant_type: "client_credentials", scope }).toString();
+  const init: RequestInit = {
+    method: "POST",
+    headers: { Authorization: basicAuthHeader(clientId, clientSecret), "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body,
+    signal,
+  };
+  const payload = await cpqRequest(tokenUrl, init, JSON_TIMEOUT_MS, async (response) => {
+    await failOnHttpError(response, tokenUrl);
+    return readBoundedJson(response);
+  });
+  const parsed = payload as { access_token?: unknown; expires_in?: unknown };
+  if (typeof parsed?.access_token !== "string" || parsed.access_token === "") {
+    throw new Error(`OAuth token endpoint ${tokenUrl} did not return an access_token.`);
+  }
+  const expiresInSec = typeof parsed.expires_in === "number" && Number.isFinite(parsed.expires_in) ? parsed.expires_in : 3600;
+  oauthTokenCache.set(cacheKey, { token: parsed.access_token, expiresAt: Date.now() + expiresInSec * 1000 });
+  return parsed.access_token;
+}
+
+/** Builds the Authorization header for an environment: Basic for Standalone CPQ, Bearer for Fusion CPQ. */
+export async function cpqAuthHeader(env: CpqEnvRef, secret: string, signal?: AbortSignal, forceRefresh = false): Promise<string> {
+  if (environmentPlatform(env) === "fusion") {
+    return `Bearer ${await fetchOAuthBearerToken(env, secret, signal, forceRefresh)}`;
+  }
+  return basicAuthHeader(env.username, secret);
 }
 
 export async function readBoundedBytes(response: Response, maxBytes = MAX_ZIP_RESPONSE_BYTES): Promise<Uint8Array> {
@@ -116,16 +196,24 @@ export async function readBoundedBytes(response: Response, maxBytes = MAX_ZIP_RE
 }
 
 export async function downloadAdminMeta(
-  env: { url: string; username: string },
+  env: CpqEnvRef,
   password: string,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const url = adminMetaUrl(env.url);
-  const init = { method: "GET", headers: { Authorization: basicAuthHeader(env.username, password), Accept: "application/zip" }, signal };
-  return cpqRequest(url, init, ZIP_TIMEOUT_MS, async (response) => {
-    await failOnHttpError(response, url);
-    return readBoundedBytes(response);
-  });
+  const url = adminMetaUrl(env.url, env.platform);
+  const run = async (forceRefresh: boolean): Promise<Uint8Array> => {
+    const auth = await cpqAuthHeader(env, password, signal, forceRefresh);
+    const init = { method: "GET", headers: { Authorization: auth, Accept: "application/zip" }, signal };
+    return cpqRequest(url, init, ZIP_TIMEOUT_MS, async (response) => {
+      if (response.status === 401 && !forceRefresh && environmentPlatform(env) === "fusion") {
+        await response.body?.cancel().catch(() => undefined);
+        return run(true);
+      }
+      await failOnHttpError(response, url);
+      return readBoundedBytes(response);
+    });
+  };
+  return run(false);
 }
 
 export interface PaginatedResponse<T = unknown> {
@@ -142,11 +230,11 @@ export function commerceAttributesUrl(
   docVarName: string,
   offset: number,
   limit: number,
+  platform?: CpqPlatform,
 ): string {
-  const base = baseUrl.replace(/\/+$/, "");
   const proc = encodeURIComponent(processVarName);
   const doc = encodeURIComponent(docVarName);
-  return `${base}/rest/v19/commerceProcesses/${proc}/documents/${doc}/attributes?offset=${offset}&limit=${limit}`;
+  return `${cpqRestBase({ url: baseUrl, platform })}/commerceProcesses/${proc}/documents/${doc}/attributes?offset=${offset}&limit=${limit}`;
 }
 
 export function commerceAttributeMenuItemsUrl(
@@ -156,12 +244,12 @@ export function commerceAttributeMenuItemsUrl(
   attributeVarName: string,
   offset: number,
   limit: number,
+  platform?: CpqPlatform,
 ): string {
-  const base = baseUrl.replace(/\/+$/, "");
   const proc = encodeURIComponent(processVarName);
   const doc = encodeURIComponent(docVarName);
   const attr = encodeURIComponent(attributeVarName);
-  return `${base}/rest/v19/commerceProcesses/${proc}/documents/${doc}/attributes/${attr}/menuItems?offset=${offset}&limit=${limit}`;
+  return `${cpqRestBase({ url: baseUrl, platform })}/commerceProcesses/${proc}/documents/${doc}/attributes/${attr}/menuItems?offset=${offset}&limit=${limit}`;
 }
 
 export async function fetchAllPages<T>(
@@ -186,41 +274,38 @@ export async function fetchAllPages<T>(
 }
 
 export async function fetchCommerceAttributes(
-  env: { url: string; username: string },
+  env: CpqEnvRef,
   password: string,
   processVarName: string,
   docVarName: string,
   signal?: AbortSignal,
 ): Promise<unknown[]> {
-  const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
   return fetchAllPages(async (offset, limit) => {
-    const url = commerceAttributesUrl(env.url, processVarName, docVarName, offset, limit);
-    return (await getJson(url, headers, signal)) as PaginatedResponse;
+    const url = commerceAttributesUrl(env.url, processVarName, docVarName, offset, limit, env.platform);
+    return (await getJsonAuthed(env, password, url, signal)) as PaginatedResponse;
   });
 }
 
 export async function fetchCommerceAttributeMenuItems(
-  env: { url: string; username: string },
+  env: CpqEnvRef,
   password: string,
   processVarName: string,
   docVarName: string,
   attributeVarName: string,
   signal?: AbortSignal,
 ): Promise<unknown[]> {
-  const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
   return fetchAllPages(async (offset, limit) => {
-    const url = commerceAttributeMenuItemsUrl(env.url, processVarName, docVarName, attributeVarName, offset, limit);
-    return (await getJson(url, headers, signal)) as PaginatedResponse;
+    const url = commerceAttributeMenuItemsUrl(env.url, processVarName, docVarName, attributeVarName, offset, limit, env.platform);
+    return (await getJsonAuthed(env, password, url, signal)) as PaginatedResponse;
   });
 }
 
-export function dataTablesUrl(baseUrl: string, offset: number, limit: number): string {
-  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/datatables?offset=${offset}&limit=${limit}`;
+export function dataTablesUrl(baseUrl: string, offset: number, limit: number, platform?: CpqPlatform): string {
+  return `${cpqRestBase({ url: baseUrl, platform })}/datatables?offset=${offset}&limit=${limit}`;
 }
 
-export function dataTableFieldsUrl(baseUrl: string, tableName: string, offset: number, limit: number): string {
-  const base = baseUrl.replace(/\/+$/, "");
-  return `${base}/rest/v19/datatables/${encodeURIComponent(tableName)}/fields?offset=${offset}&limit=${limit}`;
+export function dataTableFieldsUrl(baseUrl: string, tableName: string, offset: number, limit: number, platform?: CpqPlatform): string {
+  return `${cpqRestBase({ url: baseUrl, platform })}/datatables/${encodeURIComponent(tableName)}/fields?offset=${offset}&limit=${limit}`;
 }
 
 async function fetchJsonPage(
@@ -232,28 +317,25 @@ async function fetchJsonPage(
 }
 
 export async function fetchDataTables(
-  env: { url: string; username: string },
+  env: CpqEnvRef,
   password: string,
   signal?: AbortSignal,
 ): Promise<unknown[]> {
-  const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
-  return fetchAllPages((offset, limit) => fetchJsonPage(dataTablesUrl(env.url, offset, limit), headers, signal));
+  return fetchAllPages(async (offset, limit) => (await getJsonAuthed(env, password, dataTablesUrl(env.url, offset, limit, env.platform), signal)) as PaginatedResponse);
 }
 
 export async function fetchDataTableFields(
-  env: { url: string; username: string },
+  env: CpqEnvRef,
   password: string,
   tableName: string,
   signal?: AbortSignal,
 ): Promise<unknown[]> {
-  const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
-  return fetchAllPages((offset, limit) => fetchJsonPage(dataTableFieldsUrl(env.url, tableName, offset, limit), headers, signal));
+  return fetchAllPages(async (offset, limit) => (await getJsonAuthed(env, password, dataTableFieldsUrl(env.url, tableName, offset, limit, env.platform), signal)) as PaginatedResponse);
 }
 
 /** Row-count probe: one row from adminCustom{TableName} with totalResults. */
-export function dataTableRowCountUrl(baseUrl: string, tableName: string): string {
-  const base = baseUrl.replace(/\/+$/, "");
-  return `${base}/rest/v19/adminCustom${encodeURIComponent(tableName)}?limit=1&totalResults=true`;
+export function dataTableRowCountUrl(baseUrl: string, tableName: string, platform?: CpqPlatform): string {
+  return `${cpqRestBase({ url: baseUrl, platform })}/adminCustom${encodeURIComponent(tableName)}?limit=1&totalResults=true`;
 }
 
 export function parseDataTableRowCount(raw: unknown): number | null {
@@ -263,28 +345,27 @@ export function parseDataTableRowCount(raw: unknown): number | null {
 }
 
 export async function fetchDataTableRowCount(
-  env: { url: string; username: string },
+  env: CpqEnvRef,
   password: string,
   tableName: string,
   signal?: AbortSignal,
 ): Promise<number> {
-  const url = dataTableRowCountUrl(env.url, tableName);
-  const headers = { Authorization: basicAuthHeader(env.username, password), Accept: "application/json" };
-  const count = parseDataTableRowCount(await getJson(url, headers, signal));
+  const url = dataTableRowCountUrl(env.url, tableName, env.platform);
+  const count = parseDataTableRowCount(await getJsonAuthed(env, password, url, signal));
   if (count === null) throw new Error(`CPQ API response for ${url} did not include a numeric totalResults`);
   return count;
 }
 
-export function dataTableExportUrl(baseUrl: string): string {
-  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/datatables/actions/export`;
+export function dataTableExportUrl(baseUrl: string, platform?: CpqPlatform): string {
+  return `${cpqRestBase({ url: baseUrl, platform })}/datatables/actions/export`;
 }
 
-function taskStatusUrl(baseUrl: string, taskId: number): string {
-  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/tasks/${taskId}`;
+function taskStatusUrl(baseUrl: string, taskId: number, platform?: CpqPlatform): string {
+  return `${cpqRestBase({ url: baseUrl, platform })}/tasks/${taskId}`;
 }
 
-function taskFilesUrl(baseUrl: string, taskId: number): string {
-  return `${baseUrl.replace(/\/+$/, "")}/rest/v19/tasks/${taskId}/files`;
+function taskFilesUrl(baseUrl: string, taskId: number, platform?: CpqPlatform): string {
+  return `${cpqRestBase({ url: baseUrl, platform })}/tasks/${taskId}/files`;
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -297,18 +378,18 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 /** Exports one CPQ data table via POST /rest/v19/datatables/actions/export, polls the task, downloads the ZIP, and extracts the CSV text. */
 export async function exportDataTableCsv(
-  env: { url: string; username: string },
+  env: CpqEnvRef,
   password: string,
   tableName: string,
   onProgress?: (msg: string) => void,
   signal?: AbortSignal,
 ): Promise<string> {
-  const auth = basicAuthHeader(env.username, password);
+  const auth = await cpqAuthHeader(env, password, signal);
   const jsonHeaders = { Authorization: auth, Accept: "application/json", "Content-Type": "application/json" };
 
   onProgress?.(`Starting export for ${tableName}...`);
   const startResp = await cpqRequest(
-    dataTableExportUrl(env.url),
+    dataTableExportUrl(env.url, env.platform),
     { method: "POST", headers: jsonHeaders, body: JSON.stringify({ selections: [tableName] }), signal },
     JSON_TIMEOUT_MS,
     async (response) => {
@@ -326,7 +407,7 @@ export async function exportDataTableCsv(
   let completed = false;
   while (Date.now() < deadline) {
     await sleep(1500, signal);
-    const task = (await getJson(taskStatusUrl(env.url, taskId), { Authorization: auth, Accept: "application/json" }, signal)) as { status?: string; result?: string };
+    const task = (await getJson(taskStatusUrl(env.url, taskId, env.platform), { Authorization: auth, Accept: "application/json" }, signal)) as { status?: string; result?: string };
     const status = (task.status ?? "").toLowerCase();
     onProgress?.(`Export task #${taskId}: ${task.status ?? "Running"}...`);
     if (status === "completed") { completed = true; break; }
@@ -336,12 +417,12 @@ export async function exportDataTableCsv(
   }
   if (!completed) throw new Error(`CPQ export task #${taskId} did not complete within ${Math.round(ZIP_TIMEOUT_MS / 1000)} seconds`);
 
-  const filesResp = (await getJson(taskFilesUrl(env.url, taskId), { Authorization: auth, Accept: "application/json" }, signal)) as {
+  const filesResp = (await getJson(taskFilesUrl(env.url, taskId, env.platform), { Authorization: auth, Accept: "application/json" }, signal)) as {
     items?: { name?: string; links?: { rel?: string; href?: string }[] }[];
   };
   const firstFile = filesResp.items?.[0];
   const fileHref = firstFile?.links?.find((l) => l.href)?.href
-    ?? (firstFile?.name ? `${taskFilesUrl(env.url, taskId)}/${encodeURIComponent(firstFile.name)}` : undefined);
+    ?? (firstFile?.name ? `${taskFilesUrl(env.url, taskId, env.platform)}/${encodeURIComponent(firstFile.name)}` : undefined);
   if (!fileHref) throw new Error(`Export task #${taskId} completed without downloadable files`);
   // The password goes with this request, so a link the server sends for another host is refused.
   const downloadUrl = sameOriginUrl(env.url, fileHref);
@@ -367,25 +448,33 @@ export async function exportDataTableCsv(
 /** Posts a zip of BML/meta files to an adminMeta action and returns the zip of log files the server sends back. */
 export async function postAdminMetaAction(
   action: AdminMetaAction,
-  env: { url: string; username: string },
+  env: CpqEnvRef,
   password: string,
   zipBytes: Uint8Array,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const url = adminMetaActionUrl(env.url, action);
-  const form = new FormData();
-  const copy = new Uint8Array(zipBytes.byteLength);
-  copy.set(zipBytes);
-  form.append("file", new Blob([copy], { type: "application/zip" }), `${action}.zip`);
+  const url = adminMetaActionUrl(env.url, action, env.platform);
+  const run = async (forceRefresh: boolean): Promise<Uint8Array> => {
+    const form = new FormData();
+    const copy = new Uint8Array(zipBytes.byteLength);
+    copy.set(zipBytes);
+    form.append("file", new Blob([copy], { type: "application/zip" }), `${action}.zip`);
 
-  const init = { method: "POST", headers: { Authorization: basicAuthHeader(env.username, password), Accept: "application/zip" }, body: form, signal };
-  return cpqRequest(url, init, ZIP_TIMEOUT_MS, async (response) => {
-    if (!response.ok) {
-      const detailBytes = await readBoundedBytes(response, 64 * 1024).catch(() => new Uint8Array());
-      const detail = new TextDecoder().decode(detailBytes);
-      throw new Error(`CPQ ${action} API returned HTTP ${response.status} ${response.statusText}${detail ? `: ${detail.slice(0, 300)}` : ""}`);
-    }
-    return readBoundedBytes(response);
-  });
+    const auth = await cpqAuthHeader(env, password, signal, forceRefresh);
+    const init = { method: "POST", headers: { Authorization: auth, Accept: "application/zip" }, body: form, signal };
+    return cpqRequest(url, init, ZIP_TIMEOUT_MS, async (response) => {
+      if (response.status === 401 && !forceRefresh && environmentPlatform(env) === "fusion") {
+        await response.body?.cancel().catch(() => undefined);
+        return run(true);
+      }
+      if (!response.ok) {
+        const detailBytes = await readBoundedBytes(response, 64 * 1024).catch(() => new Uint8Array());
+        const detail = new TextDecoder().decode(detailBytes);
+        throw new Error(`CPQ ${action} API returned HTTP ${response.status} ${response.statusText}${detail ? `: ${detail.slice(0, 300)}` : ""}`);
+      }
+      return readBoundedBytes(response);
+    });
+  };
+  return run(false);
 }
 
