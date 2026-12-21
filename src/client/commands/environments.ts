@@ -6,11 +6,12 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, markerFor, validateEnvironment } from "../../shared/environments.ts";
 import type { Customer, Environment } from "../../shared/environments.ts";
-import type { EnvironmentSetupProgress } from "../../shared/onboarding-release.ts";
+import type { EnvironmentSetupProgress, SetupStepAction } from "../../shared/onboarding-release.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
 import { ENVIRONMENT_ACTION_COMMANDS } from "../environment-actions.ts";
 import type { EnvironmentAction } from "../environment-actions.ts";
+import { parseStepRunMap, recordStepRun, STEP_RUN_STATE_KEY, stepRunKey } from "../../shared/step-run.ts";
 import { environmentsHtml } from "../webviews/environments-html.ts";
 
 interface Message {
@@ -54,11 +55,19 @@ class EnvironmentsPanel {
   private readonly panel: vscode.WebviewPanel;
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
+  private readonly state: vscode.Memento;
 
-  constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel) {
+  constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel, state: vscode.Memento) {
     this.panel = panel;
     this.service = service;
     this.output = output;
+    this.state = state;
+  }
+
+  private async markStepSucceeded(customer: string, environment: string, step: SetupStepAction, started: number): Promise<void> {
+    const key = stepRunKey(customer, environment, step);
+    const next = recordStepRun(parseStepRunMap(this.state.get(STEP_RUN_STATE_KEY)), key, { endedAt: Date.now(), durationMs: Math.max(0, Date.now() - started) });
+    await this.state.update(STEP_RUN_STATE_KEY, next);
   }
 
   private computeProgress(customers: readonly Customer[]): Map<string, EnvironmentSetupProgress> {
@@ -89,6 +98,7 @@ class EnvironmentsPanel {
       customers,
       passwordsSet: await this.service.passwordKeys(),
       envProgress: this.computeProgress(customers),
+      stepRuns: parseStepRunMap(this.state.get(STEP_RUN_STATE_KEY)),
       authorName,
       nonce: randomBytes(16).toString("hex"),
       cspSource: this.panel.webview.cspSource,
@@ -139,7 +149,9 @@ class EnvironmentsPanel {
       case "analyzeCode": {
         const env = customer?.environments.find((e) => e.name === message.environment?.name);
         if (customer !== undefined && env !== undefined) {
-          await vscode.commands.executeCommand(ENVIRONMENT_ACTION_COMMANDS[message.type], { customer: customer.name, environment: env });
+          const started = Date.now();
+          const ok = await vscode.commands.executeCommand<boolean>(ENVIRONMENT_ACTION_COMMANDS[message.type], { customer: customer.name, environment: env });
+          if (ok === true) await this.markStepSucceeded(customer.name, env.name, message.type, started);
         }
       }
     }
@@ -159,10 +171,12 @@ class EnvironmentsPanel {
       void vscode.window.showErrorMessage(problems.join(" ") || "Customer missing.");
       return;
     }
+    const started = Date.now();
     const env = message.environment as Environment;
     upsertEnvironment(customers, message.customer, env);
     await this.service.saveCustomers(customers);
     if (message.password !== undefined && message.password !== "") await this.service.setPassword(message.customer, env.name, message.password);
+    await this.markStepSucceeded(message.customer, env.name, "saveEnvironment", started);
   }
 
   private async deleteEnvironment(customers: Customer[], customer: Customer | undefined, name: string | undefined): Promise<void> {
@@ -176,7 +190,7 @@ class EnvironmentsPanel {
 
 export async function manageEnvironments(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel): Promise<void> {
   const panel = vscode.window.createWebviewPanel("argano.bml.environments", "Customer environments", vscode.ViewColumn.Active, { enableScripts: true });
-  const page = new EnvironmentsPanel(panel, service, output);
+  const page = new EnvironmentsPanel(panel, service, output, context.globalState);
   panel.webview.onDidReceiveMessage((message: Message) => page.handle(message), undefined, context.subscriptions);
   await page.render();
 }

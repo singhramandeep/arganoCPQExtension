@@ -42,20 +42,20 @@ export async function analyzeCodeCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
   preselected?: unknown,
-): Promise<void> {
+): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first.");
-    return;
+    return false;
   }
   const selected = await resolveSelectedEnvironment(service, output, preselected);
-  if (selected === null) return;
+  if (selected === null) return false;
 
   const label = `${selected.customer} / ${selected.environment.name}`;
   const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
   if (!existsSync(envRoot)) {
     void vscode.window.showWarningMessage(`Folder ${envRoot} does not exist. Run 'BML: Download Environment Code' first.`);
-    return;
+    return false;
   }
 
   try {
@@ -85,7 +85,7 @@ export async function analyzeCodeCommand(
     const tableCount = Object.keys(usageReport.tables).length;
     if (summaries.length === 0 && libCount === 0 && tableCount === 0) {
       void vscode.window.showWarningMessage(`No attributes.json found for ${label}. Run 'BML: Fetch Commerce Attributes' first.`);
-      return;
+      return false;
     }
     const parts: string[] = [];
     if (summaries.length > 0) parts.push(summaries.join(", "));
@@ -94,8 +94,10 @@ export async function analyzeCodeCommand(
     const detail = parts.length > 0 ? `: ${parts.join(", ")}` : "";
     log(output, `Analyzed ${scripts.length} scripts in ${label}${detail}`);
     void vscode.window.showInformationMessage(`Analyzed ${scripts.length} scripts in ${label}${detail}.`);
+    return true;
   } catch (error) {
     log(output, `Analyze code for ${label} failed`, error);
     void vscode.window.showErrorMessage(`Analyze code failed: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
   }
 }

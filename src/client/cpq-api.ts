@@ -2,7 +2,16 @@
 
 import { cpqRestBase, environmentPlatform, isSecureCpqUrl, sameOriginUrl } from "../shared/environments.ts";
 import type { CpqPlatform } from "../shared/environments.ts";
+import { formatDurationMs } from "../shared/step-run.ts";
 import { extractZip } from "../shared/zip.ts";
+
+export type CpqRequestLogger = (line: string) => void;
+let requestLogger: CpqRequestLogger | undefined;
+
+/** Sets the optional logger for CPQ requests (method + URL on start, status + duration on finish). Never logs credentials. */
+export function setCpqRequestLogger(logger: CpqRequestLogger | undefined): void {
+  requestLogger = logger;
+}
 
 export interface CpqEnvRef {
   url: string;
@@ -40,13 +49,18 @@ export async function cpqRequest<T>(url: string, init: RequestInit, timeoutMs: n
   if (!isSecureCpqUrl(url)) {
     throw new Error(`Refusing to send CPQ credentials to ${url}: the environment URL must use https://. Fix it in BML: Manage Customer Environments.`);
   }
+  const method = (init.method ?? "GET").toUpperCase();
+  requestLogger?.(`${method} ${url}`);
+  const started = Date.now();
   const timeout = AbortSignal.timeout(timeoutMs);
   const userSignal = init.signal ?? undefined;
   const signal = userSignal === undefined ? timeout : AbortSignal.any([userSignal, timeout]);
   try {
     const response = await fetch(url, { ...init, signal });
+    requestLogger?.(`← ${response.status} in ${formatDurationMs(Date.now() - started)}`);
     return await read(response);
   } catch (error) {
+    requestLogger?.(`← failed in ${formatDurationMs(Date.now() - started)}`);
     if (timeout.aborted && userSignal?.aborted !== true) {
       throw new Error(`CPQ server did not answer within ${Math.round(timeoutMs / 1000)} seconds: ${url}`);
     }

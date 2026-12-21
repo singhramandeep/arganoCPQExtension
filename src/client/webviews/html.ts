@@ -30,6 +30,9 @@ button.danger { background: var(--vscode-errorForeground); }
 .badge { font-size: 0.8em; padding: 1px 6px; border-radius: 8px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
 .badge.prod { background: var(--vscode-errorForeground); color: #fff; }
 .hint { opacity: 0.75; font-size: 0.9em; } .error { color: var(--vscode-errorForeground); }
+.step { display: inline-block; margin: 8px 10px 0 0; vertical-align: top; }
+.step button { margin: 0; }
+.step-run { display: block; margin-top: 2px; opacity: 0.75; font-size: 0.8em; max-width: 220px; }
 `;
 
 export function page(input: PageInput): string {

@@ -41,16 +41,16 @@ export async function fetchDataTablesCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
   preselected?: unknown,
-): Promise<void> {
+): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first; data tables metadata is saved inside it.");
-    return;
+    return false;
   }
   const selected = await resolveSelectedEnvironment(service, output, preselected);
-  if (selected === null) return;
+  if (selected === null) return false;
   const password = await resolvePassword(service, selected);
-  if (password === null) return;
+  if (password === null) return false;
 
   const label = `${selected.customer} / ${selected.environment.name}`;
   const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
@@ -82,8 +82,10 @@ export async function fetchDataTablesCommand(
     );
     log(output, `Fetched data tables metadata from ${label}: ${summary}`);
     void vscode.window.showInformationMessage(`Saved data tables metadata for ${label}: ${summary}.`);
+    return true;
   } catch (error) {
     log(output, `Fetch data tables metadata from ${label} failed`, error);
     void vscode.window.showErrorMessage(`Fetch failed: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
   }
 }

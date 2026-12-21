@@ -4,6 +4,8 @@ import { commerceProcessesOf, DEFAULT_COMMERCE_PROCESS, environmentKey, environm
 import type { CommerceProcessConfig, CpqPlatform, Customer, Environment } from "../../shared/environments.ts";
 import { environmentStepState } from "../../shared/onboarding-release.ts";
 import type { EnvironmentSetupProgress, SetupStepAction } from "../../shared/onboarding-release.ts";
+import { formatLastRunHint, stepRunKey } from "../../shared/step-run.ts";
+import type { StepRunMap } from "../../shared/step-run.ts";
 import { escapeHtml, page } from "./html.ts";
 
 export interface EnvironmentsPageInput {
@@ -12,6 +14,8 @@ export interface EnvironmentsPageInput {
   passwordsSet: ReadonlySet<string>;
   /** Optional per-environment setup progress (`customer/environment`) for progressive Step 1–6 unlocking. */
   envProgress?: ReadonlyMap<string, EnvironmentSetupProgress>;
+  /** Last successful runs for Step 1–6, keyed by `customer/environment/step`. */
+  stepRuns?: StepRunMap;
   authorName?: string;
   nonce: string;
   cspSource: string;
@@ -66,30 +70,39 @@ ${passwordNote}
 <button type="button" class="secondary" data-action="addProcess">+ Add commerce process</button>`;
 }
 
-function stepButton(action: SetupStepAction, label: string, gate: { enabled: boolean; reason?: string }, primary = false): string {
+function stepButton(
+  action: SetupStepAction,
+  label: string,
+  gate: { enabled: boolean; reason?: string },
+  lastRunHint: string,
+  primary = false,
+): string {
   const cls = primary ? "" : ` class="secondary"`;
   const disabled = gate.enabled ? "" : ` disabled title="${escapeHtml(gate.reason ?? "")}"`;
-  return `<button type="button"${cls} data-action="${action}"${disabled}>${escapeHtml(label)}</button>`;
+  return `<span class="step"><button type="button"${cls} data-action="${action}"${disabled}>${escapeHtml(label)}</button><span class="step-run">${escapeHtml(lastRunHint)}</span></span>`;
 }
 
 function environmentBlock(
   customer: Customer,
   env: Environment,
   hasPassword: boolean,
-  progress?: EnvironmentSetupProgress,
+  progress: EnvironmentSetupProgress | undefined,
+  stepRuns: StepRunMap,
+  now: number,
 ): string {
   const badge = env.type === "prod" ? `<span class="badge prod">PROD</span>` : `<span class="badge">non-prod</span>`;
   const gates = environmentStepState(progress ?? { hasDownload: true, hasAttributes: true });
+  const hint = (step: SetupStepAction) => formatLastRunHint(stepRuns[stepRunKey(customer.name, env.name, step)], now);
   return `<div class="env ${env.type}" data-customer="${escapeHtml(customer.name)}">
 <strong>${escapeHtml(env.name)}</strong> ${badge}
 ${environmentFields(customer.name, env, hasPassword)}
 <div style="margin-top:8px">
-${stepButton("saveEnvironment", "Step 1: Save", gates.saveEnvironment, true)}
-${stepButton("downloadEnvironment", "Step 2: Download code", gates.downloadEnvironment)}
-${stepButton("fetchAttributes", "Step 3: Fetch attributes", gates.fetchAttributes)}
-${stepButton("fetchAttributeDetails", "Step 4: Fetch attribute details", gates.fetchAttributeDetails)}
-${stepButton("fetchDataTables", "Step 5: Fetch data tables", gates.fetchDataTables)}
-${stepButton("analyzeCode", "Step 6: Analyze code", gates.analyzeCode)}
+${stepButton("saveEnvironment", "Step 1: Save", gates.saveEnvironment, hint("saveEnvironment"), true)}
+${stepButton("downloadEnvironment", "Step 2: Download code", gates.downloadEnvironment, hint("downloadEnvironment"))}
+${stepButton("fetchAttributes", "Step 3: Fetch attributes", gates.fetchAttributes, hint("fetchAttributes"))}
+${stepButton("fetchAttributeDetails", "Step 4: Fetch attribute details", gates.fetchAttributeDetails, hint("fetchAttributeDetails"))}
+${stepButton("fetchDataTables", "Step 5: Fetch data tables", gates.fetchDataTables, hint("fetchDataTables"))}
+${stepButton("analyzeCode", "Step 6: Analyze code", gates.analyzeCode, hint("analyzeCode"))}
 </div>
 <div style="margin-top:6px">
 <button type="button" class="secondary" data-action="createFolder">Create workspace folder</button>
@@ -99,12 +112,14 @@ ${stepButton("analyzeCode", "Step 6: Analyze code", gates.analyzeCode)}
 function customerBlock(
   customer: Customer,
   passwordsSet: ReadonlySet<string>,
-  envProgress?: ReadonlyMap<string, EnvironmentSetupProgress>,
+  envProgress: ReadonlyMap<string, EnvironmentSetupProgress> | undefined,
+  stepRuns: StepRunMap,
+  now: number,
 ): string {
   const envs = customer.environments
     .map((e) => {
       const key = environmentKey(customer.name, e.name);
-      return environmentBlock(customer, e, passwordsSet.has(key), envProgress?.get(key));
+      return environmentBlock(customer, e, passwordsSet.has(key), envProgress?.get(key), stepRuns, now);
     })
     .join("");
   return `<section><h2>${escapeHtml(customer.name)}</h2>${envs}
@@ -207,7 +222,7 @@ export function environmentsHtml(input: EnvironmentsPageInput): string {
 <div class="card"><h2>Author name</h2>
 <p class="hint">Copied into the header comment of generated BML scripts and printed on Data Tables reports (saved in user setting <code>argano.bml.authorName</code>).</p>
 <div class="row"><input id="author-name" placeholder="Your name" value="${author}"><button type="button" data-action="saveAuthor">Save author</button></div></div>
-${input.customers.map((c) => customerBlock(c, input.passwordsSet, input.envProgress)).join("")}
+${input.customers.map((c) => customerBlock(c, input.passwordsSet, input.envProgress, input.stepRuns ?? {}, Date.now())).join("")}
 <h2>Add customer</h2>
 <div class="row"><input id="new-customer" placeholder="Customer name"><button type="button" data-action="addCustomer">Add customer</button></div>`;
   return page({ title: "Customer environments", body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });

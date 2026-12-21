@@ -114,21 +114,21 @@ export async function downloadEnvironmentCode(
   output: vscode.OutputChannel,
   preselected?: unknown,
   tracker?: ValidationTracker,
-): Promise<void> {
+): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first; environment code is downloaded inside it.");
-    return;
+    return false;
   }
   const selected = await resolveSelectedEnvironment(service, output, preselected);
-  if (selected === null) return;
+  if (selected === null) return false;
 
   const label = `${selected.customer} / ${selected.environment.name}`;
   const root = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
-  if (!(await confirmOverwriteIfNeeded(root, label))) return;
+  if (!(await confirmOverwriteIfNeeded(root, label))) return false;
 
   const password = await resolvePassword(service, selected);
-  if (password === null) return;
+  if (password === null) return false;
 
   try {
     const count = await vscode.window.withProgress(
@@ -145,8 +145,10 @@ export async function downloadEnvironmentCode(
     log(output, `Downloaded ${count} files from ${label} into ${root}`);
     await generateLibraryDirectory(root, label, output);
     void vscode.window.showInformationMessage(`Downloaded ${count} files from ${label} into ${root}.`);
+    return true;
   } catch (error) {
     log(output, `Download from ${label} failed`, error);
     void vscode.window.showErrorMessage(`Download failed: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
   }
 }

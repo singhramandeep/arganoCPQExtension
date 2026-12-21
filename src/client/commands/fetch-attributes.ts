@@ -20,16 +20,16 @@ export async function fetchCommerceAttributesCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
   preselected?: unknown,
-): Promise<void> {
+): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first; attribute metadata is saved inside it.");
-    return;
+    return false;
   }
   const selected = await resolveSelectedEnvironment(service, output, preselected);
-  if (selected === null) return;
+  if (selected === null) return false;
   const password = await resolvePassword(service, selected);
-  if (password === null) return;
+  if (password === null) return false;
 
   const processes = commerceProcessesOf(selected.environment);
   const label = `${selected.customer} / ${selected.environment.name}`;
@@ -59,9 +59,11 @@ export async function fetchCommerceAttributesCommand(
     );
     log(output, `Fetched commerce attributes from ${label}: ${summary}`);
     void vscode.window.showInformationMessage(`Saved commerce attributes for ${label}: ${summary}.`);
+    return true;
   } catch (error) {
     log(output, `Fetch commerce attributes from ${label} failed`, error);
     void vscode.window.showErrorMessage(`Fetch failed: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
   }
 }
 
@@ -93,16 +95,16 @@ export async function fetchCommerceAttributeDetailsCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
   preselected?: unknown,
-): Promise<void> {
+): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first; attribute metadata is saved inside it.");
-    return;
+    return false;
   }
   const selected = await resolveSelectedEnvironment(service, output, preselected);
-  if (selected === null) return;
+  if (selected === null) return false;
   const password = await resolvePassword(service, selected);
-  if (password === null) return;
+  if (password === null) return false;
 
   const processes = commerceProcessesOf(selected.environment);
   const label = `${selected.customer} / ${selected.environment.name}`;
@@ -139,12 +141,14 @@ export async function fetchCommerceAttributeDetailsCommand(
     );
     if (summary === "") {
       void vscode.window.showWarningMessage(`No attributes.json found for ${label}. Run Fetch Commerce Attributes first.`);
-      return;
+      return false;
     }
     log(output, `Fetched attribute details from ${label}: ${summary}`);
     void vscode.window.showInformationMessage(`Saved attribute details for ${label}: ${summary}.`);
+    return true;
   } catch (error) {
     log(output, `Fetch attribute details from ${label} failed`, error);
     void vscode.window.showErrorMessage(`Fetch failed: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
   }
 }
