@@ -182,4 +182,18 @@ export async function run(): Promise<void> {
     assert.match(meta.getText(), /"name"\s*:\s*"amount"/);
     assert.doesNotMatch(meta.getText(), /"name"\s*:\s*"p"/);
   });
+
+  await check("opening a second BML with preview disabled keeps the first file's markers", async () => {
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    const fileA = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/caller/caller.bml"));
+    const fileB = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/messy/messy.bml"));
+    await vscode.commands.executeCommand("vscode.open", fileA, { preview: false });
+    await until("caller diagnostics", () => {
+      const found = vscode.languages.getDiagnostics(fileA);
+      return found.length > 0 ? found : undefined;
+    });
+    await vscode.commands.executeCommand("vscode.open", fileB, { preview: false });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.ok(vscode.languages.getDiagnostics(fileA).length > 0, "file A lost markers after opening file B");
+  });
 }

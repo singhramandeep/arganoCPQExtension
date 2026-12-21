@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { problemsDescription, sortProblems } from "../../src/shared/problems-view.ts";
+import { problemBadgeCount, problemsDescription, sortProblems, withProblemBadge } from "../../src/shared/problems-view.ts";
 import type { ProblemItem, ProblemSeverity } from "../../src/shared/problems-view.ts";
 
 const problem = (line: number, character: number, severity: ProblemSeverity, message = `${severity} at ${line}:${character}`): ProblemItem => ({
@@ -31,4 +31,16 @@ test("the description counts each severity that has problems", () => {
 
 test("no problems reads as No problems", () => {
   assert.equal(problemsDescription([]), "No problems");
+});
+
+test("the explorer problem badge counts errors and warnings only, matching VS Code's number", () => {
+  assert.equal(problemBadgeCount([problem(0, 0, "warning"), problem(1, 0, "warning"), problem(2, 0, "hint"), problem(3, 0, "info"), problem(4, 0, "error")]), 3);
+  assert.equal(problemBadgeCount([problem(0, 0, "hint")]), 0);
+});
+
+test("withProblemBadge appends the count so every script row can keep it, not only the active file", () => {
+  assert.equal(withProblemBadge("oraclecpqo", 7), "oraclecpqo · 7");
+  assert.equal(withProblemBadge(undefined, 7), "7");
+  assert.equal(withProblemBadge("oraclecpqo", 0), "oraclecpqo");
+  assert.equal(withProblemBadge(undefined, 0), undefined);
 });

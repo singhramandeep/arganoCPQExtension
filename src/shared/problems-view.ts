@@ -36,3 +36,14 @@ export function problemsDescription(problems: readonly ProblemItem[]): string {
     .map((part) => labelOf(part.severity, part.count));
   return parts.length === 0 ? "No problems" : parts.join(", ");
 }
+
+/** Errors + warnings only — the same number VS Code paints on Explorer / tree resource badges. */
+export function problemBadgeCount(problems: readonly Pick<ProblemItem, "severity">[]): number {
+  return problems.filter((p) => p.severity === "error" || p.severity === "warning").length;
+}
+
+/** Appends a problem count to a tree description so every script row can show it, not only the active file. */
+export function withProblemBadge(description: string | undefined, count: number): string | undefined {
+  if (count <= 0) return description;
+  return description !== undefined && description !== "" ? `${description} · ${count}` : String(count);
+}

@@ -188,7 +188,7 @@ When setup is incomplete, a prompt offers the next step (add an environment, dow
 
 #### Explorer
 
-Customers, environments, Util libraries, Commerce libraries, and Data Tables in the **Argano CPQ** activity bar.
+Customers, environments, Util libraries, Commerce libraries, and Data Tables in the **Argano CPQ** activity bar. Util and Commerce script rows show the process name and, when that file still has markers, the error/warning count (for example `oraclecpqo · 7`) so counts stay visible when you select another script. Clicking a script opens it without replacing your other tabs.
 
 ![Argano CPQ Explorer with Util Libraries, Commerce Libraries and Data Tables](images/explorer.png)
 

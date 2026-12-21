@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.88 (2026-12-21)
+
+- **Explorer problem counts stay on every open script**: Util and Commerce library rows in the Argano CPQ Explorer show the error/warning count next to the process name (for example `oraclecpqo · 7`) for every script that still has markers, not only the file you have selected. Clicking a script opens it without replacing your other tabs (`preview: false`).
+
 ## 0.1.87 (2026-12-21)
 
 - **Setup step last-run hints**: each Step 1–6 button in **BML: Manage Customer Environments** shows when it last succeeded (`Never`, or `Last: <date/time> (<relative>) · took <duration>`). Times are stored in extension `globalState`, update only on success, and are computed once when the panel opens (they do not tick live).

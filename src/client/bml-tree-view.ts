@@ -22,6 +22,20 @@ import { commerceProcessesOf, environmentFolderName } from "../shared/environmen
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
+import { problemBadgeCount, withProblemBadge } from "../shared/problems-view.ts";
+import type { ProblemSeverity } from "../shared/problems-view.ts";
+
+function severityOf(severity: vscode.DiagnosticSeverity): ProblemSeverity {
+  if (severity === vscode.DiagnosticSeverity.Error) return "error";
+  if (severity === vscode.DiagnosticSeverity.Warning) return "warning";
+  if (severity === vscode.DiagnosticSeverity.Information) return "info";
+  return "hint";
+}
+
+/** Current LSP markers for a script path (empty when the file was never opened or was closed). */
+function diagnosticsOf(path: string): { severity: ProblemSeverity }[] {
+  return vscode.languages.getDiagnostics(vscode.Uri.file(path)).map((d) => ({ severity: severityOf(d.severity) }));
+}
 
 interface BmlTreeNode {
   kind:
@@ -213,7 +227,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     } else if (node.kind === "script" && node.path !== undefined) {
       item.iconPath = new vscode.ThemeIcon("file-code");
       item.resourceUri = vscode.Uri.file(node.path);
-      item.command = { title: "Open BML Script", command: "vscode.open", arguments: [vscode.Uri.file(node.path)] };
+      item.description = withProblemBadge(node.description, problemBadgeCount(diagnosticsOf(node.path)));
+      // preview:false keeps prior tabs open when clicking another script in the tree.
+      item.command = { title: "Open BML Script", command: "vscode.open", arguments: [vscode.Uri.file(node.path), { preview: false }] };
     } else if (node.kind === "dataTable" && node.envPath !== undefined && node.customerName !== undefined && node.environmentName !== undefined && node.tableName !== undefined) {
       if (node.dataTableSeverity === "error") {
         item.iconPath = new vscode.ThemeIcon("warning", new vscode.ThemeColor("errorForeground"));

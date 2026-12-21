@@ -129,6 +129,14 @@ export function activate(context: vscode.ExtensionContext): void {
     validationTracker,
     vscode.window.registerTreeDataProvider("argano.bml.explorer", treeProvider),
     vscode.commands.registerCommand("argano.bml.refreshExplorer", () => treeProvider.refresh()),
+    (() => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const sub = vscode.languages.onDidChangeDiagnostics(() => {
+        if (timer !== undefined) clearTimeout(timer);
+        timer = setTimeout(() => treeProvider.refresh(), 200);
+      });
+      return { dispose: () => { if (timer !== undefined) clearTimeout(timer); sub.dispose(); } };
+    })(),
     vscode.window.registerFileDecorationProvider(validationTracker),
     vscode.languages.registerCodeLensProvider({ language: "bml" }, validationTracker),
     vscode.workspace.onDidChangeTextDocument((event) => {
