@@ -117,3 +117,23 @@ Already done: A1 MCP server for Claude Code (0.1.57), A2 BML Developer agent (0.
 ## Diagnostics
 
 - Quick fix for the duplicate declaration warning (a variable created twice with `dict()`, `json()`, `jsonarray()` or `stringbuilder()` without being used in between): remove the unused first declaration or rename the second one. Deferred because it deletes code, so it needs its own design.
+------------------
+add a knowledge base
+variable name copy from explorer
+data table data view
+show all files which have javascript
+loop inside loop
+bmql inside loop
+count print statments across the code 
+string concatenations
+
+add code evaluation criteria
+
+
+add some mechanism to capture usage. how many times validate is called,save,deploy
+how many lines of code has been edited/created
+
+when new BML is created force the user to enter description and aso add date, 
+
+show problems of the current BML file , right now it shows all
+show the indexes as green if they are used in BMQL , red if they are missing in any BMQL
