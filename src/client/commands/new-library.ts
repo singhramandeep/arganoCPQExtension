@@ -114,17 +114,28 @@ export async function newLibrary(service: EnvironmentService, output: vscode.Out
   });
   if (rawVarName === undefined) return;
   const varName = normalizeLibraryVarName(kind, rawVarName);
-  const displayName = (await vscode.window.showInputBox({ title: "Display name", value: varName })) ?? varName;
-  const files = libraryFiles({ kind, root: target.root, varName, displayName, process });
+  const displayName = await vscode.window.showInputBox({
+    title: "Library name (display name)",
+    value: varName,
+    validateInput: (v) => (v.trim() === "" ? "A library name is required." : null),
+  });
+  if (displayName === undefined) return;
+  const description = await vscode.window.showInputBox({
+    title: "Description",
+    prompt: "Describe what this library does (saved in -meta.json and the script header)",
+    validateInput: (v) => (v.trim() === "" ? "A description is required." : null),
+  });
+  if (description === undefined) return;
+  const authorName = vscode.workspace.getConfiguration("argano.bml").get<string>("authorName", "").trim();
+  const createdDate = new Date().toISOString().slice(0, 10);
+  const files = libraryFiles({ kind, root: target.root, varName, displayName: displayName.trim(), description: description.trim(), authorName, createdDate, process });
   try {
     if (await fileExists(vscode.Uri.file(files.codePath))) {
       void vscode.window.showErrorMessage(`${varName} already exists in this environment.`);
       return;
     }
-    const authorName = vscode.workspace.getConfiguration("argano.bml").get<string>("authorName", "").trim();
-    const codeText = authorName !== "" ? `/*\n * Author: ${authorName.replace(/\*\//g, "* /")}\n */\n\n${files.codeText}` : files.codeText;
     await writeTextFile(files.metaPath, files.metaText);
-    await writeTextFile(files.codePath, codeText);
+    await writeTextFile(files.codePath, files.codeText);
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(files.codePath)));
   } catch (error) {
     log(output, `Could not create library ${varName}`, error);

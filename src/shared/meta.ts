@@ -101,8 +101,8 @@ export function serializeMeta(meta: ScriptMeta): string {
   return `${JSON.stringify(meta, null, 2)}\n`;
 }
 
-export function createMetaTemplate(kind: ScriptKind, variableName: string, displayName: string): ScriptMeta {
-  const base = { name: displayName, variableName, description: "", libraryFunctions: [], returnType: "String", parameters: [] };
+export function createMetaTemplate(kind: ScriptKind, variableName: string, displayName: string, description = ""): ScriptMeta {
+  const base = { name: displayName, variableName, description, libraryFunctions: [], returnType: "String", parameters: [] };
   return kind === "util"
     ? { ...base, attributes: [] }
     : { ...base, subDocAttributes: [], mainDocAttributes: [], systemAttributes: [] };

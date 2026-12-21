@@ -12,6 +12,9 @@ export interface NewLibraryInput {
   root: string;
   varName: string;
   displayName: string;
+  description?: string;
+  authorName?: string;
+  createdDate?: string;
   /** Commerce only. */
   process?: string;
   level?: string;
@@ -61,6 +64,19 @@ export function normalizeLibraryVarName(kind: ScriptKind, varName: string): stri
   return kind === "commerce" && !varName.endsWith("_c") ? `${varName}_c` : varName;
 }
 
+function sanitizeHeaderLine(value: string): string {
+  return value.trim().replace(/\*\//g, "* /").replace(/\r?\n/g, " ");
+}
+
+/** Builds the top block comment for a newly created library script, omitting empty fields. */
+export function libraryHeaderComment(input: { description?: string; authorName?: string; createdDate?: string }): string {
+  const lines: string[] = [];
+  if (input.description?.trim()) lines.push(` * Description: ${sanitizeHeaderLine(input.description)}`);
+  if (input.authorName?.trim()) lines.push(` * Author: ${sanitizeHeaderLine(input.authorName)}`);
+  if (input.createdDate?.trim()) lines.push(` * Created: ${sanitizeHeaderLine(input.createdDate)}`);
+  return lines.length === 0 ? "" : `/*\n${lines.join("\n")}\n */\n\n`;
+}
+
 export function libraryFiles(input: NewLibraryInput): NewLibraryFiles {
   const root = normalizePath(input.root);
   const varName = normalizeLibraryVarName(input.kind, input.varName);
@@ -72,12 +88,13 @@ export function libraryFiles(input: NewLibraryInput): NewLibraryFiles {
     parent = `${root}/commerceAndDocuments/processDefinition/${input.process}/${input.level ?? "transaction"}/libraries`;
   }
   const dir = `${parent}/${varName}`;
+  const description = input.description?.trim() ?? "";
   return {
     dir,
     codePath: `${dir}/${varName}.bml`,
     metaPath: `${dir}/${varName}-meta.json`,
-    codeText: "",
-    metaText: serializeMeta(createMetaTemplate(input.kind, varName, input.displayName)),
+    codeText: libraryHeaderComment(input),
+    metaText: serializeMeta(createMetaTemplate(input.kind, varName, input.displayName, description)),
   };
 }
 

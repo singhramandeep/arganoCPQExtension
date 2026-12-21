@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.84",
+  "version": "0.1.85",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -449,6 +449,16 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.commentUnusedVariables",
+        "title": "Comment Out Unused Variables",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.regenerateCode",
+        "title": "Regenerate Code",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.convertSelectionToStringBuilder",
         "title": "Convert to stringbuilder",
         "category": "BML"
@@ -697,6 +707,16 @@
           "command": "argano.bml.commentAllPrints",
           "when": "resourceExtname == .bml || editorLangId == bml",
           "group": "3_code@5"
+        },
+        {
+          "command": "argano.bml.commentUnusedVariables",
+          "when": "resourceExtname == .bml || editorLangId == bml",
+          "group": "3_code@6"
+        },
+        {
+          "command": "argano.bml.regenerateCode",
+          "when": "resourceExtname == .bml || editorLangId == bml",
+          "group": "3_code@7"
         }
       ],
       "editor/title": [
@@ -819,6 +839,12 @@
       ]
     },
     "keybindings": [
+      {
+        "command": "argano.bml.newLibrary",
+        "key": "ctrl+n",
+        "mac": "cmd+n",
+        "when": "editorLangId == bml || focusedView == argano.bml.explorer"
+      },
       {
         "command": "argano.bml.validateOnServer",
         "key": "ctrl+alt+v",

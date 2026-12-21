@@ -3,6 +3,13 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.85 (2026-12-21)
+
+- **`Ctrl+N` for New Library**: pressing `Ctrl+N` (`Cmd+N` on macOS) while a `.bml` editor or the Argano CPQ Explorer is focused opens **BML: New Library** without affecting `Ctrl+N` in other file types.
+- **New Library prompts & header**: **BML: New Library** now prompts for Variable name, Library name (display name), and a required Description, writing the description to `-meta.json` and to the top header comment of the new `.bml` file alongside Author and Created date.
+- **Comment Out Unused Variables**: new command in the right-click **BML** submenu on `.bml` files (Explorer and editor) and the Command Palette. Comments out unused local variable assignments unsaved in the editor, skipping assignments whose right-hand side calls a function for side-effect safety.
+- **Regenerate Code**: new command in the right-click **BML** submenu on `.bml` files (Explorer and editor) and the Command Palette. Uses the vendor-neutral model picker gated by `argano.bml.ai.scriptReview` to understand the script's logic and rewrite it more efficiently, checks BML syntax (retrying once if syntax errors appear), opens a side-by-side diff, and applies the rewrite unsaved only when you confirm.
+
 ## 0.1.84 (2026-12-21)
 
 - **File right-click for print commenting and stringbuilder conversion**: **Comment All print Statements** and **Convert all string concatenations to stringbuilder** are now available in the **BML** submenu when right-clicking a `.bml` file in the VS Code File Explorer as well as in the `.bml` editor. Right-clicking a file acts directly on that file (skipping the workspace scope prompt for print statements), opens it in an editor with the edit applied unsaved so you can review or undo before saving, and shows an info message if there is nothing to change.

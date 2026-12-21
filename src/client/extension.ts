@@ -17,7 +17,8 @@ import { registerTopicsBrowser } from "./topics-tree-view.ts";
 import { registerCurrentFileProblems } from "./problems-view.ts";
 import { analyzeCodeCommand } from "./commands/analyze-code.ts";
 import { generateDataTablesReportCommand } from "./commands/data-tables-report.ts";
-import { commentAllPrintsCommand, registerCodeActionCommands } from "./commands/code-actions.ts";
+import { commentAllPrintsCommand, commentUnusedVariablesCommand, registerCodeActionCommands } from "./commands/code-actions.ts";
+import { registerRegenerateCode } from "./commands/regenerate-code.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
 import { fetchCommerceAttributeDetailsCommand, fetchCommerceAttributesCommand } from "./commands/fetch-attributes.ts";
@@ -81,6 +82,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerActiveEditorSync(context, client, output);
   registerMetaCommands(context, output);
   registerCodeActionCommands(context, output);
+  registerRegenerateCode(context, output);
   registerEnvironmentStatusBar(context, environments);
   registerLanguageStatus(context, environments);
   registerAiKnowledge(context, output);
@@ -172,6 +174,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
     vscode.commands.registerCommand("argano.bml.prePublishCheck", () => prePublishCheckCommand(output, validationTracker)),
     vscode.commands.registerCommand("argano.bml.commentAllPrints", (uri?: vscode.Uri) => commentAllPrintsCommand(output, uri)),
+    vscode.commands.registerCommand("argano.bml.commentUnusedVariables", (uri?: vscode.Uri) => commentUnusedVariablesCommand(output, uri)),
     vscode.commands.registerCommand("argano.bml.insertExample", () => insertExample(resources, output)),
     vscode.commands.registerCommand("argano.bml.searchDocs", () => searchDocs(resources, output)),
     vscode.commands.registerCommand("argano.bml.openUserGuide", () => openUserGuide(context, output)),

@@ -51,7 +51,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/metadata-editor.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/regenerate-code.ts", "client/metadata-editor.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");
@@ -127,22 +127,28 @@ test("right-click BML operations are grouped under one BML submenu in the explor
   const submenuEntries = menus["argano.bml.contextMenu"].map((m: { command: string }) => m.command).sort();
   assert.deepEqual(submenuEntries, [
     "argano.bml.commentAllPrints",
+    "argano.bml.commentUnusedVariables",
     "argano.bml.convertAllStringConcats",
     "argano.bml.convertSelectionToStringBuilder",
     "argano.bml.deployToServer",
     "argano.bml.markVariableVerified",
     "argano.bml.moveToLibrary",
     "argano.bml.prePublishCheck",
+    "argano.bml.regenerateCode",
     "argano.bml.regenerateMetadata",
     "argano.bml.reviewScript",
     "argano.bml.saveToServer",
     "argano.bml.selectOccurrences",
     "argano.bml.validateOnServer",
   ]);
-  for (const command of ["argano.bml.commentAllPrints", "argano.bml.convertAllStringConcats"]) {
+  for (const command of ["argano.bml.commentAllPrints", "argano.bml.commentUnusedVariables", "argano.bml.convertAllStringConcats", "argano.bml.regenerateCode"]) {
     const entry = menus["argano.bml.contextMenu"].find((m: { command: string }) => m.command === command);
     assert.ok(entry?.when?.includes("resourceExtname == .bml"), `${command} must appear in explorer right-click for .bml files`);
   }
+  const newLibBinding = manifest.contributes.keybindings.find((k: { command: string }) => k.command === "argano.bml.newLibrary");
+  assert.equal(newLibBinding?.key, "ctrl+n");
+  assert.equal(newLibBinding?.mac, "cmd+n");
+  assert.match(newLibBinding?.when ?? "", /editorLangId == bml/);
   for (const context of ["explorer/context", "editor/context"]) {
     const entries = menus[context];
     assert.deepEqual(entries.map((m: { submenu?: string }) => m.submenu), ["argano.bml.contextMenu"], `${context} must hold only the BML submenu`);

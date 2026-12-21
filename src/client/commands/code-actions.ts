@@ -5,6 +5,7 @@ import {
   canConvertStringConcatAt,
   commentAllPrintStatements,
   commentOutSpan,
+  commentUnusedVariables,
   convertAllStringConcats,
   convertAssignToStringBuilder,
   convertStringConcatAt,
@@ -47,7 +48,7 @@ async function markVariableVerifiedCommand(output: vscode.OutputChannel, path?: 
   refreshMenuContext(editor);
 }
 
-async function replaceActiveBml(editor: vscode.TextEditor, updated: string): Promise<void> {
+export async function replaceActiveBml(editor: vscode.TextEditor, updated: string): Promise<void> {
   const full = new vscode.Range(editor.document.positionAt(0), editor.document.positionAt(editor.document.getText().length));
   await editor.edit((edit) => {
     edit.replace(full, updated);
@@ -69,7 +70,7 @@ export async function convertSelectionToStringBuilderCommand(output: vscode.Outp
   refreshMenuContext(editor);
 }
 
-async function openBmlEditor(uri?: vscode.Uri): Promise<vscode.TextEditor | undefined> {
+export async function openBmlEditor(uri?: vscode.Uri): Promise<vscode.TextEditor | undefined> {
   if (uri !== undefined) {
     const doc = await vscode.workspace.openTextDocument(uri);
     if (doc.languageId !== "bml" && !isBmlPath(uri.fsPath)) return undefined;
@@ -143,6 +144,21 @@ async function commentPrintsInUris(uris: readonly vscode.Uri[], output: vscode.O
   } else {
     void vscode.window.showInformationMessage(`Commented out ${totalCommented} print statement(s) in ${filesChanged} file(s).`);
   }
+}
+
+export async function commentUnusedVariablesCommand(output: vscode.OutputChannel, uri?: vscode.Uri): Promise<void> {
+  const editor = await openBmlEditor(uri);
+  if (editor === undefined) return;
+  const { text, count, skippedCalls } = commentUnusedVariables(editor.document.getText());
+  const skipNote = skippedCalls > 0 ? ` (${skippedCalls} skipped because they call a function)` : "";
+  if (count === 0 || text === editor.document.getText()) {
+    void vscode.window.showInformationMessage(skippedCalls > 0 ? `No safe unused variables to comment out${skipNote}.` : "No unused variables found.");
+    return;
+  }
+  await replaceActiveBml(editor, text);
+  log(output, `Commented out ${count} unused variable(s) in ${editor.document.uri.fsPath}${skipNote}`);
+  void vscode.window.showInformationMessage(`Commented out ${count} unused variable(s)${skipNote}.`);
+  refreshMenuContext(editor);
 }
 
 export async function commentAllPrintsCommand(output: vscode.OutputChannel, uri?: vscode.Uri): Promise<void> {

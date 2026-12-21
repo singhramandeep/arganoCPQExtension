@@ -1,6 +1,6 @@
 // Pure source-code transforms for BML quick fixes and bulk refactoring commands.
 
-import { childrenOf, walk } from "./analysis.ts";
+import { childrenOf, readIdentifiers, walk } from "./analysis.ts";
 import type { AstNode } from "./analysis.ts";
 import type { AssignStatement, Expression, ForStatement, Program, WhileStatement } from "./ast.ts";
 import { parse } from "./parser.ts";
@@ -367,4 +367,37 @@ export function commentAllPrintStatements(source: string): { text: string; count
   let text = source;
   for (const p of prints) text = commentOutSpan(text, p.start, p.end);
   return { text, count: prints.length };
+}
+
+function containsCall(expr: Expression): boolean {
+  let found = false;
+  walk(expr, (node) => {
+    if (node.kind === "Call") found = true;
+  });
+  return found;
+}
+
+/**
+ * Comments out assignments to local variables that are never read.
+ * Assignments whose right-hand side contains a function call are skipped for side-effect safety and counted in `skippedCalls`.
+ */
+export function commentUnusedVariables(source: string): { text: string; count: number; skippedCalls: number } {
+  const program = parse(source).program;
+  const reads = new Set(readIdentifiers(program).map((id) => id.name));
+  const spans: { start: number; end: number }[] = [];
+  let skippedCalls = 0;
+  walk(program, (node) => {
+    if (node.kind !== "Assign" || node.target.kind !== "Identifier") return;
+    const { name } = node.target;
+    if (reads.has(name) || name.startsWith("_")) return;
+    if (containsCall(node.value)) {
+      skippedCalls++;
+      return;
+    }
+    spans.push({ start: node.start, end: node.end });
+  });
+  spans.sort((a, b) => b.start - a.start);
+  let text = source;
+  for (const span of spans) text = commentOutSpan(text, span.start, span.end);
+  return { text, count: spans.length, skippedCalls };
 }
