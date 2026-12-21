@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.88",
+  "version": "0.1.89",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -309,6 +309,11 @@
         "title": "Refresh Argano BML Explorer",
         "category": "BML",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "argano.bml.openExplorerScript",
+        "title": "Open Script from Explorer",
+        "category": "BML"
       },
       {
         "command": "argano.bml.editMetadata",
@@ -793,6 +798,10 @@
           "when": "false"
         },
         {
+          "command": "argano.bml.openExplorerScript",
+          "when": "false"
+        },
+        {
           "command": "argano.bml.openMetadataUi",
           "when": "false"
         },
@@ -998,7 +1007,7 @@
         "argano.bml.showMetadataBeside": {
           "type": "boolean",
           "default": true,
-          "description": "Show the Metadata panel beside a library script when it becomes the active editor. Closing the panel stops this until you run BML: Edit Metadata."
+          "description": "Show the Metadata panel beside a library script when it becomes the active editor outside the Argano CPQ Explorer (File Explorer, tabs, Go to Definition, New Library, and so on). Closing the panel stops this until you run BML: Edit Metadata. Opening a script from the Argano CPQ Explorer always shows the panel, even when this setting is off."
         },
         "argano.bml.diagnostics.commerceUndefinedAttributes": {
           "type": "boolean",

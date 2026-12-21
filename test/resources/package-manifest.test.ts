@@ -51,7 +51,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/regenerate-code.ts", "client/metadata-editor.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/regenerate-code.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");
@@ -75,6 +75,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.generateMetadata",
     "argano.bml.moveToLibrary",
     "argano.bml.openDataTable",
+    "argano.bml.openExplorerScript",
     "argano.bml.openMetadataUi",
     "argano.bml.openTopic",
     "argano.bml.prePublishCheck",
@@ -107,6 +108,7 @@ test("every command hidden from the palette still has another entry point", () =
     "argano.bml.fetchDataTables": "Manage Customer Environments button and Explorer tree",
     "argano.bml.analyzeCode": "Manage Customer Environments button",
     "argano.bml.openDataTable": "Explorer tree data table node",
+    "argano.bml.openExplorerScript": "Explorer tree Util/Commerce script node",
     "argano.bml.openTopic": "BML Topics sidebar view",
     "argano.bml.generateMetadata": "missing-metadata quick fix",
   };

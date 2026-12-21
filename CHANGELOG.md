@@ -3,6 +3,10 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.89 (2026-12-21)
+
+- **Metadata panel from Argano CPQ Explorer**: clicking a Util or Commerce library script in the Argano CPQ Explorer always opens the **Metadata panel** beside it (even when `argano.bml.showMetadataBeside` is off). That setting still controls auto-open from File Explorer, tabs, Go to Definition, New Library, and other non-Explorer activations. Closing the script's `.bml` tab closes the Metadata panel; dismissing the panel yourself still stops auto-follow until **BML: Edit Metadata** or another Explorer click.
+
 ## 0.1.88 (2026-12-21)
 
 - **Explorer problem counts stay on every open script**: Util and Commerce library rows in the Argano CPQ Explorer show the error/warning count next to the process name (for example `oraclecpqo · 7`) for every script that still has markers, not only the file you have selected. Clicking a script opens it without replacing your other tabs (`preview: false`).

@@ -1,8 +1,9 @@
 // The Metadata panel: one metadata form beside the editor that follows the active library script.
 
 import * as vscode from "vscode";
-import { isScriptFileOf, scriptTargetOf } from "../shared/pathing.ts";
+import { isScriptFileOf, normalizePath, scriptTargetOf } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
+import { latchClosedByUserAfterDispose } from "../shared/metadata-panel-policy.ts";
 import { log } from "./files.ts";
 import { buildMetadataView, handleMetadataFormMessage } from "./metadata-form.ts";
 import { MetadataFormPresenter } from "./webviews/metadata-presenter.ts";
@@ -20,8 +21,10 @@ class MetadataPanel implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private presenter = new MetadataFormPresenter();
   private target: ScriptTarget | undefined;
-  /** Set when the user closes the panel: it stops following until opened again by command. */
+  /** Set when the user closes the panel: it stops following until opened again by command / Explorer. */
   private closedByUser = false;
+  /** True while we dispose the panel because its .bml tab closed (must not set closedByUser). */
+  private programmaticClose = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private renders = 0;
 
@@ -42,6 +45,13 @@ class MetadataPanel implements vscode.Disposable {
     if (target !== null && (this.panel === undefined || target.codePath !== this.target?.codePath)) this.show(target, editor.viewColumn);
   }
 
+  /** Disposes the panel when its Script .bml tab closes, without latching closed-by-user, then follows the active editor. */
+  closeIfTarget(codePath: string): void {
+    if (this.target === undefined || normalizePath(this.target.codePath) !== normalizePath(codePath)) return;
+    this.closeProgrammatically();
+    this.follow(vscode.window.activeTextEditor);
+  }
+
   scheduleRender(uri?: vscode.Uri): void {
     if (this.panel === undefined || this.target === undefined || (uri !== undefined && !isScriptFileOf(this.target, uri.fsPath))) return;
     clearTimeout(this.timer);
@@ -50,7 +60,17 @@ class MetadataPanel implements vscode.Disposable {
 
   dispose(): void {
     clearTimeout(this.timer);
-    this.panel?.dispose();
+    this.closeProgrammatically();
+  }
+
+  private closeProgrammatically(): void {
+    if (this.panel === undefined) return;
+    this.programmaticClose = true;
+    try {
+      this.panel.dispose();
+    } finally {
+      this.programmaticClose = false;
+    }
   }
 
   /** Never takes focus; moves beside the editor when the script is opened in the panel's own group. */
@@ -74,7 +94,7 @@ class MetadataPanel implements vscode.Disposable {
     panel.onDidDispose(() => {
       this.panel = undefined;
       this.target = undefined;
-      this.closedByUser = true;
+      this.closedByUser = latchClosedByUserAfterDispose({ programmatic: this.programmaticClose });
     });
     panel.webview.onDidReceiveMessage((message: unknown) => {
       if (this.target !== undefined) void handleMetadataFormMessage(this.target, message, panel.webview, this.output);
@@ -102,6 +122,13 @@ export function showMetadataPanel(target: ScriptTarget): void {
   instance?.open(target);
 }
 
+/** Opens a library script from the Argano CPQ Explorer and always shows its Metadata panel. */
+export async function openExplorerScript(uri: vscode.Uri): Promise<void> {
+  await vscode.commands.executeCommand("vscode.open", uri, { preview: false });
+  const target = scriptTargetOf(uri.fsPath);
+  if (target !== null) showMetadataPanel(target);
+}
+
 export function registerMetadataPanel(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
   const panel = new MetadataPanel(output);
   instance = panel;
@@ -115,6 +142,10 @@ export function registerMetadataPanel(context: vscode.ExtensionContext, output: 
     watcher.onDidChange(refresh),
     vscode.window.onDidChangeActiveTextEditor((editor) => panel.follow(editor)),
     vscode.workspace.onDidChangeTextDocument((event) => panel.scheduleRender(event.document.uri)),
+    vscode.workspace.onDidCloseTextDocument((document) => {
+      if (document.uri.scheme === "file" && isBmlPath(document.uri.fsPath)) panel.closeIfTarget(document.uri.fsPath);
+    }),
+    vscode.commands.registerCommand("argano.bml.openExplorerScript", (uri: vscode.Uri) => openExplorerScript(uri)),
   );
   panel.follow(vscode.window.activeTextEditor);
 }

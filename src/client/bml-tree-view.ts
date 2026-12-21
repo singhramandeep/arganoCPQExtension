@@ -228,8 +228,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.iconPath = new vscode.ThemeIcon("file-code");
       item.resourceUri = vscode.Uri.file(node.path);
       item.description = withProblemBadge(node.description, problemBadgeCount(diagnosticsOf(node.path)));
-      // preview:false keeps prior tabs open when clicking another script in the tree.
-      item.command = { title: "Open BML Script", command: "vscode.open", arguments: [vscode.Uri.file(node.path), { preview: false }] };
+      item.command = { title: "Open BML Script", command: "argano.bml.openExplorerScript", arguments: [vscode.Uri.file(node.path)] };
     } else if (node.kind === "dataTable" && node.envPath !== undefined && node.customerName !== undefined && node.environmentName !== undefined && node.tableName !== undefined) {
       if (node.dataTableSeverity === "error") {
         item.iconPath = new vscode.ThemeIcon("warning", new vscode.ThemeColor("errorForeground"));
