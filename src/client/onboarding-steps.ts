@@ -3,6 +3,7 @@
 export interface OnboardingState {
   hasEnvironment: boolean;
   hasDownload: boolean;
+  hasSystemAttributes: boolean;
   hasAttributes: boolean;
 }
 
@@ -20,6 +21,10 @@ const STEPS: readonly { missing: (s: OnboardingState) => boolean; step: Onboardi
   {
     missing: (s) => !s.hasDownload,
     step: { message: "Argano BML: download an environment's BML code into this workspace.", action: "Download code", command: "argano.bml.downloadEnvironment" },
+  },
+  {
+    missing: (s) => !s.hasSystemAttributes,
+    step: { message: "Argano BML: fetch the system attributes so every attribute goes in the right metadata list.", action: "Fetch system attributes", command: "argano.bml.fetchSystemAttributes" },
   },
   {
     missing: (s) => !s.hasAttributes,

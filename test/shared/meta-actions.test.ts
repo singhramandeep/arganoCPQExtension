@@ -4,7 +4,6 @@ import {
   addAttributeToMetaText,
   addLibraryToMetaText,
   buildMetadata,
-  knownCommerceAttributesFrom,
   regenerateMetaText,
   syncMetaText,
 } from "../../src/shared/meta-actions.ts";
@@ -166,7 +165,7 @@ test("regenerateMetaText merges and preserves manual name, description, returnTy
   assert.deepEqual(parsed?.attributes, ["_company_name"]);
 });
 
-test("attributes with usageType System go to systemAttributes and never mainDocAttributes", () => {
+test("known system attributes go to systemAttributes and never mainDocAttributes", () => {
   const source = [
     "id = _system_buyside_id;",
     "cust = _transaction_customer_id;",
@@ -191,23 +190,6 @@ test("attributes with usageType System go to systemAttributes and never mainDocA
   assert.deepEqual(synced?.systemAttributes?.sort(), ["_system_buyside_id", "_transaction_customer_id"]);
   assert.deepEqual(synced?.mainDocAttributes?.sort(), ["discount_t"]);
   assert.deepEqual(synced?.subDocAttributes?.sort(), ["_document_number", "netPrice_l"]);
-});
-
-test("knownCommerceAttributesFrom separates usageType System into system while keeping line _document_number in subDoc", () => {
-  const known = knownCommerceAttributesFrom({
-    transaction: [
-      { label: "Doc", description: "", userDefault: null, variableName: "_document_number", type: "Text", usageType: "System", dateModified: null },
-      { label: "Cust", description: "", userDefault: null, variableName: "_transaction_customer_id", type: "Text", usageType: "System", dateModified: null },
-      { label: "Discount", description: "", userDefault: null, variableName: "discount_t", type: "Float", usageType: "General", dateModified: null },
-    ],
-    transactionLine: [
-      { label: "Doc", description: "", userDefault: null, variableName: "_document_number", type: "Text", usageType: "System", dateModified: null },
-      { label: "Net", description: "", userDefault: null, variableName: "netPrice_l", type: "Currency", usageType: "General", dateModified: null },
-    ],
-  });
-  assert.deepEqual([...(known.system ?? [])].sort(), ["_transaction_customer_id"]);
-  assert.deepEqual([...known.mainDoc].sort(), ["discount_t"]);
-  assert.deepEqual([...known.subDoc].sort(), ["_document_number", "netPrice_l"]);
 });
 
 test("save sync, Regenerate, and buildMetadata never allow _document_number in systemAttributes", () => {

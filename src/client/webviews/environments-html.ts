@@ -1,4 +1,4 @@
-// The "Manage Environments" page. Messages posted back: saveEnvironment, deleteEnvironment, addCustomer, deleteCustomer, createFolder, downloadEnvironment, fetchAttributes.
+// The "Manage Environments" page. Messages posted back: saveEnvironment, deleteEnvironment, addCustomer, deleteCustomer, createFolder, downloadEnvironment, fetchSystemAttributes, fetchAttributes.
 
 import { commerceProcessesOf, DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, CpqPlatform, Customer, Environment } from "../../shared/environments.ts";
@@ -12,9 +12,9 @@ export interface EnvironmentsPageInput {
   customers: readonly Customer[];
   /** Keys (`customer/environment`) that have a password in secret storage. */
   passwordsSet: ReadonlySet<string>;
-  /** Optional per-environment setup progress (`customer/environment`) for progressive Step 1–6 unlocking. */
+  /** Optional per-environment setup progress (`customer/environment`) for progressive Step 1–7 unlocking. */
   envProgress?: ReadonlyMap<string, EnvironmentSetupProgress>;
-  /** Last successful runs for Step 1–6, keyed by `customer/environment/step`. */
+  /** Last successful runs for Step 1–7, keyed by `customer/environment/step`. */
   stepRuns?: StepRunMap;
   authorName?: string;
   nonce: string;
@@ -91,7 +91,7 @@ function environmentBlock(
   now: number,
 ): string {
   const badge = env.type === "prod" ? `<span class="badge prod">PROD</span>` : `<span class="badge">non-prod</span>`;
-  const gates = environmentStepState(progress ?? { hasDownload: true, hasAttributes: true });
+  const gates = environmentStepState(progress ?? { hasDownload: true, hasSystemAttributes: true, hasAttributes: true });
   const hint = (step: SetupStepAction) => formatLastRunHint(stepRuns[stepRunKey(customer.name, env.name, step)], now);
   return `<div class="env ${env.type}" data-customer="${escapeHtml(customer.name)}">
 <strong>${escapeHtml(env.name)}</strong> ${badge}
@@ -99,10 +99,11 @@ ${environmentFields(customer.name, env, hasPassword)}
 <div style="margin-top:8px">
 ${stepButton("saveEnvironment", "Step 1: Save", gates.saveEnvironment, hint("saveEnvironment"), true)}
 ${stepButton("downloadEnvironment", "Step 2: Download code", gates.downloadEnvironment, hint("downloadEnvironment"))}
-${stepButton("fetchAttributes", "Step 3: Fetch attributes", gates.fetchAttributes, hint("fetchAttributes"))}
-${stepButton("fetchAttributeDetails", "Step 4: Fetch attribute details", gates.fetchAttributeDetails, hint("fetchAttributeDetails"))}
-${stepButton("fetchDataTables", "Step 5: Fetch data tables", gates.fetchDataTables, hint("fetchDataTables"))}
-${stepButton("analyzeCode", "Step 6: Analyze code", gates.analyzeCode, hint("analyzeCode"))}
+${stepButton("fetchSystemAttributes", "Step 3: Fetch system attributes", gates.fetchSystemAttributes, hint("fetchSystemAttributes"))}
+${stepButton("fetchAttributes", "Step 4: Fetch attributes", gates.fetchAttributes, hint("fetchAttributes"))}
+${stepButton("fetchAttributeDetails", "Step 5: Fetch attribute details", gates.fetchAttributeDetails, hint("fetchAttributeDetails"))}
+${stepButton("fetchDataTables", "Step 6: Fetch data tables", gates.fetchDataTables, hint("fetchDataTables"))}
+${stepButton("analyzeCode", "Step 7: Analyze code", gates.analyzeCode, hint("analyzeCode"))}
 </div>
 <div style="margin-top:6px">
 <button type="button" class="secondary" data-action="createFolder">Create workspace folder</button>

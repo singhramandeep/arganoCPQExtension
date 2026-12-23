@@ -1,8 +1,9 @@
 // What the Metadata panel shows and the edits it allows: entries with their "used in code" state, dropdown choices, and add/remove rules.
 
 import { libraryCalls } from "./analysis.ts";
-import { LINE_ONLY_ATTRIBUTES, attributeReads } from "./meta-actions.ts";
-import type { KnownCommerceAttributes } from "./meta-actions.ts";
+import { correctPlacement } from "./attribute-lists.ts";
+import type { AttributeListName, KnownCommerceAttributes } from "./attribute-lists.ts";
+import { attributeReads } from "./meta-actions.ts";
 import { parseMeta, serializeMeta, syncDerivedFields } from "./meta.ts";
 import type { MetaParameter, ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
@@ -70,9 +71,8 @@ function knownChoices(list: EditableList, input: MetaPanelInput): Iterable<strin
     const self = `${input.kind}.${input.meta.variableName}`;
     return input.libraries.filter((name) => name !== self && (input.kind === "commerce" || name.startsWith("util.")));
   }
-  const system = input.knownAttributes?.system;
-  if (list === "subDocAttributes") return [...(input.knownAttributes?.subDoc ?? [])].filter((name) => !system?.has(name));
-  return [...(input.knownAttributes?.mainDoc ?? [])].filter((name) => !LINE_ONLY_ATTRIBUTES.has(name) && !system?.has(name));
+  const names = list === "subDocAttributes" ? input.knownAttributes?.subDoc : input.knownAttributes?.mainDoc;
+  return [...(names ?? [])].filter((name) => attributeError(list, name, input.knownAttributes) === null);
 }
 
 export function buildMetaPanelModel(input: MetaPanelInput): MetaPanelModel {
@@ -121,14 +121,18 @@ function libraryError(kind: ScriptKind, name: string): string | null {
   return null;
 }
 
-/** Refuses a name that belongs only to the other level; names attributes.json does not know are accepted. */
-function attributeError(list: EditableList, name: string, known?: KnownCommerceAttributes): string | null {
+const LEVEL_LABEL: Record<AttributeListName, string> = {
+  mainDocAttributes: "a Header attribute",
+  subDocAttributes: "a Line attribute",
+  systemAttributes: "a System attribute, which is listed on its own when the code uses it",
+};
+
+/** Refuses a name that belongs in another list or has another name in BML; names attributes.json does not know are accepted. */
+function attributeError(list: Exclude<EditableList, "libraryFunctions">, name: string, known?: KnownCommerceAttributes): string | null {
   if (!ATTRIBUTE_NAME.test(name)) return `'${name}' is not a valid attribute name.`;
-  if (list === "mainDocAttributes" && LINE_ONLY_ATTRIBUTES.has(name)) return `${name} is a Line attribute.`;
-  if (known === undefined) return null;
-  if (list === "mainDocAttributes" && !known.mainDoc.has(name) && known.subDoc.has(name)) return `${name} is a Line attribute.`;
-  if (list === "subDocAttributes" && !known.subDoc.has(name) && known.mainDoc.has(name)) return `${name} is a Header attribute.`;
-  return null;
+  const right = correctPlacement(name, list, known, list === "subDocAttributes");
+  if (right.list !== list) return `${name} is ${LEVEL_LABEL[right.list]}.`;
+  return right.name === name ? null : `${name} is called ${right.name} in BML. Add it under that name.`;
 }
 
 export function addMetaEntry(meta: ScriptMeta, request: AddRequest): EditResult {

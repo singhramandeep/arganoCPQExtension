@@ -1,10 +1,9 @@
-// "BML: Analyze Code" - scans downloaded BML scripts against attributes.json and writes common-variables.md.
+// "BML: Analyze Code" - scans downloaded BML scripts against the fetched attributes and writes common-variables.md and system-attributes.md.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { analyzeEnvironmentVariables, renderCommonVariablesMarkdown } from "../../shared/analyze-code.ts";
-import type { ScriptInput } from "../../shared/analyze-code.ts";
 import type { ProcessAttributesFile } from "../../shared/attributes.ts";
 import { commerceProcessesOf, environmentFolderName } from "../../shared/environments.ts";
 import type { EnvironmentService } from "../environment-service.ts";
@@ -12,31 +11,8 @@ import { log, writeTextFile } from "../files.ts";
 import { scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { generateLibraryDirectory } from "../library-directory.ts";
 import { resolveSelectedEnvironment } from "./download.ts";
-import { isBmlPath, isMetaPath } from "../../shared/file-kinds.ts";
-
-const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
-
-function collectScripts(dir: string, byStem: Map<string, ScriptInput>): void {
-  if (!existsSync(dir)) return;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) collectScripts(full, byStem);
-      continue;
-    }
-    if (isBmlPath(entry.name)) {
-      const key = full.slice(0, -".bml".length);
-      const item = byStem.get(key) ?? {};
-      item.bml = readFileSync(full, "utf8");
-      byStem.set(key, item);
-    } else if (isMetaPath(entry.name)) {
-      const key = full.slice(0, -"-meta.json".length);
-      const item = byStem.get(key) ?? {};
-      item.meta = readFileSync(full, "utf8");
-      byStem.set(key, item);
-    }
-  }
-}
+import { collectScripts } from "../script-files.ts";
+import { requireSystemAttributes, writeSystemAttributesMarkdown } from "./fetch-system-attributes.ts";
 
 export async function analyzeCodeCommand(
   service: EnvironmentService,
@@ -59,9 +35,10 @@ export async function analyzeCodeCommand(
   }
 
   try {
-    const byStem = new Map<string, ScriptInput>();
-    collectScripts(envRoot, byStem);
-    const scripts = [...byStem.values()];
+    const systemAttributes = await requireSystemAttributes(envRoot, label, selected);
+    if (systemAttributes === null) return false;
+    const scripts = collectScripts(envRoot);
+    await writeSystemAttributesMarkdown(envRoot, systemAttributes, scripts);
     const processes = commerceProcessesOf(selected.environment);
     const summaries: string[] = [];
 
@@ -75,7 +52,7 @@ export async function analyzeCodeCommand(
       const processAttrs = JSON.parse(readFileSync(attrsPath, "utf8")) as ProcessAttributesFile;
       const mdPath = join(metaDir, "common-variables.md");
       const existing = existsSync(mdPath) ? readFileSync(mdPath, "utf8") : null;
-      const result = analyzeEnvironmentVariables(scripts, processAttrs, existing);
+      const result = analyzeEnvironmentVariables(scripts, processAttrs, existing, systemAttributes);
       await writeTextFile(mdPath, renderCommonVariablesMarkdown(result));
       summaries.push(`${proc.processVarName} (${result.header.length} header, ${result.line.length} line)`);
     }

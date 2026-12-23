@@ -72,6 +72,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.fetchAttributeDetails",
     "argano.bml.fetchCommerceAttributes",
     "argano.bml.fetchDataTables",
+    "argano.bml.fetchSystemAttributes",
     "argano.bml.generateMetadata",
     "argano.bml.moveToLibrary",
     "argano.bml.openDataTable",
@@ -103,6 +104,7 @@ test("every command hidden from the palette still has another entry point", () =
   ]);
   const fromCode: Record<string, string> = {
     "argano.bml.downloadEnvironment": "Manage Customer Environments button",
+    "argano.bml.fetchSystemAttributes": "Manage Customer Environments button and Explorer tree",
     "argano.bml.fetchCommerceAttributes": "Manage Customer Environments button and Explorer tree",
     "argano.bml.fetchAttributeDetails": "Manage Customer Environments button",
     "argano.bml.fetchDataTables": "Manage Customer Environments button and Explorer tree",

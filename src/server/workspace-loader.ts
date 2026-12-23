@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { ENV_MARKER } from "../shared/environments.ts";
 import { normalizePath } from "../shared/pathing.ts";
 import { RULES_FILE, parseRuleSettings } from "../shared/suppressions.ts";
+import { SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
 import type { WorkspaceIndex } from "../shared/workspace-index.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 
@@ -18,7 +19,7 @@ export interface WorkspaceLoaderOptions {
 }
 
 function isRelevant(name: string): boolean {
-  return isBmlPath(name) || isMetaPath(name) || name === ENV_MARKER || name === "attributes.json" || name === "dataTables.json" || name === RULES_FILE;
+  return isBmlPath(name) || isMetaPath(name) || name === ENV_MARKER || name === "attributes.json" || name === SYSTEM_ATTRIBUTES_JSON || name === "dataTables.json" || name === RULES_FILE;
 }
 
 function walk(dir: string, found: string[], maxFiles: number, onError: (path: string, error: unknown) => void): void {

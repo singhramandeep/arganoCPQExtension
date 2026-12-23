@@ -1,7 +1,9 @@
 // Analyzes downloaded BML scripts against fetched commerce attributes and renders common-variables.md.
 
-import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
-import type { ParsedAttribute, ProcessAttributesFile } from "./attributes.ts";
+import { environmentSystemAttributes, splitAttributes } from "./attribute-lists.ts";
+import type { NamedAttribute } from "./attribute-lists.ts";
+import type { ProcessAttributesFile } from "./attributes.ts";
+import type { SystemAttribute } from "./system-attributes.ts";
 import { lex } from "./lexer.ts";
 
 export interface ScriptInput {
@@ -59,10 +61,10 @@ function escapeCell(text: string): string {
   return text.replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim();
 }
 
-/** Reads `User Description` values from an existing `common-variables.md` so re-runs never overwrite them. */
+/** Reads `User Description` values from an existing `common-variables.md` or `system-attributes.md` so re-runs never overwrite them. */
 export function parseExistingUserDescriptions(markdown: string): Map<string, string> {
   const map = new Map<string, string>();
-  let section: "header" | "line" | null = null;
+  let section: "header" | "line" | "system" | null = null;
   for (const rawLine of markdown.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (/^##\s+Header\b/i.test(line)) {
@@ -71,6 +73,10 @@ export function parseExistingUserDescriptions(markdown: string): Map<string, str
     }
     if (/^##\s+Line\b/i.test(line)) {
       section = "line";
+      continue;
+    }
+    if (/^##\s+System\b/i.test(line)) {
+      section = "system";
       continue;
     }
     if (section === null || !line.startsWith("|") || /^\|[\s-:|]+\|$/.test(line)) continue;
@@ -85,59 +91,83 @@ export function parseExistingUserDescriptions(markdown: string): Map<string, str
 }
 
 function buildRows(
-  attributes: readonly ParsedAttribute[],
+  attributes: readonly NamedAttribute[],
   counts: ReadonlyMap<string, number>,
-  section: "header" | "line",
+  section: "header" | "line" | "system",
   preserved: ReadonlyMap<string, string>,
+  includeUnused = false,
 ): VariableUsageRow[] {
   const rows: VariableUsageRow[] = [];
-  for (const attr of attributes) {
+  for (const { attribute: attr, dataName } of attributes) {
     const usedIn = counts.get(attr.variableName) ?? 0;
-    if (usedIn === 0) continue;
+    if (usedIn === 0 && !includeUnused) continue;
     const fallback = attr.description.trim() !== "" ? attr.description : attr.label;
     rows.push({
       variableName: attr.variableName,
       label: attr.label,
       type: attr.type ?? "",
       description: attr.description,
-      userDescription: preserved.get(`${section}:${attr.variableName}`) ?? fallback,
+      userDescription: preserved.get(`${section}:${attr.variableName}`) ?? preserved.get(`${section}:${dataName ?? attr.variableName}`) ?? fallback,
       usedIn,
     });
   }
   return rows.sort((a, b) => b.usedIn - a.usedIn || a.variableName.localeCompare(b.variableName));
 }
 
+function namesUsedBy(script: ScriptInput): Set<string> {
+  return new Set([...(script.bml === undefined ? [] : extractIdentifiersFromBml(script.bml)), ...(script.meta === undefined ? [] : extractAttributesFromMeta(script.meta))]);
+}
+
+function countUses(scripts: readonly ScriptInput[], names: ReadonlySet<string>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const script of scripts) for (const name of namesUsedBy(script)) if (names.has(name)) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return counts;
+}
+
+/** Every System attribute of the environment, most used first, for system-attributes.md. `files` are its attributes.json files. */
+export function analyzeSystemAttributes(
+  scripts: readonly ScriptInput[],
+  system: readonly SystemAttribute[],
+  existingMarkdown: string | null,
+  files: readonly ProcessAttributesFile[] = [],
+): VariableUsageRow[] {
+  const attributes = environmentSystemAttributes(system, files);
+  const preserved = existingMarkdown === null ? new Map<string, string>() : parseExistingUserDescriptions(existingMarkdown);
+  const counts = countUses(scripts, new Set(attributes.map((a) => a.variableName)));
+  return buildRows(attributes.map((attribute) => ({ attribute })), counts, "system", preserved, true);
+}
+
+export function renderSystemAttributesMarkdown(rows: readonly VariableUsageRow[]): string {
+  return [
+    "# System Attributes",
+    "",
+    "Every system attribute of this environment, from **Step 3: Fetch system attributes** in **BML: Manage Customer Environments**.",
+    "Only these names (and `_system_*`) go in `systemAttributes` of a `-meta.json` file. **BML: Analyze Code** updates the **Used In** counts.",
+    "Edit the **User Description** column freely: it is kept when this file is written again.",
+    "",
+    "## System Attributes",
+    "",
+    renderTable(rows),
+  ].join("\n");
+}
+
 export function analyzeEnvironmentVariables(
   scripts: readonly ScriptInput[],
   processAttrs: ProcessAttributesFile,
   existingMarkdown: string | null,
+  systemAttributes?: readonly SystemAttribute[] | null,
 ): AnalysisResult {
-  const headerSet = new Set(processAttrs.transaction.map((a) => a.variableName).filter((n) => !LINE_ONLY_ATTRIBUTES.has(n)));
-  const lineSet = new Set(processAttrs.transactionLine.map((a) => a.variableName));
-  const headerCounts = new Map<string, number>();
-  const lineCounts = new Map<string, number>();
-
-  for (const script of scripts) {
-    const names = new Set<string>();
-    if (script.bml !== undefined) {
-      for (const id of extractIdentifiersFromBml(script.bml)) names.add(id);
-    }
-    if (script.meta !== undefined) {
-      for (const attr of extractAttributesFromMeta(script.meta)) names.add(attr);
-    }
-    for (const name of names) {
-      if (headerSet.has(name)) headerCounts.set(name, (headerCounts.get(name) ?? 0) + 1);
-      if (lineSet.has(name)) lineCounts.set(name, (lineCounts.get(name) ?? 0) + 1);
-    }
-  }
+  const { header, line } = splitAttributes(processAttrs, systemAttributes);
+  const headerCounts = countUses(scripts, new Set(header.map((a) => a.attribute.variableName)));
+  const lineCounts = countUses(scripts, new Set(line.map((a) => a.attribute.variableName)));
 
   const preserved = existingMarkdown === null ? new Map<string, string>() : parseExistingUserDescriptions(existingMarkdown);
   return {
     processVarName: processAttrs.processVarName,
     transactionVarName: processAttrs.transactionVarName,
     transactionLineVarName: processAttrs.transactionLineVarName,
-    header: buildRows(processAttrs.transaction, headerCounts, "header", preserved),
-    line: buildRows(processAttrs.transactionLine, lineCounts, "line", preserved),
+    header: buildRows(header, headerCounts, "header", preserved),
+    line: buildRows(line, lineCounts, "line", preserved),
   };
 }
 

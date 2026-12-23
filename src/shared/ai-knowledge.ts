@@ -93,6 +93,7 @@ export function composeAiRules(
 const ATTRIBUTE_LOOKUP_BANNER = [
   "## First action for commerce attribute names",
   "Open `<customer>/<environment>/metadata/<process>/common-variables.md` (from **BML: Analyze Code**), sorted by usage. `<process>` is a folder: search `**/metadata/*/common-variables.md`, never `**/metadata/common-variables.md`. Search `**/common-variables.md` before saying it is missing.",
+  "System attributes are not in it: they are in `<customer>/<environment>/metadata/system-attributes.md`, and only they (and `_system_*`) go in `systemAttributes`.",
   "Do **not** open other workspace `.bml` or `-meta.json` files, for names or for patterns. Names come from that metadata (or `attributes.json`); patterns come from the bundled topics and the function catalog. Only the script being edited may be opened.",
   "",
 ].join("\n");

@@ -1,7 +1,9 @@
 // Pure view-model helpers for the Explorer Commerce Attributes group.
 
+import { splitAttributes } from "./attribute-lists.ts";
 import { parseProcessAttributesJson } from "./attributes.ts";
 import type { ParsedAttribute, ProcessAttributesFile } from "./attributes.ts";
+import type { SystemAttribute } from "./system-attributes.ts";
 
 export type AttributeSortMode = "name" | "dateModified";
 
@@ -18,6 +20,12 @@ export interface UsageTypeGroup {
 export interface TypeGroup {
   type: string;
   attributes: ParsedAttribute[];
+}
+
+/** What the tree shows for a process: Header and Line attributes under their BML names, without the system ones. */
+export function explorerAttributes(file: ProcessAttributesFile, system: readonly SystemAttribute[] | null): { header: ParsedAttribute[]; line: ParsedAttribute[] } {
+  const split = splitAttributes(file, system);
+  return { header: split.header.map((a) => a.attribute), line: split.line.map((a) => a.attribute) };
 }
 
 const OTHER_LABEL = "Other";

@@ -3,7 +3,11 @@
 
 import { libraryCalls } from "./analysis.ts";
 import type { LibraryCall } from "./analysis.ts";
+import { knownCommerceAttributesFrom, splitAttributes } from "./attribute-lists.ts";
+import type { AttributeListName, KnownCommerceAttributes, NamedAttribute } from "./attribute-lists.ts";
 import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
+import { parseSystemAttributesJson } from "./system-attributes.ts";
+import type { SystemAttribute } from "./system-attributes.ts";
 import type { ParsedAttribute, ProcessAttributesFile } from "./attributes.ts";
 import { parseDataTablesJson } from "./data-tables.ts";
 import type { DataTablesFile, ParsedDataTable, ParsedDataTableColumn } from "./data-tables.ts";
@@ -17,13 +21,13 @@ import { mergeRuleSettings, parseRuleSettings, RULES_FILE } from "./suppressions
 import type { RuleSettings } from "./suppressions.ts";
 import { isBmlPath } from "./file-kinds.ts";
 
-export interface CommerceAttributeEntry {
-  attribute: ParsedAttribute;
-  scope: "mainDocAttributes" | "subDocAttributes";
+export interface CommerceAttributeEntry extends NamedAttribute {
+  scope: AttributeListName;
   processVarName: string;
 }
 
 const ATTRIBUTES_FILE_RE = /^(.+)\/metadata\/([^/]+)\/attributes\.json$/i;
+const SYSTEM_ATTRIBUTES_FILE_RE = /^(.+)\/metadata\/system-attributes\.json$/i;
 const DATA_TABLES_FILE_RE = /^(.+)\/metadata\/dataTables\.json$/i;
 
 function parseProcessAttributesJson(text: string): ProcessAttributesFile | null {
@@ -58,6 +62,8 @@ interface Document {
 
 export class WorkspaceIndex {
   private readonly documents = new Map<string, Document>();
+  private readonly systemAttributeFiles = new Map<string, { root: string; attributes: SystemAttribute[]; text: string }>();
+  private readonly attributeCache = new Map<string, CommerceAttributeEntry[]>();
   private readonly scripts = new Map<string, ScriptEntry>();
   private readonly attributesFiles = new Map<string, { root: string; file: ProcessAttributesFile; text: string }>();
   private readonly dataTablesFiles = new Map<string, { root: string; file: DataTablesFile; text: string }>();
@@ -66,6 +72,7 @@ export class WorkspaceIndex {
 
   setMarkerDirs(dirs: Iterable<string>): void {
     this.markerDirs = new Set([...dirs].map(normalizePath));
+    this.attributeCache.clear();
   }
 
   rootOf(path: string): string {
@@ -85,6 +92,15 @@ export class WorkspaceIndex {
     if (attrMatch !== null) {
       const parsed = parseProcessAttributesJson(text);
       if (parsed !== null) this.attributesFiles.set(path, { root: normalizePath(attrMatch[1]), file: parsed, text });
+      this.attributeCache.clear();
+      return;
+    }
+    const systemMatch = SYSTEM_ATTRIBUTES_FILE_RE.exec(path);
+    if (systemMatch !== null) {
+      const parsed = parseSystemAttributesJson(text);
+      if (parsed !== null) this.systemAttributeFiles.set(path, { root: normalizePath(systemMatch[1]), attributes: parsed, text });
+      else this.systemAttributeFiles.delete(path);
+      this.attributeCache.clear();
       return;
     }
     const dtMatch = DATA_TABLES_FILE_RE.exec(path);
@@ -109,6 +125,8 @@ export class WorkspaceIndex {
   removeFile(rawPath: string): void {
     const path = normalizePath(rawPath);
     this.attributesFiles.delete(path);
+    this.systemAttributeFiles.delete(path);
+    this.attributeCache.clear();
     this.dataTablesFiles.delete(path);
     this.documents.delete(path);
     if (path.endsWith(`/${RULES_FILE}`)) this.ruleFiles.delete(path.slice(0, -RULES_FILE.length - 1));
@@ -195,21 +213,44 @@ export class WorkspaceIndex {
     );
   }
 
-  /** All commerce attributes from `metadata/<process>/attributes.json` in `fromPath`'s environment. */
+  /** The fetched System attributes of `fromPath`'s environment; undefined when they are not fetched. */
+  systemAttributes(fromPath: string): SystemAttribute[] | undefined {
+    const root = this.rootOf(fromPath);
+    return [...this.systemAttributeFiles.values()].find((f) => f.root === root)?.attributes;
+  }
+
+  allSystemAttributeFiles(): { path: string; root: string; attributes: SystemAttribute[]; text: string }[] {
+    return [...this.systemAttributeFiles].map(([path, file]) => ({ path, ...file }));
+  }
+
+  /** The attribute lists of a commerce script's process; undefined when its attributes are not fetched. */
+  knownAttributes(fromPath: string): KnownCommerceAttributes | undefined {
+    const root = this.rootOf(fromPath);
+    const process = classifyScriptFile(fromPath)?.location.process?.toLowerCase();
+    if (process === undefined) return undefined;
+    const match = [...this.attributesFiles.values()].find((f) => f.root === root && f.file.processVarName.toLowerCase() === process);
+    return match === undefined ? undefined : knownCommerceAttributesFrom(match.file, this.systemAttributes(fromPath));
+  }
+
+  /** All commerce attributes of `fromPath`'s environment, under their BML names: header, line and system. */
   commerceAttributes(fromPath: string): CommerceAttributeEntry[] {
     const root = this.rootOf(fromPath);
     const process = classifyScriptFile(fromPath)?.location.process ?? null;
+    const key = `${root}|${process?.toLowerCase() ?? ""}`;
+    const cached = this.attributeCache.get(key);
+    if (cached !== undefined) return cached;
     const result: CommerceAttributeEntry[] = [];
+    const system = this.systemAttributes(fromPath);
     for (const { root: attrRoot, file } of this.attributesFiles.values()) {
       if (attrRoot !== root) continue;
       if (process !== null && file.processVarName.toLowerCase() !== process.toLowerCase()) continue;
-      for (const attribute of file.transaction) {
-        if (!LINE_ONLY_ATTRIBUTES.has(attribute.variableName)) {
-          result.push({ attribute, scope: "mainDocAttributes", processVarName: file.processVarName });
-        }
-      }
-      for (const attribute of file.transactionLine) result.push({ attribute, scope: "subDocAttributes", processVarName: file.processVarName });
+      const split = splitAttributes(file, system);
+      const { processVarName } = file;
+      for (const entry of split.header) result.push({ ...entry, scope: "mainDocAttributes", processVarName });
+      for (const entry of split.line) result.push({ ...entry, scope: "subDocAttributes", processVarName });
+      for (const attribute of split.system) result.push({ attribute, scope: "systemAttributes", processVarName });
     }
+    this.attributeCache.set(key, result);
     return result;
   }
 
@@ -221,6 +262,17 @@ export class WorkspaceIndex {
     const all = this.commerceAttributes(fromPath);
     const list = scope === undefined ? all : all.filter((e) => e.scope === scope);
     return list.find((e) => e.attribute.variableName === name) ?? list.find((e) => e.attribute.variableName.toLowerCase() === name.toLowerCase());
+  }
+
+  /** Attributes a return string can set in `scope`. Return strings use the attributes.json spelling (`dataName`), not the BML name. */
+  returnStringAttributes(fromPath: string, scope: CommerceAttributeEntry["scope"]): CommerceAttributeEntry[] {
+    return this.commerceAttributes(fromPath).filter((e) => e.scope === scope && !(e.dataName !== undefined && LINE_ONLY_ATTRIBUTES.has(e.dataName)));
+  }
+
+  lookupReturnStringAttribute(fromPath: string, name: string, scope: CommerceAttributeEntry["scope"]): CommerceAttributeEntry | undefined {
+    const lower = name.toLowerCase();
+    const list = this.returnStringAttributes(fromPath, scope);
+    return list.find((e) => (e.dataName ?? e.attribute.variableName).toLowerCase() === lower) ?? list.find((e) => e.attribute.variableName.toLowerCase() === lower);
   }
 
   /** Every loaded `attributes.json`, in every environment, with the text it was parsed from. */

@@ -2,48 +2,13 @@
 
 import { assignedNames, readIdentifiers, walk } from "./analysis.ts";
 import type { Program } from "./ast.ts";
+import { ATTRIBUTE_LISTS, correctPlacement } from "./attribute-lists.ts";
+import type { AttributeListName, KnownCommerceAttributes } from "./attribute-lists.ts";
 import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
-import type { ProcessAttributesFile } from "./attributes.ts";
 import { createMetaTemplate, metaFromHeader, parseMeta, serializeMeta, suggestParameters, syncDerivedFields } from "./meta.ts";
 import type { MetaParameter, ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
 import type { ScriptKind } from "./pathing.ts";
-
-export interface KnownCommerceAttributes {
-  mainDoc: ReadonlySet<string>;
-  subDoc: ReadonlySet<string>;
-  system?: ReadonlySet<string>;
-}
-
-function isSystemUsage(usageType: string | null | undefined): boolean {
-  return (usageType ?? "").trim().toLowerCase() === "system";
-}
-
-/** Splits an attributes.json payload into mainDoc, subDoc, and system sets based on usageType. */
-export function knownCommerceAttributesFrom(
-  file: Pick<ProcessAttributesFile, "transaction" | "transactionLine">,
-): KnownCommerceAttributes {
-  const mainDoc = new Set<string>();
-  const subDoc = new Set<string>();
-  const system = new Set<string>();
-  for (const attr of file.transaction) {
-    if (isSystemUsage(attr.usageType)) {
-      if (!LINE_ONLY_ATTRIBUTES.has(attr.variableName)) system.add(attr.variableName);
-    } else {
-      mainDoc.add(attr.variableName);
-    }
-  }
-  for (const attr of file.transactionLine) {
-    if (LINE_ONLY_ATTRIBUTES.has(attr.variableName)) {
-      subDoc.add(attr.variableName);
-    } else if (isSystemUsage(attr.usageType)) {
-      system.add(attr.variableName);
-    } else {
-      subDoc.add(attr.variableName);
-    }
-  }
-  return { mainDoc, subDoc, system };
-}
 
 export interface BuildMetadataInput {
   kind: ScriptKind;
@@ -53,6 +18,8 @@ export interface BuildMetadataInput {
 }
 
 export { LINE_ONLY_ATTRIBUTES };
+export { knownCommerceAttributesFrom } from "./attribute-lists.ts";
+export type { KnownCommerceAttributes } from "./attribute-lists.ts";
 
 /** Names a commerce script may use as attributes: `bare` (not a local or parameter) and `onLine` (`<loopVar>.name`). */
 export function attributeReads(program: Program, parameters: readonly MetaParameter[]): { bare: Set<string>; onLine: Set<string> } {
@@ -73,36 +40,28 @@ export function attributeReads(program: Program, parameters: readonly MetaParame
   return { bare, onLine };
 }
 
-/** A bare name is a header attribute and `<loopVar>.name` a line attribute; usageType "System" attributes go to systemAttributes. */
-function collectCommerceAttributeNames(
-  program: Program,
-  parameters: readonly MetaParameter[],
-  knownAttributes?: KnownCommerceAttributes,
-): { mainDoc: string[]; subDoc: string[]; system: string[] } {
+/** The attributes the code uses, per list. A bare name is a header attribute and `<loopVar>.name` a line attribute, unless `correctPlacement` knows better. */
+function collectCommerceAttributeNames(program: Program, parameters: readonly MetaParameter[], known?: KnownCommerceAttributes): Record<AttributeListName, string[]> {
   const { bare, onLine } = attributeReads(program, parameters);
-  const mainDoc = new Set<string>();
-  const subDoc = new Set<string>();
-  const system = new Set<string>();
-  const knownSystem = knownAttributes?.system;
-  const place = (name: string, preferred: ReadonlySet<string>, other: ReadonlySet<string>, preferredOut: Set<string>, otherOut: Set<string>): void => {
-    if (knownSystem?.has(name) && !LINE_ONLY_ATTRIBUTES.has(name)) {
-      system.add(name);
-      return;
-    }
-    if (preferred.has(name)) preferredOut.add(name);
-    else if (other.has(name)) otherOut.add(name);
-  };
-  if (knownAttributes !== undefined) {
-    for (const name of bare) place(name, knownAttributes.mainDoc, knownAttributes.subDoc, mainDoc, subDoc);
-    for (const name of onLine) place(name, knownAttributes.subDoc, knownAttributes.mainDoc, subDoc, mainDoc);
+  const found: Record<AttributeListName, Set<string>> = { mainDocAttributes: new Set(), subDocAttributes: new Set(), systemAttributes: new Set() };
+  if (known !== undefined) {
+    const isKnown = (name: string): boolean => known.mainDoc.has(name) || known.subDoc.has(name) || known.system?.has(name) === true;
+    const place = (name: string, list: AttributeListName, readOnLine: boolean): void => {
+      if (!isKnown(name) || (LINE_ONLY_ATTRIBUTES.has(name) && !readOnLine)) return;
+      const right = correctPlacement(name, list, known, readOnLine);
+      // Read without its prefix: the code is wrong, and `missing-transaction-prefix` says so.
+      if (right.name === name) found[right.list].add(name);
+    };
+    for (const name of bare) place(name, "mainDocAttributes", false);
+    for (const name of onLine) place(name, "subDocAttributes", true);
   } else {
     for (const name of [...bare, ...onLine].filter((n) => !n.startsWith("_"))) {
-      if (name.endsWith("_t")) mainDoc.add(name);
-      else if (name.endsWith("_l")) subDoc.add(name);
+      if (name.endsWith("_t")) found.mainDocAttributes.add(name);
+      else if (name.endsWith("_l")) found.subDocAttributes.add(name);
     }
-    for (const name of onLine) if (LINE_ONLY_ATTRIBUTES.has(name)) subDoc.add(name);
+    for (const name of onLine) if (LINE_ONLY_ATTRIBUTES.has(name)) found.subDocAttributes.add(name);
   }
-  return { mainDoc: [...mainDoc], subDoc: [...subDoc], system: [...system] };
+  return { mainDocAttributes: [...found.mainDocAttributes], subDocAttributes: [...found.subDocAttributes], systemAttributes: [...found.systemAttributes] };
 }
 
 /** Metadata for a script that has none: header first, then what the code reveals, then defaults. */
@@ -114,12 +73,13 @@ export function buildMetadata(input: BuildMetadataInput): ScriptMeta {
   const derived = syncDerivedFields({ ...template, parameters, returnType: header.returnType ?? template.returnType }, program);
   if (input.kind === "commerce") {
     const attrs = collectCommerceAttributeNames(program, parameters, input.knownAttributes);
-    return stripMisplacedLineOnlyAttributes({
+    const merged: ScriptMeta = {
       ...derived,
-      mainDocAttributes: union(derived.mainDocAttributes, attrs.mainDoc),
-      subDocAttributes: union(derived.subDocAttributes, attrs.subDoc),
-      systemAttributes: union(derived.systemAttributes, attrs.system).sort(),
-    });
+      mainDocAttributes: union(derived.mainDocAttributes, attrs.mainDocAttributes),
+      subDocAttributes: union(derived.subDocAttributes, attrs.subDocAttributes),
+      systemAttributes: union(derived.systemAttributes, attrs.systemAttributes).sort(),
+    };
+    return correctAttributeLists(merged, program, input.knownAttributes);
   }
   return derived;
 }
@@ -128,14 +88,25 @@ function union(existing: readonly string[] | undefined, added: readonly string[]
   return [...new Set([...(existing ?? []), ...added])];
 }
 
-function stripMisplacedLineOnlyAttributes(meta: ScriptMeta): ScriptMeta {
+/**
+ * Moves every entry to the list CPQ expects (and to its BML name). A line-only attribute the code does not read as
+ * `line.<name>` is dropped instead of moved. Entries nothing is known about stay where they are.
+ */
+function correctAttributeLists(meta: ScriptMeta, program: Program, known?: KnownCommerceAttributes): ScriptMeta {
+  const { onLine } = attributeReads(program, meta.parameters);
   const next: ScriptMeta = { ...meta };
-  if (meta.mainDocAttributes !== undefined) {
-    next.mainDocAttributes = meta.mainDocAttributes.filter((name) => !LINE_ONLY_ATTRIBUTES.has(name));
+  const moved: { name: string; list: AttributeListName }[] = [];
+  for (const list of ATTRIBUTE_LISTS) {
+    const names = meta[list];
+    if (names === undefined) continue;
+    next[list] = names.filter((name) => {
+      const right = correctPlacement(name, list, known, onLine.has(name));
+      if (right.name === name && right.list === list) return true;
+      if (!LINE_ONLY_ATTRIBUTES.has(name) || onLine.has(name)) moved.push(right);
+      return false;
+    });
   }
-  if (meta.systemAttributes !== undefined) {
-    next.systemAttributes = meta.systemAttributes.filter((name) => !LINE_ONLY_ATTRIBUTES.has(name));
-  }
+  for (const { name, list } of moved) next[list] = union(next[list], [name]);
   return next;
 }
 
@@ -155,13 +126,20 @@ export function addParameterToMetaText(text: string, name: string): string | nul
   );
 }
 
-export type AttributeList = "mainDocAttributes" | "subDocAttributes";
+export type AttributeList = AttributeListName;
 
-export function addAttributeToMetaText(text: string, name: string, list: AttributeList): string | null {
-  return edit(text, (meta) => stripMisplacedLineOnlyAttributes({ ...meta, [list]: union(meta[list], [name]) }));
+/** Adds `name` to `list`. With `replaces`, also removes that entry, which moves or renames a misplaced attribute. */
+export function addAttributeToMetaText(text: string, name: string, list: AttributeList, replaces?: { name: string; list: AttributeList }): string | null {
+  if (!ATTRIBUTE_LISTS.includes(list)) return null;
+  return edit(text, (meta) => {
+    const cleaned = replaces === undefined || !ATTRIBUTE_LISTS.includes(replaces.list) ? meta : { ...meta, [replaces.list]: (meta[replaces.list] ?? []).filter((n) => n !== replaces.name) };
+    // Only this entry: the code is not known here, so any other entry stays for Save to correct.
+    const right = correctPlacement(name, list, undefined, false).list;
+    return { ...cleaned, [right]: union(cleaned[right], [name]) };
+  });
 }
 
-/** On-save sync: adds library calls, system attributes, and known CPQ header/line attributes found in code. It removes nothing except a line-only attribute declared on the header. Null when nothing changes. */
+/** On-save sync: adds library calls, system attributes, and known CPQ header/line attributes found in code. It moves an entry that is in the wrong list and never removes one the code no longer uses. Null when nothing changes. */
 export function syncMetaText(metaText: string, source: string, knownAttributes?: KnownCommerceAttributes): string | null {
   const { meta } = parseMeta(metaText);
   if (meta === null) return null;
@@ -172,11 +150,11 @@ export function syncMetaText(metaText: string, source: string, knownAttributes?:
   if (derived.attributes !== undefined) merged.attributes = union(meta.attributes, derived.attributes);
   if (knownAttributes !== undefined && (meta.mainDocAttributes !== undefined || meta.subDocAttributes !== undefined)) {
     const attrs = collectCommerceAttributeNames(program, meta.parameters, knownAttributes);
-    if (attrs.mainDoc.length > 0) merged.mainDocAttributes = union(meta.mainDocAttributes, attrs.mainDoc);
-    if (attrs.subDoc.length > 0) merged.subDocAttributes = union(meta.subDocAttributes, attrs.subDoc);
-    if (attrs.system.length > 0) merged.systemAttributes = union(merged.systemAttributes, attrs.system).sort();
+    if (attrs.mainDocAttributes.length > 0) merged.mainDocAttributes = union(meta.mainDocAttributes, attrs.mainDocAttributes);
+    if (attrs.subDocAttributes.length > 0) merged.subDocAttributes = union(meta.subDocAttributes, attrs.subDocAttributes);
+    if (attrs.systemAttributes.length > 0) merged.systemAttributes = union(merged.systemAttributes, attrs.systemAttributes).sort();
   }
-  const result = serializeMeta(stripMisplacedLineOnlyAttributes(merged));
+  const result = serializeMeta(correctAttributeLists(merged, program, knownAttributes));
   return result === serializeMeta(meta) ? null : result;
 }
 
@@ -218,5 +196,5 @@ export function regenerateMetaText(
   if (existing.systemAttributes !== undefined || fresh.systemAttributes !== undefined) {
     merged.systemAttributes = union(existing.systemAttributes, fresh.systemAttributes ?? []);
   }
-  return serializeMeta(stripMisplacedLineOnlyAttributes(merged));
+  return serializeMeta(correctAttributeLists(merged, parse(source).program, knownAttributes));
 }

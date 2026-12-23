@@ -27,7 +27,7 @@ const TILDE_AFTER_NAME = /^[A-Za-z0-9_]*~/;
 
 /** Completion entry for a commerce attribute from attributes.json, labelled with its scope and type. */
 export function attributeEntry(entry: CommerceAttributeEntry): CompletionEntry {
-  const scopeLabel = entry.scope === "mainDocAttributes" ? "Header" : "Line";
+  const scopeLabel = { mainDocAttributes: "Header", subDocAttributes: "Line", systemAttributes: "System" }[entry.scope];
   const typeLabel = entry.attribute.type ?? "attribute";
   const labelSuffix = entry.attribute.label !== "" ? ` — ${entry.attribute.label}` : "";
   return {
@@ -128,7 +128,9 @@ export function returnStringAttributeCompletions(ctx: ScriptContext, offset: num
   const list = attributeListOf(scope);
   const suffix = TILDE_AFTER_NAME.test(ctx.source.slice(offset, offset + 100)) ? "" : "~";
   return ctx.index
-    .commerceAttributes(ctx.path)
-    .filter((entry) => entry.scope === list)
-    .map((entry) => ({ ...attributeEntry(entry), insertText: `${entry.attribute.variableName}${suffix}` }));
+    .returnStringAttributes(ctx.path, list)
+    .map((entry) => {
+      const name = entry.dataName ?? entry.attribute.variableName;
+      return { ...attributeEntry(entry), label: name, insertText: `${name}${suffix}` };
+    });
 }

@@ -21,6 +21,7 @@ import { commentAllPrintsCommand, commentUnusedVariablesCommand, registerCodeAct
 import { registerRegenerateCode } from "./commands/regenerate-code.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
+import { fetchSystemAttributesCommand } from "./commands/fetch-system-attributes.ts";
 import { fetchCommerceAttributeDetailsCommand, fetchCommerceAttributesCommand } from "./commands/fetch-attributes.ts";
 import { fetchDataTablesCommand } from "./commands/fetch-data-tables.ts";
 import { moveToCpqLibraryCommand } from "./commands/move-library.ts";
@@ -61,7 +62,7 @@ function startLanguageClient(context: vscode.ExtensionContext, output: vscode.Lo
     },
     {
       documentSelector: [{ language: "bml" }],
-      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,dataTables.json}"), configurationSection: "argano.bml" },
+      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,system-attributes.json,dataTables.json}"), configurationSection: "argano.bml" },
       initializationOptions: { resourcesPath: context.asAbsolutePath("resources") },
       outputChannel: output,
       markdown: { isTrusted: { enabledCommands: HOVER_COMMANDS } },
@@ -154,6 +155,11 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.selectOccurrences", () => selectOccurrences()),
     vscode.commands.registerCommand("argano.bml.manageEnvironments", () => manageEnvironments(context, environments, output)),
     vscode.commands.registerCommand("argano.bml.downloadEnvironment", (preselected?: unknown) => downloadEnvironmentCode(environments, output, preselected, validationTracker)),
+    vscode.commands.registerCommand("argano.bml.fetchSystemAttributes", async (preselected?: unknown) => {
+      const ok = await fetchSystemAttributesCommand(environments, output, preselected);
+      treeProvider.refresh();
+      return ok;
+    }),
     vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", async (preselected?: unknown) => {
       const ok = await fetchCommerceAttributesCommand(environments, output, preselected);
       treeProvider.refresh();

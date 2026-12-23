@@ -2,12 +2,13 @@
 
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { knownCommerceAttributesFrom } from "../shared/attribute-lists.ts";
+import type { KnownCommerceAttributes } from "../shared/attribute-lists.ts";
 import type { ProcessAttributesFile } from "../shared/attributes.ts";
-import { knownCommerceAttributesFrom } from "../shared/meta-actions.ts";
-import type { KnownCommerceAttributes } from "../shared/meta-actions.ts";
 import { availableLibraries } from "../shared/meta-panel-model.ts";
 import { environmentRoot } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
+import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
 import { log, readTextFile } from "./files.ts";
 
 export async function loadKnownCommerceAttributes(
@@ -16,13 +17,15 @@ export async function loadKnownCommerceAttributes(
   output: vscode.OutputChannel,
 ): Promise<KnownCommerceAttributes | undefined> {
   if (processVarName === null) return undefined;
-  const attributesPath = join(environmentRoot(bmlPath, new Set()), "metadata", processVarName, "attributes.json");
+  const metadataDir = join(environmentRoot(bmlPath, new Set()), "metadata");
+  const attributesPath = join(metadataDir, processVarName, "attributes.json");
   const raw = await readTextFile(attributesPath);
   if (raw === null) return undefined;
   try {
     const parsed = JSON.parse(raw) as Partial<ProcessAttributesFile>;
     if (!Array.isArray(parsed.transaction) || !Array.isArray(parsed.transactionLine)) return undefined;
-    return knownCommerceAttributesFrom({ transaction: parsed.transaction, transactionLine: parsed.transactionLine });
+    const system = parseSystemAttributesJson(await readTextFile(join(metadataDir, SYSTEM_ATTRIBUTES_JSON)));
+    return knownCommerceAttributesFrom({ transactionVarName: parsed.transactionVarName, transaction: parsed.transaction, transactionLine: parsed.transactionLine }, system);
   } catch (error) {
     log(output, `Could not parse ${attributesPath}`, error);
     return undefined;

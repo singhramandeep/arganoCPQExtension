@@ -5,13 +5,17 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import {
   attributeMetadataStatus,
+  explorerAttributes,
   formatAttributeTooltip,
   isMenuAttribute,
   typeGroups,
   usageTypeGroups,
 } from "../shared/attributes-explorer.ts";
 import type { AttributeMetadataStatus, AttributeSortMode } from "../shared/attributes-explorer.ts";
-import type { ParsedAttribute, ParsedMenuItem } from "../shared/attributes.ts";
+import { environmentSystemAttributes } from "../shared/attribute-lists.ts";
+import type { ParsedAttribute, ParsedMenuItem, ProcessAttributesFile } from "../shared/attributes.ts";
+import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
+import type { SystemAttribute } from "../shared/system-attributes.ts";
 import {
   dataTablesExplorerChildren,
   dataTablesMetadataStatus,
@@ -48,6 +52,8 @@ interface BmlTreeNode {
     | "invalidDataTables"
     | "notFetchedAttributes"
     | "invalidAttributes"
+    | "notFetchedSystemAttributes"
+    | "attributeSystem"
     | "attributeProcess"
     | "attributeLevel"
     | "attributeUsageType"
@@ -66,6 +72,8 @@ interface BmlTreeNode {
   dataTableSeverity?: DataTableTreeSeverity;
   processVarName?: string;
   attributes?: ParsedAttribute[];
+  /** System node: Step 3 has not run, so it lists only the `_system_*` names of attributes.json. */
+  incomplete?: true;
   menuItems?: ParsedMenuItem[];
 }
 
@@ -145,6 +153,7 @@ function attributeProcessChildren(
   customerName: string | undefined,
   environmentName: string | undefined,
   envPath: string,
+  system: readonly SystemAttribute[] | null,
 ): BmlTreeNode[] {
   if (status.status === "missing") {
     return [{
@@ -166,9 +175,10 @@ function attributeProcessChildren(
       envPath,
     }];
   }
+  const { header, line } = explorerAttributes(status.file, system);
   return [
-    { kind: "attributeLevel", label: "Transaction", description: String(status.file.transaction.length), attributes: status.file.transaction },
-    { kind: "attributeLevel", label: "Transaction Line", description: String(status.file.transactionLine.length), attributes: status.file.transactionLine },
+    { kind: "attributeLevel", label: "Transaction", description: String(header.length), attributes: header },
+    { kind: "attributeLevel", label: "Transaction Line", description: String(line.length), attributes: line },
   ];
 }
 
@@ -179,6 +189,30 @@ const GROUP_DECORATION: Readonly<Record<NonNullable<BmlTreeNode["groupKind"]>, {
   dataTables: { icon: "table", contextValue: "dataTablesGroup" },
   commerceAttributes: { icon: "symbol-property", contextValue: "commerceAttributesGroup" },
 };
+
+function loadSystemAttributes(envPath: string, output: vscode.OutputChannel): SystemAttribute[] | null {
+  const path = join(envPath, "metadata", SYSTEM_ATTRIBUTES_JSON);
+  if (!existsSync(path)) return null;
+  try {
+    return parseSystemAttributesJson(readFileSync(path, "utf8"));
+  } catch (error) {
+    log(output, `Could not read ${path}`, error);
+    return null;
+  }
+}
+
+/** The System node beside Header and Line. The list belongs to the environment, so it appears once, not per process. */
+function systemAttributesNode(system: readonly SystemAttribute[] | null, files: readonly ProcessAttributesFile[], element: BmlTreeNode): BmlTreeNode {
+  const { customerName, environmentName, envPath } = element;
+  const attributes = environmentSystemAttributes(system, files);
+  if (system === null && attributes.length === 0) {
+    return { kind: "notFetchedSystemAttributes", label: "System", description: "Not fetched: fetch system attributes (Step 3)", customerName, environmentName, envPath };
+  }
+  if (system === null) {
+    return { kind: "attributeSystem", label: "System", description: `${attributes.length}, incomplete`, attributes, incomplete: true, customerName, environmentName, envPath };
+  }
+  return { kind: "attributeSystem", label: "System", description: String(attributes.length), attributes };
+}
 
 export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode> {
   private readonly emitter = new vscode.EventEmitter<BmlTreeNode | undefined>();
@@ -210,6 +244,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       node.kind === "invalidDataTables" ||
       node.kind === "notFetchedAttributes" ||
       node.kind === "invalidAttributes" ||
+      node.kind === "notFetchedSystemAttributes" ||
       node.kind === "menuItem" ||
       (node.kind === "attribute" && !expandableAttribute);
     const item = new vscode.TreeItem(
@@ -252,7 +287,11 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     } else if (node.kind === "notFetchedAttributes" || node.kind === "invalidAttributes") {
       item.iconPath = new vscode.ThemeIcon(node.kind === "invalidAttributes" ? "warning" : "cloud-download");
       item.command = fetchAttributesCommandArgs(this.service, node.customerName, node.environmentName);
-    } else if (node.kind === "attributeProcess" || node.kind === "attributeLevel") {
+    } else if (node.kind === "notFetchedSystemAttributes") {
+      item.iconPath = new vscode.ThemeIcon("cloud-download");
+      const selected = node.customerName === undefined || node.environmentName === undefined ? null : this.service.findEnvironment(node.customerName, node.environmentName);
+      if (selected !== null) item.command = { title: "Fetch System Attributes", command: "argano.bml.fetchSystemAttributes", arguments: [selected] };
+    } else if (node.kind === "attributeProcess" || node.kind === "attributeLevel" || node.kind === "attributeSystem") {
       item.iconPath = new vscode.ThemeIcon("symbol-namespace");
     } else if (node.kind === "attributeUsageType") {
       item.iconPath = new vscode.ThemeIcon("symbol-class");
@@ -384,7 +423,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     }
     if (element.kind === "attributeProcess" && element.envPath !== undefined && element.processVarName !== undefined) {
       const status = loadAttributesStatus(element.envPath, element.processVarName, this.output);
-      return attributeProcessChildren(status, element.customerName, element.environmentName, element.envPath);
+      return attributeProcessChildren(status, element.customerName, element.environmentName, element.envPath, loadSystemAttributes(element.envPath, this.output));
     }
     if (element.kind === "attributeLevel" && element.attributes !== undefined) {
       return usageTypeGroups(element.attributes).map((g) => ({
@@ -394,13 +433,16 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         attributes: g.attributes,
       }));
     }
-    if (element.kind === "attributeUsageType" && element.attributes !== undefined) {
-      return typeGroups(element.attributes, this.attributesSortMode).map((g) => ({
+    if ((element.kind === "attributeUsageType" || element.kind === "attributeSystem") && element.attributes !== undefined) {
+      const { customerName, environmentName, envPath } = element;
+      const fetchNode: BmlTreeNode[] = element.incomplete ? [{ kind: "notFetchedSystemAttributes", label: "Fetch system attributes", description: "Step 3", customerName, environmentName, envPath }] : [];
+      const groups = typeGroups(element.attributes, this.attributesSortMode).map((g) => ({
         kind: "attributeType" as const,
         label: g.type,
         description: String(g.attributes.length),
         attributes: g.attributes,
       }));
+      return [...fetchNode, ...groups];
     }
     if (element.kind === "attributeType" && element.attributes !== undefined) {
       return element.attributes.map((attr) => ({
@@ -426,17 +468,20 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     const selected = this.service.findEnvironment(element.customerName, element.environmentName);
     if (selected === null) return [];
     const processes = commerceProcessesOf(selected.environment);
+    const system = loadSystemAttributes(element.envPath, this.output);
+    const { envPath } = element;
+    const statuses = processes.map((proc) => loadAttributesStatus(envPath, proc.processVarName, this.output));
+    const systemNode = systemAttributesNode(system, statuses.flatMap((s) => (s.status === "ok" ? [s.file] : [])), element);
     if (processes.length === 1) {
-      const status = loadAttributesStatus(element.envPath, processes[0].processVarName, this.output);
-      return attributeProcessChildren(status, element.customerName, element.environmentName, element.envPath);
+      return [systemNode, ...attributeProcessChildren(statuses[0], element.customerName, element.environmentName, element.envPath, system)];
     }
-    return processes.map((proc) => ({
+    return [systemNode, ...processes.map((proc) => ({
       kind: "attributeProcess" as const,
       label: proc.processVarName,
       processVarName: proc.processVarName,
       customerName: element.customerName,
       environmentName: element.environmentName,
       envPath: element.envPath,
-    }));
+    }))];
   }
 }

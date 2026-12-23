@@ -3,6 +3,15 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.90 (2026-12-24)
+
+- **New mandatory Step 3: Fetch system attributes**: **BML: Manage Customer Environments** now fetches the environment's system attributes (`/commerceProcessSetups/systemAttributes`) before the commerce attributes and saves them as `metadata/system-attributes.json` and `metadata/system-attributes.md` (usage counts and an editable **User Description**). The old Steps 3-6 are now Steps 4-7. **Ctrl+T** also finds these attributes. **Environments that are already set up must run Step 3 once**: fetching attributes, attribute details and Analyze Code wait for it.
+- **System node in the Argano CPQ Explorer**: **Commerce Attributes** shows **System** beside **Transaction** and **Transaction Line**, and each attribute appears under one node only.
+- **Fix: attributes in the wrong `-meta.json` list**: generated metadata could be rejected with "does not belong in 'mainDocAttributes'". Only attributes in the fetched list (and `_system_*`) now go in `systemAttributes`; `usageType` no longer decides. `_parent_doc_number` is line-only, like `_document_number`.
+- **Fix: missing `_transaction` prefix**: header attributes whose name starts with `_` are now offered, looked up and listed under their BML name. For example, `_shipTo_t_company_name` in `attributes.json` is `_transaction_shipTo_t_company_name` in BML. This covers completion, hover, the Explorer, `common-variables.md` and the AI attribute lookup.
+- **New warnings `misplaced-attribute` and `missing-transaction-prefix`**: the first has a Quick Fix. Saving a script or running **BML: Regenerate Metadata File** also corrects the lists, and the **Metadata panel** refuses a name typed into the wrong list or without its prefix.
+- **AI assistants**: the attribute lookup returns the exact `-meta.json` list (`metaList`), and the BML rules and topics no longer contradict each other about it.
+
 ## 0.1.89 (2026-12-21)
 
 - **Metadata panel from Argano CPQ Explorer**: clicking a Util or Commerce library script in the Argano CPQ Explorer always opens the **Metadata panel** beside it (even when `argano.bml.showMetadataBeside` is off). That setting still controls auto-open from File Explorer, tabs, Go to Definition, New Library, and other non-Explorer activations. Closing the script's `.bml` tab closes the Metadata panel; dismissing the panel yourself still stops auto-follow until **BML: Edit Metadata** or another Explorer click.

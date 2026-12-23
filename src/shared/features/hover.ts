@@ -20,7 +20,7 @@ export interface Hover {
 
 function attributeHoverMarkdown(ctx: ScriptContext, entry: CommerceAttributeEntry): string {
   const name = entry.attribute.variableName;
-  const declaredList = entry.scope === "mainDocAttributes" ? ctx.meta?.mainDocAttributes : ctx.meta?.subDocAttributes;
+  const declaredList = ctx.meta?.[entry.scope];
   const declaredInMeta = ctx.meta !== null ? (declaredList?.includes(name) ?? false) : undefined;
   return attributeMarkdown(entry, declaredInMeta, {
     users: attributeUsers(ctx.index, ctx.path, name),
@@ -40,7 +40,8 @@ function variableMarkdown(ctx: ScriptContext, name: string): string {
 
 function memberMarkdown(ctx: ScriptContext, name: string): string | null {
   const lineAttr = ctx.index.lookupCommerceAttribute(ctx.path, name, "subDocAttributes");
-  if (lineAttr !== undefined) return attributeHoverMarkdown(ctx, lineAttr);
+  const attribute = lineAttr ?? ctx.index.lookupCommerceAttribute(ctx.path, name, "systemAttributes");
+  if (attribute !== undefined) return attributeHoverMarkdown(ctx, attribute);
   if (name.startsWith("_") && ctx.index.commerceAttributes(ctx.path).length === 0) {
     return `${codeBlock("bml", `(line attribute) ${name}`)}\n\nSystem or quote line attribute provided by CPQ.`;
   }
@@ -92,7 +93,7 @@ function keywordHover(ctx: ScriptContext, offset: number): Hover | null {
 function returnStringHover(ctx: ScriptContext, offset: number): Hover | null {
   const write = returnStringWriteAt(ctx.program, offset);
   if (write === undefined) return null;
-  const entry = ctx.index.lookupCommerceAttribute(ctx.path, write.name, attributeListOf(write.scope));
+  const entry = ctx.index.lookupReturnStringAttribute(ctx.path, write.name, attributeListOf(write.scope));
   return entry === undefined ? null : { markdown: attributeHoverMarkdown(ctx, entry), start: write.start, end: write.end };
 }
 

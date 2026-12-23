@@ -11,7 +11,7 @@ BigMachines Language, the scripting language of Oracle CPQ.
 A folder `<varName>/` holding `<varName>.bml` and `<varName>-meta.json`.
 
 **Util library**:
-A **Script** called as `util.<variableName>(args)`. It sees only its parameters and system variables (`_system_*`). It lives in the `developerTools/bmlLibrary/` folder.
+A **Script** called as `util.<variableName>(args)`. It sees only its parameters and the `_system_*` **System attributes**. It lives in the `developerTools/bmlLibrary/` folder.
 _Avoid_: BML utility
 
 **Commerce library**:
@@ -42,6 +42,14 @@ _Avoid_: main doc variable, header variable
 **Line attribute**:
 A commerce attribute of a transaction line. It is read as `<loopVar>.<name>`.
 _Avoid_: sub doc variable, line variable
+
+**System attribute**:
+An attribute that the **CPQ server** returns in its system attributes list, such as the current user's name, or any attribute whose name starts with `_system_`. It belongs to neither the header nor the line, and is read by its bare name.
+_Avoid_: system variable
+
+**BML name**:
+The name that code and the **Meta file** use for an attribute. For a **Header attribute** whose own name starts with `_`, it is that name with the main document's variable name in front: `_shipTo_t_city` is `_transaction_shipTo_t_city`.
+_Avoid_: prefixed name
 
 **Common attribute**:
 A header or line attribute that most commerce processes have, such as net price or extended list price. Its exact variable name is set per **Environment**, not fixed by CPQ.

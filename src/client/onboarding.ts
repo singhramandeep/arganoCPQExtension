@@ -24,6 +24,7 @@ async function onboardingState(environments: EnvironmentService): Promise<Onboar
   return {
     hasEnvironment: environments.customers().some((c) => c.environments.length > 0),
     hasDownload: await workspaceHas("**/.bmlenv.json"),
+    hasSystemAttributes: await workspaceHas("**/metadata/system-attributes.json"),
     hasAttributes: await workspaceHas("**/metadata/*/attributes.json"),
   };
 }

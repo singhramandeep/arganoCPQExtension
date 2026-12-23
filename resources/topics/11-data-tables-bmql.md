@@ -11,7 +11,7 @@ for row in rows {
 Syntax: `bmql(sqlQuery [, contextOverride [, fieldMap]])` returns a RecordSet to loop over.
 
 ## Rules
-- **Bind values with `$variable`** in the query string (variables, attributes and system variables can be bound). Never concatenate values into the query: Oracle forbids building queries dynamically for security; only `$` values and the `fieldMap` WHERE clause below are allowed.
+- **Bind values with `$variable`** in the query string (variables and attributes, including system attributes, can be bound). Never concatenate values into the query: Oracle forbids building queries dynamically for security; only `$` values and the `fieldMap` WHERE clause below are allowed.
 - Use exact table and column names from `<customer>/<environment>/metadata/dataTables.json`; never invent them. Prefer filtering on `key` or `index` columns.
 - **List the columns you need** instead of `SELECT *` (less data, clearer). `SELECT *` is supported.
 - Read values with `get(row, "Col")` (String), or typed `getint`, `getfloat`, `getboolean`, `getdate`.

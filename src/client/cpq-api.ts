@@ -3,6 +3,7 @@
 import { cpqRestBase, environmentPlatform, isSecureCpqUrl, sameOriginUrl } from "../shared/environments.ts";
 import type { CpqPlatform } from "../shared/environments.ts";
 import { formatDurationMs } from "../shared/step-run.ts";
+import { systemAttributesPage } from "../shared/system-attributes.ts";
 import { extractZip } from "../shared/zip.ts";
 
 export type CpqRequestLogger = (line: string) => void;
@@ -297,6 +298,20 @@ export async function fetchCommerceAttributes(
   return fetchAllPages(async (offset, limit) => {
     const url = commerceAttributesUrl(env.url, processVarName, docVarName, offset, limit, env.platform);
     return (await getJsonAuthed(env, password, url, signal)) as PaginatedResponse;
+  });
+}
+
+export function systemAttributesUrl(baseUrl: string, platform?: CpqPlatform): string {
+  return `${cpqRestBase({ url: baseUrl, platform })}/commerceProcessSetups/systemAttributes`;
+}
+
+/** The site's system attributes. Oracle documents no paging, so `offset` is sent only when the server says there is more. */
+export async function fetchSystemAttributes(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<unknown[]> {
+  const url = systemAttributesUrl(env.url, env.platform);
+  return fetchAllPages(async (offset) => {
+    const page = systemAttributesPage(await getJsonAuthed(env, password, offset === 0 ? url : `${url}?offset=${offset}`, signal));
+    if (page === null) throw new Error(`Unexpected response from ${url}: expected a list of system attributes.`);
+    return page;
   });
 }
 

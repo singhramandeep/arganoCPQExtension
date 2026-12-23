@@ -5,7 +5,7 @@ Every BML library has a name, a variable name, parameters with types and a retur
 
 ## Util library: `util.<varName>`
 - Lives in Developer Tools > BML Library. Callable from anywhere: `util.<varName>(args)`.
-- Sees only its **parameters** and system variables (`_system_*`). It cannot read quote attributes: the caller passes them in.
+- Sees only its **parameters** and the `_system_*` system attributes. It cannot read quote attributes: the caller passes them in.
 - Cannot call commerce libraries.
 - File: `<customer>/<environment>/developerTools/bmlLibrary/<varName>/<varName>.bml`.
 - Return types: String, Boolean, Integer, Float, Date, String[], Integer[], Float[], Boolean[], 2-D arrays, ByteArray, String Dictionary, Boolean Dictionary, Anytype Dictionary, Dictionary of String Dictionaries, Json, JsonArray.
@@ -21,7 +21,7 @@ Every BML library has a name, a variable name, parameters with types and a retur
 
 ## Naming conventions
 - Attribute suffixes: `_t` = transaction (header), `_l` = line, `_c` = custom, often combined (`_t_c`, `_l_c`). Arraysets usually contain `arrayset` in the name.
-- Standard Oracle attributes and system variables start with `_` (`_document_number`, `_system_buyside_id`).
+- Standard Oracle attributes and system attributes start with `_` (`_document_number`, `_system_buyside_id`).
 - Libraries: lowerCamelCase, starting with a verb: `calculateMarginDetails_c`, `getIntegrationParameters`, `buildLineItemJson_c`.
 - Oracle-delivered libraries start with `oRCL_`, `_s_`, `system_` or `custom_calculations_`: do not edit them (`27-reference-app-calculation-hooks.md`).
 

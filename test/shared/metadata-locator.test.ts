@@ -10,6 +10,8 @@ const env = "c:\\ws\\Acme\\DEV";
 const paths = [
   `${env}\\metadata\\library-directory.md`,
   `${env}\\metadata\\dataTables.json`,
+  `${env}\\metadata\\system-attributes.json`,
+  `${env}\\metadata\\system-attributes.md`,
   `${env}\\metadata\\widgetproc\\common-variables.md`,
   `${env}\\metadata\\widgetproc\\attributes.json`,
   "c:\\ws\\Other\\PROD\\metadata\\library-directory.md",
@@ -23,6 +25,7 @@ test("finds common-variables.md inside the process folder", () => {
   assert.equal(acme.processes.widgetproc.attributes, "c:/ws/Acme/DEV/metadata/widgetproc/attributes.json");
   assert.equal(acme.libraryDirectory, "c:/ws/Acme/DEV/metadata/library-directory.md");
   assert.equal(acme.dataTables, "c:/ws/Acme/DEV/metadata/dataTables.json");
+  assert.equal(acme.systemAttributes, "c:/ws/Acme/DEV/metadata/system-attributes.md");
 });
 
 test("with a script path, returns only its environment and names its process (drive letter case ignored)", () => {
@@ -37,6 +40,7 @@ test("says what to run only when the files really are missing", () => {
   assert.match(JSON.parse(metadataReport([])).notes[0], /Download Environment Code, then BML: Analyze Code/);
   const noCommon = JSON.parse(metadataReport([`${env}\\metadata\\widgetproc\\attributes.json`]));
   assert.match(noCommon.notes[0], /no common-variables\.md for process widgetproc/);
+  assert.match(noCommon.notes[1], /no system-attributes\.json.*Step 3/);
 });
 
 test("the instructions give a search pattern that includes the process folder", () => {

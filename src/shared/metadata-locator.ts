@@ -2,12 +2,14 @@
 // `**/metadata/common-variables.md` and missed `metadata/<process>/common-variables.md`, then told the user to run
 // Analyze Code although the file existed. This returns the exact paths instead.
 
-export const METADATA_GLOB = "**/metadata/**/{common-variables.md,attributes.json,dataTables.json,library-directory.md}";
+export const METADATA_GLOB = "**/metadata/**/{common-variables.md,attributes.json,system-attributes.json,system-attributes.md,dataTables.json,library-directory.md}";
 
 export interface EnvironmentMetadata {
   environment: string;
   libraryDirectory?: string;
   dataTables?: string;
+  systemAttributes?: string;
+  systemAttributesJson?: string;
   processes: Record<string, { commonVariables?: string; attributes?: string }>;
 }
 
@@ -37,6 +39,7 @@ export function metadataReport(paths: readonly string[], forFile?: string): stri
       for (const [process, files] of Object.entries(env.processes)) {
         if (files.commonVariables === undefined) notes.push(`${env.environment}: no common-variables.md for process ${process}. Ask the user to run BML: Analyze Code.`);
       }
+      if (env.systemAttributesJson === undefined && Object.keys(env.processes).length > 0) notes.push(`${env.environment}: no system-attributes.json. Ask the user to run Step 3: Fetch system attributes in BML: Manage Customer Environments.`);
     }
   }
   const scriptProcess = forFile === undefined ? undefined : processOfScript(forFile);
@@ -57,6 +60,8 @@ export function groupMetadata(paths: readonly string[], forFile?: string): Envir
     if (process === undefined) {
       if (lower === "library-directory.md") env.libraryDirectory = path;
       else if (lower === "datatables.json") env.dataTables = path;
+      else if (lower === "system-attributes.md") env.systemAttributes = path;
+      else if (lower === "system-attributes.json") env.systemAttributesJson = path;
       continue;
     }
     const entry = (env.processes[process] ??= {});

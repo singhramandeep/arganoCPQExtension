@@ -132,7 +132,7 @@ export async function openExplorerScript(uri: vscode.Uri): Promise<void> {
 export function registerMetadataPanel(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
   const panel = new MetadataPanel(output);
   instance = panel;
-  const watcher = vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,attributes.json}");
+  const watcher = vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,attributes.json,system-attributes.json}");
   const refresh = (): void => panel.scheduleRender();
   context.subscriptions.push(
     panel,

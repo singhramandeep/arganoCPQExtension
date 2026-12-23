@@ -14,6 +14,8 @@ export const DIAGNOSTIC_CODES: readonly string[] = [
   "undefined-attribute",
   "unused-variable",
   "duplicate-declaration",
+  "misplaced-attribute",
+  "missing-transaction-prefix",
   "unresolved-library",
   "undeclared-library",
   "library-arg-count",

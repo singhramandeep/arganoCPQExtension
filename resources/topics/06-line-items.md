@@ -13,7 +13,7 @@ for line in transactionLine {
 | Attribute | Meaning |
 |---|---|
 | `_document_number` | the line's id; used in update strings |
-| `_parent_doc_number` | parent line's document number; `""` on root lines |
+| `_parent_doc_number` | parent line's document number; `""` on root lines. Line-only: always `line._parent_doc_number`, listed in `subDocAttributes` |
 | `_part_number`, `_part_desc`, `_part_display_number` | part data |
 | `_model_name`, `_model_variable_name` | set on model (configured) lines, `""` on parts |
 | `requestedQuantity_l` / `_price_quantity` | quantity: see `07-line-quantity-attributes.md` |

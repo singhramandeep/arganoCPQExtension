@@ -11,7 +11,7 @@ Oracle: `urldata` can call CPQ's own REST and SOAP services, but this is **gener
 CPQ_REST_VERSION = "v18";
 ```
 
-## Build the URL from system variables
+## Build the URL from system attributes
 ```bml
 baseUrl = "https://" + lower(_system_company_name) + ".bigmachines.com/rest/" + CPQ_REST_VERSION + "/";
 quoteUrl = baseUrl + "commerceDocumentsOraclecpqoTransaction/" + _system_buyside_id;

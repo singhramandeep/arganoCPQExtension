@@ -7,7 +7,7 @@ import type { ScriptContext } from "../script-context.ts";
 function declaredIn(ctx: ScriptContext, name: string, scope: ReturnStringScope): boolean {
   const metaList = scope === "header" ? ctx.meta?.mainDocAttributes : ctx.meta?.subDocAttributes;
   if (metaList?.includes(name)) return true;
-  return ctx.index.lookupCommerceAttribute(ctx.path, name, attributeListOf(scope)) !== undefined;
+  return ctx.index.lookupReturnStringAttribute(ctx.path, name, attributeListOf(scope)) !== undefined;
 }
 
 function scopeDiagnostic(ctx: ScriptContext, write: ReturnStringWrite): Diagnostic | null {

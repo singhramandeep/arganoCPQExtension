@@ -43,7 +43,7 @@ return sbtostring(result);
 
 ## Scope and repeated sets (return string warnings)
 - The document number chooses the scope: `1` writes a **header attribute**; `2`, `3`, … (or `line._document_number` followed by `"~attr~"`) writes a **line attribute**. A line attribute after `1~`, or a header attribute after a line number, is accepted by CPQ but never applied. The editor reports it as `return-string-scope`.
-- Attribute names inside a return string do not need an entry in the script's `-meta.json`. Type them exactly as `attributes.json` spells them: completion offers them after `1~` (Header) or after a line write (Line), and accepting one inserts `name~`.
+- Attribute names inside a return string do not need an entry in the script's `-meta.json`. Type them exactly as `attributes.json` spells them, so without the `_transaction` prefix that reading a header attribute needs: completion offers them after `1~` (Header) or after a line write (Line), and accepting one inserts `name~`.
 - Setting the same attribute twice in one sequential block: only the last set takes effect, so the earlier set is `return-string-overwritten`. Setting it once in `if` and once in `else` is correct and not reported.
 
 ```bml

@@ -1,7 +1,7 @@
 // Pure model for workspace symbol search (Ctrl+T): libraries, commerce attributes and data tables in every
 // environment of the workspace. No VS Code or LSP imports; the server maps the result to protocol types.
 
-import { LINE_ONLY_ATTRIBUTES } from "../attributes.ts";
+import { splitAttributes } from "../attribute-lists.ts";
 import { isBmlPath } from "../file-kinds.ts";
 import { escapeRegExp } from "../regex.ts";
 import type { WorkspaceIndex } from "../workspace-index.ts";
@@ -20,9 +20,9 @@ export interface WorkspaceSymbolItem {
   container: string;
   /** Environment root folder, used to rank the active environment first. */
   root: string;
-  /** Commerce process for attributes; null for libraries and data tables. */
+  /** Commerce process for attributes; null for System attributes, libraries and data tables. */
   process: string | null;
-  /** File to open: the `.bml` for a library, otherwise the `attributes.json` or `dataTables.json`. */
+  /** File to open: the `.bml` for a library, otherwise the `attributes.json`, `system-attributes.json` or `dataTables.json`. */
   path: string;
   /** Zero-based line of the entry in `path`; 0 for libraries, which open at the top. */
   line: number;
@@ -72,18 +72,25 @@ function libraryItems(index: WorkspaceIndex): WorkspaceSymbolItem[] {
 }
 
 function attributeItems(index: WorkspaceIndex): WorkspaceSymbolItem[] {
-  return index.allAttributeFiles().flatMap(({ path, root, file, text }) => {
-    const seen = new Set<string>();
+  const systemFiles = index.allSystemAttributeFiles();
+  const systemItems = systemFiles.flatMap(({ path, root, attributes, text }) =>
+    attributes.map(({ variableName: name }) => ({ name, kind: "attribute" as const, container: environmentLabel(root), root, process: null, path, line: lineOfKeyValue(text, "variableName", name) })),
+  );
+  const processItems = index.allAttributeFiles().flatMap(({ path, root, file, text }) => {
+    const fetched = systemFiles.find((f) => f.root === root)?.attributes;
+    const { header, line, system } = splitAttributes(file, fetched);
+    // The fetched System attributes are listed once per environment, above.
+    const seen = new Set((fetched ?? []).map((a) => a.variableName));
     const items: WorkspaceSymbolItem[] = [];
-    const headerAttributes = file.transaction.filter((a) => !LINE_ONLY_ATTRIBUTES.has(a.variableName));
-    for (const attribute of [...headerAttributes, ...file.transactionLine]) {
+    for (const { attribute, dataName } of [...header, ...line, ...system.map((attribute) => ({ attribute, dataName: undefined }))]) {
       const name = attribute.variableName;
       if (seen.has(name)) continue;
       seen.add(name);
-      items.push({ name, kind: "attribute", container: environmentLabel(root), root, process: file.processVarName, path, line: lineOfKeyValue(text, "variableName", name) });
+      items.push({ name, kind: "attribute", container: environmentLabel(root), root, process: file.processVarName, path, line: lineOfKeyValue(text, "variableName", dataName ?? name) });
     }
     return items;
   });
+  return [...systemItems, ...processItems];
 }
 
 function dataTableItems(index: WorkspaceIndex): WorkspaceSymbolItem[] {

@@ -1,8 +1,10 @@
-# System variables, constants and standard attributes
-tags: system variable _system_ buyside id company name user groups step selected document number process site url date constant BM_ standard attribute transaction customer ship to bill to sold to tax charge
+# System attributes, constants and standard attributes
+tags: system attribute system variable _system_ buyside id company name user groups step selected document number process site url date constant BM_ standard attribute transaction customer ship to bill to sold to tax charge
 
-## System variables (read-only; list them in `systemAttributes`)
-| Variable | Meaning |
+## System attributes (read-only; list them in `systemAttributes`)
+The full list for an environment, with descriptions, is in `<customer>/<environment>/metadata/system-attributes.md`. Common ones:
+
+| Attribute | Meaning |
 |---|---|
 | `_system_buyside_id` | current transaction id (also called bsId) |
 | `_system_company_name` | site name (host prefix of the CPQ URL); use it to pick per-environment settings |
@@ -26,7 +28,8 @@ tags: system variable _system_ buyside id company name user groups step selected
 | `BM_DEFAULT_SOURCE_IDENTIFIER` | commerce process or external application identifier |
 
 ## Standard header attributes
-Read directly by variable name; never use placeholders.
+Read directly by variable name; never use placeholders. Except for `_system_buyside_id`, these are **not** system attributes: list them in `mainDocAttributes`. The `_transaction` prefix is the main document's variable name; `attributes.json` leaves it out (`_shipTo_t_city` there is `_transaction_shipTo_t_city` in BML).
+
 | Business term | Variable |
 |---|---|
 | Transaction / Buyside ID | `_system_buyside_id` |

@@ -13,11 +13,12 @@ export interface AttributeHoverInfo {
   scriptPath?: string;
 }
 
-const scopeLabel = (scope: CommerceAttributeEntry["scope"]): string => (scope === "mainDocAttributes" ? "header attribute" : "line attribute");
+const SCOPE_LABELS = { mainDocAttributes: "header attribute", subDocAttributes: "line attribute", systemAttributes: "system attribute" } as const;
 
 function detailLines(entry: CommerceAttributeEntry): string | null {
-  const { attribute } = entry;
+  const { attribute, dataName } = entry;
   const lines: string[] = [];
+  if (dataName !== undefined) lines.push(`- **Name in attributes.json**: ${inlineCode(dataName)}`);
   if (attribute.label !== "") lines.push(`- **Label**: ${escapeMarkdown(attribute.label)}`);
   if (attribute.usageType !== null && attribute.usageType !== "") lines.push(`- **Usage**: ${escapeMarkdown(attribute.usageType)}`);
   if (attribute.userDefault !== null && attribute.userDefault !== "") lines.push(`- **Default**: ${inlineCode(attribute.userDefault)}`);
@@ -26,6 +27,7 @@ function detailLines(entry: CommerceAttributeEntry): string | null {
 
 function declarationLine(entry: CommerceAttributeEntry, declaredInMeta: boolean, scriptPath: string | undefined): string {
   if (declaredInMeta) return `*Declared in \`${entry.scope}\`*`;
+  if (entry.unclassified) return "*Its `-meta.json` list is not known yet: run* **Step 3: Fetch system attributes** *in* **BML: Manage Customer Environments**.";
   if (scriptPath === undefined) return "*Not yet declared in `-meta.json`*";
   const args = encodeURIComponent(JSON.stringify([scriptPath, entry.attribute.variableName, entry.scope]));
   return `*Not yet declared in \`-meta.json\`*: [Add to ${entry.scope}](command:argano.bml.addAttributeToMeta?${args})`;
@@ -33,7 +35,7 @@ function declarationLine(entry: CommerceAttributeEntry, declaredInMeta: boolean,
 
 export function attributeMarkdown(entry: CommerceAttributeEntry, declaredInMeta?: boolean, info: AttributeHoverInfo = {}): string {
   const { attribute, scope } = entry;
-  const label = scopeLabel(scope);
+  const label = SCOPE_LABELS[scope];
   const parts = [codeBlock("bml", `(${label}) ${attribute.variableName}: ${attribute.type ?? "unknown"}`)];
   parts.push(`**${label[0].toUpperCase()}${label.slice(1)}** · process ${inlineCode(entry.processVarName)}`);
   const details = detailLines(entry);

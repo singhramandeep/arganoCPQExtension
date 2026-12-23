@@ -7,6 +7,7 @@ import { dirname, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import { parseProcessAttributesJson } from "../shared/attributes.ts";
 import { parseDataTablesJson } from "../shared/data-tables.ts";
+import { parseSystemAttributesJson } from "../shared/system-attributes.ts";
 import { parseMeta } from "../shared/meta.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { METADATA_GLOB, groupMetadata, processOfScript } from "../shared/metadata-locator.ts";
@@ -75,9 +76,10 @@ async function attributeTool(input: ToolInput): Promise<string> {
   const files = found.env.processes[process];
   const attributes = parseProcessAttributesJson((await readText(files?.attributes)) ?? "");
   if (attributes === null) return `No attributes.json for process ${process}. Ask the user to run BML: Fetch Commerce Attributes.`;
-  const usage = parseCommonVariables((await readText(files?.commonVariables)) ?? "");
+  const usage = parseCommonVariables(`${(await readText(files?.commonVariables)) ?? ""}\n${(await readText(found.env.systemAttributes)) ?? ""}`);
+  const system = parseSystemAttributesJson(await readText(found.env.systemAttributesJson));
   const level = input.level === "header" || input.level === "line" ? input.level : undefined;
-  const matches = searchAttributes(attributes, usage, query, level);
+  const matches = searchAttributes(attributes, usage, query, level, system);
   return json({
     process,
     query,
@@ -85,7 +87,7 @@ async function attributeTool(input: ToolInput): Promise<string> {
     note:
       matches.length === 0
         ? "No attribute matches. Never invent a name: ask the user for the exact variable name."
-        : "Use variableName exactly. Line attributes are read on line documents (for example inside for line in transactionLine). Check type before atoi/atof.",
+        : `${system === null ? "The system attributes are not fetched, so metaList is null where the list is not known: ask the user to run Step 3: Fetch system attributes in BML: Manage Customer Environments. " : ""}Use variableName exactly in BML and list it in the -meta.json list named by metaList. Use returnStringName, when present, only inside a return string. Line attributes are read on line documents (for example inside for line in transactionLine). Check type before atoi/atof.`,
   });
 }
 

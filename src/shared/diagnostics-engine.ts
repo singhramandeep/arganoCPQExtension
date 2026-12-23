@@ -1,6 +1,7 @@
 // Runs every diagnostic rule over one script. Rules live in ./rules and are independent of each other.
 
 import type { Diagnostic } from "./diagnostics.ts";
+import { attributeListRule } from "./rules/attribute-lists.ts";
 import { bmqlSchemaRule } from "./rules/bmql.ts";
 import { bmqlResultsetRule } from "./rules/bmql-resultset.ts";
 import { functionRule } from "./rules/functions.ts";
@@ -23,6 +24,7 @@ const RULES: readonly Rule[] = [
   libraryLayoutRule,
   functionRule,
   undefinedVariableRule,
+  attributeListRule,
   unusedVariableRule,
   duplicateDeclarationRule,
   returnStringRule,

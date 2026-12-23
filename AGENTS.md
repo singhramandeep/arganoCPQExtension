@@ -39,6 +39,8 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Script review (0.1.72): pure logic in `src/shared/script-review*.ts`, client in `src/client/script-review*.ts`, the shared model picker in `src/client/lm-models.ts`. Code goes to a model only through `chooseModel` (setting `argano.bml.ai.scriptReview`, user-level, separate from `librarySummaries`). Apply never saves and never runs on its own. The compile check uses `validateScriptText` (read-only, non-prod, saved password, never a prompt). Saved reviews hold customer code (`metadata/script-reviews.json`, ADR 0009): keep the hook, glob and rule-text protections, and never let an AI tool read it.
 
+- Attribute lists (0.1.90): `src/shared/attribute-lists.ts` alone decides the `-meta.json` list and the BML name of an attribute. System means "in `metadata/system-attributes.json`" or `_system_*`, never `usageType` (ADR 0010). Header names that start with `_` get the main document prefix. Return strings keep the `attributes.json` spelling. Keep `bml.instructions.md` and `03-meta-json.md` in agreement (a test checks).
+
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 
 ## Agent skills

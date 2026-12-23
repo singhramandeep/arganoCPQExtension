@@ -130,7 +130,8 @@ export function registerMetaCommands(context: vscode.ExtensionContext, output: v
   register(COMMANDS.generateMetadata, (target?: vscode.Uri | string) => generateMetadata(target, output));
   register("argano.bml.regenerateMetadata", (target?: vscode.Uri | string) => regenerateMetadata(target, output));
   register(COMMANDS.addLibraryToMeta, (path: string, library: string) => editMeta(path, (t) => addLibraryToMetaText(t, library), output));
-  register(COMMANDS.addAttributeToMeta, (path: string, name: string, list: AttributeList) => editMeta(path, (t) => addAttributeToMetaText(t, name, list), output));
+  register(COMMANDS.addAttributeToMeta, (path: string, name: string, list: AttributeList, oldName?: string, oldList?: AttributeList) =>
+    editMeta(path, (t) => addAttributeToMetaText(t, name, list, oldName !== undefined && oldList !== undefined ? { name: oldName, list: oldList } : undefined), output));
   register(COMMANDS.addParameterToMeta, (path: string, name: string) => editMeta(path, (t) => addParameterToMetaText(t, name), output));
   register("argano.bml.editMetadata", () => openMetadataForm());
   context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((document) => void syncOnSave(document, output)));

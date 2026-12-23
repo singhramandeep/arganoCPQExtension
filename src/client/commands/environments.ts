@@ -12,6 +12,7 @@ import { log, writeTextFile } from "../files.ts";
 import { ENVIRONMENT_ACTION_COMMANDS } from "../environment-actions.ts";
 import type { EnvironmentAction } from "../environment-actions.ts";
 import { parseStepRunMap, recordStepRun, STEP_RUN_STATE_KEY, stepRunKey } from "../../shared/step-run.ts";
+import { loadSystemAttributes } from "./fetch-system-attributes.ts";
 import { environmentsHtml } from "../webviews/environments-html.ts";
 
 interface Message {
@@ -70,14 +71,14 @@ class EnvironmentsPanel {
     await this.state.update(STEP_RUN_STATE_KEY, next);
   }
 
-  private computeProgress(customers: readonly Customer[]): Map<string, EnvironmentSetupProgress> {
+  private async computeProgress(customers: readonly Customer[]): Promise<Map<string, EnvironmentSetupProgress>> {
     const progress = new Map<string, EnvironmentSetupProgress>();
     const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     for (const c of customers) {
       for (const e of c.environments) {
         const key = environmentKey(c.name, e.name);
         if (!workspace) {
-          progress.set(key, { hasDownload: false, hasAttributes: false });
+          progress.set(key, { hasDownload: false, hasSystemAttributes: false, hasAttributes: false });
           continue;
         }
         const root = join(workspace, environmentFolderName(c.name), environmentFolderName(e.name));
@@ -85,7 +86,8 @@ class EnvironmentsPanel {
         const hasAttributes = commerceProcessesOf(e).some((p) =>
           existsSync(join(root, "metadata", environmentFolderName(p.processVarName), "attributes.json")),
         );
-        progress.set(key, { hasDownload, hasAttributes });
+        const hasSystemAttributes = (await loadSystemAttributes(root)) !== null;
+        progress.set(key, { hasDownload, hasSystemAttributes, hasAttributes });
       }
     }
     return progress;
@@ -97,7 +99,7 @@ class EnvironmentsPanel {
     this.panel.webview.html = environmentsHtml({
       customers,
       passwordsSet: await this.service.passwordKeys(),
-      envProgress: this.computeProgress(customers),
+      envProgress: await this.computeProgress(customers),
       stepRuns: parseStepRunMap(this.state.get(STEP_RUN_STATE_KEY)),
       authorName,
       nonce: randomBytes(16).toString("hex"),
@@ -143,6 +145,7 @@ class EnvironmentsPanel {
         return;
       }
       case "downloadEnvironment":
+      case "fetchSystemAttributes":
       case "fetchAttributes":
       case "fetchAttributeDetails":
       case "fetchDataTables":

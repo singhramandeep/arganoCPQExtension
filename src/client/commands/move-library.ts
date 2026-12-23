@@ -3,12 +3,15 @@
 import { existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { basename, join } from "node:path";
 import * as vscode from "vscode";
-import type { ProcessAttributesFile } from "../../shared/attributes.ts";
+import { knownCommerceAttributesFrom } from "../../shared/attribute-lists.ts";
+import type { KnownCommerceAttributes } from "../../shared/attribute-lists.ts";
+import { parseProcessAttributesJson } from "../../shared/attributes.ts";
+import type { ParsedAttribute } from "../../shared/attributes.ts";
+import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../../shared/system-attributes.ts";
 import { classifyBmlSource } from "../../shared/classify-bml.ts";
 import { commerceProcessesOf, defaultCommerceProcess, ENV_MARKER, environmentFolderName } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { regenerateMetaText } from "../../shared/meta-actions.ts";
-import type { KnownCommerceAttributes } from "../../shared/meta-actions.ts";
 import { libraryFiles, normalizeLibraryVarName, validateVariableName } from "../../shared/new-library.ts";
 import { classifyScriptFile, type ScriptKind } from "../../shared/pathing.ts";
 import type { EnvironmentService } from "../environment-service.ts";
@@ -37,24 +40,29 @@ function environmentFolders(service: EnvironmentService): EnvFolderOption[] {
   return found;
 }
 
-function loadKnownCommerceAttributes(envRoot: string, output: vscode.OutputChannel, processVarName?: string): KnownCommerceAttributes {
-  const mainDoc = new Set<string>();
-  const subDoc = new Set<string>();
+/** The attributes of one process, or of every fetched process when none is given. */
+function loadKnownCommerceAttributes(envRoot: string, output: vscode.OutputChannel, processVarName?: string): KnownCommerceAttributes | undefined {
   const metaDir = join(envRoot, "metadata");
-  if (!existsSync(metaDir)) return { mainDoc, subDoc };
+  if (!existsSync(metaDir)) return undefined;
   const dirs = processVarName !== undefined ? [processVarName] : readdirSync(metaDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  const systemPath = join(metaDir, SYSTEM_ATTRIBUTES_JSON);
+  const system = parseSystemAttributesJson(existsSync(systemPath) ? readFileSync(systemPath, "utf8") : null);
+  const merged = { transactionVarName: undefined as string | undefined, transaction: [] as ParsedAttribute[], transactionLine: [] as ParsedAttribute[] };
+  let found = false;
   for (const dirName of dirs) {
     const attrPath = join(metaDir, dirName, "attributes.json");
     if (!existsSync(attrPath)) continue;
-    try {
-      const parsed = JSON.parse(readFileSync(attrPath, "utf8")) as Partial<ProcessAttributesFile>;
-      for (const a of parsed.transaction ?? []) if (a.variableName) mainDoc.add(a.variableName);
-      for (const a of parsed.transactionLine ?? []) if (a.variableName) subDoc.add(a.variableName);
-    } catch (error) {
-      log(output, `Skipping malformed ${attrPath}`, error);
+    const parsed = parseProcessAttributesJson(readFileSync(attrPath, "utf8"));
+    if (parsed === null) {
+      log(output, `Skipping malformed ${attrPath}`);
+      continue;
     }
+    found = true;
+    merged.transactionVarName ??= parsed.transactionVarName;
+    merged.transaction.push(...parsed.transaction);
+    merged.transactionLine.push(...parsed.transactionLine);
   }
-  return { mainDoc, subDoc };
+  return found ? knownCommerceAttributesFrom(merged, system) : undefined;
 }
 
 async function pickEnvOption(service: EnvironmentService): Promise<EnvFolderOption | undefined> {
@@ -129,7 +137,7 @@ export async function moveToCpqLibraryCommand(
 
   const source = (await readTextFile(uri.fsPath)) ?? "";
   const allAttrs = loadKnownCommerceAttributes(root, output);
-  const knownNames = new Set([...allAttrs.mainDoc, ...allAttrs.subDoc]);
+  const knownNames = new Set([...(allAttrs?.mainDoc ?? []), ...(allAttrs?.headerNames?.keys() ?? []), ...(allAttrs?.subDoc ?? [])]);
   const classification = classifyBmlSource(source, knownNames);
   const kind = await askTargetKind(classification.kind, classification.matchedAttributes);
   if (kind === undefined) return;

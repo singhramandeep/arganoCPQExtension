@@ -2,9 +2,13 @@
 // They answer "which exact name do I use?" from the generated metadata, so agents stop guessing names or paths.
 // Pure functions: the client reads the files and passes their text in.
 
-import type { ProcessAttributesFile, ParsedAttribute } from "./attributes.ts";
+import { splitAttributes } from "./attribute-lists.ts";
+import type { AttributeListName, NamedAttribute } from "./attribute-lists.ts";
+import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
+import type { ProcessAttributesFile } from "./attributes.ts";
 import type { DataTablesFile } from "./data-tables.ts";
 import type { ScriptMeta } from "./meta.ts";
+import type { SystemAttribute } from "./system-attributes.ts";
 
 const MAX_RESULTS = 10;
 const MAX_MENU_VALUES = 25;
@@ -44,20 +48,23 @@ const isSeparatorRow = (row: string): boolean => /^\|[\s\-:|]+\|$/.test(row.trim
 
 // ---------- attributes ----------
 
+export type AttributeLevel = "header" | "line" | "system";
+
 export interface CommonVariableUsage {
-  level: "header" | "line";
+  level: AttributeLevel;
   usedIn: number;
   userDescription: string;
 }
 
-/** Reads `common-variables.md`: usage count and User Description per variable name. */
+/** Reads `common-variables.md` or `system-attributes.md`: usage count and User Description per variable name. */
 export function parseCommonVariables(markdown: string): Map<string, CommonVariableUsage> {
   const result = new Map<string, CommonVariableUsage>();
-  let level: "header" | "line" | null = null;
+  let level: AttributeLevel | null = null;
   for (const raw of markdown.split(/\r?\n/)) {
     const line = raw.trim();
     if (/^##\s+Header\b/i.test(line)) level = "header";
     else if (/^##\s+Line\b/i.test(line)) level = "line";
+    else if (/^##\s+System\b/i.test(line)) level = "system";
     if (level === null || !line.startsWith("|") || isSeparatorRow(line)) continue;
     const cells = splitCells(line);
     if (cells.length < 6) continue;
@@ -70,8 +77,13 @@ export function parseCommonVariables(markdown: string): Map<string, CommonVariab
 }
 
 export interface AttributeMatch {
+  /** The name to write in BML and in `-meta.json`. */
   variableName: string;
-  level: "header" | "line";
+  level: AttributeLevel;
+  /** The `-meta.json` list the attribute goes in; null until the system attributes are fetched. */
+  metaList: AttributeListName | null;
+  /** The name in attributes.json, used in return strings, when it differs from `variableName`. */
+  returnStringName?: string;
   label: string;
   type: string | null;
   usageType: string | null;
@@ -83,30 +95,34 @@ export interface AttributeMatch {
 
 /**
  * Finds commerce attributes for a business term ("fixture string", "net price") or an exact variable name.
- * Exact name matches come first, then the best word matches, then the most used.
+ * Exact name matches come first, then the best word matches, then the most used. System attributes are always searched,
+ * so a wrong `level` cannot hide one.
  */
 export function searchAttributes(
   attributes: ProcessAttributesFile,
   usage: ReadonlyMap<string, CommonVariableUsage>,
   query: string,
   level?: "header" | "line",
+  systemAttributes?: readonly SystemAttribute[] | null,
 ): AttributeMatch[] {
   const queryWords = wordsOf(query);
   const exact = query.trim().toLowerCase();
   const candidates: { match: AttributeMatch; rank: number }[] = [];
-  const consider = (attr: ParsedAttribute, lvl: "header" | "line"): void => {
-    if (level !== undefined && level !== lvl) return;
+  const consider = ({ attribute: attr, dataName, unclassified }: NamedAttribute, lvl: AttributeLevel, metaList: AttributeListName): void => {
+    if (level !== undefined && lvl !== "system" && level !== lvl) return;
     const use = usage.get(`${lvl}:${attr.variableName}`);
-    const isExact = attr.variableName.toLowerCase() === exact;
+    const isExact = attr.variableName.toLowerCase() === exact || dataName?.toLowerCase() === exact;
     const rank = isExact
       ? 1000
-      : score(queryWords, [wordsOf(attr.variableName), wordsOf(attr.label), wordsOf(`${attr.description} ${use?.userDescription ?? ""}`)], [3, 2.5, 1]);
+      : score(queryWords, [wordsOf(dataName ?? attr.variableName), wordsOf(attr.label), wordsOf(`${attr.description} ${use?.userDescription ?? ""}`)], [3, 2.5, 1]);
     if (rank <= 0) return;
     candidates.push({
       rank,
       match: {
         variableName: attr.variableName,
         level: lvl,
+        metaList: unclassified ? null : metaList,
+        ...(dataName !== undefined && !LINE_ONLY_ATTRIBUTES.has(dataName) ? { returnStringName: dataName } : {}),
         label: attr.label,
         type: attr.type,
         usageType: attr.usageType,
@@ -119,8 +135,10 @@ export function searchAttributes(
       },
     });
   };
-  for (const attr of attributes.transaction) consider(attr, "header");
-  for (const attr of attributes.transactionLine) consider(attr, "line");
+  const { header, line, system } = splitAttributes(attributes, systemAttributes);
+  for (const attr of header) consider(attr, "header", "mainDocAttributes");
+  for (const attr of line) consider(attr, "line", "subDocAttributes");
+  for (const attribute of system) consider({ attribute }, "system", "systemAttributes");
   return candidates
     .sort((a, b) => b.rank - a.rank || b.match.usedIn - a.match.usedIn || a.match.variableName.localeCompare(b.match.variableName))
     .slice(0, MAX_RESULTS)

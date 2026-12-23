@@ -15,6 +15,7 @@ import { fetchCommerceAttributeMenuItems, fetchCommerceAttributes } from "../cpq
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
+import { requireSystemAttributes } from "./fetch-system-attributes.ts";
 
 export async function fetchCommerceAttributesCommand(
   service: EnvironmentService,
@@ -28,12 +29,13 @@ export async function fetchCommerceAttributesCommand(
   }
   const selected = await resolveSelectedEnvironment(service, output, preselected);
   if (selected === null) return false;
+  const label = `${selected.customer} / ${selected.environment.name}`;
+  const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
+  if ((await requireSystemAttributes(envRoot, label, selected)) === null) return false;
   const password = await resolvePassword(service, selected);
   if (password === null) return false;
 
   const processes = commerceProcessesOf(selected.environment);
-  const label = `${selected.customer} / ${selected.environment.name}`;
-  const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
 
   try {
     const summary = await vscode.window.withProgress(
@@ -103,12 +105,13 @@ export async function fetchCommerceAttributeDetailsCommand(
   }
   const selected = await resolveSelectedEnvironment(service, output, preselected);
   if (selected === null) return false;
+  const label = `${selected.customer} / ${selected.environment.name}`;
+  const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
+  if ((await requireSystemAttributes(envRoot, label, selected)) === null) return false;
   const password = await resolvePassword(service, selected);
   if (password === null) return false;
 
   const processes = commerceProcessesOf(selected.environment);
-  const label = `${selected.customer} / ${selected.environment.name}`;
-  const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
 
   try {
     const summary = await vscode.window.withProgress(

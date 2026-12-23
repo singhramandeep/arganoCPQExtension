@@ -12,8 +12,9 @@ When writing or editing commerce BML, **do not open other workspace `.bml` files
 
 1. Open `<customer>/<environment>/metadata/<process>/common-variables.md` (produced by **BML: Analyze Code**). It lists attributes with label, description, user description, and **usage count** (most-used first), plus which scripts use them.
 2. If that file is missing, run **BML: Analyze Code**, or fall back to `<customer>/<environment>/metadata/<process>/attributes.json` from **BML: Fetch Commerce Attributes**.
-3. Match the user's business term to `variableName` / Label / User Description in those files. Only if it is still not found, ask the user — never invent a name and never copy an unverified name from another script.
-4. Never open other workspace `.bml` or `-meta.json` files, for names or for patterns. Open only the script the user asked you to edit. Patterns come from `topics/` and the function catalog.
+3. System attributes (`_system_*` and process flags) are in `<customer>/<environment>/metadata/system-attributes.md`. Only names in that file go in `systemAttributes`.
+4. Match the user's business term to `variableName` / Label / User Description in those files. Only if it is still not found, ask the user — never invent a name and never copy an unverified name from another script.
+5. Never open other workspace `.bml` or `-meta.json` files, for names or for patterns. Open only the script the user asked you to edit. Patterns come from `topics/` and the function catalog.
 
 ## Workspace library directory (reuse existing helpers first)
 - Open `<customer>/<environment>/metadata/library-directory.md` (produced by **BML: Download Environment Code** and **BML: Analyze Code**) to see every **Util library** and **Commerce library** in the environment with its signature, concise AI summary, and calls/effects before writing duplicate helper logic or scanning `.bml` files.
@@ -50,7 +51,7 @@ Integrations
 - `14-soap-xml-templates.md` — SOAP/XML: `applytemplate`, `readxmlsingle`/`readxmlmultiple`, `transformxml`
 - `15-fusion-and-oic-rest.md` — Oracle Fusion REST (actions, batch) and OIC flows
 - `16-file-attachments.md` — `getattachmentdata`, sending files, reading an uploaded CSV
-- `17-cpq-rest-api.md` — calling CPQ's own REST API (use v18), URLs from system variables
+- `17-cpq-rest-api.md` — calling CPQ's own REST API (use v18), URLs from system attributes
 - `18-cpq-rest-query-pagination.md` — REST `q` filters, fields, sorting, paging
 
 Data handling

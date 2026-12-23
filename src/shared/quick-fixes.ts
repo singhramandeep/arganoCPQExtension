@@ -36,13 +36,19 @@ export function quickFixesFor(diagnostic: Diagnostic, path: string): QuickFix[] 
       return [{ title: `Add '${data.library}' to libraryFunctions`, command: COMMANDS.addLibraryToMeta, args: [path, data.library] }];
     case "undefined-attribute":
       if (data.lineOnly === "true") return [];
-      if (data.attrList === "mainDocAttributes" || data.attrList === "subDocAttributes") {
+      if (data.attrList === "mainDocAttributes" || data.attrList === "subDocAttributes" || data.attrList === "systemAttributes") {
         return [{ title: `Add '${data.name}' to ${data.attrList}`, command: COMMANDS.addAttributeToMeta, args: [path, data.name, data.attrList] }];
       }
       return [
         { title: `Add '${data.name}' to mainDocAttributes`, command: COMMANDS.addAttributeToMeta, args: [path, data.name, "mainDocAttributes"] },
         { title: `Add '${data.name}' to subDocAttributes`, command: COMMANDS.addAttributeToMeta, args: [path, data.name, "subDocAttributes"] },
       ];
+    case "misplaced-attribute":
+      return [{
+        title: data.name === data.rightName ? `Move '${data.name}' to ${data.rightList}` : `List it as '${data.rightName}' in ${data.rightList}`,
+        command: COMMANDS.addAttributeToMeta,
+        args: [path, data.rightName, data.rightList, data.name, data.list],
+      }];
     case "undefined-variable":
       return undefinedVariableFixes(path, data);
     case "print-statement":

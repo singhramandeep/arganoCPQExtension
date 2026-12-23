@@ -10,12 +10,14 @@ export interface ReleaseSection {
 
 export interface EnvironmentSetupProgress {
   hasDownload: boolean;
+  hasSystemAttributes: boolean;
   hasAttributes: boolean;
 }
 
 export type SetupStepAction =
   | "saveEnvironment"
   | "downloadEnvironment"
+  | "fetchSystemAttributes"
   | "fetchAttributes"
   | "fetchAttributeDetails"
   | "fetchDataTables"
@@ -57,13 +59,17 @@ export function extractChangelogSince(changelogMarkdown: string, lastSeenVersion
 
 export function environmentStepState(progress: EnvironmentSetupProgress): Record<SetupStepAction, StepGate> {
   const needDownload: StepGate = { enabled: false, reason: "Complete Step 2: Download code first" };
-  const needAttributes: StepGate = { enabled: false, reason: "Complete Step 3: Fetch attributes first" };
+  const needAttributes: StepGate = { enabled: false, reason: "Complete Step 4: Fetch attributes first" };
+  const needSystem: StepGate = { enabled: false, reason: "Complete Step 3: Fetch system attributes first" };
+  const afterSystem = (gate: StepGate): StepGate => (!progress.hasDownload ? needDownload : !progress.hasSystemAttributes ? needSystem : gate);
+  const afterAttributes = afterSystem(progress.hasAttributes ? { enabled: true } : needAttributes);
   return {
     saveEnvironment: { enabled: true },
     downloadEnvironment: { enabled: true },
-    fetchAttributes: progress.hasDownload ? { enabled: true } : needDownload,
-    fetchAttributeDetails: progress.hasAttributes ? { enabled: true } : needAttributes,
+    fetchSystemAttributes: progress.hasDownload ? { enabled: true } : needDownload,
+    fetchAttributes: afterSystem({ enabled: true }),
+    fetchAttributeDetails: afterAttributes,
     fetchDataTables: progress.hasDownload ? { enabled: true } : needDownload,
-    analyzeCode: progress.hasAttributes ? { enabled: true } : needAttributes,
+    analyzeCode: afterAttributes,
   };
 }
