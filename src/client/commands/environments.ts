@@ -4,23 +4,64 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, markerFor, validateEnvironment } from "../../shared/environments.ts";
-import type { Customer, Environment } from "../../shared/environments.ts";
-import type { EnvironmentSetupProgress, SetupStepAction } from "../../shared/onboarding-release.ts";
-import type { EnvironmentService } from "../environment-service.ts";
-import { log, writeTextFile } from "../files.ts";
+import { applyProcessSelection, validateProcessRows } from "../../shared/commerce-process-options.ts";
+import type { ProcessDocuments } from "../../shared/commerce-process-options.ts";
+import { parseSetupRecords, SETUP_RECORD_STATE_KEY, visibleSetupSteps, withoutStepRuns } from "../../shared/environment-setup.ts";
+import type { EnvironmentSetupProgress, SetupRecord, SetupRecordMap, SetupStepAction } from "../../shared/environment-setup.ts";
+import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, environmentPlatform, markerFor, validateEnvironment } from "../../shared/environments.ts";
+import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
+import { parseStepRunMap, recordStepRun, STEP_RUN_STATE_KEY, stepRunKey } from "../../shared/step-run.ts";
+import type { StepRunMap } from "../../shared/step-run.ts";
+import { fetchCommerceProcesses, fetchProcessDocuments } from "../cpq-api.ts";
 import { ENVIRONMENT_ACTION_COMMANDS } from "../environment-actions.ts";
 import type { EnvironmentAction } from "../environment-actions.ts";
-import { parseStepRunMap, recordStepRun, STEP_RUN_STATE_KEY, stepRunKey } from "../../shared/step-run.ts";
-import { loadSystemAttributes } from "./fetch-system-attributes.ts";
+import type { EnvironmentService } from "../environment-service.ts";
+import { log, writeTextFile } from "../files.ts";
 import { environmentsHtml } from "../webviews/environments-html.ts";
+import type { EnvironmentsView } from "../webviews/environments-html.ts";
+import { loadSystemAttributes } from "./fetch-system-attributes.ts";
 
 interface Message {
-  type: "saveAuthor" | "saveEnvironment" | "deleteEnvironment" | "addCustomer" | "deleteCustomer" | "createFolder" | EnvironmentAction;
+  type:
+    | "saveAuthor"
+    | "addCustomer"
+    | "deleteCustomer"
+    | "selectEnvironment"
+    | "startAdd"
+    | "tickProcesses"
+    | "editConnection"
+    | "editProcesses"
+    | "cancelEdit"
+    | "saveEnvironment"
+    | "refreshProcesses"
+    | "applyProcesses"
+    | "addProcess"
+    | "saveProcesses"
+    | "deleteEnvironment"
+    | "createFolder"
+    | EnvironmentAction;
   customer?: string;
+  /** The environment the message is about; for saveAuthor and addCustomer, the text entered. */
   name?: string;
   environment?: Partial<Environment>;
   password?: string;
+  /** Ticked commerce process variable names. */
+  selected?: unknown;
+  /** The commerce process rows as they are on the page. */
+  processes?: unknown;
+}
+
+const SELECTED_STATE_KEY = "argano.bml.selectedEnvironment";
+const NO_EDITS: Omit<EnvironmentsView, "selected"> = { addingTo: null, editingConnection: false, draft: null, ticked: undefined, notice: undefined };
+
+/** The connection settings in a fixed order, to tell whether a save changes them. */
+function connectionOf(env: Environment): string {
+  return JSON.stringify([env.type, environmentPlatform(env), env.url, env.username, env.oauthTokenUrl ?? "", env.oauthClientId ?? "", env.oauthScope ?? ""]);
+}
+
+/** The process names the page posted (untrusted input). */
+function processNames(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((name): name is string => typeof name === "string") : [];
 }
 
 function upsertEnvironment(customers: Customer[], customer: string, env: Environment): void {
@@ -52,142 +93,366 @@ async function createFolder(customer: string, env: Environment, output: vscode.O
   }
 }
 
+function withCancel<T>(title: string, run: (signal: AbortSignal) => Promise<T>): Thenable<T> {
+  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (_progress, token) => {
+    const controller = new AbortController();
+    token.onCancellationRequested(() => controller.abort());
+    return run(controller.signal);
+  });
+}
+
 class EnvironmentsPanel {
   private readonly panel: vscode.WebviewPanel;
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
   private readonly state: vscode.Memento;
+  private view: EnvironmentsView;
+  /** True while a save or a process request runs, so a second click cannot start another. */
+  private busy = false;
+  /** Why the process list of an environment could not be loaded, by environment key; kept until it loads. */
+  private readonly listErrors = new Map<string, string>();
 
   constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel, state: vscode.Memento) {
     this.panel = panel;
     this.service = service;
     this.output = output;
     this.state = state;
+    this.view = { ...NO_EDITS, selected: state.get<EnvironmentsView["selected"]>(SELECTED_STATE_KEY) ?? null };
+  }
+
+  private stepRuns(): StepRunMap {
+    return parseStepRunMap(this.state.get(STEP_RUN_STATE_KEY));
+  }
+
+  private setupRecords(): SetupRecordMap {
+    return parseSetupRecords(this.state.get(SETUP_RECORD_STATE_KEY));
+  }
+
+  private async updateRecord(customer: string, environment: string, change: Partial<SetupRecord>): Promise<void> {
+    const records = this.setupRecords();
+    const key = environmentKey(customer, environment);
+    await this.state.update(SETUP_RECORD_STATE_KEY, { ...records, [key]: { ...records[key], ...change } });
+  }
+
+  /** Records a save. When it changed something, the steps start again from the first. */
+  private async recordSave(customer: string, environment: string, changed: boolean): Promise<void> {
+    if (changed) await this.state.update(STEP_RUN_STATE_KEY, withoutStepRuns(this.stepRuns(), customer, environment));
+    await this.updateRecord(customer, environment, { updatedAt: Date.now(), ...(changed ? { resetAt: Date.now() } : {}) });
   }
 
   private async markStepSucceeded(customer: string, environment: string, step: SetupStepAction, started: number): Promise<void> {
-    const key = stepRunKey(customer, environment, step);
-    const next = recordStepRun(parseStepRunMap(this.state.get(STEP_RUN_STATE_KEY)), key, { endedAt: Date.now(), durationMs: Math.max(0, Date.now() - started) });
-    await this.state.update(STEP_RUN_STATE_KEY, next);
+    const run = { endedAt: Date.now(), durationMs: Math.max(0, Date.now() - started) };
+    await this.state.update(STEP_RUN_STATE_KEY, recordStepRun(this.stepRuns(), stepRunKey(customer, environment, step), run));
   }
 
-  private async computeProgress(customers: readonly Customer[]): Promise<Map<string, EnvironmentSetupProgress>> {
-    const progress = new Map<string, EnvironmentSetupProgress>();
+  /** Removes the password and everything remembered about an environment. */
+  private async forget(customer: string, environment: string): Promise<void> {
+    await this.service.deletePassword(customer, environment);
+    await this.state.update(STEP_RUN_STATE_KEY, withoutStepRuns(this.stepRuns(), customer, environment));
+    const key = environmentKey(customer, environment);
+    this.listErrors.delete(key);
+    await this.state.update(SETUP_RECORD_STATE_KEY, Object.fromEntries(Object.entries(this.setupRecords()).filter(([k]) => k !== key)));
+  }
+
+  private async select(customer: string, environment: string): Promise<void> {
+    this.view = { ...NO_EDITS, selected: { customer, environment } };
+    await this.state.update(SELECTED_STATE_KEY, this.view.selected);
+  }
+
+  private async setupProgress(customer: string, env: Environment): Promise<EnvironmentSetupProgress> {
     const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    for (const c of customers) {
-      for (const e of c.environments) {
-        const key = environmentKey(c.name, e.name);
-        if (!workspace) {
-          progress.set(key, { hasDownload: false, hasSystemAttributes: false, hasAttributes: false });
-          continue;
-        }
-        const root = join(workspace, environmentFolderName(c.name), environmentFolderName(e.name));
-        const hasDownload = existsSync(join(root, ENV_MARKER));
-        const hasAttributes = commerceProcessesOf(e).some((p) =>
-          existsSync(join(root, "metadata", environmentFolderName(p.processVarName), "attributes.json")),
-        );
-        const hasSystemAttributes = (await loadSystemAttributes(root)) !== null;
-        progress.set(key, { hasDownload, hasSystemAttributes, hasAttributes });
-      }
-    }
-    return progress;
+    if (workspace === undefined) return { hasDownload: false, hasSystemAttributes: false, hasAttributes: false, hasDataTables: false, hasCommonVariables: false };
+    const root = join(workspace, environmentFolderName(customer), environmentFolderName(env.name));
+    const someProcessHas = (file: string): boolean =>
+      commerceProcessesOf(env).some((p) => existsSync(join(root, "metadata", environmentFolderName(p.processVarName), file)));
+    return {
+      // "Create workspace folder" writes only the marker, so the marker alone does not mean the code was downloaded.
+      hasDownload: existsSync(join(root, ENV_MARKER)) && ["developerTools", "commerceAndDocuments"].some((folder) => existsSync(join(root, folder))),
+      hasSystemAttributes: (await loadSystemAttributes(root)) !== null,
+      hasAttributes: someProcessHas("attributes.json"),
+      hasDataTables: existsSync(join(root, "metadata", "dataTables.json")),
+      hasCommonVariables: someProcessHas("common-variables.md"),
+    };
+  }
+
+  /**
+   * The saved rows. An environment downloaded before 0.1.91 without `commerceProcesses` in its settings uses the default process.
+   * One that was saved on this page since then has none until the user saves them, even when its folder exists.
+   */
+  private async savedProcesses(customer: string, env: Environment): Promise<CommerceProcessConfig[]> {
+    if (env.commerceProcesses !== undefined) return env.commerceProcesses;
+    if (this.resetAt(customer, env) !== undefined) return [];
+    return (await this.setupProgress(customer, env)).hasDownload ? commerceProcessesOf(env) : [];
+  }
+
+  private resetAt(customer: string, env: Environment): number | undefined {
+    return this.setupRecords()[environmentKey(customer, env.name)]?.resetAt;
+  }
+
+  /** The selected environment, or the first one when the remembered one is gone. */
+  private current(customers: readonly Customer[]): { customer: string; env: Environment } | null {
+    const all = customers.flatMap((c) => c.environments.map((env) => ({ customer: c.name, env })));
+    const { selected } = this.view;
+    return all.find((e) => e.customer === selected?.customer && e.env.name === selected.environment) ?? all[0] ?? null;
   }
 
   async render(): Promise<void> {
     const customers = this.service.customers();
-    const authorName = vscode.workspace.getConfiguration("argano.bml").get<string>("authorName", "");
+    const current = this.current(customers);
+    const selected = current === null ? null : { customer: current.customer, environment: current.env.name };
+    const isSame = selected?.customer === this.view.selected?.customer && selected?.environment === this.view.selected?.environment;
+    this.view = isSame ? { ...this.view, selected } : { ...NO_EDITS, addingTo: this.view.addingTo, selected };
+    const stepRuns = this.stepRuns();
+    const setupRecords = this.setupRecords();
+    const passwordsSet = await this.service.passwordKeys();
+    let savedProcesses: CommerceProcessConfig[] = [];
+    let visibleSteps: SetupStepAction[] = [];
+    if (current !== null) {
+      const progress = await this.setupProgress(current.customer, current.env);
+      savedProcesses = await this.savedProcesses(current.customer, current.env);
+      visibleSteps = visibleSetupSteps(current.customer, current.env.name, progress, stepRuns, setupRecords[environmentKey(current.customer, current.env.name)]);
+    }
     this.panel.webview.html = environmentsHtml({
       customers,
-      passwordsSet: await this.service.passwordKeys(),
-      envProgress: await this.computeProgress(customers),
-      stepRuns: parseStepRunMap(this.state.get(STEP_RUN_STATE_KEY)),
-      authorName,
+      passwordsSet,
+      view: this.view,
+      savedProcesses,
+      visibleSteps,
+      listError: current === null ? undefined : this.listErrors.get(environmentKey(current.customer, current.env.name)),
+      busy: this.busy,
+      stepRuns,
+      setupRecords,
+      authorName: vscode.workspace.getConfiguration("argano.bml").get<string>("authorName", ""),
       nonce: randomBytes(16).toString("hex"),
       cspSource: this.panel.webview.cspSource,
     });
   }
 
+  private isEditing(): boolean {
+    return this.view.addingTo !== null || this.view.editingConnection || this.view.draft !== null;
+  }
+
+  /** Blocks the page while a request runs, so nothing the user clicks or types then can be lost. */
+  private async setBusy(busy: boolean): Promise<void> {
+    this.busy = busy;
+    await this.panel.webview.postMessage({ type: "busy", busy });
+  }
+
   async handle(message: Message): Promise<void> {
+    if (message.type === "tickProcesses") {
+      // Kept so that a step that finishes and draws the page again does not undo ticks that are not applied yet.
+      this.view = { ...this.view, ticked: processNames(message.selected) };
+      return;
+    }
+    const isStep = message.type in ENVIRONMENT_ACTION_COMMANDS;
+    if (this.busy) return;
+    if (!isStep) await this.setBusy(true);
+    let redraw = true;
     try {
-      await this.apply(message);
+      redraw = await this.apply(message);
     } catch (error) {
       log(this.output, `Environment action ${message.type} failed`, error);
       void vscode.window.showErrorMessage(`Action failed: ${error instanceof Error ? error.message : String(error)}`);
+      redraw = !this.isEditing();
+    } finally {
+      if (!isStep) await this.setBusy(false);
     }
-    await this.render();
+    if (redraw) await this.render();
   }
 
-  private async apply(message: Message): Promise<void> {
+  /** Runs one message. False keeps the page as it is: drawing it again would lose what the user is typing. */
+  private async apply(message: Message): Promise<boolean> {
     const customers = this.service.customers();
     const customer = customers.find((c) => c.name === message.customer);
+    const env = customer?.environments.find((e) => e.name === message.name);
     switch (message.type) {
       case "saveAuthor": {
         const next = (message.name ?? "").trim();
         await vscode.workspace.getConfiguration("argano.bml").update("authorName", next, vscode.ConfigurationTarget.Global);
         void vscode.window.showInformationMessage(next !== "" ? `Author name saved: ${next}` : "Author name cleared.");
-        return;
+        return !this.isEditing();
       }
       case "addCustomer":
-        return this.addCustomer(customers, message.name ?? "");
+        return this.addCustomer(customers, (message.name ?? "").trim());
       case "deleteCustomer":
-        if (customer !== undefined && (await confirmDelete(`customer ${customer.name} and all its environments`, customer.environments.some((e) => e.type === "prod")))) {
-          for (const e of customer.environments) await this.service.deletePassword(customer.name, e.name);
-          await this.service.saveCustomers(customers.filter((c) => c !== customer));
-        }
-        return;
+        if (customer === undefined || !(await confirmDelete(`customer ${customer.name} and all its environments`, customer.environments.some((e) => e.type === "prod")))) return false;
+        for (const e of customer.environments) await this.forget(customer.name, e.name);
+        await this.service.saveCustomers(customers.filter((c) => c !== customer));
+        this.view = { ...NO_EDITS, selected: this.view.selected };
+        return true;
+      case "startAdd":
+        this.view = { ...NO_EDITS, selected: this.view.selected, ticked: this.view.ticked, addingTo: this.view.selected?.customer ?? customers[0]?.name ?? null };
+        return true;
+      case "cancelEdit":
+        // Cancelling the rows also drops the ticks they came from; other edits leave the ticks alone.
+        this.view = { ...NO_EDITS, selected: this.view.selected, ticked: this.view.draft === null ? this.view.ticked : undefined };
+        return true;
       case "saveEnvironment":
-        return this.saveEnvironment(customers, message);
-      case "deleteEnvironment":
-        return this.deleteEnvironment(customers, customer, message.environment?.name);
-      case "createFolder": {
-        const env = customer?.environments.find((e) => e.name === message.environment?.name);
-        if (customer !== undefined && env !== undefined) await createFolder(customer.name, env, this.output);
-        return;
-      }
-      case "downloadEnvironment":
-      case "fetchSystemAttributes":
-      case "fetchAttributes":
-      case "fetchAttributeDetails":
-      case "fetchDataTables":
-      case "analyzeCode": {
-        const env = customer?.environments.find((e) => e.name === message.environment?.name);
-        if (customer !== undefined && env !== undefined) {
-          const started = Date.now();
-          const ok = await vscode.commands.executeCommand<boolean>(ENVIRONMENT_ACTION_COMMANDS[message.type], { customer: customer.name, environment: env });
-          if (ok === true) await this.markStepSucceeded(customer.name, env.name, message.type, started);
+        return this.saveConnection(customers, message);
+    }
+    if (customer === undefined || env === undefined) return true;
+    switch (message.type) {
+      case "selectEnvironment":
+        await this.select(customer.name, env.name);
+        return true;
+      case "editConnection":
+        this.view = { ...NO_EDITS, selected: this.view.selected, ticked: this.view.ticked, editingConnection: true };
+        return true;
+      case "editProcesses":
+        this.view = { ...this.view, draft: await this.savedProcesses(customer.name, env) };
+        return true;
+      case "refreshProcesses": {
+        if (this.view.draft !== null) {
+          const checked = validateProcessRows(message.processes);
+          if ("error" in checked) {
+            void vscode.window.showErrorMessage(checked.error);
+            return false;
+          }
+          this.view = { ...this.view, draft: checked.processes };
         }
+        await this.loadProcessList(customer.name, env);
+        return true;
       }
+      case "applyProcesses":
+      case "addProcess":
+        return this.applyProcesses(customer.name, env, message);
+      case "saveProcesses":
+        return this.saveProcesses(customers, customer.name, env, message.processes);
+      case "deleteEnvironment":
+        if (!(await confirmDelete(`${customer.name} / ${env.name}`, env.type === "prod"))) return false;
+        await this.forget(customer.name, env.name);
+        customer.environments = customer.environments.filter((e) => e !== env);
+        await this.service.saveCustomers(customers);
+        return true;
+      case "createFolder":
+        await createFolder(customer.name, env, this.output);
+        return !this.isEditing();
+      default:
+        await this.runStep(customer.name, env, message.type as EnvironmentAction);
+        return !this.isEditing();
     }
   }
 
-  private async addCustomer(customers: Customer[], name: string): Promise<void> {
+  private async runStep(customer: string, env: Environment, step: EnvironmentAction): Promise<void> {
+    const started = Date.now();
+    const resetAt = this.resetAt(customer, env);
+    const ok = await vscode.commands.executeCommand<boolean>(ENVIRONMENT_ACTION_COMMANDS[step], { customer, environment: env });
+    // Settings changed while the step ran have reset the steps, so this run no longer counts.
+    if (ok === true && this.resetAt(customer, env) === resetAt) await this.markStepSucceeded(customer, env.name, step, started);
+  }
+
+  private async addCustomer(customers: Customer[], name: string): Promise<boolean> {
     if (name === "" || customers.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
       void vscode.window.showErrorMessage("Enter a customer name that does not exist yet.");
-      return;
+      return false;
     }
     await this.service.saveCustomers([...customers, { name, environments: [] }]);
+    this.view = { ...NO_EDITS, selected: this.view.selected, addingTo: name };
+    return true;
   }
 
-  private async saveEnvironment(customers: Customer[], message: Message): Promise<void> {
+  private async saveConnection(customers: Customer[], message: Message): Promise<boolean> {
     const problems = validateEnvironment(message.environment ?? {});
-    if (problems.length > 0 || message.customer === undefined) {
+    const customer = customers.find((c) => c.name === message.customer);
+    if (problems.length > 0 || customer === undefined) {
       void vscode.window.showErrorMessage(problems.join(" ") || "Customer missing.");
-      return;
+      return false;
     }
-    const started = Date.now();
-    const env = message.environment as Environment;
-    upsertEnvironment(customers, message.customer, env);
+    const entered = message.environment as Environment;
+    const existing = customer.environments.find((e) => e.name.toLowerCase() === entered.name.toLowerCase());
+    if (this.view.addingTo !== null && existing !== undefined) {
+      void vscode.window.showErrorMessage(`${customer.name} already has an environment named ${existing.name}.`);
+      return false;
+    }
+    // Also writes down the default process of an environment downloaded before 0.1.91, which this save would otherwise hide.
+    const kept = existing === undefined ? [] : await this.savedProcesses(customer.name, existing);
+    const env: Environment = { ...entered, ...(kept.length === 0 ? {} : { commerceProcesses: kept }) };
+    const password = message.password ?? "";
+    const changed = existing === undefined || password !== "" || connectionOf(existing) !== connectionOf(env);
+    upsertEnvironment(customers, customer.name, env);
     await this.service.saveCustomers(customers);
-    if (message.password !== undefined && message.password !== "") await this.service.setPassword(message.customer, env.name, message.password);
-    await this.markStepSucceeded(message.customer, env.name, "saveEnvironment", started);
+    if (password !== "") await this.service.setPassword(customer.name, env.name, password);
+    await this.recordSave(customer.name, env.name, changed);
+    // The list belongs to the old connection, so it must not be offered if loading the new one fails.
+    if (changed) await this.updateRecord(customer.name, env.name, { processes: undefined });
+    await this.select(customer.name, env.name);
+    await this.loadProcessList(customer.name, env);
+    return true;
   }
 
-  private async deleteEnvironment(customers: Customer[], customer: Customer | undefined, name: string | undefined): Promise<void> {
-    const env = customer?.environments.find((e) => e.name === name);
-    if (customer === undefined || env === undefined || !(await confirmDelete(`${customer.name} / ${env.name}`, env.type === "prod"))) return;
-    await this.service.deletePassword(customer.name, env.name);
-    customer.environments = customer.environments.filter((e) => e !== env);
+  /** Loads the site's commerce processes for the dropdown. A failure is shown on the page; everything saved stays saved. */
+  private async loadProcessList(customer: string, env: Environment): Promise<void> {
+    const password = await this.service.getPassword(customer, env.name);
+    if (password === undefined) return;
+    try {
+      const processes = await withCancel(`Loading commerce processes from ${customer} / ${env.name}...`, (signal) => fetchCommerceProcesses(env, password, signal));
+      await this.updateRecord(customer, env.name, { processes });
+      this.listErrors.delete(environmentKey(customer, env.name));
+    } catch (error) {
+      log(this.output, `Loading commerce processes from ${customer} / ${env.name} failed`, error);
+      this.listErrors.set(environmentKey(customer, env.name), error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /** Apply: one editable row per ticked process. New rows get their document names from CPQ. Nothing is saved yet. */
+  private async applyProcesses(customer: string, env: Environment, message: Message): Promise<boolean> {
+    const hasRows = Array.isArray(message.processes) && message.processes.length > 0;
+    const current = hasRows ? validateProcessRows(message.processes) : { processes: [] };
+    if ("error" in current) {
+      void vscode.window.showErrorMessage(current.error);
+      return false;
+    }
+    const rows = current.processes;
+    const ticked = processNames(message.selected);
+    const selected = message.type === "addProcess" ? [...rows.map((row) => row.processVarName), ...ticked] : ticked;
+    const valid = validateProcessRows(applyProcessSelection([], selected, [], new Map()));
+    if ("error" in valid) {
+      void vscode.window.showErrorMessage(valid.error);
+      return false;
+    }
+    const added = selected.filter((name) => !rows.some((row) => row.processVarName === name));
+    const documents = await this.loadDocuments(customer, env, added);
+    const unread = added.filter((name) => documents.get(name)?.main === undefined || documents.get(name)?.sub === undefined);
+    const options = this.setupRecords()[environmentKey(customer, env.name)]?.processes ?? [];
+    this.view = {
+      ...this.view,
+      ticked: message.type === "addProcess" && this.view.ticked !== undefined ? [...this.view.ticked, ...ticked] : undefined,
+      draft: applyProcessSelection(rows, selected, options, documents),
+      notice: unread.length === 0 ? undefined : `CPQ did not return the document names of ${unread.join(", ")}. Check them before you save.`,
+    };
+    return true;
+  }
+
+  /** The document names of each process; a process that could not be read is left out. */
+  private async loadDocuments(customer: string, env: Environment, processes: readonly string[]): Promise<Map<string, ProcessDocuments>> {
+    const documents = new Map<string, ProcessDocuments>();
+    const password = await this.service.getPassword(customer, env.name);
+    if (password === undefined || processes.length === 0) return documents;
+    await withCancel(`Reading the documents of ${processes.join(", ")}...`, async (signal) => {
+      for (const name of processes) {
+        try {
+          documents.set(name, await fetchProcessDocuments(env, password, name, signal));
+        } catch (error) {
+          log(this.output, `Reading the documents of ${name} failed`, error);
+        }
+      }
+    });
+    return documents;
+  }
+
+  private async saveProcesses(customers: Customer[], customer: string, env: Environment, raw: unknown): Promise<boolean> {
+    const checked = validateProcessRows(raw);
+    if ("error" in checked) {
+      void vscode.window.showErrorMessage(checked.error);
+      return false;
+    }
+    const before = validateProcessRows(await this.savedProcesses(customer, env));
+    const changed = JSON.stringify(before) !== JSON.stringify(checked);
+    upsertEnvironment(customers, customer, { ...env, commerceProcesses: checked.processes });
     await this.service.saveCustomers(customers);
+    await this.recordSave(customer, env.name, changed);
+    this.view = { ...NO_EDITS, selected: this.view.selected };
+    return true;
   }
 }
 

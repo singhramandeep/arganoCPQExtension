@@ -11,6 +11,7 @@ import {
   typeGroups,
   usageTypeGroups,
 } from "../shared/attributes-explorer.ts";
+import { setupStepTitle } from "../shared/environment-setup.ts";
 import type { AttributeMetadataStatus, AttributeSortMode } from "../shared/attributes-explorer.ts";
 import { environmentSystemAttributes } from "../shared/attribute-lists.ts";
 import type { ParsedAttribute, ParsedMenuItem, ProcessAttributesFile } from "../shared/attributes.ts";
@@ -72,7 +73,7 @@ interface BmlTreeNode {
   dataTableSeverity?: DataTableTreeSeverity;
   processVarName?: string;
   attributes?: ParsedAttribute[];
-  /** System node: Step 3 has not run, so it lists only the `_system_*` names of attributes.json. */
+  /** System node: the system attributes are not fetched, so it lists only the `_system_*` names of attributes.json. */
   incomplete?: true;
   menuItems?: ParsedMenuItem[];
 }
@@ -206,7 +207,7 @@ function systemAttributesNode(system: readonly SystemAttribute[] | null, files: 
   const { customerName, environmentName, envPath } = element;
   const attributes = environmentSystemAttributes(system, files);
   if (system === null && attributes.length === 0) {
-    return { kind: "notFetchedSystemAttributes", label: "System", description: "Not fetched: fetch system attributes (Step 3)", customerName, environmentName, envPath };
+    return { kind: "notFetchedSystemAttributes", label: "System", description: `Not fetched. ${setupStepTitle("fetchSystemAttributes")}`, customerName, environmentName, envPath };
   }
   if (system === null) {
     return { kind: "attributeSystem", label: "System", description: `${attributes.length}, incomplete`, attributes, incomplete: true, customerName, environmentName, envPath };
@@ -435,7 +436,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     }
     if ((element.kind === "attributeUsageType" || element.kind === "attributeSystem") && element.attributes !== undefined) {
       const { customerName, environmentName, envPath } = element;
-      const fetchNode: BmlTreeNode[] = element.incomplete ? [{ kind: "notFetchedSystemAttributes", label: "Fetch system attributes", description: "Step 3", customerName, environmentName, envPath }] : [];
+      const fetchNode: BmlTreeNode[] = element.incomplete ? [{ kind: "notFetchedSystemAttributes", label: setupStepTitle("fetchSystemAttributes"), customerName, environmentName, envPath }] : [];
       const groups = typeGroups(element.attributes, this.attributesSortMode).map((g) => ({
         kind: "attributeType" as const,
         label: g.type,

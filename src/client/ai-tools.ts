@@ -5,6 +5,7 @@
 import * as vscode from "vscode";
 import { dirname, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
+import { setupStepTitle } from "../shared/environment-setup.ts";
 import { parseProcessAttributesJson } from "../shared/attributes.ts";
 import { parseDataTablesJson } from "../shared/data-tables.ts";
 import { parseSystemAttributesJson } from "../shared/system-attributes.ts";
@@ -87,7 +88,7 @@ async function attributeTool(input: ToolInput): Promise<string> {
     note:
       matches.length === 0
         ? "No attribute matches. Never invent a name: ask the user for the exact variable name."
-        : `${system === null ? "The system attributes are not fetched, so metaList is null where the list is not known: ask the user to run Step 3: Fetch system attributes in BML: Manage Customer Environments. " : ""}Use variableName exactly in BML and list it in the -meta.json list named by metaList. Use returnStringName, when present, only inside a return string. Line attributes are read on line documents (for example inside for line in transactionLine). Check type before atoi/atof.`,
+        : `${system === null ? `The system attributes are not fetched, so metaList is null where the list is not known: ask the user to run ${setupStepTitle("fetchSystemAttributes")} in BML: Manage Customer Environments. ` : ""}Use variableName exactly in BML and list it in the -meta.json list named by metaList. Use returnStringName, when present, only inside a return string. Line attributes are read on line documents (for example inside for line in transactionLine). Check type before atoi/atof.`,
   });
 }
 

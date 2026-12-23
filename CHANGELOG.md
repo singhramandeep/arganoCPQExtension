@@ -3,6 +3,13 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+## 0.1.91 (2026-12-24)
+
+- **Commerce processes are loaded from CPQ**: in **BML: Manage Customer Environments**, saving a connection loads the site's commerce processes (`GET /migrationResources`, category `COMMERCE`) into a multi-select list with `oraclecpqo` ticked. **Apply** adds one row per ticked process, with the main document and sub-document names read from CPQ; you can change them before you save. At least one process must stay ticked. If the list cannot be loaded, you can still type a process by hand.
+- **One environment at a time**: a dropdown lists the environments with the time each was last updated, and only the selected one is shown. **+ Add environment** starts a new one.
+- **Setup steps appear in order**: Save is no longer a step, so the steps are now **Step 1: Download code** to **Step 6: Analyze code**, and **Fetch system attributes is Step 2**. They sit in their own section, show only when a password is stored and the processes are saved, and each appears when the one before it has finished.
+- **Saved settings are read-only** until you select **Edit**. Saving a change starts the steps again from Step 1; downloaded files are kept.
+
 ## 0.1.90 (2026-12-24)
 
 - **New mandatory Step 3: Fetch system attributes**: **BML: Manage Customer Environments** now fetches the environment's system attributes (`/commerceProcessSetups/systemAttributes`) before the commerce attributes and saves them as `metadata/system-attributes.json` and `metadata/system-attributes.md` (usage counts and an editable **User Description**). The old Steps 3-6 are now Steps 4-7. **Ctrl+T** also finds these attributes. **Environments that are already set up must run Step 3 once**: fetching attributes, attribute details and Analyze Code wait for it.

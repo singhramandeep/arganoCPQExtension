@@ -66,6 +66,13 @@ A client of Argano. Has one or more **Environments**.
 **Environment**:
 A CPQ site of a **Customer**, with a name (for example DEV or TEST1), a type (`non-prod` or `prod`), a platform (**Standalone CPQ** or **Fusion CPQ**), a URL and credentials (username/password for Standalone, or OAuth 2.0 client credentials for Fusion). Secrets are stored in OS secure storage, never in settings.
 
+**Commerce process**:
+A quoting flow defined on a CPQ site, such as `oraclecpqo`, with one main document (the transaction) and a sub-document (the transaction line). An **Environment** uses one or more, and one of them is its default.
+_Avoid_: commerce, process definition
+
+**Setup step**:
+One of the numbered actions that bring an **Environment**'s code and metadata into the workspace. They run in order the first time, and again from the first after the environment's settings change. Saving the settings is not a step.
+
 **Standalone CPQ**:
 A standalone Oracle CPQ site (the default platform). Uses Basic auth and `/rest/v19/...` endpoints.
 

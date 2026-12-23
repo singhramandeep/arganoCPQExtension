@@ -1,5 +1,7 @@
 // Explicit, opt-in CPQ REST client. This is the only module in `src/` allowed to make network calls.
 
+import { commerceProcessesFromMigrationResources, parseProcessDocuments } from "../shared/commerce-process-options.ts";
+import type { CommerceProcessOption, ProcessDocuments } from "../shared/commerce-process-options.ts";
 import { cpqRestBase, environmentPlatform, isSecureCpqUrl, sameOriginUrl } from "../shared/environments.ts";
 import type { CpqPlatform } from "../shared/environments.ts";
 import { formatDurationMs } from "../shared/step-run.ts";
@@ -299,6 +301,27 @@ export async function fetchCommerceAttributes(
     const url = commerceAttributesUrl(env.url, processVarName, docVarName, offset, limit, env.platform);
     return (await getJsonAuthed(env, password, url, signal)) as PaginatedResponse;
   });
+}
+
+export function migrationResourcesUrl(baseUrl: string, platform?: CpqPlatform): string {
+  return `${cpqRestBase({ url: baseUrl, platform })}/migrationResources`;
+}
+
+/** The site's commerce processes: the COMMERCE category of every migration resource. Oracle documents no filter and no paging. */
+export async function fetchCommerceProcesses(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<CommerceProcessOption[]> {
+  const url = migrationResourcesUrl(env.url, env.platform);
+  const processes = commerceProcessesFromMigrationResources(await getJsonAuthed(env, password, url, signal));
+  if (processes === null) throw new Error(`Unexpected response from ${url}: expected a list of migration resources.`);
+  if (processes.length === 0) throw new Error("The CPQ server returned no commerce processes.");
+  return processes;
+}
+
+export function commerceDocumentsUrl(baseUrl: string, processVarName: string, platform?: CpqPlatform): string {
+  return `${cpqRestBase({ url: baseUrl, platform })}/commerceProcesses/${encodeURIComponent(processVarName)}/documents`;
+}
+
+export async function fetchProcessDocuments(env: CpqEnvRef, password: string, processVarName: string, signal?: AbortSignal): Promise<ProcessDocuments> {
+  return parseProcessDocuments(await getJsonAuthed(env, password, commerceDocumentsUrl(env.url, processVarName, env.platform), signal));
 }
 
 export function systemAttributesUrl(baseUrl: string, platform?: CpqPlatform): string {

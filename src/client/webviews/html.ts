@@ -10,6 +10,8 @@ export interface PageInput {
   script: string;
   nonce: string;
   cspSource: string;
+  /** Draws the page blocked: it takes no clicks or typing. */
+  inert?: boolean;
 }
 
 const STYLE = `
@@ -18,7 +20,12 @@ h1 { font-size: 1.4em; } h2 { font-size: 1.1em; margin-top: 1.6em; }
 label { display: block; margin: 8px 0 2px; font-weight: 600; }
 input, select, textarea { width: 100%; box-sizing: border-box; padding: 4px 6px; color: var(--vscode-input-foreground);
   background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
-input[readonly] { opacity: 0.7; }
+input[readonly], input:disabled, select:disabled { opacity: 0.7; }
+input[type="checkbox"], input[type="radio"] { width: auto; }
+button:disabled { opacity: 0.5; cursor: default; }
+.multi { border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); background: var(--vscode-input-background); padding: 4px 6px; max-height: 240px; overflow-y: auto; }
+.choice { font-weight: normal; }
+body[inert] { opacity: 0.6; }
 textarea { min-height: 70px; font-family: var(--vscode-editor-font-family); }
 button { margin: 8px 6px 0 0; padding: 4px 12px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: none; cursor: pointer; }
 button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
@@ -42,6 +49,6 @@ export function page(input: PageInput): string {
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${escapeHtml(input.title)}</title><style>${STYLE}</style></head>
-<body>${input.body}
+<body${input.inert === true ? " inert" : ""}>${input.body}
 <script nonce="${input.nonce}">${input.script}</script></body></html>`;
 }

@@ -41,6 +41,8 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Attribute lists (0.1.90): `src/shared/attribute-lists.ts` alone decides the `-meta.json` list and the BML name of an attribute. System means "in `metadata/system-attributes.json`" or `_system_*`, never `usageType` (ADR 0010). Header names that start with `_` get the main document prefix. Return strings keep the `attributes.json` spelling. Keep `bml.instructions.md` and `03-meta-json.md` in agreement (a test checks).
 
+- Manage Customer Environments (0.1.91): the panel (`src/client/commands/environments.ts`) owns the page state and draws the page again after a message; the page script posts messages and handles small display changes only. Step order, numbers and which step comes next are decided only in `src/shared/environment-setup.ts` (the page hides the whole section until a password and the processes are saved): use `setupStepTitle()` in code, never a typed "Step N". Rows and process lists from the page are checked in `src/shared/commerce-process-options.ts`; the settings parser in `src/shared/environments.ts` only skips incomplete and repeated rows.
+
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 
 ## Agent skills

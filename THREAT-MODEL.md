@@ -39,13 +39,13 @@ VS Code / Cursor language extension for Oracle CPQ BML (`argano-oracle-cpq-bml`)
 ## Surfaces
 
 ### S1 CPQ REST API & ZIP Archive Handling
-- paths: `src/client/cpq-api.ts`, `src/shared/zip.ts`, `src/client/commands/download.ts`, `src/client/commands/fetch-attributes.ts`, `src/client/commands/fetch-data-tables.ts`
+- paths: `src/client/cpq-api.ts`, `src/shared/zip.ts`, `src/client/commands/download.ts`, `src/client/commands/fetch-attributes.ts`, `src/client/commands/fetch-data-tables.ts`, `src/client/commands/fetch-system-attributes.ts`, `src/client/commands/environments.ts`
 - reached by: P2, P4 (and P1 via `.bmlenv.json` or workspace-configured environment names/process names)
 - input: CPQ server HTTP responses (ZIP archives, JSON payloads), environment URLs, process/document/attribute/table variable names.
 - invariants:
   - I1 `cpq-api.ts` is the only module in `src/` that performs network `fetch` calls. Enforced: `src/client/cpq-api.ts` (comment & module boundary).
   - I2 ZIP extraction normalizes slashes, rejects NUL bytes, leading `/`, Windows drive prefixes, `..` path segments, overlapping/duplicate local offsets, and enforces entry-count, per-entry, and total decompressed byte caps. Enforced: `src/shared/zip.ts` `safeZipEntryPath`, `extractZip`.
-  - I3 Dynamic CPQ REST path segments (`processVarName`, `docVarName`, `attributeVarName`, `tableName`) are URL-encoded; paginated fetches enforce page/item caps and ZIP responses enforce byte caps. Enforced: `src/client/cpq-api.ts` `commerceAttributesUrl`, `commerceAttributeMenuItemsUrl`, `dataTableFieldsUrl`, `dataTableRowCountUrl`, `fetchAllPages`, `readBoundedBytes`.
+  - I3 Dynamic CPQ REST path segments (`processVarName`, `docVarName`, `attributeVarName`, `tableName`) are URL-encoded; paginated fetches enforce page/item caps and ZIP responses enforce byte caps. Enforced: `src/client/cpq-api.ts` `commerceAttributesUrl`, `commerceDocumentsUrl`, `commerceAttributeMenuItemsUrl`, `dataTableFieldsUrl`, `dataTableRowCountUrl`, `fetchAllPages`, `readBoundedBytes`.
   - I15 Environment commands re-resolve caller-supplied `preselected` arguments strictly against configured environments by customer and environment name, ignoring caller-supplied URLs or usernames. Enforced: `src/shared/environments.ts` `resolvePreselectedEnvironment`, `src/client/commands/download.ts` `resolveSelectedEnvironment`.
 - sinks: `fetch()` with Basic auth credentials, `vscode.workspace.fs.writeFile` for extracted ZIP entries, `writeTextFile` for fetched metadata JSON.
 

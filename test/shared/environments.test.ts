@@ -8,7 +8,6 @@ import {
   environmentFolderName,
   environmentKey,
   markerFor,
-  nextCommerceProcessDefault,
   parseCustomers,
   parseMarker,
   validateEnvironment,
@@ -94,8 +93,12 @@ test("commerce process configs preserve friendly labels and default flag", () =>
   assert.equal(defaultCommerceProcess(env).processVarName, "oraclecpqo_bmClone_1");
 });
 
+test("a commerce process listed twice in settings is read once", () => {
+  const row = { processVarName: "oraclecpqo", transactionVarName: "transaction", transactionLineVarName: "transactionLine" };
+  const { customers } = parseCustomers([{ name: "Acme", environments: [{ ...dev, commerceProcesses: [row, { ...row, transactionVarName: "quote" }] }] }]);
+  assert.deepEqual(customers[0].environments[0].commerceProcesses, [row]);
+});
+
 test("defaultCommerceProcess falls back to the first process when none is flagged default", () => {
   assert.equal(defaultCommerceProcess(dev).processVarName, "oraclecpqo");
-  assert.equal(nextCommerceProcessDefault(0).label, "Default");
-  assert.equal(nextCommerceProcessDefault(1).label, "New One");
 });

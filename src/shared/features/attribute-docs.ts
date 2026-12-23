@@ -1,5 +1,6 @@
 // Markdown for commerce attributes from attributes.json (hover and completion share it).
 
+import { setupStepTitle } from "../environment-setup.ts";
 import type { CommerceAttributeEntry } from "../workspace-index.ts";
 import { scriptLinks } from "./links.ts";
 import { codeBlock, escapeMarkdown, inlineCode } from "./markdown.ts";
@@ -27,7 +28,7 @@ function detailLines(entry: CommerceAttributeEntry): string | null {
 
 function declarationLine(entry: CommerceAttributeEntry, declaredInMeta: boolean, scriptPath: string | undefined): string {
   if (declaredInMeta) return `*Declared in \`${entry.scope}\`*`;
-  if (entry.unclassified) return "*Its `-meta.json` list is not known yet: run* **Step 3: Fetch system attributes** *in* **BML: Manage Customer Environments**.";
+  if (entry.unclassified) return `*Its \`-meta.json\` list is not known yet: run* **${setupStepTitle("fetchSystemAttributes")}** *in* **BML: Manage Customer Environments**.`;
   if (scriptPath === undefined) return "*Not yet declared in `-meta.json`*";
   const args = encodeURIComponent(JSON.stringify([scriptPath, entry.attribute.variableName, entry.scope]));
   return `*Not yet declared in \`-meta.json\`*: [Add to ${entry.scope}](command:argano.bml.addAttributeToMeta?${args})`;

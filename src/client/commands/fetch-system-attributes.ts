@@ -1,8 +1,9 @@
-// "BML: Fetch System Attributes" (Step 3) - saves the environment's system attributes as metadata/system-attributes.json and .md.
+// "BML: Fetch System Attributes" - saves the environment's system attributes as metadata/system-attributes.json and .md.
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { setupStepTitle } from "../../shared/environment-setup.ts";
 import { analyzeSystemAttributes, renderSystemAttributesMarkdown } from "../../shared/analyze-code.ts";
 import type { ScriptInput } from "../../shared/analyze-code.ts";
 import { parseProcessAttributesJson } from "../../shared/attributes.ts";
@@ -16,17 +17,17 @@ import { log, readTextFile, writeTextFile } from "../files.ts";
 import { collectScripts } from "../script-files.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 
-/** The fetched system attributes of an environment folder, or null when Step 3 has not been run. */
+/** The fetched system attributes of an environment folder, or null when they are not fetched. */
 export async function loadSystemAttributes(envRoot: string): Promise<SystemAttribute[] | null> {
   return parseSystemAttributesJson(await readTextFile(join(envRoot, "metadata", SYSTEM_ATTRIBUTES_JSON)));
 }
 
-/** Step 3 is mandatory: without it the later steps would sort attributes into the wrong lists. Offers to run it, and returns null when it is still missing. */
+/** The system attributes are mandatory: without them the later steps would sort attributes into the wrong lists. Offers to fetch them, and returns null when they are still missing. */
 export async function requireSystemAttributes(envRoot: string, label: string, selected: unknown): Promise<SystemAttribute[] | null> {
   const existing = await loadSystemAttributes(envRoot);
   if (existing !== null) return existing;
   const action = "Fetch system attributes";
-  const choice = await vscode.window.showWarningMessage(`Fetch the system attributes of ${label} first (Step 3).`, action);
+  const choice = await vscode.window.showWarningMessage(`Fetch the system attributes of ${label} first (${setupStepTitle("fetchSystemAttributes")}).`, action);
   if (choice !== action || (await vscode.commands.executeCommand<boolean>("argano.bml.fetchSystemAttributes", selected)) !== true) return null;
   return loadSystemAttributes(envRoot);
 }

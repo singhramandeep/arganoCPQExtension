@@ -1,5 +1,6 @@
 // Welcome (fresh install) and What's New (update) webview page.
 
+import { setupStepTitle } from "../../shared/environment-setup.ts";
 import type { ReleaseSection } from "../../shared/onboarding-release.ts";
 import { escapeHtml, page } from "./html.ts";
 
@@ -36,13 +37,14 @@ function installBody(repoUrl: string): string {
 <p><button type="button" data-action="manageEnvironments">Open Manage Customer Environments</button> <button type="button" class="secondary" data-action="openRepo">Open GitHub Repository</button></p>
 <h2>Quick Setup Order</h2>
 <ol>
-<li><strong>Step 1: Save</strong> — Add your customer and CPQ environment URL, username, password, and commerce process.</li>
-<li><strong>Step 2: Download code</strong> — Pull Util and Commerce libraries into your workspace and build the Library Directory.</li>
-<li><strong>Step 3: Fetch system attributes</strong> — Download the system attributes, so each attribute goes in the right <code>-meta.json</code> list. The next steps need it.</li>
-<li><strong>Step 4: Fetch attributes</strong> — Download commerce attributes for hover, completion, and metadata checks.</li>
-<li><strong>Step 5: Fetch attribute details</strong> — Download menu item values for Menu attributes.</li>
-<li><strong>Step 6: Fetch data tables</strong> — Cache data table schemas for <code>bmql()</code> validation and hover.</li>
-<li><strong>Step 7: Analyze code</strong> — Generate <code>common-variables.md</code>, update the usage counts in <code>system-attributes.md</code> and refresh <code>library-directory.md</code>.</li>
+<li><strong>Save the connection</strong> — Add your customer and the CPQ environment URL, username and password, then select <strong>Save</strong>.</li>
+<li><strong>Choose the commerce processes</strong> — Tick them in the list loaded from CPQ, select <strong>Apply</strong>, check the document names and select <strong>Save</strong>.</li>
+<li><strong>${setupStepTitle("downloadEnvironment")}</strong> — Pull Util and Commerce libraries into your workspace and build the Library Directory.</li>
+<li><strong>${setupStepTitle("fetchSystemAttributes")}</strong> — Download the system attributes, so each attribute goes in the right <code>-meta.json</code> list. The next steps need it.</li>
+<li><strong>${setupStepTitle("fetchAttributes")}</strong> — Download commerce attributes for hover, completion, and metadata checks.</li>
+<li><strong>${setupStepTitle("fetchAttributeDetails")}</strong> — Download menu item values for Menu attributes.</li>
+<li><strong>${setupStepTitle("fetchDataTables")}</strong> — Cache data table schemas for <code>bmql()</code> validation and hover.</li>
+<li><strong>${setupStepTitle("analyzeCode")}</strong> — Generate <code>common-variables.md</code>, update the usage counts in <code>system-attributes.md</code> and refresh <code>library-directory.md</code>.</li>
 </ol>
 <h2>Shortcuts</h2>
 <p><code>Ctrl+Alt+V</code> Validate &nbsp;|&nbsp; <code>Ctrl+Alt+S</code> Save to CPQ &nbsp;|&nbsp; <code>Ctrl+Alt+D</code> Deploy to CPQ &nbsp;|&nbsp; <code>Ctrl+Alt+R</code> Review script (use <code>Cmd</code> on macOS).</p>

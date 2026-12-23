@@ -2,6 +2,8 @@
 // `**/metadata/common-variables.md` and missed `metadata/<process>/common-variables.md`, then told the user to run
 // Analyze Code although the file existed. This returns the exact paths instead.
 
+import { setupStepTitle } from "./environment-setup.ts";
+
 export const METADATA_GLOB = "**/metadata/**/{common-variables.md,attributes.json,system-attributes.json,system-attributes.md,dataTables.json,library-directory.md}";
 
 export interface EnvironmentMetadata {
@@ -39,7 +41,7 @@ export function metadataReport(paths: readonly string[], forFile?: string): stri
       for (const [process, files] of Object.entries(env.processes)) {
         if (files.commonVariables === undefined) notes.push(`${env.environment}: no common-variables.md for process ${process}. Ask the user to run BML: Analyze Code.`);
       }
-      if (env.systemAttributesJson === undefined && Object.keys(env.processes).length > 0) notes.push(`${env.environment}: no system-attributes.json. Ask the user to run Step 3: Fetch system attributes in BML: Manage Customer Environments.`);
+      if (env.systemAttributesJson === undefined && Object.keys(env.processes).length > 0) notes.push(`${env.environment}: no system-attributes.json. Ask the user to run ${setupStepTitle("fetchSystemAttributes")} in BML: Manage Customer Environments.`);
     }
   }
   const scriptProcess = forFile === undefined ? undefined : processOfScript(forFile);

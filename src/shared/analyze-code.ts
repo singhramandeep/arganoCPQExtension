@@ -1,5 +1,6 @@
 // Analyzes downloaded BML scripts against fetched commerce attributes and renders common-variables.md.
 
+import { setupStepTitle } from "./environment-setup.ts";
 import { environmentSystemAttributes, splitAttributes } from "./attribute-lists.ts";
 import type { NamedAttribute } from "./attribute-lists.ts";
 import type { ProcessAttributesFile } from "./attributes.ts";
@@ -141,7 +142,7 @@ export function renderSystemAttributesMarkdown(rows: readonly VariableUsageRow[]
   return [
     "# System Attributes",
     "",
-    "Every system attribute of this environment, from **Step 3: Fetch system attributes** in **BML: Manage Customer Environments**.",
+    `Every system attribute of this environment, from **${setupStepTitle("fetchSystemAttributes")}** in **BML: Manage Customer Environments**.`,
     "Only these names (and `_system_*`) go in `systemAttributes` of a `-meta.json` file. **BML: Analyze Code** updates the **Used In** counts.",
     "Edit the **User Description** column freely: it is kept when this file is written again.",
     "",

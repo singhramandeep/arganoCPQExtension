@@ -1,8 +1,8 @@
-// Tests for install/update detection, CHANGELOG release-note extraction, and guided environment setup step gating.
+// Tests for install/update detection and CHANGELOG release-note extraction.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyLaunch, environmentStepState, extractChangelogSince } from "../../src/shared/onboarding-release.ts";
+import { classifyLaunch, extractChangelogSince } from "../../src/shared/onboarding-release.ts";
 
 const SAMPLE_CHANGELOG = `# Release Notes
 
@@ -41,34 +41,4 @@ test("extractChangelogSince falls back to the latest section when lastSeenVersio
   const sections = extractChangelogSince(SAMPLE_CHANGELOG, "0.0.1");
   assert.equal(sections.length, 3);
   assert.equal(sections[0].version, "0.1.41");
-});
-
-test("environmentStepState unlocks steps in order; the system attributes are mandatory", () => {
-  const none = { hasDownload: false, hasSystemAttributes: false, hasAttributes: false };
-  const fresh = environmentStepState(none);
-  assert.equal(fresh.saveEnvironment.enabled, true);
-  assert.equal(fresh.downloadEnvironment.enabled, true);
-  for (const step of ["fetchSystemAttributes", "fetchAttributes", "fetchAttributeDetails", "fetchDataTables", "analyzeCode"] as const) {
-    assert.equal(fresh[step].enabled, false, step);
-    assert.match(fresh[step].reason ?? "", /Step 2/, step);
-  }
-
-  const downloaded = environmentStepState({ ...none, hasDownload: true });
-  assert.equal(downloaded.fetchSystemAttributes.enabled, true);
-  assert.equal(downloaded.fetchDataTables.enabled, true);
-
-  // An environment set up before 0.1.90 has attributes but no system attributes.
-  const older = environmentStepState({ hasDownload: true, hasSystemAttributes: false, hasAttributes: true });
-  for (const step of ["fetchAttributes", "fetchAttributeDetails", "analyzeCode"] as const) {
-    assert.equal(older[step].enabled, false, step);
-    assert.match(older[step].reason ?? "", /Step 3: Fetch system attributes/, step);
-  }
-
-  const withSystem = environmentStepState({ hasDownload: true, hasSystemAttributes: true, hasAttributes: false });
-  assert.equal(withSystem.fetchAttributes.enabled, true);
-  assert.match(withSystem.analyzeCode.reason ?? "", /Step 4/);
-
-  const ready = environmentStepState({ hasDownload: true, hasSystemAttributes: true, hasAttributes: true });
-  assert.equal(ready.fetchAttributeDetails.enabled, true);
-  assert.equal(ready.analyzeCode.enabled, true);
 });

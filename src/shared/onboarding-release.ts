@@ -1,4 +1,4 @@
-// Pure helpers for install/update onboarding detection, CHANGELOG parsing, and guided environment setup step gating.
+// Pure helpers for install/update onboarding detection and CHANGELOG parsing.
 
 export type LaunchKind = "install" | "update" | "none";
 
@@ -6,26 +6,6 @@ export interface ReleaseSection {
   version: string;
   date: string;
   body: string;
-}
-
-export interface EnvironmentSetupProgress {
-  hasDownload: boolean;
-  hasSystemAttributes: boolean;
-  hasAttributes: boolean;
-}
-
-export type SetupStepAction =
-  | "saveEnvironment"
-  | "downloadEnvironment"
-  | "fetchSystemAttributes"
-  | "fetchAttributes"
-  | "fetchAttributeDetails"
-  | "fetchDataTables"
-  | "analyzeCode";
-
-export interface StepGate {
-  enabled: boolean;
-  reason?: string;
 }
 
 export function classifyLaunch(lastSeenVersion: string | undefined, currentVersion: string): LaunchKind {
@@ -55,21 +35,4 @@ export function extractChangelogSince(changelogMarkdown: string, lastSeenVersion
   }
   if (current) sections.push({ version: current.version, date: current.date, body: current.lines.join("\n").trim() });
   return sections;
-}
-
-export function environmentStepState(progress: EnvironmentSetupProgress): Record<SetupStepAction, StepGate> {
-  const needDownload: StepGate = { enabled: false, reason: "Complete Step 2: Download code first" };
-  const needAttributes: StepGate = { enabled: false, reason: "Complete Step 4: Fetch attributes first" };
-  const needSystem: StepGate = { enabled: false, reason: "Complete Step 3: Fetch system attributes first" };
-  const afterSystem = (gate: StepGate): StepGate => (!progress.hasDownload ? needDownload : !progress.hasSystemAttributes ? needSystem : gate);
-  const afterAttributes = afterSystem(progress.hasAttributes ? { enabled: true } : needAttributes);
-  return {
-    saveEnvironment: { enabled: true },
-    downloadEnvironment: { enabled: true },
-    fetchSystemAttributes: progress.hasDownload ? { enabled: true } : needDownload,
-    fetchAttributes: afterSystem({ enabled: true }),
-    fetchAttributeDetails: afterAttributes,
-    fetchDataTables: progress.hasDownload ? { enabled: true } : needDownload,
-    analyzeCode: afterAttributes,
-  };
 }

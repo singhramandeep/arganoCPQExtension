@@ -40,7 +40,7 @@ test("says what to run only when the files really are missing", () => {
   assert.match(JSON.parse(metadataReport([])).notes[0], /Download Environment Code, then BML: Analyze Code/);
   const noCommon = JSON.parse(metadataReport([`${env}\\metadata\\widgetproc\\attributes.json`]));
   assert.match(noCommon.notes[0], /no common-variables\.md for process widgetproc/);
-  assert.match(noCommon.notes[1], /no system-attributes\.json.*Step 3/);
+  assert.match(noCommon.notes[1], /no system-attributes\.json.*Step 2/);
 });
 
 test("the instructions give a search pattern that includes the process folder", () => {

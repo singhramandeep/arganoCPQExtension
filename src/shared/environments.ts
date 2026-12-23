@@ -26,16 +26,6 @@ export const DEFAULT_COMMERCE_PROCESS: CommerceProcessConfig = {
   isDefault: true,
 };
 
-export function nextCommerceProcessDefault(existingCount: number): CommerceProcessConfig {
-  return {
-    processVarName: existingCount === 0 ? "oraclecpqo" : `oraclecpqo_bmClone_${existingCount}`,
-    transactionVarName: "transaction",
-    transactionLineVarName: "transactionLine",
-    label: existingCount === 0 ? "Default" : "New One",
-    isDefault: existingCount === 0,
-  };
-}
-
 export interface Environment {
   name: string;
   type: EnvironmentType;
@@ -157,7 +147,8 @@ function readCommerceProcesses(raw: unknown): CommerceProcessConfig[] | undefine
     const processVarName = typeof item.processVarName === "string" ? item.processVarName.trim() : "";
     const transactionVarName = typeof item.transactionVarName === "string" ? item.transactionVarName.trim() : "";
     const transactionLineVarName = typeof item.transactionLineVarName === "string" ? item.transactionLineVarName.trim() : "";
-    if (processVarName !== "" && transactionVarName !== "" && transactionLineVarName !== "") {
+    const isRepeated = list.some((p) => p.processVarName.toLowerCase() === processVarName.toLowerCase());
+    if (processVarName !== "" && transactionVarName !== "" && transactionLineVarName !== "" && !isRepeated) {
       const proc: CommerceProcessConfig = { processVarName, transactionVarName, transactionLineVarName };
       if (typeof item.label === "string" && item.label.trim() !== "") proc.label = item.label.trim();
       if (typeof item.isDefault === "boolean") proc.isDefault = item.isDefault;

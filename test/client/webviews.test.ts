@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { escapeHtml, page } from "../../src/client/webviews/html.ts";
 import { metadataErrorHtml, metadataFormHtml, metadataListsHtml, metadataMissingHtml } from "../../src/client/webviews/metadata-html.ts";
 import { environmentsHtml } from "../../src/client/webviews/environments-html.ts";
+import type { EnvironmentsPageInput, EnvironmentsView } from "../../src/client/webviews/environments-html.ts";
+import { DEFAULT_COMMERCE_PROCESS } from "../../src/shared/environments.ts";
 import { createMetaTemplate } from "../../src/shared/meta.ts";
 import type { ScriptMeta } from "../../src/shared/meta.ts";
 import type { KnownCommerceAttributes } from "../../src/shared/meta-actions.ts";
@@ -103,23 +105,89 @@ const customers = [
   },
 ];
 
-test("the environments page lists customers, escapes names and marks prod", () => {
-  const html = environmentsHtml({ customers, passwordsSet: new Set(["Acme <Corp>/DEV"]), nonce: "n", cspSource: "c" });
+function environmentsPage(change: Partial<EnvironmentsPageInput> = {}, view: Partial<EnvironmentsView> = {}): string {
+  return environmentsHtml({
+    customers,
+    passwordsSet: new Set(["Acme <Corp>/DEV"]),
+    view: { selected: { customer: "Acme <Corp>", environment: "DEV" }, addingTo: null, editingConnection: false, draft: null, ...view },
+    savedProcesses: [DEFAULT_COMMERCE_PROCESS],
+    visibleSteps: ["downloadEnvironment"],
+    stepRuns: {},
+    setupRecords: {},
+    nonce: "n",
+    cspSource: "c",
+    ...change,
+  });
+}
+/** The page without its script, whose text also names every action. */
+const markup = (html: string): string => html.split("<script")[0];
+const field = (html: string, name: string): string => new RegExp(`<input data-(?:field|proc)="${name}"[^>]*>`).exec(html)?.[0] ?? "";
+
+test("the environments page lists every environment in the dropdown but shows only the selected one", () => {
+  const html = environmentsPage({ setupRecords: { "Acme <Corp>/PROD": { updatedAt: Date.now() - 2 * 86_400_000 } } });
   assert.ok(!html.includes("Acme <Corp>"), "customer name must be escaped");
-  assert.match(html, /Acme &lt;Corp&gt;/);
-  assert.match(html, /class="env prod"/);
-  assert.match(html, /class="env non-prod"/);
+  assert.match(markup(html), /DEV · non-prod · not updated yet/);
+  assert.match(markup(html), /PROD · prod · updated 2d ago/);
+  assert.match(markup(html), /class="env non-prod"/);
+  assert.doesNotMatch(markup(html), /class="env prod"/);
+  assert.match(markup(environmentsPage({}, { selected: { customer: "Acme <Corp>", environment: "PROD" } })), /class="env prod"/);
 });
 
-test("passwords are never rendered, only whether one is stored", () => {
-  const html = environmentsHtml({ customers, passwordsSet: new Set(["Acme <Corp>/DEV"]), nonce: "n", cspSource: "c" });
-  assert.match(html, /type="password"/);
-  assert.doesNotMatch(html, /type="password"[^>]*value=/);
-  assert.match(html, /Password stored/);
-  assert.match(html, /No password stored/);
+test("passwords are never rendered, and without one there are no processes or steps", () => {
+  const html = environmentsPage();
+  assert.match(markup(html), /type="password"/);
+  assert.doesNotMatch(markup(html), /type="password"[^>]*value=/);
+  assert.match(markup(html), /Password stored/);
+  assert.match(markup(html), /data-action="downloadEnvironment"/);
+  const without = environmentsPage({ passwordsSet: new Set() });
+  assert.match(markup(without), /No password stored/);
+  assert.doesNotMatch(markup(without), /data-process-row>|data-action="applyProcesses"|data-action="downloadEnvironment"/);
 });
 
-test("the environments page offers to add a first customer when none exist", () => {
-  const html = environmentsHtml({ customers: [], passwordsSet: new Set(), nonce: "n", cspSource: "c" });
-  assert.match(html, /Add customer/);
+test("steps show only when the processes are saved and nothing is being edited", () => {
+  const steps = /data-action="downloadEnvironment"/;
+  assert.doesNotMatch(markup(environmentsPage({ savedProcesses: [] })), steps);
+  assert.doesNotMatch(markup(environmentsPage({}, { draft: [DEFAULT_COMMERCE_PROCESS] })), steps);
+  assert.doesNotMatch(markup(environmentsPage({}, { editingConnection: true })), steps);
+  assert.match(markup(environmentsPage({ visibleSteps: ["downloadEnvironment", "fetchSystemAttributes"] })), /Step 2: Fetch system attributes/);
+  assert.doesNotMatch(markup(environmentsPage()), /Step 2/);
+});
+
+test("saved fields are read-only until they are edited; the process name always is", () => {
+  const saved = environmentsPage();
+  assert.match(field(saved, "url"), /disabled/);
+  assert.match(field(saved, "transactionVarName"), /disabled/);
+  assert.doesNotMatch(field(environmentsPage({}, { editingConnection: true }), "url"), /disabled/);
+  const draft = environmentsPage({}, { draft: [DEFAULT_COMMERCE_PROCESS] });
+  assert.doesNotMatch(field(draft, "transactionVarName"), /disabled/);
+  assert.match(field(draft, "processVarName"), /readonly/);
+});
+
+test("the process list ticks oraclecpqo for a new environment and marks saved processes the site does not have", () => {
+  const ticked = (html: string): string[] => [...html.matchAll(/data-process-choice value="([^"]+)" checked/g)].map((m) => m[1]);
+  const loaded = { "Acme <Corp>/DEV": { processes: [{ variableName: "oraclecpqo", name: "Quote" }, { variableName: "other", name: "<b>" }] } };
+  const fresh = environmentsPage({ savedProcesses: [], setupRecords: loaded });
+  assert.deepEqual(ticked(fresh), ["oraclecpqo"]);
+  assert.match(fresh, /value="other"/);
+  assert.ok(!fresh.includes("<b>"), "process names must be escaped");
+  assert.doesNotMatch(fresh, /<div class="row" data-process-row>/);
+  const gone = environmentsPage({ savedProcesses: [{ ...DEFAULT_COMMERCE_PROCESS, processVarName: "old_c" }], setupRecords: loaded });
+  assert.deepEqual(ticked(gone), ["old_c"]);
+  assert.match(gone, /not found on this site/);
+});
+
+test("typing a process by hand is offered only when the list cannot be loaded", () => {
+  assert.doesNotMatch(markup(environmentsPage()), /data-action="addProcess"/);
+  const failed = environmentsPage({ listError: "HTTP 403 <x>" });
+  assert.match(markup(failed), /data-action="addProcess"/);
+  assert.match(markup(failed), /HTTP 403 &lt;x&gt;/);
+});
+
+test("the page offers to add a first customer, and a new environment starts with only the connection", () => {
+  assert.match(markup(environmentsPage({ customers: [] }, { selected: null })), /<details open><summary>Add customer/);
+  const html = environmentsPage({}, { addingTo: "Acme <Corp>" });
+  assert.match(markup(html), /New environment/);
+  assert.doesNotMatch(markup(html), /data-action="applyProcesses"|data-action="downloadEnvironment"/);
+  const script = /<script nonce="n">([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+  assert.doesNotThrow(() => new Function(script), "the page's inline script must be valid JavaScript");
 });

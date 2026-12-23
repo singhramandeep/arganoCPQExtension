@@ -1,4 +1,4 @@
-// Step 3: GET /commerceProcessSetups/systemAttributes.
+// GET /commerceProcessSetups/systemAttributes.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { fetchSystemAttributes, systemAttributesUrl } from "../../src/client/cpq-api.ts";
