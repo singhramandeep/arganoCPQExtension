@@ -110,7 +110,7 @@ async function writeExtractedFiles(
     const batch = [...byPath.entries()]
       .filter(([path]) => isBmlPath(path))
       .map(([bmlPath, bmlText]) => ({ bmlPath, bmlText, metaText: byPath.get(metaPathOf(bmlPath)) ?? null }));
-    await tracker.recordDownloadedBatch(batch, selected.environment.name);
+    await tracker.recordDownloadedBatch(root, batch, selected.environment.name);
   }
   return { count: entries.length, skipped, missing };
 }

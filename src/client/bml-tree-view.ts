@@ -284,7 +284,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       }
     } else if (node.kind === "group" && node.envPath !== undefined && (node.groupKind === "util" || node.groupKind === "commerceProcess")) {
       const statuses = await Promise.all(scriptsOf(node.envPath, node.processVarName).map((s) => this.statuses.shownStatus(s.path)));
-      const waiting = statuses.filter((s) => s?.needsWork).length;
+      const waiting = statuses.filter((s) => s?.undeployed).length;
       if (waiting > 0) item.description = [node.description, `${waiting} not deployed`].filter((part) => part !== undefined && part !== "").join(" · ");
     }
     return item;

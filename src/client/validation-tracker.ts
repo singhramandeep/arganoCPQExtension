@@ -4,13 +4,17 @@ import { readFile, stat } from "node:fs/promises";
 import * as vscode from "vscode";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 import { normalizePath } from "../shared/pathing.ts";
-import { afterDownload, afterResult, migrateRecord, needsWork, presentStatus, scriptHashes, scriptStatus, validationStatusOf } from "../shared/script-status.ts";
+import { afterDownload, afterMissingFromDownload, afterResult, isLostByDownload, isUndeployed, migrateRecord, presentStatus, scriptHashes, scriptStatus, validationStatusOf } from "../shared/script-status.ts";
 import type { ActionResult, FileValidationStatus, ScriptRecord, ScriptStatus, StatusColor, StatusPresentation } from "../shared/script-status.ts";
+import { processOfPath } from "../shared/selected-processes.ts";
 import { cpqRelativePath, environmentRootOf } from "../shared/validate.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { metaPathOf } from "./files.ts";
 
 const STORAGE_KEY = "argano.bml.validationRecords";
+const DOWNLOADED_KEY = "argano.bml.downloadedEnvironments";
+/** How long to trust which environment a folder belongs to: long enough for one refresh of the Explorer. */
+const FOLDER_CACHE_MS = 2000;
 
 const THEME_COLORS: Readonly<Record<StatusColor, string>> = {
   orange: "charts.orange",
@@ -27,7 +31,7 @@ export function statusThemeColor(color: StatusColor): vscode.ThemeColor {
 
 /** One script's status, ready to show. */
 export interface ShownStatus extends StatusPresentation {
-  needsWork: boolean;
+  undeployed: boolean;
 }
 
 /** What a server action answered for the exact text that was sent. */
@@ -74,6 +78,8 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   private readonly downloadedRoots = new Set<string>();
   /** Hashes of files on disk, so the Explorer does not read every script again on each refresh. */
   private readonly diskHashes = new Map<string, { stamp: string; hashes: string[] }>();
+  /** Reading the settings and environment markers again for every script makes a large Explorer slow. */
+  private readonly folders = new Map<string, { until: number; known: boolean; unselected: boolean }>();
   private readonly state: vscode.Memento;
   private readonly service: Pick<EnvironmentService, "detect" | "isUnselected">;
 
@@ -83,15 +89,28 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   constructor(workspaceState: vscode.Memento, service: Pick<EnvironmentService, "detect" | "isUnselected">) {
     this.state = workspaceState;
     this.service = service;
+    for (const root of workspaceState.get<string[]>(DOWNLOADED_KEY, [])) this.downloadedRoots.add(root);
     for (const [path, value] of Object.entries(workspaceState.get<Record<string, unknown>>(STORAGE_KEY, {}))) {
       const record = migrateRecord(value);
       if (record !== undefined) this.setRecord(path, record);
     }
   }
 
-  async recordDownloadedBatch(items: readonly { bmlPath: string; bmlText: string; metaText: string | null }[], envName: string): Promise<void> {
+  /** Records a download of a whole environment; `items` are all scripts it has. */
+  async recordDownloadedBatch(environmentRoot: string, items: readonly { bmlPath: string; bmlText: string; metaText: string | null }[], envName: string): Promise<void> {
     const at = new Date().toISOString();
-    for (const { bmlPath, bmlText, metaText } of items) this.setRecord(normalizePath(bmlPath), afterDownload(scriptHashes(bmlText, metaText)[0], at, envName));
+    const root = normalizePath(environmentRoot);
+    const downloaded = new Set(items.map((item) => normalizePath(item.bmlPath)));
+    for (const [key, record] of this.records) {
+      if (key.startsWith(`${root}/`) && !downloaded.has(key) && !this.folderOf(key).unselected) this.records.set(key, afterMissingFromDownload(record));
+    }
+    for (const { bmlPath, bmlText, metaText } of items) {
+      // A local Meta file that the download does not have stays on disk, so it belongs to the text that is now there.
+      const meta = metaText ?? (await diskText(metaPathOf(bmlPath)));
+      this.setRecord(normalizePath(bmlPath), afterDownload(scriptHashes(bmlText, meta)[0], at, envName));
+    }
+    this.downloadedRoots.add(root);
+    await this.state.update(DOWNLOADED_KEY, [...this.downloadedRoots]);
     await this.store();
     // All files: a download also changes what a script without a record means.
     this.notifyAllChanged();
@@ -106,6 +125,7 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   }
 
   notifyAllChanged(): void {
+    this.folders.clear();
     this.decorationEmitter.fire(undefined);
     this.codeLensEmitter.fire();
   }
@@ -125,11 +145,11 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
 
   /** The status to show for a script, or null for a file that has none: outside an environment, or of a process that is not selected. */
   async shownStatus(bmlPath: string): Promise<ShownStatus | null> {
-    if (!isBmlPath(bmlPath) || cpqRelativePath(bmlPath) === null || this.service.isUnselected(bmlPath)) return null;
+    if (!isBmlPath(bmlPath) || cpqRelativePath(bmlPath) === null || this.folderOf(bmlPath).unselected) return null;
     const record = this.records.get(normalizePath(bmlPath));
-    if (record === undefined && this.service.detect(bmlPath) === null) return null;
+    if (record === undefined && !this.folderOf(bmlPath).known) return null;
     const status = await this.statusOf(bmlPath, record);
-    return status === null ? null : { ...presentStatus(status, record), needsWork: needsWork(status) };
+    return status === null ? null : { ...presentStatus(status, record), undeployed: isUndeployed(status) };
   }
 
   async trackedDirtyFiles(): Promise<{ bmlPath: string; status: FileValidationStatus }[]> {
@@ -141,14 +161,14 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     return dirty;
   }
 
-  /** How many scripts that CPQ also has were changed in this environment folder and not saved to CPQ: a download overwrites them. */
+  /** How many scripts of this environment folder have changes that CPQ does not have and that a download can replace. */
   async countUnsavedChanges(environmentRoot: string): Promise<number> {
     const root = `${normalizePath(environmentRoot)}/`;
     let count = 0;
     for (const [bmlPath, record] of this.records) {
-      if (!bmlPath.startsWith(root)) continue;
+      if (!bmlPath.startsWith(root) || this.folderOf(bmlPath).unselected) continue;
       const status = await this.statusOf(bmlPath, record);
-      if (status !== null && !status.isNew && needsWork(status) && status.stage !== "saved") count++;
+      if (status !== null && isLostByDownload(status, record)) count++;
     }
     return count;
   }
@@ -185,6 +205,15 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   dispose(): void {
     this.decorationEmitter.dispose();
     this.codeLensEmitter.dispose();
+  }
+
+  private folderOf(bmlPath: string): { known: boolean; unselected: boolean } {
+    const key = `${environmentRootOf(bmlPath) ?? ""}|${processOfPath(bmlPath) ?? ""}`;
+    const cached = this.folders.get(key);
+    if (cached !== undefined && cached.until > Date.now()) return cached;
+    const folder = { until: Date.now() + FOLDER_CACHE_MS, known: this.service.detect(bmlPath) !== null, unselected: this.service.isUnselected(bmlPath) };
+    this.folders.set(key, folder);
+    return folder;
   }
 
   private setRecord(key: string, record: ScriptRecord): void {

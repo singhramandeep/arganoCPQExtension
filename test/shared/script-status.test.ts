@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { afterDownload, afterResult, migrateRecord, presentStatus, scriptHashes, scriptStatus } from "../../src/shared/script-status.ts";
+import { afterDownload, afterResult, migrateRecord, presentStatus, scriptHashes, scriptStatus, validationStatusOf } from "../../src/shared/script-status.ts";
 import type { ScriptRecord, ServerAction } from "../../src/shared/script-status.ts";
 
 const AT = "2026-12-24T10:30:00.000Z";
@@ -61,6 +61,21 @@ test("a failed action shows red with its name and reason until that text passes 
 test("a script without a history in an environment never downloaded here has an unknown status", () => {
   assert.equal(show(undefined, V1, false), "? grey Status not known");
   assert.match(presentStatus(scriptStatus(undefined, V1, false), undefined).tooltip, /Step 1: Download code/);
+});
+
+test("a script that is still what CPQ has never counts as modified", () => {
+  const downloaded = afterDownload(V1[0], AT, "DEV");
+  assert.equal(show(ran(downloaded, "validate", V1, "line 1"), V1), "! red Validation failed");
+  assert.equal(show(ran(downloaded, "save", V1), V1), "✓ green Same as CPQ");
+  assert.equal(show(ran(ran(undefined, "deploy", V1), "save", V1), V1), "✓ green Deployed");
+});
+
+test("in an environment never downloaded here, a result shows without saying new or modified, and an edit makes it unknown again", () => {
+  const validated = ran(undefined, "validate", V1);
+  assert.equal(show(validated, V1, false), "V blue Validated, not saved to CPQ");
+  assert.equal(show(validated, V2, false), "? grey Status not known");
+  assert.equal(validationStatusOf(scriptStatus(validated, V2, false), validated), "dirty");
+  assert.equal(show(ran(validated, "deploy", V1), V2, false), "M orange Not validated");
 });
 
 test("the hover says what was last saved or deployed after another change", () => {

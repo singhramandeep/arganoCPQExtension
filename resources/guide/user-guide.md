@@ -561,6 +561,8 @@ Use this checklist to explore or verify every feature in the extension after ins
 | `✓` | `✓` | Green | **Same as CPQ** (just downloaded) or **Deployed** (from here) |
 | `?` | `?` | Grey | Status not known: this environment was never downloaded on this computer. Run **Step 1: Download code**. |
 
+A mark without `N` or `M`: `!` is a script that is the same as in CPQ but failed validation. `V`, `S` and `!` also show in an environment that was never downloaded on this computer, because it is not known there whether the script is new.
+
   - The status never asks CPQ. It comes from your last download and from CPQ's answers to Validate, Save and Deploy, so it does not show changes that somebody else made on the server.
   - Edit a script. **Expect:** **Not validated** (orange). Undo the edit. **Expect:** the earlier status again.
   - In the File Explorer, git may add its own `M` beside these marks. The words in the Argano CPQ Explorer are always the script status.
@@ -568,7 +570,7 @@ Use this checklist to explore or verify every feature in the extension after ins
   - Uploads to `forceSave` or `deploy` (with unit tests) from the editor title bar or the right-click **BML** submenu.
   - Guardrails: `prod` is blocked unless `argano.bml.publish.allowProd` is enabled (and then confirmed); modified, failed or never-validated files prompt **Validate First** or **Continue Anyway**.
 - **Pre-Publish Check (`BML: Pre-Publish Check`)**:
-  - Audits the current script for dirty status, `print` statements, `//VERIFY_VARIABLE` tags, high complexity, and `bmql()` inside loops before publishing.
+  - Audits the current script for changes that are not validated, `print` statements, `//VERIFY_VARIABLE` tags, high complexity, and `bmql()` inside loops before publishing.
 
 - **Review Script (`BML: Review Script` / `Ctrl+Alt+R`)**:
   - Open a `.bml` file, press **Review** in the status bar, and pick the AI model that may read the script. The side panel shows the review; **Show diff** and **Apply rewrite** work on the proposed rewrite, and nothing is saved until you save. `BML: Show Last Review` reopens the saved review.

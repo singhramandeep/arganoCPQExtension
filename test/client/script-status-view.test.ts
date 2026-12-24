@@ -97,7 +97,10 @@ function write(path: string, text: string): string {
   return path;
 }
 
-const download = (path: string, text: string): Promise<void> => tracker.recordDownloadedBatch([{ bmlPath: write(path, text), bmlText: text, metaText: null }], "DEV");
+/** One download of the whole environment. */
+const downloadAll = (files: Record<string, string>): Promise<void> =>
+  tracker.recordDownloadedBatch(env, Object.entries(files).map(([path, text]) => ({ bmlPath: write(path, text), bmlText: text, metaText: null })), "DEV");
+const download = (path: string, text: string): Promise<void> => downloadAll({ [path]: text });
 const send = (action: "validate" | "save" | "deploy", path: string, text: string, reason?: string): Promise<void> =>
   tracker.recordResult({ action, bmlPath: path, bmlText: text, metaText: null, envName: "DEV", passed: reason === undefined, reason });
 
@@ -144,7 +147,7 @@ test("a downloaded script shows M after an edit, also one that is not saved to d
 test("the status survives a restart", async () => {
   const path = util("old");
   await download(path, "return 1;");
-  await send("save", path, "return 1;");
+  await send("save", write(path, "return 22;"), "return 22;");
   tracker = newTracker();
   assert.equal(await look(path), "MS charts.purple");
 });
@@ -155,23 +158,43 @@ test("the status is not known in an environment that was never downloaded here, 
   assert.equal(await look(write(join(root, "loose.bml"), "return 1;")), "none");
 });
 
+test("a script that CPQ no longer has is not green after the next download, and a new saved one keeps its status", async () => {
+  await downloadAll({ [util("removed")]: "return 1;", [util("stays")]: "return 1;" });
+  await send("save", write(util("fresh"), "return 1;"), "return 1;");
+  await downloadAll({ [util("stays")]: "return 1;" });
+  assert.equal(await look(util("removed")), "N charts.orange");
+  assert.equal(await look(util("stays")), "✓ charts.green");
+  assert.equal(await look(util("fresh")), "NS charts.purple");
+});
+
+test("a script is new after downloading an environment without scripts, also after a restart", async () => {
+  await downloadAll({});
+  tracker = newTracker();
+  assert.equal(await look(write(util("fresh"), "return 1;")), "N charts.orange");
+});
+
+test("a downloaded script without metadata in the download is green beside a local metadata file", async () => {
+  write(util("old").replace(".bml", "-meta.json"), "{}");
+  await download(util("old"), "return 1;");
+  assert.equal(await look(util("old")), "✓ charts.green");
+});
+
 test("the overwrite warning counts changed scripts that are not saved to CPQ, and leaves out new and saved ones", async () => {
-  await download(util("same"), "return 1;");
-  await download(util("changed"), "return 1;");
-  await download(util("saved"), "return 1;");
+  await downloadAll({ [util("same")]: "return 1;", [util("changed")]: "return 1;", [util("saved")]: "return 1;", [util("invalid")]: "return 1;", [commerce("beta", "other")]: "return 1;" });
   write(util("changed"), "return 22;");
+  write(commerce("beta", "other"), "return 22;");
+  await send("validate", util("invalid"), "return 1;", "line 1: bad");
   write(util("saved"), "return 22;");
   await send("save", util("saved"), "return 22;");
+  await send("deploy", util("saved"), "return 22;", "1 unit test failed");
   await send("validate", write(util("fresh"), "return 1;"), "return 1;");
   assert.equal(await tracker.countUnsavedChanges(env), 1);
 });
 
 test("the Explorer shows the status in words with a coloured icon, and counts what is not deployed", async () => {
-  await download(util("same"), "return 1;");
-  await download(util("changed"), "return 1;");
+  await downloadAll({ [util("same")]: "return 1;", [util("changed")]: "return 1;", [commerce("alpha", "one")]: "return 1;" });
   write(util("changed"), "return 22;");
   await send("save", util("changed"), "return 22;");
-  await download(commerce("alpha", "one"), "return 1;");
   const tree = new BmlTreeDataProvider(service, output, resources, tracker);
   type Node = NonNullable<Parameters<typeof tree.getChildren>[0]>;
   const child = (label: string, node?: Node): Node => {
