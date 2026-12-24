@@ -1,5 +1,6 @@
 // Pure helpers for bundled AI knowledge: IDE detection, user-level rule/skill generation, and offline doc lookup.
 
+import { applyDebugPrintSetting } from "./debug-print-setting.ts";
 import type { Catalog } from "./catalog.ts";
 import { functionMarkdown } from "./features/docs.ts";
 import { DEFAULT_INLINE_COMMENT_EVERY_LINES, applyInlineCommentSetting, normalizeInlineCommentEveryLines } from "./inline-comments.ts";
@@ -47,6 +48,7 @@ export function aiSettingsReport(
   includePromptComment: unknown,
   authorName: unknown = "",
   inlineCommentEveryLines: unknown = DEFAULT_INLINE_COMMENT_EVERY_LINES,
+  debugPrints: unknown = true,
 ): string {
   const retries = normalizeMaxValidateRetries(maxValidateRetries);
   const author = typeof authorName === "string" ? authorName.trim() : "";
@@ -54,6 +56,7 @@ export function aiSettingsReport(
     maxValidateRetries: retries,
     includePromptComment: includePromptComment !== false,
     inlineCommentEveryLines: normalizeInlineCommentEveryLines(inlineCommentEveryLines),
+    debugPrints: debugPrints !== false,
   };
   if (author !== "") payload.authorName = author;
   return JSON.stringify(payload);
@@ -67,10 +70,11 @@ export function composeAiRules(
   keepToolNotes = false,
   authorName = "",
   inlineCommentEveryLines = DEFAULT_INLINE_COMMENT_EVERY_LINES,
+  debugPrints = true,
 ): string {
   const retries = Math.max(1, Math.floor(Number.isFinite(maxValidateRetries) ? maxValidateRetries : 3));
   const counted = applyInlineCommentSetting(
-    stripFrontmatter(baseRules).replace(/\*\*\d+\*\* validate-and-fix retries/, `**${retries}** validate-and-fix retries`),
+    applyDebugPrintSetting(stripFrontmatter(baseRules), debugPrints, keepToolNotes).replace(/\*\*\d+\*\* validate-and-fix retries/, `**${retries}** validate-and-fix retries`),
     normalizeInlineCommentEveryLines(inlineCommentEveryLines),
     keepToolNotes,
   );

@@ -13,7 +13,7 @@ A commerce modify script does not assign attributes. It **returns a String** tha
 - Only attributes the code reads go into the metadata; written-only attributes do not (`03-meta-json.md`).
 
 ## Rule 1: every value must be a String
-Wrap every non-String value with `string()`: Integer, Float and Boolean variables and attributes, arithmetic results, `getfloat`/`getint`/`atof`/`atoi` results, typed `jsonget` results, values from non-String dictionaries. When unsure, convert: converting a String again is harmless.
+Wrap every non-String value with `string()`: Integer, Float and Boolean variables and attributes, arithmetic results, `getfloat`/`getint`/`atof`/`atoi` results, typed `jsonget` results, values from non-String dictionaries. Never convert a value that is already a String: CPQ documents that as a compile error, so check the attribute's type when unsure.
 - Money: `string(round(x, 2))`.
 - Dates: `datetostr(date, "yyyy-MM-dd HH:mm:ss")` (`23-dates.md`).
 ```bml

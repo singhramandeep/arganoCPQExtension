@@ -135,7 +135,7 @@ export function registerClaudeCode(context: vscode.ExtensionContext, handlers: T
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (context.globalState.get<string>(STATE_KEY) === "done" && (e.affectsConfiguration("argano.bml.ai.includePromptComment") || e.affectsConfiguration("argano.bml.ai.maxValidateRetries") || e.affectsConfiguration("argano.bml.ai.claudeBlockCustomerCode") || e.affectsConfiguration("argano.bml.authorName") || e.affectsConfiguration("argano.bml.ai.inlineCommentEveryLines"))) refresh();
+      if (context.globalState.get<string>(STATE_KEY) === "done" && (e.affectsConfiguration("argano.bml.ai.includePromptComment") || e.affectsConfiguration("argano.bml.ai.maxValidateRetries") || e.affectsConfiguration("argano.bml.ai.claudeBlockCustomerCode") || e.affectsConfiguration("argano.bml.authorName") || e.affectsConfiguration("argano.bml.ai.inlineCommentEveryLines") || e.affectsConfiguration("argano.bml.ai.debugPrints"))) refresh();
     }),
   );
 }

@@ -32,7 +32,7 @@ Keep the Oracle auto-generated header, if present, at the very top; the prompt h
 - One statement per line.
 - Always parenthesise a single argument: `not(hasLicensing)`, not `not hasLicensing`; `not(isnull(x))`, not `NOT isnull(x)`.
 - Split very long statements across lines.
-- `print` only inside a debug-flag block.
+- `print` only inside `if (DEBUG_PRINT) { }` (`31-debug-performance.md`).
 
 ## Naming
 | Kind | Rule | Example |

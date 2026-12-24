@@ -1,3 +1,4 @@
+import { activePrints } from "../debug-prints.ts";
 import { walk } from "../analysis.ts";
 import { findAppendsOutsideLoops, findLoopStringConcats } from "../code-transforms.ts";
 import { calculateComplexity, MAX_CYCLOMATIC_COMPLEXITY, MAX_LINE_COUNT, MAX_NESTING_DEPTH } from "../complexity.ts";
@@ -25,20 +26,14 @@ export function unreachableCodeRule(ctx: ScriptContext): Diagnostic[] {
 
 export function printStatementRule(ctx: ScriptContext): Diagnostic[] {
   if (!ctx.options.standards.printStatement) return [];
-  const result: Diagnostic[] = [];
-  walk(ctx.program, (node) => {
-    if (node.kind === "Print") {
-      result.push({
-        code: "print-statement",
-        severity: "hint",
-        message: "print is meant for debugging; remove it before publishing",
-        start: node.start,
-        end: node.end,
-        data: { start: String(node.start), end: String(node.end) },
-      });
-    }
-  });
-  return result;
+  return activePrints(ctx.program).map(({ start, end }) => ({
+    code: "print-statement",
+    severity: "hint",
+    message: "print is meant for debugging; put it behind DEBUG_PRINT = false or remove it before publishing",
+    start,
+    end,
+    data: { start: String(start), end: String(end) },
+  }));
 }
 
 export function stringConcatInLoopRule(ctx: ScriptContext): Diagnostic[] {

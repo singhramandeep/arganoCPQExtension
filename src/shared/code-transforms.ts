@@ -1,5 +1,6 @@
 // Pure source-code transforms for BML quick fixes and bulk refactoring commands.
 
+import { activePrints } from "./debug-prints.ts";
 import { childrenOf, readIdentifiers, walk } from "./analysis.ts";
 import type { AstNode } from "./analysis.ts";
 import type { AssignStatement, Expression, ForStatement, Program, WhileStatement } from "./ast.ts";
@@ -356,14 +357,9 @@ export function commentOutSpan(source: string, start: number, end: number): stri
   return source.slice(0, lineStart) + commented + source.slice(lineEnd);
 }
 
-/** Comments out every `print` statement in `source` and returns the updated text + count. */
+/** Comments out every `print` in `source` that can run (not the ones behind a switch that is off) and returns the updated text + count. */
 export function commentAllPrintStatements(source: string): { text: string; count: number } {
-  const program = parse(source).program;
-  const prints: { start: number; end: number }[] = [];
-  walk(program, (node) => {
-    if (node.kind === "Print") prints.push({ start: node.start, end: node.end });
-  });
-  prints.sort((a, b) => b.start - a.start);
+  const prints = activePrints(parse(source).program).reverse();
   let text = source;
   for (const p of prints) text = commentOutSpan(text, p.start, p.end);
   return { text, count: prints.length };

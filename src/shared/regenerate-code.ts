@@ -1,5 +1,7 @@
 // Pure prompt-building and response-parsing helpers for "BML: Regenerate Code".
 
+import { KEEP_PRINTS_RULE } from "./debug-print-setting.ts";
+
 export interface RegeneratePromptInput {
   fileName: string;
   code: string;
@@ -22,6 +24,7 @@ export function buildRegeneratePrompt(input: RegeneratePromptInput): string {
       "- Use `stringbuilder()`, `sbappend()`, and `sbtostring()` instead of repeated `+` string concatenation (especially in loops).",
       "- Avoid `bmql()` calls inside loops; batch queries into a single `bmql()` and index results in a `dict()`.",
       "- Remove unused variables, dead code, and redundant work.",
+      KEEP_PRINTS_RULE,
       "- Keep all parameter names, commerce attributes, library calls, and the return format compatible with the original script.",
       "- Return ONLY the rewritten BML code inside a single ```bml fenced code block, with no extra commentary.",
     ].join("\n"),

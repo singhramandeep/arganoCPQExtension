@@ -5,6 +5,12 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.97 (2026-12-24)
+
+- **Debug prints in AI-written scripts**: AI assistants write `print` lines in every new script for the entry, each exit, each branch, each loop iteration and each `bmql` record, all behind `DEBUG_PRINT = false;` at the top. Set it to `true` to see them in CPQ's Function Editor. Turn this off with `argano.bml.ai.debugPrints`.
+- **Ask for them in chat**: "add debug print statements to this script" adds them to an existing script, with the switch on. Set it to `false` before you deploy. Regenerate Code and Review Script keep the prints a script has and add none.
+- **Prints that are switched off are no longer reported**: the Problems panel, the pre-publish check, the complexity count and **Comment All print Statements** skip a `print` inside `if (DEBUG_PRINT) { }` while the script sets the switch to `false`. Other prints, and prints behind a switch that is on, are still reported.
+
 ## 0.1.96 (2026-12-24)
 
 - **Script status in the Explorer, in words and colours**: each script now shows how far it has got: *Not validated* (orange), *Validated, not saved to CPQ* (blue), *Saved to CPQ, not deployed* (purple), *Deployed* or *Same as CPQ* (green), or what failed (red). A mark tells a new script (`N`, `NV`, `NS`) from one that CPQ already has and you changed (`M`, `MV`, `MS`). The marks and colours also show in VS Code's File Explorer and on the editor tabs. Hover for when it was last downloaded, saved or deployed, or why it failed. A script that CPQ no longer has shows as new after the next download.

@@ -62,7 +62,8 @@ Prefer parameters (`02-library-parameters-and-calls.md`) when one library calls 
 - Shared by **all users** of the site: store only small, non-sensitive Strings (flags, small reference values). Never credentials or customer data.
 - Do not use it for per-quote or per-user data.
 
-### Site-wide debug flag
+### Site-wide debug switch
+For one script, use the local `DEBUG_PRINT` instead (`31-debug-performance.md`): the editor cannot see whether a site-wide switch is on, so it still reports the prints behind it.
 ```bml
 dummy = globaldictset("pricingDebug", "Y");                       // set from an admin action
 isDebug = globaldictget("pricingDebug") == "Y";                   // read in any script; null compares as not "Y"

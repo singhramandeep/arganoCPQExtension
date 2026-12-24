@@ -9,7 +9,7 @@ Existing site code often works but carries habits that make it slow or fragile. 
 | `urldata` / `urldatabypost` inside a loop | one request with all lines, or a batch request (`15-fusion-and-oic-rest.md`) |
 | loop over `transactionLine` inside another | parent → children dictionary (`06-line-items.md`) |
 | `text = text + "…"` in loops, or built up in `if` branches | `stringbuilder()` |
-| bare `print` statements | `if (DEBUG) { }`, or remove |
+| bare `print` statements | `if (DEBUG_PRINT) { }` with `DEBUG_PRINT = false;` at the top, or remove |
 | large blocks of commented-out code | delete; one history line in the header |
 | `select *` | list the columns used |
 | `else if`, `&&`, `\|\|`, `!`, `!=`, `while` | `elif`, `and`, `or`, `not(...)`, `<>`, `for ... in` (`35-conditionals-and-loops.md`) |

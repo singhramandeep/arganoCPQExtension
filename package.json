@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.96",
+  "version": "0.1.97",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -85,8 +85,8 @@
         "displayName": "Get BML AI Settings",
         "toolReferenceName": "bmlSettings",
         "canBeReferencedInPrompt": true,
-        "userDescription": "Read the Argano BML AI settings (validate-and-fix retry limit, prompt history comment, author name, inline comment frequency).",
-        "modelDescription": "Returns the user's Argano BML AI settings as JSON: maxValidateRetries (the most validate-and-fix attempts allowed after generating or editing a .bml file), includePromptComment, authorName when set, and inlineCommentEveryLines (write about one comment line per this many lines of code; 0 means no inline comments). Call it before retrying a failed validation and when you write or edit a .bml script.",
+        "userDescription": "Read the Argano BML AI settings (validate-and-fix retry limit, prompt history comment, author name, inline comment frequency, debug prints in new scripts).",
+        "modelDescription": "Returns the user's Argano BML AI settings as JSON: maxValidateRetries (the most validate-and-fix attempts allowed after generating or editing a .bml file), includePromptComment, authorName when set, inlineCommentEveryLines (write about one comment line per this many lines of code; 0 means no inline comments), and debugPrints (false means write no debug prints in a new script unless the user asks). Call it before retrying a failed validation and when you write or edit a .bml script.",
         "inputSchema": {
           "type": "object",
           "properties": {}
@@ -1114,6 +1114,11 @@
           "minimum": 0,
           "maximum": 50,
           "markdownDescription": "How many inline comments AI assistants write in `.bml` code: about one comment line for every this many lines of code, each directly above a block. `0` turns inline comments off. Applies only to code the AI writes or changes; the header comment (prompt history, author) is separate, and a request in your prompt wins. Copilot reads it per workspace with the settings tool. Cursor, Antigravity and Claude Code keep one rules file per user, so they use the value from the window that synced last."
+        },
+        "argano.bml.ai.debugPrints": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "AI assistants write debug `print` lines in every new `.bml` script, behind a `DEBUG_PRINT = false;` switch at the top. Set the switch to `true` to see the output in CPQ's Function Editor. Existing scripts get debug prints only when you ask in chat, which works also when this is off. Copilot reads it per workspace with the settings tool. Cursor, Antigravity and Claude Code keep one rules file per user, so they use the value from the window that synced last."
         },
         "argano.bml.ai.librarySummaries": {
           "type": "string",

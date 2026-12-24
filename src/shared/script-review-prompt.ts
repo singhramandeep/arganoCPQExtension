@@ -2,6 +2,7 @@
 // What to look for lives in the Review criteria topic (resources/topics/36-script-review.md); the reply format lives here,
 // so editing the topic can never break the panel.
 
+import { KEEP_PRINTS_RULE } from "./debug-print-setting.ts";
 import { REVIEW_CATEGORIES, REVIEW_SEVERITIES } from "./script-review.ts";
 import type { ReviewFinding } from "./script-review.ts";
 
@@ -101,6 +102,7 @@ function rewriteRules(everyLines: number, standalone = false): string {
     "- Change only what a negative covers. The rewrite must keep the same behaviour, the same parameters and the same return type.",
     "- Add no new `util.` or `commerce.` calls and no new attributes. If a fix would change behaviour, report it as a negative and leave the code as it is.",
     "- Keep the header comment (the first /* ... */ block) unchanged.",
+    KEEP_PRINTS_RULE,
     `- ${commentRule(everyLines)}`,
     `- ${codeField} has no line numbers. It must compile on Oracle CPQ; follow the BML rules in the topics.`,
   ].join("\n");

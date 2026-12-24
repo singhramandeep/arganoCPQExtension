@@ -111,9 +111,9 @@ test("the bundled instructions tell VS Code agents to read the retry limit with 
 });
 
 test("aiSettingsReport returns the clamped settings as JSON (REVIEW.md B6)", () => {
-  assert.deepEqual(JSON.parse(aiSettingsReport(6, false)), { maxValidateRetries: 6, includePromptComment: false, inlineCommentEveryLines: 7 });
-  assert.deepEqual(JSON.parse(aiSettingsReport(50, undefined)), { maxValidateRetries: 10, includePromptComment: true, inlineCommentEveryLines: 7 });
-  assert.deepEqual(JSON.parse(aiSettingsReport("x", true)), { maxValidateRetries: 3, includePromptComment: true, inlineCommentEveryLines: 7 });
+  assert.deepEqual(JSON.parse(aiSettingsReport(6, false)), { maxValidateRetries: 6, includePromptComment: false, inlineCommentEveryLines: 7, debugPrints: true });
+  assert.deepEqual(JSON.parse(aiSettingsReport(50, undefined)), { maxValidateRetries: 10, includePromptComment: true, inlineCommentEveryLines: 7, debugPrints: true });
+  assert.deepEqual(JSON.parse(aiSettingsReport("x", true)), { maxValidateRetries: 3, includePromptComment: true, inlineCommentEveryLines: 7, debugPrints: true });
 });
 
 test("composeAiRules applies configured maxValidateRetries to the retry limit", () => {

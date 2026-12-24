@@ -43,7 +43,7 @@ function statusIssues(validationStatus: FileValidationStatus, source: string): I
 
 const COUNTED: readonly { rule: string; severity: Issue["severity"]; message: (n: number) => string }[] = [
   { rule: "undeclared-library", severity: "error", message: (n) => `${n} undeclared library call(s) missing from -meta.json.` },
-  { rule: "print-statement", severity: "warning", message: (n) => `${n} print statement(s) found — remove or comment out before publishing.` },
+  { rule: "print-statement", severity: "warning", message: (n) => `${n} print statement(s) found — set DEBUG_PRINT to false, remove them or comment them out before publishing.` },
   { rule: "string-concat-in-loop", severity: "warning", message: (n) => `${n} string concatenation(s) inside loops — consider stringbuilder().` },
   { rule: "bmql-in-loop", severity: "warning", message: (n) => `${n} bmql() call(s) inside loops (N+1 query risk).` },
 ];

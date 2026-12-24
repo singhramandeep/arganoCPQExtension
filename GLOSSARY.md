@@ -134,6 +134,10 @@ _Avoid_: top comment, file comment
 A comment inside the code of a **Script** that says what the next block does or why.
 _Avoid_: code comment, explanation comment
 
+**DEBUG Print Switch**:
+The local variable `DEBUG_PRINT` at the top of a **Script** that turns its debug prints on or off. It is off unless someone is debugging.
+_Avoid_: debug flag, debug mode
+
 **Script review**:
 An AI assessment of one **Script**, read from the editor, against the bundled topic guides. It looks at best practices, readability, ambiguity, needless checks and maintainability, and offers a rewrite that keeps the same logic. It assumes the code already compiles; **Validate** is what checks that on the **CPQ server**.
 _Avoid_: code review, lint

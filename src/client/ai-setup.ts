@@ -53,6 +53,7 @@ export function composeRulesFromSettings(resourcesPath: string, keepToolNotes: b
     keepToolNotes,
     cfg.get<string>("authorName", ""),
     cfg.get<number>("ai.inlineCommentEveryLines"),
+    cfg.get<boolean>("ai.debugPrints", true),
   );
 }
 
@@ -64,6 +65,7 @@ function aiSettingsFromConfig(): string {
     cfg.get("ai.includePromptComment", true),
     cfg.get("authorName", ""),
     cfg.get("ai.inlineCommentEveryLines"),
+    cfg.get("ai.debugPrints", true),
   );
 }
 
@@ -146,6 +148,7 @@ const PROMPT_SETTING = "argano.bml.ai.includePromptComment";
 const RETRIES_SETTING = "argano.bml.ai.maxValidateRetries";
 const AUTHOR_SETTING = "argano.bml.authorName";
 const INLINE_COMMENT_SETTING = "argano.bml.ai.inlineCommentEveryLines";
+const DEBUG_PRINTS_SETTING = "argano.bml.ai.debugPrints";
 
 function syncIdeRules(context: vscode.ExtensionContext, resourcesPath: string, ide: "cursor" | "antigravity", output: vscode.OutputChannel): boolean {
   try {
@@ -187,7 +190,7 @@ export function registerAiKnowledge(context: vscode.ExtensionContext, service: E
   syncIdeRules(context, resourcesPath, ide, output);
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration(PROMPT_SETTING) || e.affectsConfiguration(RETRIES_SETTING) || e.affectsConfiguration(AUTHOR_SETTING) || e.affectsConfiguration(INLINE_COMMENT_SETTING)) {
+      if (e.affectsConfiguration(PROMPT_SETTING) || e.affectsConfiguration(RETRIES_SETTING) || e.affectsConfiguration(AUTHOR_SETTING) || e.affectsConfiguration(INLINE_COMMENT_SETTING) || e.affectsConfiguration(DEBUG_PRINTS_SETTING)) {
         syncIdeRules(context, resourcesPath, ide, output);
       }
     }),

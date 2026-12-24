@@ -8,7 +8,7 @@ import type { Diagnostic } from "../../shared/diagnostics.ts";
 import { parse } from "../../shared/parser.ts";
 import { auditScriptForPublish } from "../../shared/pre-publish.ts";
 import type { PrePublishIssue } from "../../shared/pre-publish.ts";
-import { walk } from "../../shared/analysis.ts";
+import { activePrints } from "../../shared/debug-prints.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, readTextFile } from "../files.ts";
 import { loadRuleSettingsFor } from "../rule-settings.ts";
@@ -17,12 +17,7 @@ import { isBmlPath } from "../../shared/file-kinds.ts";
 
 function quickDiagnosticsForAudit(source: string): Diagnostic[] {
   const program = parse(source).program;
-  const diags: Diagnostic[] = [];
-  walk(program, (node) => {
-    if (node.kind === "Print") {
-      diags.push({ code: "print-statement", severity: "hint", message: "print", start: node.start, end: node.end });
-    }
-  });
+  const diags: Diagnostic[] = activePrints(program).map(({ start, end }) => ({ code: "print-statement", severity: "hint", message: "print", start, end }));
   for (const concat of findLoopStringConcats(program)) {
     diags.push({ code: "string-concat-in-loop", severity: "warning", message: "concat", start: concat.start, end: concat.end });
   }

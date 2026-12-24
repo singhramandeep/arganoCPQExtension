@@ -588,11 +588,11 @@
   "debug print": {
     "prefix": "debug",
     "body": [
-      "IS_DEBUG = ${1|false,true|};",
-      "if (IS_DEBUG) {",
-      "\tprint(\"${2:label}: \" + string(${3:value}));",
+      "DEBUG_PRINT = ${1|false,true|};",
+      "if (DEBUG_PRINT) {",
+      "\tprint(\"${TM_FILENAME_BASE} | ${2:total}=\" + string(${2:total}));",
       "}"
     ],
-    "description": "Print behind a debug flag"
+    "description": "Print behind the DEBUG Print Switch"
   }
 }
