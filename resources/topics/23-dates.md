@@ -10,7 +10,7 @@ tags: date time strtojavadate datetostr getdate getstrdate system_date adddays m
 | `datetostr(date [, format [, timeZone]])` | String | Date → text |
 | `adddays(date, n)` / `minusdays(date, n)` | Date | add / subtract days |
 | `addmonths(date, n)` | Date | add months (negative subtracts) |
-| `getdiffindays(date1, date2)` | **Float** | days from date1 to date2, time included |
+| `getdiffindays(date1, date2)` | **Float** (see Rules) | days between the dates |
 | `comparedates(date1, date2)` | Integer | -1 earlier, 0 equal, 1 later (time included) |
 | `isweekend(date)`, `isleap(year)` | Boolean | |
 | `getcurrenttimeinmillis()` | Integer | timing (`31-debug-performance.md`) |
@@ -25,7 +25,7 @@ Common formats: `yyyy-MM-dd HH:mm:ss` (most commerce date attributes), `yyyy-MM-
 - Commerce and data-table dates arrive as Strings: check `""`/`isnull` before `strtojavadate` (a bad string throws).
 - Parse once, outside line loops.
 - Convert with `datetostr` before appending to the update string.
-- `getdiffindays` is a Float: round for whole days.
+- `getdiffindays`: **not confirmed**, sources disagree. Oracle's help lists a Float (time included); CPQ's function API says the same whole number whichever date comes first. So round it for whole days, and never use its sign to see which date is earlier: use `comparedates`.
 - Without a time zone argument the site's base zone is used; pass `"UTC"` (or a zone id such as `"America/Chicago"`) when the value leaves or enters CPQ.
 - No `while` loop: scan with `for i in range(MAX)` and `break`.
 - Use `datetostr(date, "yyyy")` etc. for parts of a date, not `substring` on date text.

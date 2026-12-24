@@ -2,6 +2,8 @@ import { assignedNames } from "../analysis.ts";
 import { bmqlCursorContext, findBmqlStringCalls } from "../bmql.ts";
 import { KEYWORDS, LITERALS } from "../keywords.ts";
 import { dataTableColumnMarkdown, dataTableMarkdown } from "./data-table-docs.ts";
+import { parameterName } from "../catalog.ts";
+import type { CatalogFunction } from "../catalog.ts";
 import { functionMarkdown, libraryMarkdown } from "./docs.ts";
 import { attributeEntry, insideStringOrComment, resultsetFieldCompletions, returnStringAttributeCompletions } from "./string-completions.ts";
 import type { ScriptKind } from "../pathing.ts";
@@ -44,13 +46,19 @@ function libraryEntries(ctx: ScriptContext, kind: ScriptKind): CompletionEntry[]
     }));
 }
 
+/** Constants take no parentheses, and Oracle writes BM_UNCHANGED_* between dollar signs (escaped: this is a snippet). */
+function constantText(fn: CatalogFunction): string | null {
+  if (fn.category !== "Constants" && !/^j?NaN$/.test(fn.name)) return null;
+  return fn.name.startsWith("BM_UNCHANGED_") ? `\\$${fn.name}\\$` : fn.name;
+}
+
 function builtinEntries(ctx: ScriptContext): CompletionEntry[] {
   return ctx.catalog.functions().map((fn) => ({
     label: fn.name,
     kind: "function" as const,
     detail: fn.signatures[0]?.label ?? fn.category,
     documentation: functionMarkdown(fn),
-    insertText: snippet(fn.name, fn.signatures[0]?.parameters ?? []),
+    insertText: constantText(fn) ?? snippet(fn.name, fn.signatures[0]?.parameters.map(parameterName) ?? []),
   }));
 }
 

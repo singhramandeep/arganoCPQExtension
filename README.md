@@ -1,23 +1,59 @@
 # Argano Oracle CPQ BML Extension
 
+> **[Download the latest release](https://github.com/singhramandeep/arganoCPQExtension/releases/latest)**: always use the newest version. The release page has the `.vsix` file and what changed.
+
 Language support for Oracle CPQ BML (BigMachines Language) in VS Code and Cursor: highlighting, completion, hover, diagnostics, quick fixes, library metadata, offline AI knowledge, and per-customer CPQ environments with validate, save, and deploy. The extension talks to the Oracle CPQ sites you configure (over `https://`). AI features can use a VS Code language model (Copilot, Claude or another provider) or Claude Code. Library summaries and Script review send code to a model only after you choose the model, or when you allow it in `argano.bml.ai.librarySummaries` or `argano.bml.ai.scriptReview`; otherwise no code leaves your machine.
 
 ## Features
 
-- **Editing**: syntax highlighting, snippets, completion, hover, signature help, inlay hints, go to definition, workspace symbol search (`Ctrl+T` across every environment), rename of local variables and parameters (a parameter's `-meta.json` declaration changes too), highlights of every use of a variable, **Select All Occurrences of Variable** (multiple cursors), formatting, diagnostics, and quick fixes (**Ignore this warning** adds `//bml-ignore` to the line, and `.bmlrules.json` sets rules for a folder), plus right-click **BML** submenu actions on `.bml` files in both the Explorer and editor (**Comment All print Statements**, **Comment Out Unused Variables**, **Convert all string concatenations to stringbuilder**, **Regenerate Code**, and more), and `Ctrl+N` (`Cmd+N` on macOS) in a `.bml` editor or the Argano CPQ Explorer to create a new library (prompting for variable name, library display name, and description).
+- **Editing**: syntax highlighting, snippets, completion, hover (with examples for every built-in function), signature help, inlay hints, go to definition, workspace symbol search (`Ctrl+T` across every environment), rename of local variables and parameters (a parameter's `-meta.json` declaration changes too), highlights of every use of a variable, **Select All Occurrences of Variable** (multiple cursors), formatting, diagnostics, and quick fixes (**Ignore this warning** adds `//bml-ignore` to the line, and `.bmlrules.json` sets rules for a folder), plus right-click **BML** submenu actions on `.bml` files in both the Explorer and editor (**Comment All print Statements**, **Comment Out Unused Variables**, **Convert all string concatenations to stringbuilder**, **Regenerate Code**, and more), and `Ctrl+N` (`Cmd+N` on macOS) in a `.bml` editor or the Argano CPQ Explorer to create a new library (prompting for variable name, library display name, and description).
 - **Commerce attributes, BMQL, and return strings**: completion and hover for header, line and system attributes, under the names BML uses. Autosuggest works inside strings: typing `"` in `get(record, "...")` inside a `for record in rcrd` loop lists all columns from the `bmql("SELECT ...")` clause, and typing `~` in a return string suggests Header attributes after `1~` and Line attributes after a line document number (comma or `+` concatenation). Diagnostics catch `get()` calls for unselected BMQL columns, duplicate fetches/SELECT columns, unused SELECT columns, and return strings that write the wrong scope or overwrite an earlier write. Keywords and local variables are colored separately.
-- **Customers and Explorer**: `non-prod` and `prod` environments for both **Standalone CPQ** (Basic auth, `/rest/v19/...`) and **Fusion CPQ** (OAuth 2.0 `client_credentials` Bearer auth, `/cpq/rest/v19/...`) with OS-secured passwords and client secrets, Author Name setting, guided setup, and an Activity Bar tree with a **BML** folder (Util libraries, and Commerce libraries under their commerce process; clicking a script always opens the Metadata panel beside it; each open script can show its error/warning count beside its name so counts stay visible when you select another file), Data Tables (undeployed/missing-index/unused indicators, detail tab with script usage links, BMQL hover popovers, CSV and compact `.xlsx` export, and `.md` / Argano-branded structured `.pdf` Data Tables Report), Commerce Attributes per commerce process, BML topics, and a **Problems in Current File** view that lists only the active `.bml` file's problems. Right-click Util Libraries, Commerce or a commerce process to start a **New Library** in that environment. In **BML: Manage Customer Environments**, pick an environment from the dropdown (it shows when each was last updated) or add one. Save the connection, tick the commerce processes loaded from CPQ, select **Apply**, check the main document and sub-document names, and save. Only the ticked processes are used: a download leaves out the code of the others and offers to delete their folders, and the Explorer, Analyze Code, **New Library**, the editor checks and the AI tools ignore them. Attributes and usage counts of two processes are never combined. The setup steps then appear one at a time, in order; **Step 2: Fetch system attributes** is mandatory, also for environments set up before 0.1.90. Saving a changed setting starts the steps again from Step 1. Each Step 1–6 button shows when it last succeeded (`Never`, or `Last: <date/time> (<relative>) · took <duration>`); while a server-backed step runs, the **Argano BML** Output channel logs each CPQ call as `METHOD <url>` and `← <status> in <duration>` (never passwords or tokens).
+- **Customers and Explorer**: `non-prod` and `prod` environments for both **Standalone CPQ** (Basic auth, `/rest/v19/...`) and **Fusion CPQ** (OAuth 2.0 `client_credentials` Bearer auth, `/cpq/rest/v19/...`) with OS-secured passwords and client secrets, Author Name setting, guided setup, and an Activity Bar tree with a **BML** folder (Util libraries, Commerce libraries under their commerce process, and **Inbuilt Functions** by type with their documentation; clicking a script always opens the Metadata panel beside it; each open script can show its error/warning count beside its name so counts stay visible when you select another file), Data Tables (undeployed/missing-index/unused indicators, detail tab with script usage links, BMQL hover popovers, CSV and compact `.xlsx` export, and `.md` / Argano-branded structured `.pdf` Data Tables Report), Commerce Attributes per commerce process, BML topics, and a **Problems in Current File** view that lists only the active `.bml` file's problems. Right-click Util Libraries, Commerce or a commerce process to start a **New Library** in that environment. In **BML: Manage Customer Environments**, pick an environment from the dropdown (it shows when each was last updated) or add one. Save the connection, tick the commerce processes loaded from CPQ, select **Apply**, check the main document and sub-document names, and save. Only the ticked processes are used: a download leaves out the code of the others and offers to delete their folders, and the Explorer, Analyze Code, **New Library**, the editor checks and the AI tools ignore them. Attributes and usage counts of two processes are never combined. The setup steps then appear one at a time, in order; **Step 2: Fetch system attributes** is mandatory, also for environments set up before 0.1.90. Saving a changed setting starts the steps again from Step 1. Each Step 1–6 button shows when it last succeeded (`Never`, or `Last: <date/time> (<relative>) · took <duration>`); while a server-backed step runs, the **Argano BML** Output channel logs each CPQ call as `METHOD <url>` and `← <status> in <duration>` (never passwords or tokens).
 - **Metadata**: a side-by-side Metadata panel and a `-meta.json` form, with attribute and library lists. Attributes in the wrong list, or without the `_transaction` prefix, get a warning and are corrected on save.
 - **Validate, save, and deploy**: server validation (including automatic validation after you save a non-prod file, toggleable via `argano.bml.autoValidateOnChange`), save, and deploy that runs the BML unit tests. Shortcuts: `Ctrl+Alt+V`, `Ctrl+Alt+S`, `Ctrl+Alt+D` (`Cmd` on macOS). Production writes stay off unless you allow them.
 - **Script review**: **BML: Review Script** (`Ctrl+Alt+R`, the **Review** status-bar button, or right-click) runs in two steps. The findings (summary, positives, negatives with severity and impact) appear first and are saved at once; the rewrite, the size comparison and the CPQ server compile check then run in the background. You can cancel the rewrite or retry it later without losing the findings. Show diff and Apply are manual and never save, and the last review is kept per environment.
 - **AI assistants**: bundled BML rules, the function catalog, and topic guides. VS Code has the BML Developer agent and lookup tools. Claude Code gets the same tools after **BML: Set Up Claude Code**. A library script is sent to a model only after you pick one, or when `argano.bml.ai.librarySummaries` is `always`. The same holds for **Review Script** and `argano.bml.ai.scriptReview`.
 - **Onboarding**: a welcome page on a fresh install and **What's New** on every upgrade, with a reminder to run all setup steps again.
 
-Screenshots and how to use each feature are in the user guide under [Features](resources/guide/user-guide.md#features).
+## Screenshots
+
+All customers, sites and data in these pictures are made up.
+
+### Argano CPQ Explorer
+
+Browse Util and Commerce libraries, data tables and attributes for each environment. Counts show the problems in each script.
+
+![Argano CPQ Explorer](resources/guide/images/explorer.png)
+
+### Manage Customer Environments
+
+Connect a CPQ site, choose its commerce processes and run the setup steps in order.
+
+![Manage Customer Environments](resources/guide/images/environments.png)
+
+### Checks while you type
+
+Problems such as a call to a library that does not exist show before you send anything to CPQ.
+
+![Checks while you type](resources/guide/images/diagnostics.png)
+
+### Data table details in BMQL
+
+Hover a table name to see its columns, keys and indexes, with a warning when a filter column is not indexed.
+
+![Data table details in BMQL](resources/guide/images/data-table-hover.png)
+
+### Metadata panel
+
+Edit a library's parameters, attributes and return type beside its code.
+
+![Metadata panel](resources/guide/images/metadata-panel.png)
+
+More screenshots, and how to use each feature, are in the user guide under [Features](resources/guide/user-guide.md#features).
 
 ## Quick Install
 
-1. Download `argano-oracle-cpq-bml-<version>.vsix` from the [Releases](https://github.com/singhramandeep/arganoCPQExtension/releases) page or your extension owner (requires VS Code 1.91+).
+1. Download `argano-oracle-cpq-bml-<version>.vsix` from the [latest release](https://github.com/singhramandeep/arganoCPQExtension/releases/latest) or your extension owner (requires VS Code 1.91+).
 2. Run **Extensions: Install from VSIX...** in VS Code or Cursor, or from a terminal:
    ```text
    code --install-extension argano-oracle-cpq-bml-<version>.vsix --force

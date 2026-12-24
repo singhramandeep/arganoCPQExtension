@@ -12,6 +12,10 @@ export interface RawCatalogEntry {
   examples: string[];
   hasImageExamples: boolean;
   variant?: string;
+  /** Limits, edge cases and defaults. */
+  rules?: string[];
+  /** Where Oracle's documentation may be wrong, and why. */
+  cautions?: string[];
 }
 
 export interface RawCatalog {
@@ -40,6 +44,8 @@ export interface CatalogFunction {
   /** True when the documented argument count is reliable enough for diagnostics. */
   arityKnown: boolean;
   entry: RawCatalogEntry;
+  /** Every documented form when several entries share the name, such as both forms of getdate. */
+  forms?: CatalogFunction[];
 }
 
 export interface Catalog {
@@ -49,7 +55,7 @@ export interface Catalog {
   attribution: string;
 }
 
-const NON_CALLABLE_CATEGORIES = /Constants|Conditional/;
+const NON_CALLABLE_CATEGORIES = /^(Constants|Conditions and Loops)$/;
 const UNRELIABLE_SYNTAX = /\(or\b|\bor\b.*\bor\b|<ValueType>/i;
 
 function isIdentChar(ch: string | undefined): boolean {
@@ -74,8 +80,8 @@ function splitTopLevel(inner: string): string[] {
   let depth = 0;
   let current = "";
   for (const ch of inner) {
-    if (ch === "(" || ch === "<") depth++;
-    if (ch === ")" || ch === ">") depth--;
+    if (ch === "(" || ch === "<" || ch === "{") depth++;
+    if (ch === ")" || ch === ">" || ch === "}") depth--;
     if (ch === "," && depth === 0) {
       parts.push(current);
       current = "";
@@ -83,6 +89,26 @@ function splitTopLevel(inner: string): string[] {
   }
   parts.push(current);
   return parts.map((p) => p.trim()).filter((p) => p !== "");
+}
+
+/** The name in a documented parameter: `String[] names` -> `names`. */
+export function parameterName(parameter: string): string {
+  return parameter.slice(parameter.lastIndexOf(" ") + 1);
+}
+
+/** The parameters of a documented call. One inside `[ ]` is optional, but `String[]` is an array type. */
+export function readParameters(parts: readonly string[]): { text: string; optional: boolean }[] {
+  let depth = 0;
+  return parts.map((part) => {
+    const plain = part.replace(/\[\]/g, "\u0000");
+    let optional = depth > 0;
+    for (const ch of plain) {
+      if (ch === "[") depth++;
+      else if (ch === "]") depth--;
+      else if (!/\s/.test(ch)) optional ||= depth > 0;
+    }
+    return { text: plain.replace(/[[\]]/g, "").replace(/\u0000/g, "[]").trim(), optional };
+  });
 }
 
 /** Parses a documented syntax line such as `Boolean getboolean(Record record, String fieldName)`. */
@@ -100,11 +126,13 @@ export function parseSyntax(name: string, syntax: string): Signature | null {
   }
   if (close === -1) return null;
   const parts = splitTopLevel(syntax.slice(call.open + 1, close));
-  const variadic = parts.some((p) => p.includes("..."));
+  // `{'name': value, ...}` is one argument that holds a list.
+  const variadic = parts.some((p) => p.includes("...") && !p.startsWith("{"));
   const real = parts.filter((p) => p !== "..." && p !== "[...]");
-  const optional = real.filter((p) => p.includes("[") || p.includes("]")).length;
-  const parameters = real.map((p) => p.replace(/[[\]]/g, "").replace(/\.\.\./g, "").trim());
-  const returnType = /^[A-Za-z<>[\]\s]+$/.test(call.prefix) && call.prefix !== "" ? call.prefix : null;
+  const read = readParameters(real);
+  const optional = read.filter((p) => p.optional).length;
+  const parameters = read.map((p) => p.text.replace(/\.\.\./g, "").trim());
+  const returnType = /^[A-Za-z<>[\]|\s]+$/.test(call.prefix) && call.prefix !== "" ? call.prefix : null;
   return {
     label: syntax.trim(),
     parameters,
@@ -115,7 +143,7 @@ export function parseSyntax(name: string, syntax: string): Signature | null {
 }
 
 function signaturesOf(entry: RawCatalogEntry): Signature[] {
-  const candidates = [...entry.syntaxes, ...entry.remarks.filter((r) => /^[A-Za-z<>[\]\s]*\b[A-Za-z_]+\s*\(/.test(r) && r.length < 200)];
+  const candidates = entry.syntaxes.length > 0 ? entry.syntaxes : entry.remarks.filter((r) => /^[A-Za-z<>[\]\s]*\b[A-Za-z_]+\s*\(/.test(r) && r.length < 200);
   const signatures: Signature[] = [];
   for (const candidate of candidates) {
     const signature = parseSyntax(entry.name, candidate);
@@ -171,6 +199,11 @@ export function createCatalog(raw: RawCatalog, observed: ObservedArity = {}): Ca
   };
 }
 
+/** The form of a function that a call with this many arguments uses. */
+export function formFor(fn: CatalogFunction, argumentCount: number): CatalogFunction {
+  return fn.forms?.find((f) => f.minArgs <= argumentCount && argumentCount <= f.maxArgs) ?? fn;
+}
+
 function mergeVariants(a: CatalogFunction, b: CatalogFunction): CatalogFunction {
   const signatures = [...a.signatures, ...b.signatures];
   return {
@@ -179,5 +212,6 @@ function mergeVariants(a: CatalogFunction, b: CatalogFunction): CatalogFunction 
     minArgs: signatures.length === 0 ? 0 : Math.min(...signatures.map((s) => s.minArgs)),
     maxArgs: signatures.length === 0 ? Infinity : Math.max(...signatures.map((s) => s.maxArgs)),
     arityKnown: a.arityKnown && b.arityKnown,
+    forms: [...(a.forms ?? [a]), ...(b.forms ?? [b])],
   };
 }

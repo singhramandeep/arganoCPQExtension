@@ -2,6 +2,7 @@
 
 import { walk } from "../analysis.ts";
 import type { CallExpression, Expression } from "../ast.ts";
+import { parameterName } from "../catalog.ts";
 import type { ScriptContext } from "../script-context.ts";
 import { libraryPrefix } from "../symbols.ts";
 
@@ -23,7 +24,7 @@ function parameterNamesOf(ctx: ScriptContext, call: CallExpression): string[] | 
     const fn = ctx.catalog.lookup(callee.name);
     // Several signatures mean several parameter lists; the hint would be a guess.
     if (fn === undefined || fn.signatures.length !== 1) return null;
-    return fn.signatures[0].parameters;
+    return fn.signatures[0].parameters.map(parameterName);
   }
   return null;
 }

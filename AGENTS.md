@@ -2,15 +2,15 @@
 
 ## Finishing a change
 
-Run these steps in order before every commit:
+Run steps 1-6 in order after every code change, without asking first. Commit, push and publish (step 7) only when the user asks.
 
 1. **README**: when the change is user-visible (commands, menus, keybindings, settings, features, install or upgrade steps), update `README.md` so every affected section matches the new behaviour. Internal-only changes (refactors, tests, agent docs) skip this step. Done when no README line contradicts the change.
 2. **Version & CHANGELOG**: for every new feature or bug fix, bump the patch version in `package.json` and add a matching `## <version> (<date>)` entry at the top of `CHANGELOG.md`.
 3. **Tests**: `npm test` passes, then `npm run e2e` (starts VS Code with the extension; slow the first time, it downloads VS Code into `.vscode-test/`).
 4. **Code review**: run the `/code-review` skill with fixed point `origin/main`. Spec source: the change's `CHANGELOG.md` entry plus the user's request. Done when both the Standards and Spec reports are shown to the user.
-5. **Findings**: ask the user which findings to fix, fix those, and repeat steps 3–4 for the fixes. Commit once the user accepts the remaining findings.
-6. **Package & Deploy to VS Code**: for every new feature or bug fix, move the previous `.vsix` files from the project root into `releases/` (git-ignored), run `npm run package` to build `argano-oracle-cpq-bml-<version>.vsix` and deploy it to VS Code with `code --install-extension argano-oracle-cpq-bml-<version>.vsix --force`.
-7. **GitHub release** (only when the user asks to push or publish): push `main`, then `gh release create v<version>` with the `.vsix`, marked latest. Start the release notes with the sentence from `upgradeInstruction()` in `src/shared/environment-setup.ts`, then the `CHANGELOG.md` entry.
+5. **Findings**: fix clear bugs in the change itself without asking, and report them. For every other finding, ask the user which ones to fix. Repeat steps 3–4 for the fixes.
+6. **Package, install and report**: for every new feature or bug fix, move the previous `.vsix` files from the project root into `releases/` (git-ignored), run `npm run package` to build `argano-oracle-cpq-bml-<version>.vsix` and deploy it to VS Code with `code --install-extension argano-oracle-cpq-bml-<version>.vsix --force`. Then give the user the new version number and the path of the `.vsix` in chat, and remind them to reload VS Code.
+7. **Commit to GitHub**: when the user asks to commit to GitHub, commit on `main` (no extra branch) with the new `.vsix` (`git add -f`) in place of the old one, and push `main`. For a new version, also publish it with `gh release create v<version>`, the `.vsix` attached and marked latest. Start the release notes with the sentence from `upgradeInstruction()` in `src/shared/environment-setup.ts`, then the `CHANGELOG.md` entry.
 
 ## Review status (read before changing validate, AI summaries, environments or packaging)
 
@@ -45,6 +45,8 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 - Manage Customer Environments (0.1.91): the panel (`src/client/commands/environments.ts`) owns the page state and draws the page again after a message; the page script posts messages and handles small display changes only. Step order, numbers and which step comes next are decided only in `src/shared/environment-setup.ts` (the page hides the whole section until a password and the processes are saved): use `setupStepTitle()` in code, never a typed "Step N". Rows and process lists from the page are checked in `src/shared/commerce-process-options.ts`; the settings parser in `src/shared/environments.ts` only skips incomplete and repeated rows.
 
 - Selected commerce processes (0.1.92, ADR 0011): `src/shared/selected-processes.ts` alone decides whether a process's code or metadata may be used. Every new directory walk, `findFiles` or tool that reads scripts or `metadata/<process>/` must filter with it (`service.isUnselected(path)` in the client, `index.isUnselected(path)` in the server). Never combine attributes or usage counts of two processes, and never delete a process folder without the warning in `src/client/process-cleanup.ts`.
+
+- Built-in functions (0.1.93): `resources/catalog.json` is generated, never edited by hand. `scripts/catalog/build.ts` merges Oracle's help pages with the CPQ function API (`api-syntax.json`, `api-additions.ts`): the API wins on syntax and types, our longer texts stay unless they contradict the API (`wrongTexts`, listed in `docs/catalog-corrections.md`), and examples are written by us, never copied from the API, except a short one that looks wrong (user decision, 2026-12-24): keep that with a `cautions` entry that says why and list it in `docs/catalog-corrections.md`. The Explorer folders are in `src/shared/function-library.ts`; `scripts/catalog/folders.ts` puts each function in one. The 0.1.92 data is in `backups/built-in-functions-0.1.92/`.
 
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 

@@ -53,10 +53,10 @@ test("catalog signatures are derived for well-known functions", () => {
 });
 
 test("observed usage widens the documented argument range", () => {
-  const widened = createCatalog(raw, { get: { min: 2, max: 3, count: 10 } });
-  assert.equal(widened.lookup("get")?.minArgs, 2);
-  assert.equal(widened.lookup("get")?.maxArgs, 3, "docs say get(dict, key) but real scripts pass a third argument");
-  assert.equal(catalog.lookup("get")?.maxArgs, 2, "without observations the documented range is used");
+  const widened = createCatalog(raw, { len: { min: 1, max: 2, count: 10 } });
+  assert.equal(widened.lookup("len")?.minArgs, 1);
+  assert.equal(widened.lookup("len")?.maxArgs, 2);
+  assert.equal(catalog.lookup("len")?.maxArgs, 1, "without observations the documented range is used");
 });
 
 test("with observed usage no call in the examples corpus contradicts the catalog", () => {

@@ -6,7 +6,7 @@ export type TokenKind = "ident" | "number" | "string" | "punct" | "eof";
 
 export interface Token {
   kind: TokenKind;
-  /** Raw source text (strings include their quotes). */
+  /** Raw source text (strings include their quotes, `$BM_UNCHANGED_NUM$` its dollar signs). */
   text: string;
   start: number;
   end: number;
@@ -35,6 +35,10 @@ const PUNCTUATION = [
 const IDENT_START = /[A-Za-z_]/;
 const IDENT_PART = /[A-Za-z0-9_]/;
 const DIGIT = /[0-9]/;
+/** The only constants Oracle writes between dollar signs. */
+const DOLLAR_CONSTANT = /\$BM_UNCHANGED_(?:NUM|STR|DATE)\$/y;
+/** `'name':` in `makeurlparam({'name': value})`, the only place BML documents single quotes. */
+const PARAMETER_KEY = /('[^'\r\n]*')\s*:/y;
 
 function syntaxError(message: string, start: number, end: number): Diagnostic {
   return { code: "syntax", severity: "error", message, start, end };
@@ -64,6 +68,11 @@ function readNumber(source: string, start: number): number {
 
 function matchPunctuation(source: string, at: number): string | undefined {
   return PUNCTUATION.find((p) => source.startsWith(p, at));
+}
+
+function matchAt(pattern: RegExp, source: string, at: number): RegExpExecArray | null {
+  pattern.lastIndex = at;
+  return pattern.exec(source);
 }
 
 export function lex(source: string): LexResult {
@@ -103,7 +112,16 @@ export function lex(source: string): LexResult {
       i = end;
     } else {
       const punct = matchPunctuation(source, i);
-      if (punct === undefined) {
+      const constant = matchAt(DOLLAR_CONSTANT, source, i);
+      const key = matchAt(PARAMETER_KEY, source, i);
+      if (constant !== null) {
+        tokens.push({ kind: "ident", text: constant[0], start: i, end: i + constant[0].length });
+        i += constant[0].length;
+      } else if (key !== null) {
+        const end = i + key[0].length;
+        tokens.push({ kind: "string", text: key[1], start: i, end: i + key[1].length }, { kind: "punct", text: ":", start: end - 1, end });
+        i = end;
+      } else if (punct === undefined) {
         diagnostics.push(syntaxError(`Unexpected character '${ch}'`, i, i + 1));
         i++;
       } else {
@@ -118,6 +136,7 @@ export function lex(source: string): LexResult {
 
 /** Value of a string token without quotes, with `\"` and `\\` resolved. */
 export function stringValue(token: Token): string {
+  if (token.text.startsWith("'")) return token.text.slice(1, -1);
   const body = token.text.endsWith('"') && token.text.length > 1 ? token.text.slice(1, -1) : token.text.slice(1);
   return body.replace(/\\(.)/g, "$1");
 }

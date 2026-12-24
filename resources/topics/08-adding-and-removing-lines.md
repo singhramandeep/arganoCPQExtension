@@ -4,8 +4,8 @@ tags: add part add line addpartstotransaction addtotransaction add model new lin
 The update string cannot create or delete lines.
 | Need | Use |
 |---|---|
-| Add parts | `addpartstotransaction(jsonArray [, priceBookVarName [, resultAttributeArray]])` |
-| Add models with starting configuration | `addtotransaction(items [, priceBookVarName [, resultAttributeArray]])`, returns JsonArray |
+| Add parts | `addpartstotransaction(jsonArray [, priceBookVarName [, resultAttributeArray [, pricingTriggerPoint]]])` |
+| Add models with starting configuration | `addtotransaction(items [, priceBookVarName [, resultAttributeArray [, pricingTriggerPoint]]])`, returns JsonArray |
 | Remove lines | CPQ REST action `_remove_transactionLine` |
 
 ## addpartstotransaction
@@ -18,7 +18,7 @@ Each array element is one part:
 - `priceBookVarName`: pass `"_default_price_book"` (or the site's price book). Needed on sites with price books so an empty quote does not fail; ignored when the quote already has one.
 - `resultAttributeArray`: String[] of line attributes to return per new line, e.g. `string[]{"_document_number", "_part_number"}`. Blank values are not returned.
 - Oracle restrictions: from an action that **does not save**, custom prices and attributes are **not** set; a part **cannot** be added as a child of a model line.
-- Do not pass a 4th argument: it is not in Oracle's documented syntax.
+- `pricingTriggerPoint` (4th argument, also in `addtotransaction`): when the new lines are priced, `"beforeInsert"`, `"afterInsert"` or `"none"`. Left out: before and after.
 
 ### Example: add the selected rows of an arrayset, then clear the selection
 ```bml

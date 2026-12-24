@@ -2,7 +2,7 @@
 tags: integration rest api http post get put patch delete urldata urldatabypost urldatabyget urldatabypostasync headers authorization basic bearer oauth token status code message body error timeout json payload makeurlparam hmac retry request response
 
 ## urldata
-`urldata(url, httpMethod [, headers [, body [, timeout]]])` returns a Dictionary. Methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
+`urldata(url, httpMethod [, headers [, body [, timeout [, formData [, enableLoopback]]]]])` returns a Dictionary. Methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
 ```bml
 response = urldata(url, "POST", headers, jsontostr(payload));
 response = urldata(url, "GET", headers);
@@ -97,7 +97,9 @@ for attempt in range(MAX_TRIES) {
 ```
 
 ## Older and special forms
-- `urldatabypost(url, parameters, defaultValue [, timeout])` and `urldatabyget(url, parameters, defaultValue [, timeout])` return only the body, or `defaultValue` on error. Older scripts also call `urldatabypost(url, body, defaultValue, headers, returnErrorResponse [, timeout])`. Prefer `urldata`, which gives the status code.
-- `urldatabypostasync(url, parameters, defaultValue, callbackActionVarName [, headers [, returnErrorResponse [, timeout]]])` posts asynchronously; the callback action handles the response.
+- `formData` (6th argument of `urldata`): uploads a file with `POST`. A `dict("anytype")` with `"filename"` and `"filecontent"` (`bytearray(text)`).
+- `enableLoopback` (last argument): only for calls to the same site. `true` (default) stays inside the site; `false` goes out through the internet and back.
+- `urldatabypost(url, parameters, defaultValue [, headers [, returnErrorResponse [, timeout [, enableLoopback]]]])` and `urldatabyget(url, parameters, defaultValue [, timeout [, headers [, enableLoopback]]])` return only the body, or `defaultValue` on error. **The 4th argument differs:** headers for `urldatabypost`, timeout for `urldatabyget`. Prefer `urldata`, which gives the status code.
+- `urldatabypostasync(url, parameters, defaultValue, callbackActionVarName [, headers [, returnErrorResponse [, timeout [, enableLoopback]]]])` posts asynchronously; the callback action handles the response.
 
 Related: SOAP/XML `14-soap-xml-templates.md`, Fusion and OIC `15-fusion-and-oic-rest.md`, files `16-file-attachments.md`, CPQ's own REST API `17-cpq-rest-api.md`.

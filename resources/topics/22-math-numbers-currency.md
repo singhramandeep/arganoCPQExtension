@@ -10,7 +10,7 @@ tags: math number round ceil fabs fmod modulo % remainder integer division integ
 | `x % y` | Integer | remainder of Integer division |
 | `fmod(x, y)` | Float | remainder for Floats |
 | `pow(x, y)`, `sqrt(x)` | Float | powers, roots |
-| `max(array)`, `min(array)` | number | take an **array** |
+| `max(array)`, `min(array)` | number or Date | take an Integer, Float or Date **array** |
 | `formatascurrency(x [, currencyCode])` | String | display text, e.g. `"€32,15"` |
 | `getcurrencyvalue(text [, currencyCode])` | Float | `"€32,15"` → 32.15 |
 

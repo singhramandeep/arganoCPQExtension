@@ -1,4 +1,4 @@
-// Explorer Sidebar Tree View ("Argano CPQ"): Customers -> Environments -> BML (Util Libraries, Commerce -> process) /
+// Explorer Sidebar Tree View ("Argano CPQ"): Customers -> Environments -> BML (Util Libraries, Commerce -> process, Inbuilt Functions -> type) /
 // Data Tables / Commerce Attributes (-> process). Only selected commerce processes are shown.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -28,10 +28,14 @@ import { commerceProcessesOf, environmentFolderName } from "../shared/environmen
 import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
 import { processFolders } from "./commands/pick-process.ts";
 import type { EnvironmentService } from "./environment-service.ts";
+import { bundledFunctionGroups } from "./commands/open-function-doc.ts";
 import { log } from "./files.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { problemBadgeCount, withProblemBadge } from "../shared/problems-view.ts";
 import type { ProblemSeverity } from "../shared/problems-view.ts";
+import { OPEN_FUNCTION_DOC_COMMAND } from "../shared/features/docs.ts";
+import { functionKey, oneLiner } from "../shared/function-library.ts";
+import type { FunctionPageRef } from "../shared/function-library.ts";
 
 function severityOf(severity: vscode.DiagnosticSeverity): ProblemSeverity {
   if (severity === vscode.DiagnosticSeverity.Error) return "error";
@@ -63,7 +67,10 @@ interface BmlTreeNode {
     | "attributeUsageType"
     | "attributeType"
     | "attribute"
-    | "menuItem";
+    | "menuItem"
+    | "inbuiltFunctions"
+    | "functionFolder"
+    | "inbuiltFunction";
   label: string;
   description?: string;
   tooltip?: string;
@@ -79,6 +86,8 @@ interface BmlTreeNode {
   /** System node: the system attributes are not fetched, so it lists only the `_system_*` names of attributes.json. */
   incomplete?: true;
   menuItems?: ParsedMenuItem[];
+  /** The documentation page an Inbuilt Functions node opens. */
+  functionPage?: FunctionPageRef;
 }
 
 function listBmlScripts(dir: string): { label: string; path: string }[] {
@@ -187,6 +196,27 @@ const GROUP_DECORATION: Readonly<Record<NonNullable<BmlTreeNode["groupKind"]>, {
   commerceAttributes: { icon: "symbol-property", contextValue: "commerceAttributesGroup" },
 };
 
+const FUNCTION_ICONS: Readonly<Partial<Record<BmlTreeNode["kind"], string>>> = {
+  inbuiltFunctions: "library",
+  functionFolder: "folder",
+  inbuiltFunction: "symbol-function",
+};
+
+function functionFolderNodes(resources: string, output: vscode.OutputChannel): BmlTreeNode[] {
+  return bundledFunctionGroups(resources, output).map((group) => ({
+    kind: "functionFolder",
+    label: group.folder,
+    description: String(group.functions.length),
+    tooltip: group.summary,
+    functionPage: { folder: group.folder },
+  }));
+}
+
+function functionNodes(resources: string, folder: string | undefined, output: vscode.OutputChannel): BmlTreeNode[] {
+  const group = bundledFunctionGroups(resources, output).find((g) => g.folder === folder);
+  return (group?.functions ?? []).map((fn) => ({ kind: "inbuiltFunction", label: functionKey(fn), tooltip: oneLiner(fn.description), functionPage: { fn: functionKey(fn) } }));
+}
+
 function loadSystemAttributes(envPath: string, output: vscode.OutputChannel): SystemAttribute[] | null {
   const path = join(envPath, "metadata", SYSTEM_ATTRIBUTES_JSON);
   if (!existsSync(path)) return null;
@@ -215,10 +245,12 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   private readonly emitter = new vscode.EventEmitter<BmlTreeNode | undefined>();
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
+  private readonly resources: string;
   private attributesSortMode: AttributeSortMode = "name";
   readonly onDidChangeTreeData = this.emitter.event;
 
-  constructor(service: EnvironmentService, output: vscode.OutputChannel) {
+  constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string) {
+    this.resources = resources;
     this.service = service;
     this.output = output;
   }
@@ -243,6 +275,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       node.kind === "invalidAttributes" ||
       node.kind === "notFetchedSystemAttributes" ||
       node.kind === "menuItem" ||
+      node.kind === "inbuiltFunction" ||
       (node.kind === "attribute" && !expandableAttribute);
     const item = new vscode.TreeItem(
       node.label,
@@ -296,6 +329,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.iconPath = new vscode.ThemeIcon("symbol-type-parameter");
     } else if (node.kind === "attribute") {
       item.iconPath = new vscode.ThemeIcon(expandableAttribute ? "symbol-enum" : "symbol-field");
+    } else if (node.functionPage !== undefined) {
+      item.iconPath = new vscode.ThemeIcon(FUNCTION_ICONS[node.kind] ?? "book");
+      item.command = { title: "Open Documentation", command: OPEN_FUNCTION_DOC_COMMAND, arguments: [node.functionPage] };
     } else if (node.kind === "menuItem") {
       item.iconPath = new vscode.ThemeIcon("symbol-enum-member");
     }
@@ -353,6 +389,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         },
       ];
     }
+    if (element.kind === "inbuiltFunctions") return functionFolderNodes(this.resources, this.output);
+    if (element.kind === "functionFolder") return functionNodes(this.resources, element.functionPage?.folder, this.output);
     if (element.kind === "group" && element.envPath !== undefined) {
       const { envPath, customerName, environmentName } = element;
       if (element.groupKind === "bml") {
@@ -360,6 +398,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         return [
           { ...group, label: "Util Libraries", groupKind: "util" },
           { ...group, label: "Commerce", groupKind: "commerce" },
+          { kind: "inbuiltFunctions", label: "Inbuilt Functions", tooltip: "Oracle's built-in BML functions, by type", functionPage: {} },
         ];
       }
       if (element.groupKind === "commerce") {

@@ -183,6 +183,15 @@ export async function run(): Promise<void> {
     assert.doesNotMatch(meta.getText(), /"name"\s*:\s*"p"/);
   });
 
+  await check("the function documentation opens in one reused tab", async () => {
+    const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith("argano.bml.functionDocs"));
+    for (const [page, title] of [[{}, "Inbuilt Functions"], [{ folder: "Date" }, "Date"], [{ fn: "adddays" }, "adddays"]] as const) {
+      await vscode.commands.executeCommand("argano.bml.openFunctionDoc", page);
+      await until(`the ${title} page`, () => (tabs()[0]?.label === title ? true : undefined));
+      assert.equal(tabs().length, 1);
+    }
+  });
+
   await check("opening a second BML with preview disabled keeps the first file's markers", async () => {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     const fileA = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/caller/caller.bml"));

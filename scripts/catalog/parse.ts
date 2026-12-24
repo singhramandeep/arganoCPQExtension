@@ -20,6 +20,10 @@ export interface CatalogEntry {
   hasImageExamples: boolean;
   /** Set when the same name documents two forms, e.g. "for bmql" for the record-set version of getdate. */
   variant?: string;
+  /** Limits, edge cases and defaults from CPQ's function API. */
+  rules?: string[];
+  /** Where Oracle's documentation may be wrong, and why. */
+  cautions?: string[];
 }
 
 export interface IndexRow {

@@ -5,6 +5,17 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.93 (2026-12-24)
+
+- **Inbuilt Functions in the Explorer**: a new folder under **BML** holds every built-in function, in 16 folders by type. Click the top folder for links to all folders with a line on what each contains, a folder for its functions with their syntax, or a function for its full documentation. All pages open in one reused tab.
+- **Examples on hover**: hovering a built-in function shows its parameters, main rules and up to three examples, with an **Open full documentation** link. Every function you can call now has at least one example. Array types such as `string[3]`, statements such as `if`, and both forms of `getdate` show their own examples.
+- **Function documentation merged with the CPQ function API**: arguments and return types follow the API; our extra notes, longer explanations and examples stay. `configureabo` and `getcoveragesupportdict` are new. A few help page texts that were wrong are gone, such as a `generatehmacmessage` example that showed the MD5 result for SHA256.
+- **Valid calls are no longer flagged**: `urldata`, `urldatabyget`, `urldatabypost`, `urldatabypostasync`, `urlmultipartbypost`, `gettransaction`, `globaldictset` and `addtotransaction` accept every argument the API documents.
+- **Documented syntax no longer marked as an error**: `makeurlparam({'name': value})` and the constants `$BM_UNCHANGED_NUM$`, `$BM_UNCHANGED_STR$` and `$BM_UNCHANGED_DATE$`. Oracle's constants, such as `BM_REASON_STATUS_PENDING` and `jNaN`, are no longer reported as undefined variables.
+- **Missing required arguments are reported**: the check now knows which arguments the API requires, so calls such as `round(x)`, `join(list)` or `strtodate(text)` show an error.
+- **"Check this" notes**: where Oracle's documentation contradicts itself or our guide (for example `strtodate`, `globaldictset`, `getdiffindays`), the documentation says what may be wrong and why.
+- **BML topics corrected**: `pricingTriggerPoint` in `addpartstotransaction` and `addtotransaction`, the argument order of `urldatabypost`, and `max` and `min` with dates. `getdiffindays` is marked as not confirmed.
+
 ## 0.1.92 (2026-12-24)
 
 - **Only the selected commerce processes are used**: CPQ's download holds the code of every process, but **Download code** now saves only the ones ticked in **BML: Manage Customer Environments**. If folders of other processes are already on disk (code or `metadata/<process>/`), it names them and asks before moving them to the Recycle Bin. The Explorer, Analyze Code, the library directory, data table usage, **New Library**, **Move to CPQ Library**, search, completion, checks, the **Metadata panel**, metadata updates on save, **Regenerate Code**, Validate, Save, Deploy, Script review and the AI tools ignore them. Environments whose processes were never saved use every process, as before.

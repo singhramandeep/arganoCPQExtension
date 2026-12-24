@@ -35,7 +35,33 @@ export const META_TYPES = ["String", "Integer", "Float", "Boolean", "Date", "Jso
 
 const LIST_FIELDS = ["attributes", "mainDocAttributes", "subDocAttributes", "systemAttributes"] as const;
 /** Variables CPQ provides to every script without declaring them (lower-case). */
-export const NON_PARAMETER_NAMES: ReadonlySet<string> = new Set(["transactionline"]);
+export const NON_PARAMETER_NAMES: ReadonlySet<string> = new Set([
+  "transactionline",
+  // Oracle's constants (a test compares them with the catalog).
+  "bm_cm_rules_location",
+  "bm_cm_rules_message",
+  "bm_cm_rules_operator",
+  "bm_cm_rules_values",
+  "bm_configuration_key",
+  "bm_default_source_identifier",
+  "bm_partner_security_token",
+  "bm_prior_configuration_key",
+  "bm_prior_root_bom_item",
+  "bm_reason_status_approved",
+  "bm_reason_status_inactive",
+  "bm_reason_status_invalid",
+  "bm_reason_status_pending",
+  "bm_reason_status_rejected",
+  "bm_remote_approval_status_approved",
+  "bm_remote_approval_status_custom",
+  "bm_remote_approval_status_rejected",
+  "bm_sales_root_bom_item",
+  "$bm_unchanged_date$",
+  "$bm_unchanged_num$",
+  "$bm_unchanged_str$",
+  "jnan",
+  "nan",
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

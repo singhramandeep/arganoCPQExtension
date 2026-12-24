@@ -1,0 +1,462 @@
+{
+ "atof": [
+  "Float atof(String str)"
+ ],
+ "atoi": [
+  "Integer atoi(String str)"
+ ],
+ "decodebase64": [
+  "String decodebase64(String str)"
+ ],
+ "encodebase64": [
+  "String encodebase64(String str)"
+ ],
+ "endswith": [
+  "Boolean endswith(String str, String substring)"
+ ],
+ "formatascurrency": [
+  "String formatascurrency(Float x, [String currencyCode])"
+ ],
+ "find": [
+  "Integer find(String str, String substr, [Integer start, [Integer end]])"
+ ],
+ "getcurrencyvalue": [
+  "Float getcurrencyvalue(String value, [String currencyCode])"
+ ],
+ "html": [
+  "String html(String str)"
+ ],
+ "isnumber": [
+  "Boolean isnumber(String str)"
+ ],
+ "join": [
+  "String join(String[] str_array, String delimiter)"
+ ],
+ "len": [
+  "Integer len(String str)"
+ ],
+ "lower": [
+  "String lower(String str)"
+ ],
+ "replace": [
+  "String replace(String str, String old, String new, [Integer n])"
+ ],
+ "split": [
+  "String[] split(String str, String separator)"
+ ],
+ "startswith": [
+  "Boolean startswith(String str, String substring)"
+ ],
+ "string": [
+  "String string(Float|Integer|Boolean x)"
+ ],
+ "substring": [
+  "String substring(String str, Integer start, [Integer end])"
+ ],
+ "trim": [
+  "String trim(String str)"
+ ],
+ "upper": [
+  "String upper(String str)"
+ ],
+ "acos": [
+  "Float acos(Float x)"
+ ],
+ "asin": [
+  "Float asin(Float x)"
+ ],
+ "atan": [
+  "Float atan(Float x)"
+ ],
+ "ceil": [
+  "Float ceil(Float x)"
+ ],
+ "cos": [
+  "Float cos(Float x)"
+ ],
+ "cosh": [
+  "Float cosh(Float x)"
+ ],
+ "exp": [
+  "Float exp(Float x)"
+ ],
+ "fabs": [
+  "Float fabs(Float x)"
+ ],
+ "fmod": [
+  "Float fmod(Float x, Float y)"
+ ],
+ "hypot": [
+  "Float hypot(Float x, Float y)"
+ ],
+ "integer": [
+  "Integer integer(Float x)"
+ ],
+ "ln": [
+  "Float ln(Float x)"
+ ],
+ "log": [
+  "Float log(Float x)"
+ ],
+ "pow": [
+  "Float pow(Float x, Float y)"
+ ],
+ "sin": [
+  "Float sin(Float x)"
+ ],
+ "sinh": [
+  "Float sinh(Float x)"
+ ],
+ "sqrt": [
+  "Float sqrt(Float x)"
+ ],
+ "tan": [
+  "Float tan(Float x)"
+ ],
+ "tanh": [
+  "Float tanh(Float x)"
+ ],
+ "round": [
+  "Float round(Float x, Integer y)"
+ ],
+ "adddays": [
+  "Date adddays(Date date, Integer num_of_days)"
+ ],
+ "addmonths": [
+  "Date addmonths(Date date, Integer num_of_months)"
+ ],
+ "datetostr": [
+  "String datetostr(Date date, [String dateFormat, [String timeZone]])"
+ ],
+ "getdate": [
+  "Date getdate([Boolean includeTime])"
+ ],
+ "getdiffindays": [
+  "Number getdiffindays(Date date1, Date date2)"
+ ],
+ "getstrdate": [
+  "String getstrdate()"
+ ],
+ "isleap": [
+  "Boolean isleap(Integer year_num)"
+ ],
+ "isweekend": [
+  "Boolean isweekend(Date date)"
+ ],
+ "minusdays": [
+  "Date minusdays(Date date, Integer num_of_days)"
+ ],
+ "strtodate": [
+  "Date strtodate(String str, String format, [String timeZone])"
+ ],
+ "strtojavadate": [
+  "Date strtojavadate(String str, String format, [String timeZone])"
+ ],
+ "comparedates": [
+  "Integer comparedates(Date date1, Date date2)"
+ ],
+ "getcurrenttimeinmillis": [
+  "Integer getcurrenttimeinmillis()"
+ ],
+ "gettabledata": [
+  "String[][] gettabledata(String tableName, String[] selectColumns, [String[] whereClauseColumns, String[] whereClauseValues, [String[] whereClauseComps, [Boolean whereClauseUseORs]]])"
+ ],
+ "getpartsdata": [
+  "String[][] getpartsdata(String[] userSelectFields, String[] partNumbers, String currencyCode, [String priceBookVarName])"
+ ],
+ "bmql": [
+  "RecordSet bmql(String sqlQuery, [Dictionary contextOverride, [Dictionary fieldMap]])"
+ ],
+ "haserror": [
+  "Boolean haserror(RecordSet recordSet)"
+ ],
+ "getmessage": [
+  "String getmessage(RecordSet recordSet)"
+ ],
+ "getint": [
+  "Integer getint(Record record, String fieldName)"
+ ],
+ "getfloat": [
+  "Float getfloat(Record record, String fieldName)"
+ ],
+ "getboolean": [
+  "Boolean getboolean(Record record, String fieldName)"
+ ],
+ "getdate (for bmql)": [
+  "Date getdate(Record record, String fieldName)"
+ ],
+ "recordset": [
+  "RecordSet recordset()"
+ ],
+ "gettransaction": [
+  "String gettransaction(Long bsId, [Json filterCriteria, [Boolean includeRuleData]])"
+ ],
+ "makeurlparam": [
+  "String makeurlparam({'name1': value1, 'name2': value2, ...})"
+ ],
+ "urldata": [
+  "Dictionary urldata(String url, String httpMethod, [Dictionary headers, [String parameters, [Integer timeout, [Dictionary formData, [Boolean enableLoopback]]]]])"
+ ],
+ "urldatabyget": [
+  "String urldatabyget(String url, String parameters, String defaultValue, [Integer timeout, [Dictionary headers, [Boolean enableLoopback]]])"
+ ],
+ "urldatabypost": [
+  "String urldatabypost(String url, String parameters, String defaultValue, [Dictionary headers, [Boolean returnErrorResponse, [Integer timeout, [Boolean enableLoopback]]]])"
+ ],
+ "urldatabypostasync": [
+  "String urldatabypostasync(String url, String parameters, String defaultValue, String callbackActionVarName, [Dictionary headers, [Boolean returnErrorResponse, [Integer timeout, [Boolean enableLoopback]]]])"
+ ],
+ "urlmultipartbypost": [
+  "Dictionary urlmultipartbypost(String url, String payload, [Dictionary headers, [Dictionary attachments, [Integer timeout, [Boolean enableLoopback]]]])"
+ ],
+ "bytearray": [
+  "ByteArray bytearray(String content, [String charSet])"
+ ],
+ "append": [
+  "Integer append(Array arrayIdentifier, Float|Integer|String|Date newArrayElem)"
+ ],
+ "findinarray": [
+  "Integer findinarray(Array arrayIdentifier, Integer|Float|String|Date element)"
+ ],
+ "isempty": [
+  "Boolean isempty(Array arrayIdentifier)"
+ ],
+ "max": [
+  "Integer|Float|Date max(Integer[]|Float[]|Date[] arrayIdentifier)"
+ ],
+ "min": [
+  "Integer|Float|Date min(Integer[]|Float[]|Date[] arrayIdentifier)"
+ ],
+ "range": [
+  "Integer[] range(Integer x)"
+ ],
+ "remove": [
+  "Integer remove(Array arrayIdentifier, Integer removePos)"
+ ],
+ "reverse": [
+  "Array reverse(Array arrayIdentifier)"
+ ],
+ "sizeofarray": [
+  "Integer sizeofarray(Array arrayIdentifier)"
+ ],
+ "sort": [
+  "Array sort(Array arrayIdentifier, [String sortOrder, [String sortType]])"
+ ],
+ "dict": [
+  "Dictionary dict(String dictType)"
+ ],
+ "containskey": [
+  "Boolean containskey(Dictionary dictionaryIdentifier, String|Integer|Float key)"
+ ],
+ "put": [
+  "put(Dictionary dictionaryIdentifier, String|Integer|Float key, DictionaryType value)"
+ ],
+ "get": [
+  "DictionaryType get(Dictionary dictionaryIdentifier, String|Integer|Float key)",
+  "ValueType get(Dictionary dictionaryIdentifier, String|Integer|Float key, String valueType)"
+ ],
+ "keys": [
+  "String[] keys(Dictionary dictionaryIdentifier)"
+ ],
+ "values": [
+  "DictionaryType[] values(Dictionary dictionaryIdentifier)"
+ ],
+ "applytemplate": [
+  "String applytemplate(String templateFileLocation, [Dictionary payload, [String defaultErrorMessage, [Json jsonIdentifier]]])"
+ ],
+ "transformxml": [
+  "String transformxml(String xml, String xslFileLocation, [String defaultErrorMessage])"
+ ],
+ "readxmlsingle": [
+  "Dictionary readxmlsingle(String xmlPayload, String[] xpaths, [String defaultErrorMessage])"
+ ],
+ "readxmlmultiple": [
+  "Dictionary readxmlmultiple(String xmlPayload, String[] xpaths, [String defaultErrorMessage])"
+ ],
+ "json": [
+  "Json json([String jsonFormatStr])"
+ ],
+ "jsonarray": [
+  "JsonArray jsonarray([String jsonArrStr])"
+ ],
+ "jsonnull": [
+  "JsonNull jsonnull()"
+ ],
+ "jsonkeys": [
+  "String[] jsonkeys(Json jsonIdentifier, [Boolean ignoreNullValues])"
+ ],
+ "jsontostr": [
+  "String jsontostr(Json jsonIdentifier)"
+ ],
+ "jsonget": [
+  "ValueType jsonget(Json jsonIdentifier, String key, [String valueType, [ValueType defaultValue]])"
+ ],
+ "jsonput": [
+  "ValueType jsonput(Json jsonIdentifier, String key, ValueType value)"
+ ],
+ "jsonremove": [
+  "Boolean jsonremove(Json jsonIdentifier, String key)"
+ ],
+ "isjsonnull": [
+  "Boolean isjsonnull(Json jsonIdentifier, String key)",
+  "Boolean isjsonnull(JsonArray jsonArrayIdentifier, Integer index)"
+ ],
+ "jsonarraytostr": [
+  "String jsonarraytostr(JsonArray jsonArrayIdentifier)"
+ ],
+ "jsonarrayget": [
+  "ValueType jsonarrayget(JsonArray jsonArrayIdentifier, Integer index, [String valueType])"
+ ],
+ "jsonarraysize": [
+  "Integer jsonarraysize(JsonArray jsonarrayIdentifier)"
+ ],
+ "jsonarrayappend": [
+  "ValueType jsonarrayappend(JsonArray jsonarrayIdentifier, ValueType value)"
+ ],
+ "jsonarrayremove": [
+  "Integer jsonarrayremove(JsonArray jsonArrayIdentifier, Integer index)"
+ ],
+ "jsonpathremove": [
+  "Boolean jsonpathremove(Json jsonIdentifier, String jsonPath)"
+ ],
+ "jsonpathgetsingle": [
+  "ValueType jsonpathgetsingle(Json jsonIdentifier, String jsonPath, [String valueType, [ValueType defaultValue]])"
+ ],
+ "jsoncopy": [
+  "Json jsoncopy(Json jsonIdentifier)"
+ ],
+ "jsonarraycopy": [
+  "JsonArray jsonarraycopy(JsonArray jsonArrayIdentifier)"
+ ],
+ "jsonpathcheck": [
+  "Boolean jsonpathcheck(Json jsonIdentifier, String jsonPath)"
+ ],
+ "jsonpathset": [
+  "String[] jsonpathset(Json jsonIdentifier, String jsonPath, ValueType value)"
+ ],
+ "jsonpathgetmultiple": [
+  "JsonArray jsonpathgetmultiple(Json jsonIdentifier, String jsonPath, [Boolean asPath])"
+ ],
+ "jsonarrayrefid": [
+  "String jsonarrayrefid(JsonArray jsonArrayIdentifier)"
+ ],
+ "getarrayattrstring": [
+  "String getarrayattrstring(SingleArray arrayIdentifier)"
+ ],
+ "getconfigattrvalue": [
+  "String getconfigattrvalue(String configAttrVarName)",
+  "String getconfigattrvalue(String documentNumber, String configAttrVarName)"
+ ],
+ "print": [
+  "print(String|Array|Dictionary|Numeric|Date|Boolean value)"
+ ],
+ "isnull": [
+  "Boolean isnull(String|Date|Array|Dictionary|Json|JsonArray value)"
+ ],
+ "getreasonstatus": [
+  "Integer getreasonstatus(String reasonVarName)"
+ ],
+ "logtime": [
+  "logtime(String tag, Integer timeElapsed)"
+ ],
+ "getoldvalue": [
+  "String getoldvalue(String variableName, [Integer documentNumber])"
+ ],
+ "savebom": [
+  "Integer savebom(Integer bsId, Json bomJson, [String configurationKey])"
+ ],
+ "getbom": [
+  "Json getbom(Integer bsId, Integer lineNumber, [String[] lineFields, [Boolean validateBomModel, [Boolean flattenChildItems, [Boolean isSalesBom]]]])"
+ ],
+ "getconfigbom": [
+  "Json getconfigbom(Integer configId, [Boolean flattenChildItems])"
+ ],
+ "calculateconfiguration": [
+  "String calculateconfiguration(String baseConfigurationKey, JsonArray linesToApply)"
+ ],
+ "applybom": [
+  "Json applybom(Json baseBom, Json oneBomToApply, [Json setting])"
+ ],
+ "calculatedeltabom": [
+  "Json calculatedeltabom(Json priorBom, Json currentBom, Json inputBom, [Json setting])"
+ ],
+ "saveconfigbom": [
+  "Integer saveconfigbom(Json configBomJson, [Dictionary instanceAttributes, [String configurationKey]])"
+ ],
+ "usersessionset": [
+  "usersessionset(String key, ValueType value)"
+ ],
+ "usersessionget": [
+  "ValueType usersessionget(String key, [String valueType])"
+ ],
+ "globaldictget": [
+  "String globaldictget(String key, [Boolean updateTimeToLive])"
+ ],
+ "usersessionremove": [
+  "Boolean usersessionremove(String key)"
+ ],
+ "globaldictremove": [
+  "Boolean globaldictremove(String key)"
+ ],
+ "throwerror": [
+  "throwerror(String errorMessage, [Boolean isSystemError])"
+ ],
+ "getuuid": [
+  "String[] getuuid(Integer count)"
+ ],
+ "convertbomtohier": [
+  "Json convertbomtohier(Json bomJson)"
+ ],
+ "convertbomtoflat": [
+  "Json convertbomtoflat(Json bomJson)"
+ ],
+ "getattachmentdata": [
+  "Dict<anytype> getattachmentdata(String attachmentId, [Boolean asBytes])"
+ ],
+ "globaldictset": [
+  "String globaldictset(String key, String value, [Integer minTimeToLive, [Boolean isolate]])"
+ ],
+ "addpartstotransaction": [
+  "JsonArray addpartstotransaction(JsonArray parts, [String priceBookVarName, [String[] resultAttributeArray, [String pricingTriggerPoint]]])"
+ ],
+ "validatequoteforagreement": [
+  "String[] validatequoteforagreement()"
+ ],
+ "generatehmacmessage": [
+  "String generatehmacmessage(String inputmessage, String key, [String algorithm])"
+ ],
+ "addtotransaction": [
+  "JsonArray addtotransaction(JsonArray items, [String priceBookVarName, [String[] resultAttributeArray, [String pricingTriggerPoint]]])"
+ ],
+ "stringbuilder": [
+  "StringBuilder stringbuilder([String|String[]|StringBuilder value], ...)"
+ ],
+ "sbappend": [
+  "StringBuilder sbappend(StringBuilder stringBuilder, String|String[]|StringBuilder value, ...)"
+ ],
+ "sbtostring": [
+  "String sbtostring(StringBuilder stringBuilder)"
+ ],
+ "getsystemattrvalues": [
+  "String[] getsystemattrvalues(String jsonPath)"
+ ],
+ "getsystemmultipleattrvalues": [
+  "Dictionary getsystemmultipleattrvalues(Dictionary jsonPaths)"
+ ],
+ "getsystemdata": [
+  "Json getsystemdata()"
+ ],
+ "importtransactiondata": [
+  "importtransactiondata(Long bsid)"
+ ],
+ "setattributevalue": [
+  "setattributevalue(String variableName, String|Float|Integer|Date|Boolean value)",
+  "setattributevalue(Integer documentNumber, String variableName, String|Float|Integer|Date|Boolean value)"
+ ],
+ "getcoveragesupportdict": [
+  "Dictionary getcoveragesupportdict()"
+ ],
+ "configureabo": [
+  "configureabo(Integer bsId, [String configurationKey])"
+ ]
+}

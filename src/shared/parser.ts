@@ -413,11 +413,12 @@ class Parser {
     return this.withDepth(
       () => ({ kind: "Error", start: callee.start, end: callee.end }),
       () => {
+        const isParameterMapCall = callee.kind === "Identifier" && callee.name.toLowerCase() === "makeurlparam";
         this.next();
         const args: Expression[] = [];
         while (this.peek().kind !== "eof" && !this.atPunct(")")) {
           const before = this.pos;
-          args.push(this.parseExpression());
+          args.push(isParameterMapCall && this.atPunct("{") ? this.parseParameterMap() : this.parseExpression());
           if (this.atPunct(",")) this.next();
           else break;
           if (this.pos === before) break;
@@ -426,6 +427,22 @@ class Parser {
         return { kind: "Call", callee, args, start: callee.start, end: close.end };
       },
     );
+  }
+
+  /** `{'name': value, ...}` of `makeurlparam`. Only the values are kept: the names are plain text. */
+  private parseParameterMap(): Expression {
+    const { start } = this.next();
+    const elements: Expression[] = [];
+    while (this.peek().kind !== "eof" && !this.atPunct("}")) {
+      if (this.peek().kind === "string" && this.atPunct(":", 1)) {
+        this.next();
+        this.next();
+      } else this.syntaxError("Expected a name in single quotes and ':'", this.peek());
+      elements.push(this.parseExpression());
+      if (!this.atPunct(",")) break;
+      this.next();
+    }
+    return { kind: "ArrayLiteral", typeName: null, elements, start, end: this.expectPunct("}").end };
   }
 
   private parsePrimary(): Expression {

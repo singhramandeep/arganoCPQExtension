@@ -11,7 +11,7 @@ const byName = new Map(catalog.functions.map((f) => [f.name, f]));
 
 test("catalog carries attribution and a source URL for every entry", () => {
   assert.match(catalog.attribution, /Oracle/);
-  for (const f of catalog.functions) assert.match(f.sourceUrl, /^https:\/\/help-cxsales\.oraclecloud\.com\//, f.name);
+  for (const f of catalog.functions) assert.match(f.sourceUrl, /^https:\/\/(help-cxsales\.oraclecloud|docs\.oracle)\.com\//, f.name);
 });
 
 test("catalog contains the documented functions (about 190) and none with an empty name", () => {
@@ -33,13 +33,13 @@ test("startswith, endswith and upper have correct descriptions", () => {
 });
 
 test("well-known functions have syntax and parameters", () => {
-  assert.deepEqual(byName.get("len")?.syntaxes, ["len(str)"]);
+  assert.deepEqual(byName.get("len")?.syntaxes, ["Integer len(String str)"]);
   assert.equal(byName.get("adddays")?.parameters.length, 2);
   assert.ok((byName.get("jsonput")?.syntaxes.length ?? 0) > 0);
   assert.equal(byName.get("getconfigbom")?.name, "getconfigbom");
 });
 
 test("most functions have a syntax (only constants, conditionals and a few oddities lack one)", () => {
-  const without = catalog.functions.filter((f) => f.syntaxes.length === 0 && !/Constants|Conditional/.test(f.category));
+  const without = catalog.functions.filter((f) => f.syntaxes.length === 0 && !/Constants|Conditions/.test(f.category));
   assert.ok(without.length <= 10, `too many without syntax: ${without.map((f) => f.name).join(", ")}`);
 });

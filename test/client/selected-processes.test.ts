@@ -1,5 +1,7 @@
 // Drives the real download, Explorer tree, Analyze Code and AI tools with a stand-in for the VS Code API:
 // an environment with two selected processes (alpha, gamma) and one that is not selected (beta).
+import { fileURLToPath } from "node:url";
+import { OPEN_FUNCTION_DOC_COMMAND } from "../../src/shared/features/docs.ts";
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -9,7 +11,7 @@ import { dirname, join } from "node:path";
 import { serializeSystemAttributes } from "../../src/shared/system-attributes.ts";
 import { createZip } from "../../src/shared/zip.ts";
 
-const NAMES = ["window", "workspace", "commands", "languages", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "lm"];
+const NAMES = ["window", "workspace", "commands", "languages", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "lm", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon"];
 registerHooks({
   resolve: (specifier, context, next) => (specifier === "vscode" ? { url: "stub:vscode", shortCircuit: true } : next(specifier, context)),
   load: (url, context, next) =>
@@ -71,6 +73,9 @@ function filesBelow(dir: string): string[] {
   ConfigurationTarget: { Global: 1 },
   StatusBarAlignment: { Left: 1 },
   lm: undefined,
+  TreeItem: class {},
+  TreeItemCollapsibleState: { None: 0, Collapsed: 1 },
+  ThemeIcon: class {},
 };
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
@@ -170,7 +175,7 @@ test("Analyze Code counts each process on its own and leaves out the unselected 
 
 test("the Explorer shows BML > Commerce > process > libraries, and attributes under their process", async () => {
   await fullEnvironment();
-  const tree = new BmlTreeDataProvider(service, output);
+  const tree = new BmlTreeDataProvider(service, output, fileURLToPath(new URL("../../resources", import.meta.url)));
   type Node = Parameters<typeof tree.getChildren>[0];
   const labels = (nodes: ReturnType<typeof tree.getChildren>): string[] => nodes.map((n) => n.label);
   const open = (...path: string[]): ReturnType<typeof tree.getChildren> => {
@@ -182,7 +187,11 @@ test("the Explorer shows BML > Commerce > process > libraries, and attributes un
     return tree.getChildren(node);
   };
   assert.deepEqual(labels(open("Acme", "DEV")), ["BML", "Data Tables", "Commerce Attributes"]);
-  assert.deepEqual(labels(open("Acme", "DEV", "BML")), ["Util Libraries", "Commerce"]);
+  assert.deepEqual(labels(open("Acme", "DEV", "BML")), ["Util Libraries", "Commerce", "Inbuilt Functions"]);
+  assert.equal(open("Acme", "DEV", "BML", "Inbuilt Functions").length, 16);
+  const dateNodes = open("Acme", "DEV", "BML", "Inbuilt Functions", "Date");
+  const adddays = tree.getTreeItem(dateNodes.find((n) => n.label === "adddays") as never);
+  assert.deepEqual([adddays.command?.command, adddays.command?.arguments], [OPEN_FUNCTION_DOC_COMMAND, [{ fn: "adddays" }]]);
   assert.deepEqual(labels(open("Acme", "DEV", "BML", "Commerce")), ["alpha", "gamma"]);
   assert.deepEqual(labels(open("Acme", "DEV", "BML", "Commerce", "alpha")), ["one_c", "two_c"]);
   assert.deepEqual(labels(open("Acme", "DEV", "Commerce Attributes")), ["System", "alpha", "gamma"]);

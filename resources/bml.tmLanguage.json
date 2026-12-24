@@ -13,6 +13,9 @@
       "include": "#strings"
     },
     {
+      "include": "#parameter-keys"
+    },
+    {
       "include": "#numbers"
     },
     {
@@ -62,6 +65,10 @@
         }
       ]
     },
+    "parameter-keys": {
+      "name": "string.quoted.single.bml",
+      "match": "'[^']*'(?=\\s*:)"
+    },
     "numbers": {
       "name": "constant.numeric.bml",
       "match": "(?<![\\w.])(\\d+(\\.\\d*)?|\\.\\d+)\\b"
@@ -98,7 +105,7 @@
         },
         {
           "name": "constant.language.cpq.bml",
-          "match": "\\bBM_[A-Z_]+\\b"
+          "match": "\\$BM_[A-Z_]+\\$|\\bBM_[A-Z_]+\\b"
         }
       ]
     },

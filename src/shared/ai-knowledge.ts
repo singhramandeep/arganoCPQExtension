@@ -1,6 +1,7 @@
 // Pure helpers for bundled AI knowledge: IDE detection, user-level rule/skill generation, and offline doc lookup.
 
 import type { Catalog } from "./catalog.ts";
+import { functionMarkdown } from "./features/docs.ts";
 import { DEFAULT_INLINE_COMMENT_EVERY_LINES, applyInlineCommentSetting, normalizeInlineCommentEveryLines } from "./inline-comments.ts";
 
 export type IdeKind = "vscode" | "cursor" | "antigravity" | "unknown";
@@ -141,8 +142,7 @@ export function lookupBmlFunction(catalog: Catalog, query: string): string {
   if (!needle) return "Provide a BML function name to look up.";
   const exact = catalog.lookup(needle);
   if (exact) {
-    const sig = exact.entry.syntaxes.join("\n") || `${exact.name}()`;
-    return `# ${exact.name}\n\n\`\`\`bml\n${sig}\n\`\`\`\n\n${exact.description ?? ""}`.trim();
+    return `# ${exact.name}\n\n${(exact.forms ?? [exact]).map(functionMarkdown).join("\n\n---\n\n")}`;
   }
   const matches = catalog.functions().filter((fn) => fn.name.toLowerCase().includes(needle)).slice(0, 10);
   if (matches.length === 0) return `No BML function matching "${query}" found in the bundled catalog.`;

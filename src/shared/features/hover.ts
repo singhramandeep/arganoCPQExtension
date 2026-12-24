@@ -1,5 +1,8 @@
 import { findBmqlStringCalls, parseBmqlQuery } from "../bmql.ts";
 import type { ParsedBmqlQuery } from "../bmql.ts";
+import { walk } from "../analysis.ts";
+import { formFor } from "../catalog.ts";
+import type { CatalogFunction } from "../catalog.ts";
 import type { ParsedDataTable } from "../data-tables.ts";
 import { KEYWORD_DESCRIPTIONS } from "../keywords.ts";
 import { attributeListOf, returnStringWriteAt } from "../return-strings.ts";
@@ -9,7 +12,7 @@ import { attributeUsers, dataTableUsers } from "../usages.ts";
 import type { CommerceAttributeEntry } from "../workspace-index.ts";
 import { attributeMarkdown } from "./attribute-docs.ts";
 import { dataTableColumnMarkdown, dataTableMarkdown, unknownColumnMarkdown } from "./data-table-docs.ts";
-import { functionMarkdown, libraryMarkdown } from "./docs.ts";
+import { examplesMarkdown, functionMarkdown, libraryMarkdown, openDocLink } from "./docs.ts";
 import { codeBlock, escapeMarkdown } from "./markdown.ts";
 
 export interface Hover {
@@ -29,11 +32,31 @@ function attributeHoverMarkdown(ctx: ScriptContext, entry: CommerceAttributeEntr
   });
 }
 
+/** Oracle's constants are plain names in a script, such as BM_REASON_STATUS_PENDING. */
+const CONSTANT_NAME = /^(\$?BM_\w+\$?|j?NaN)$/i;
+
+/** The catalog entry of a statement keyword. */
+const KEYWORD_ENTRIES: ReadonlyMap<string, string> = new Map([
+  ["if", "if..."],
+  ["elif", "if...else...if"],
+  ["else", "if...else"],
+  ["for", "for...loop"],
+  ["break", "break"],
+  ["continue", "continue"],
+  ["print", "print"],
+]);
+
+function builtinMarkdown(fn: CatalogFunction): string {
+  return `${functionMarkdown(fn)}\n\n${openDocLink(fn)}`;
+}
+
 function variableMarkdown(ctx: ScriptContext, name: string): string {
   const parameter = ctx.meta?.parameters.find((p) => p.name === name);
   if (parameter !== undefined) return codeBlock("bml", `(parameter) ${name}: ${parameter.type}`);
   const commerceAttr = ctx.index.lookupCommerceAttribute(ctx.path, name);
   if (commerceAttr !== undefined) return attributeHoverMarkdown(ctx, commerceAttr);
+  const constant = CONSTANT_NAME.test(name) ? ctx.catalog.lookup(name.replace(/\$/g, "")) : undefined;
+  if (constant !== undefined) return builtinMarkdown(constant);
   if (name.startsWith("_")) return `${codeBlock("bml", `(attribute) ${name}`)}\n\nSystem or quote attribute provided by CPQ.`;
   return codeBlock("bml", `(local variable) ${name}`);
 }
@@ -86,7 +109,11 @@ function keywordHover(ctx: ScriptContext, offset: number): Hover | null {
   const token = ctx.parsed.tokens.find((t) => t.kind === "ident" && t.start <= offset && offset <= t.end && KEYWORD_DESCRIPTIONS.has(t.text.toLowerCase()));
   if (token === undefined) return null;
   const word = token.text.toLowerCase();
-  const markdown = `${codeBlock("bml", `(keyword) ${word}`)}\n\n${KEYWORD_DESCRIPTIONS.get(word) ?? ""}`;
+  const fn = ctx.catalog.lookup(KEYWORD_ENTRIES.get(word) ?? "");
+  const parts = [codeBlock("bml", `(keyword) ${word}`), KEYWORD_DESCRIPTIONS.get(word) ?? ""];
+  if (fn !== undefined && fn.entry.syntaxes.length > 0) parts.push(codeBlock("bml", fn.entry.syntaxes.join("\n")));
+  if (fn !== undefined) parts.push(examplesMarkdown(fn), openDocLink(fn));
+  const markdown = parts.join("\n\n");
   return { markdown, start: token.start, end: token.end };
 }
 
@@ -97,13 +124,48 @@ function returnStringHover(ctx: ScriptContext, offset: number): Hover | null {
   return entry === undefined ? null : { markdown: attributeHoverMarkdown(ctx, entry), start: write.start, end: write.end };
 }
 
+function argumentCount(ctx: ScriptContext, calleeStart: number): number {
+  let count = 0;
+  walk(ctx.program, (node) => {
+    if (node.kind === "Call" && node.callee.start === calleeStart) count = node.args.length;
+  });
+  return count;
+}
+
+/** BML allows a variable or parameter named `date`; then `date[0]` reads it. */
+function isVariable(ctx: ScriptContext, name: string): boolean {
+  let found = ctx.parameterNames?.includes(name) ?? false;
+  walk(ctx.program, (node) => {
+    if (node.kind === "Assign" && node.target.kind === "Identifier" && node.target.name === name) found = true;
+    if (node.kind === "For" && node.variable.name === name) found = true;
+  });
+  return found;
+}
+
+/** `string[3]` and `integer[]{1, 2}`: the type word of a new array. */
+function arrayHover(ctx: ScriptContext, offset: number): Hover | null {
+  const { tokens } = ctx.parsed;
+  const at = tokens.findIndex((t) => t.kind === "ident" && t.start <= offset && offset <= t.end);
+  const word = tokens[at];
+  if (word === undefined || tokens[at + 1]?.text !== "[" || isVariable(ctx, word.text)) return null;
+  let depth = 0;
+  let next = at + 1;
+  do {
+    if (tokens[next].text === "[") depth++;
+    if (tokens[next].text === "]") depth--;
+    next++;
+  } while (depth > 0 && next < tokens.length);
+  const fn = ctx.catalog.lookup(`${word.text}[n]${tokens[next]?.text === "[" ? "[n]" : ""}`);
+  return fn === undefined ? null : { markdown: builtinMarkdown(fn), start: word.start, end: word.end };
+}
+
 function symbolHover(ctx: ScriptContext, offset: number): Hover | null {
   const symbol = symbolAt(ctx.program, offset);
   if (symbol === null) return null;
   const range = { start: symbol.start, end: symbol.end };
   if (symbol.type === "builtin") {
     const fn = ctx.catalog.lookup(symbol.name);
-    return fn === undefined ? null : { markdown: functionMarkdown(fn), ...range };
+    return fn === undefined ? null : { markdown: builtinMarkdown(formFor(fn, argumentCount(ctx, symbol.start))), ...range };
   }
   if (symbol.type === "library") {
     const target = ctx.index.resolve(ctx.path, symbol.kind, symbol.name);
@@ -119,5 +181,5 @@ function symbolHover(ctx: ScriptContext, offset: number): Hover | null {
 
 /** `now` decides whether fetched metadata counts as stale. */
 export function hoverAt(ctx: ScriptContext, offset: number, now: number = Date.now()): Hover | null {
-  return bmqlHoverAt(ctx, offset, now) ?? keywordHover(ctx, offset) ?? returnStringHover(ctx, offset) ?? symbolHover(ctx, offset);
+  return bmqlHoverAt(ctx, offset, now) ?? keywordHover(ctx, offset) ?? returnStringHover(ctx, offset) ?? symbolHover(ctx, offset) ?? arrayHover(ctx, offset);
 }

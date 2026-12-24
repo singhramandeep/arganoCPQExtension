@@ -106,3 +106,9 @@ test("formatting real scripts keeps every token and comment, parses cleanly and 
   }
   assert.deepEqual(problems.slice(0, 10), []);
 });
+
+test("the name list of makeurlparam and dollar constants keep their layout", () => {
+  const source = "p = makeurlparam({'a': x, 'b': y});\ncounts = integer[]{$BM_UNCHANGED_NUM$, 21};\n";
+  assert.equal(formatBml(source), source);
+  assert.equal(formatBml("p=makeurlparam( {'a' :x,'b':y} );\n"), "p = makeurlparam({'a': x, 'b': y});\n");
+});

@@ -1,11 +1,13 @@
 // Build-time tool: downloads Oracle's BML function pages (cached under scripts/catalog/cache,
-// which is git-ignored) and writes resources/catalog.json.
+// which is git-ignored), merges in what CPQ's function API adds (api-merge.ts) and writes resources/catalog.json.
 // Run with: node --use-system-ca scripts/catalog/build.ts
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizeName, parseCategoryPage, parseIndexPage } from "./parse.ts";
 import type { CatalogEntry, IndexRow } from "./parse.ts";
+import { mergeAll } from "./api-merge.ts";
+import type { ApiSyntax } from "./api-merge.ts";
 import { applyCorrections, PAGE_NAME_ALIASES, fixIndexName } from "./corrections.ts";
 
 const BASE_URL = "https://help-cxsales.oraclecloud.com/cpq/Content/BML/FunctionsScripts/";
@@ -108,7 +110,8 @@ async function main(): Promise<void> {
     entries.push(entry);
   }
 
-  const corrected = entries.map(applyCorrections);
+  const api = JSON.parse(readFileSync(join(here, "api-syntax.json"), "utf8")) as ApiSyntax;
+  const corrected = mergeAll(entries.map(applyCorrections), api);
   mkdirSync(dirname(outFile), { recursive: true });
   writeFileSync(
     outFile,

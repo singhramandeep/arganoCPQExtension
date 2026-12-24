@@ -134,3 +134,15 @@ test("unbalanced braces are reported", () => {
   assert.ok(parse("if (a) { b = 1;").diagnostics.some((d) => d.code === "syntax"));
   assert.ok(parse("a = 1; }").diagnostics.some((d) => d.code === "syntax"));
 });
+
+test("makeurlparam takes names in single quotes, and only there", () => {
+  assert.equal(ast("p = makeurlparam({'a': x, 'b': \"1\"});"), '(= p (call makeurlparam (array - x "1")))');
+  for (const bad of ["p = {'a': 1};", "p = 'a';", "p = makeurlparam({'a' x});", "p = makeurlparam({x});", "p = makeurlparam({'a':"]) assert.ok(parse(bad).diagnostics.length > 0, bad);
+});
+
+test("constants between dollar signs are read as the constant", () => {
+  assert.equal(ast("a = integer[]{$BM_UNCHANGED_NUM$, 21};"), "(= a (array integer $BM_UNCHANGED_NUM$ 21))");
+  assert.ok(parse("a = $BM_REASON_STATUS_PENDING$;").diagnostics.length > 0);
+  assert.ok(parse("a = $x;").diagnostics.length > 0);
+  assert.ok(parse("a = $BM_UNCHANGED_NUM;").diagnostics.length > 0);
+});

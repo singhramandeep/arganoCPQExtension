@@ -20,10 +20,10 @@ for i in range(sizeofarray(monthList)) {
 }
 ```
 - Type names are case-insensitive (`string[]` = `String[]`).
-- `max(array)` / `min(array)` take a numeric **array**, not two numbers; check `isempty` first.
+- `max(array)` / `min(array)` take an Integer, Float or Date **array**, not two values; check `isempty` first.
 - Check `sizeofarray` before reading `list[i]`.
 - Text ↔ array: `split` and `join`, see `21-strings-split-join.md`.
-- Sort Integer/Float arrays for numeric order: a String array sorts as text ("10" before "9"). `keys()` has no order: `sort(keys(dict), "asc")` for stable output.
+- Sort Integer/Float arrays for numeric order: a String array sorts as text ("10" before "9") unless you use `sort(list, "asc", "numeric")`. The order must be a literal, not a variable. `keys()` has no order: `sort(keys(dict), "asc")` for stable output.
 - Removing: remove from the end backwards, or build a new filtered array (simplest).
 - 2-D arrays need their size up front; for a growing table use a JSON array or a dictionary.
 - Fixed-size arrays (`string[4]`) start with `null` elements until initialized.

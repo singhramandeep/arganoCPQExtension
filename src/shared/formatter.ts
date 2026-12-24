@@ -27,7 +27,7 @@ function roleOf(token: Token, prev: Item | null, stack: ("block" | "literal" | "
   const text = token.text;
   if (text === "{") {
     const top = stack[stack.length - 1];
-    const literal = prev?.text === "]" || (top === "literal" && (prev?.text === "{" || prev?.text === ","));
+    const literal = prev?.text === "]" || prev?.role === "open" || (top === "literal" && (prev?.text === "{" || prev?.text === ","));
     stack.push(literal ? "literal" : "block");
     return literal ? "litOpen" : "blockOpen";
   }
@@ -45,7 +45,7 @@ function roleOf(token: Token, prev: Item | null, stack: ("block" | "literal" | "
 
 function punctuationRole(token: Token, prev: Item | null): Role {
   const text = token.text;
-  if (text === ",") return "comma";
+  if (text === "," || text === ":") return "comma";
   if (text === ";") return "semi";
   if (text === ".") return "dot";
   if (text === "!") return "unary";

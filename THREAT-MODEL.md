@@ -62,7 +62,7 @@ VS Code / Cursor language extension for Oracle CPQ BML (`argano-oracle-cpq-bml`)
 - sinks: `postAdminMetaAction` (`validate`, `forceSave`, `forceDeploy`), `SecretStorage` reads/writes, `vscode.workspace.getConfiguration().update`.
 
 ### S3 Extension Webviews & Markdown Hovers
-- paths: `src/client/webviews/**`, `src/client/commands/environments.ts`, `src/client/commands/open-data-table.ts`, `src/client/metadata-form.ts`, `src/client/metadata-panel.ts`, `src/client/metadata-editor.ts`, `src/client/onboarding.ts`, `src/client/extension.ts`
+- paths: `src/client/webviews/**`, `src/client/commands/environments.ts`, `src/client/commands/open-data-table.ts`, `src/client/commands/open-function-doc.ts`, `src/client/metadata-form.ts`, `src/client/metadata-panel.ts`, `src/client/metadata-editor.ts`, `src/client/onboarding.ts`, `src/client/extension.ts`
 - reached by: P1 (`.bml`, `*-meta.json`, `dataTables.json`, `library-directory.md`, `attributes.json`), P2 (fetched metadata rendered in webviews/hovers), P3 (AI summary rendered in metadata panel/hover), P4
 - input: Webview `postMessage` payloads, metadata JSON fields, data table JSON, AI summaries, environment names/URLs.
 - invariants:

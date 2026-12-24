@@ -13,6 +13,7 @@ import { registerMetadataEditor } from "./metadata-editor.ts";
 import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
+import { OPEN_FUNCTION_DOC_COMMAND } from "../shared/features/docs.ts";
 import { registerTopicsBrowser } from "./topics-tree-view.ts";
 import { registerCurrentFileProblems } from "./problems-view.ts";
 import { analyzeCodeCommand } from "./commands/analyze-code.ts";
@@ -27,6 +28,7 @@ import { fetchDataTablesCommand } from "./commands/fetch-data-tables.ts";
 import { moveToCpqLibraryCommand } from "./commands/move-library.ts";
 import { openDataTableCommand } from "./commands/open-data-table.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
+import { registerFunctionDocs } from "./commands/open-function-doc.ts";
 import { openUserGuide } from "./commands/guide.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
 import { newLibrary } from "./commands/new-library.ts";
@@ -49,7 +51,7 @@ import { registerActiveEditorSync } from "./active-editor-sync.ts";
 let client: LanguageClient | undefined;
 
 /** Commands that hover links may run. */
-const HOVER_COMMANDS = ["argano.bml.fetchDataTables", "argano.bml.fetchCommerceAttributes", "argano.bml.addAttributeToMeta"];
+const HOVER_COMMANDS = ["argano.bml.fetchDataTables", "argano.bml.fetchCommerceAttributes", "argano.bml.addAttributeToMeta", OPEN_FUNCTION_DOC_COMMAND];
 
 function startLanguageClient(context: vscode.ExtensionContext, output: vscode.LogOutputChannel): LanguageClient {
   const module = context.asAbsolutePath("dist/server.cjs");
@@ -98,6 +100,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerLibrarySummaryHover(context, output);
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);
+  registerFunctionDocs(context, resources, output);
   registerCurrentFileProblems(context);
   registerServerActionButtons(context);
   registerScriptReview(context, environments, output);
@@ -122,7 +125,7 @@ export function activate(context: vscode.ExtensionContext): void {
     { dispose: () => autoValidateTimers.forEach((timer) => clearTimeout(timer)) },
   );
   void checkBmlAssociations(output);
-  const treeProvider = new BmlTreeDataProvider(environments, output);
+  const treeProvider = new BmlTreeDataProvider(environments, output, resources);
   context.subscriptions.push(
     output,
     validateDiagnostics,

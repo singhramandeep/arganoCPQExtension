@@ -55,7 +55,7 @@ Prefer parameters (`02-library-parameters-and-calls.md`) when one library calls 
 ## Global dictionary: every user, site-wide
 | Function | Returns | Notes |
 |---|---|---|
-| `globaldictset(key, value [, minTimeToLive])` | String | value is a **String**; adds or updates |
+| `globaldictset(key, value [, minTimeToLive [, isolate]])` | String | value is a **String**; adds or updates. `minTimeToLive` in minutes (default 1440); `isolate` true saves it in its own transaction |
 | `globaldictget(key [, updateTimeToLive])` | String, or **null** if not found | `updateTimeToLive` true extends the entry's life |
 | `globaldictremove(key)` | Boolean | `true` if removed, `false` if the key did not exist |
 

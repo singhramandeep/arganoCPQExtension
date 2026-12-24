@@ -5,7 +5,8 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import { createCatalog } from "../../shared/catalog.ts";
 import type { RawCatalog } from "../../shared/catalog.ts";
-import { functionMarkdown } from "../../shared/features/docs.ts";
+import { OPEN_FUNCTION_DOC_COMMAND } from "../../shared/features/docs.ts";
+import { functionKey } from "../../shared/function-library.ts";
 import { exampleItems, parseTopic } from "../../shared/resource-search.ts";
 import type { Example } from "../../shared/resource-search.ts";
 import { log } from "../files.ts";
@@ -47,11 +48,11 @@ function docPicks(resources: string): DocPick[] {
     const topic = parseTopic(file, readFileSync(join(resources, "topics", file), "utf8"));
     return { label: `$(book) ${topic.title}`, description: "guide", detail: topic.tags.join(" "), open: () => showMarkdown(topic.text) };
   });
-  const functionPicks = catalog.functions().map((fn): DocPick => ({
-    label: `$(symbol-function) ${fn.name}`,
+  const functionPicks = catalog.functions().flatMap((fn) => fn.forms ?? [fn]).map((fn): DocPick => ({
+    label: `$(symbol-function) ${functionKey(fn.entry)}`,
     description: fn.category,
     detail: fn.description.slice(0, 140),
-    open: () => showMarkdown(`# ${fn.name}\n\n${functionMarkdown(fn)}\n\n---\n${catalog.attribution}`),
+    open: async () => void (await vscode.commands.executeCommand(OPEN_FUNCTION_DOC_COMMAND, { fn: functionKey(fn.entry) })),
   }));
   return [...topicPicks, ...functionPicks];
 }
