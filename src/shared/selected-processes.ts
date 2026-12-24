@@ -3,7 +3,7 @@
 
 import { detectEnvironment, environmentFolderName } from "./environments.ts";
 import type { Customer, Environment, EnvironmentMarker } from "./environments.ts";
-import { normalizePath } from "./pathing.ts";
+import { DOCUMENT_FOLDER, normalizePath } from "./pathing.ts";
 
 /** Lower-case folder names of the selected processes; null when none were ever saved, which means "use them all". */
 export type SelectedProcesses = ReadonlySet<string> | null;
@@ -14,7 +14,7 @@ export const PROCESS_NOT_SELECTED_FOR_AI = `${PROCESS_NOT_SELECTED_MESSAGE} Tell
 
 const CODE_FOLDER = /(?:^|\/)commerceAndDocuments\/processDefinition\/([^/]+)\//i;
 /** Developer documents of a process's scripts; those of Util libraries sit directly in the folder. */
-const DEVELOPER_DOCUMENTS = /(?:^|\/)bml-developer-docs\/([^/]+)\//i;
+const DEVELOPER_DOCUMENTS = new RegExp(`(?:^|/)${DOCUMENT_FOLDER}/([^/]+)/`, "i");
 const METADATA_FOLDER = /(?:^|\/)metadata\/([^/]+)\/(?:attributes\.json|common-variables\.md)$/i;
 
 const folderKey = (process: string): string => environmentFolderName(process).toLowerCase();

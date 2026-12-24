@@ -1,5 +1,5 @@
 // Language models for the features that send code to an AI: listing them, asking the user which one may read the code, and calling it.
-// Used by library summaries and Script review. Model choice stays vendor-neutral (Copilot, Claude or any other provider).
+// Used by library summaries, Script review, Regenerate Code and the developer document. Model choice stays vendor-neutral (Copilot, Claude or any other provider).
 
 import { homedir } from "node:os";
 import * as vscode from "vscode";

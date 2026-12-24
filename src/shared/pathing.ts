@@ -1,4 +1,7 @@
 import { isBmlPath, isMetaPath } from "./file-kinds.ts";
+
+/** The folder of an environment that holds its developer documents. Outside `metadata/`, which AI assistants search: they hold customer code. */
+export const DOCUMENT_FOLDER = "bml-developer-docs";
 // Path helpers for the library-script layout produced by the CPQ pull tool. Pure string logic (no `fs`, no `vscode`).
 
 export type ScriptKind = "util" | "commerce";

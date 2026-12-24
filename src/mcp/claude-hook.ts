@@ -3,28 +3,45 @@
 // On any error the hook allows the call: a broken hook must never stop Claude Code from working.
 
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { decide } from "../shared/claude-hook-policy.ts";
 import type { HookInput } from "../shared/claude-hook-policy.ts";
+import { DOCUMENT_FOLDER } from "../shared/pathing.ts";
 
 const CPQ_FOLDERS = new Set(["commerceanddocuments", "commercedocuments", "developertools"]);
 
-const DOCUMENT_FOLDERS = new Set(["bml-developer-docs"]);
+const DOCUMENT_FOLDERS = new Set([DOCUMENT_FOLDER]);
 
-/** Is one of these folders in this folder, up to 4 levels down (<customer>/<env>/commerceAndDocuments)? */
-function holdsFolder(names: ReadonlySet<string>, dir: string, depth = 0): boolean {
-  if (depth > 4) return false;
-  let entries: import("node:fs").Dirent[];
+function subfolders(dir: string): string[] {
   try {
-    entries = readdirSync(dir, { withFileTypes: true });
+    return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules").map((e) => e.name);
   } catch {
-    return false;
+    return [];
   }
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "node_modules") continue;
-    if (names.has(entry.name.toLowerCase())) return true;
-  }
-  return entries.some((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules" && holdsFolder(names, join(dir, e.name), depth + 1));
+}
+
+/** The folders with one of these names in this folder, up to 4 levels down (<customer>/<env>/commerceAndDocuments). */
+function* foldersBelow(names: ReadonlySet<string>, dir: string, depth = 0): Generator<string> {
+  if (depth > 4) return;
+  const [found, others] = [[] as string[], [] as string[]];
+  for (const name of subfolders(dir)) (names.has(name.toLowerCase()) ? found : others).push(join(dir, name));
+  yield* found;
+  for (const other of others) yield* foldersBelow(names, other, depth + 1);
+}
+
+const holdsCustomerCode = (dir: string): boolean => foldersBelow(CPQ_FOLDERS, dir).next().done !== true;
+
+/** The developer documents in this folder, relative to it; also when the folder is the document folder or a process in it. */
+function documentsBelow(dir: string): string[] {
+  const inside = dir.toLowerCase().split(/[\\/]/).includes(DOCUMENT_FOLDER);
+  const folders = inside ? [dir] : [...foldersBelow(DOCUMENT_FOLDERS, dir)];
+  return folders.flatMap((folder) => [folder, ...subfolders(folder).map((name) => join(folder, name))]).flatMap((folder) => {
+    try {
+      return readdirSync(folder).filter((name) => /\.md$/i.test(name)).map((name) => relative(dir, join(folder, name)).replace(/\\/g, "/"));
+    } catch {
+      return [];
+    }
+  });
 }
 
 function transcript(input: Record<string, unknown>): string[] {
@@ -47,7 +64,7 @@ process.stdin.on("end", () => {
   try {
     const input = JSON.parse(Buffer.concat(chunks).toString("utf8")) as HookInput & Record<string, unknown>;
     let lines: string[] | undefined;
-    const reason = decide(input, () => (lines ??= transcript(input)), (dir) => holdsFolder(CPQ_FOLDERS, dir), (dir) => holdsFolder(DOCUMENT_FOLDERS, dir));
+    const reason = decide(input, () => (lines ??= transcript(input)), holdsCustomerCode, documentsBelow);
     if (reason !== null) {
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }));
     }

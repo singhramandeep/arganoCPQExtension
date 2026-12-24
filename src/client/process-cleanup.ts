@@ -3,7 +3,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { DOCUMENT_FOLDER } from "../shared/developer-document.ts";
+import { DOCUMENT_FOLDER } from "../shared/pathing.ts";
 import { isInUnselectedProcess } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { log } from "./files.ts";

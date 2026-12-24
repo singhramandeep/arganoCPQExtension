@@ -31,7 +31,7 @@ import { ReviewPanels } from "./script-review-panel.ts";
 import { clearSavedReviews, locateReview, readSavedReview, writeSavedReview } from "./script-review-store-io.ts";
 
 export const SCRIPT_REVIEW_SETTING = "ai.scriptReview";
-export const LAST_MODEL_KEY = "argano.bml.scriptReviewModelId";
+export const SCRIPT_REVIEW_MODEL_KEY = "argano.bml.scriptReviewModelId";
 const MAX_DIAGNOSTICS = 50;
 
 interface ReviewInput {
@@ -240,7 +240,7 @@ export class ScriptReviewer implements vscode.Disposable {
       settingName: SCRIPT_REVIEW_SETTING,
       declineLabel: "Do not review",
       declineDetail: "Nothing is sent.",
-      lastModelKey: LAST_MODEL_KEY,
+      lastModelKey: SCRIPT_REVIEW_MODEL_KEY,
       state: this.deps.state,
       output: this.deps.output,
     });

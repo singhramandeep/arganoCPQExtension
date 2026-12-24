@@ -13,7 +13,7 @@ const transcript = [
   line("assistant", [{ type: "tool_use", name: "Agent", input: { prompt: "Change orderSync_c so it skips cancelled lines" } }]),
 ];
 const holds = (dir: string) => dir.toLowerCase().startsWith("c:\\work\\acme");
-const run = (tool_name: string, tool_input: Record<string, unknown>) => decide({ tool_name, tool_input, cwd: "C:\\work\\acme" }, () => transcript, holds);
+const run = (tool_name: string, tool_input: Record<string, unknown>) => decide({ tool_name, tool_input, cwd: "C:\\work\\acme" }, () => transcript, holds, () => []);
 
 test("scriptName and isCustomerCode", () => {
   assert.equal(scriptName(LIB), "pricecheck_c");
@@ -50,7 +50,7 @@ test("Grep: folder searches over customer code are denied unless kept to other f
   assert.equal(run("Grep", { pattern: "x", path: `${ENV}\\metadata\\quote` }), null, "a process folder does not hold the saved reviews");
   assert.equal(run("Grep", { pattern: "x", path: LIB }), null);
   assert.match(String(run("Grep", { pattern: "x", path: UTIL })), /Blocked/);
-  assert.equal(decide({ tool_name: "Grep", tool_input: { pattern: "x" }, cwd: "D:\\other-project" }, () => [], holds), null, "projects without CPQ code are untouched");
+  assert.equal(decide({ tool_name: "Grep", tool_input: { pattern: "x" }, cwd: "D:\\other-project" }, () => [], holds, () => []), null, "projects without CPQ code are untouched");
 });
 
 test("globAvoidsCode", () => {
@@ -72,7 +72,7 @@ test("Bash: reading customer scripts by shell is denied, named ones allowed", ()
   assert.equal(run("Edit", { file_path: UTIL }), null, "other tools are not checked");
   assert.equal(run("Bash", { command: "sed -i 's/x/y/' src/a.ts && echo 'the companion -meta.json file' >> notes.md" }), null, "text that mentions -meta.json is not a read");
   assert.equal(run("Bash", { command: "grep -n 03-meta-json.md resources/topics/index.txt" }), null);
-  assert.equal(decide({ tool_name: "Bash", tool_input: { command: "grep -r x --include=*.bml ." }, cwd: "D:\\other" }, () => [], holds), null, "no CPQ code in the folder");
+  assert.equal(decide({ tool_name: "Bash", tool_input: { command: "grep -r x --include=*.bml ." }, cwd: "D:\\other" }, () => [], holds, () => []), null, "no CPQ code in the folder");
   assert.match(String(run("Bash", { command: "cat fetchToken.bml" })), /Blocked/, "a bare script name inside a CPQ workspace");
 });
 
@@ -127,7 +127,11 @@ test("hookWrapper runs the hook with VS Code's runtime in Node mode", () => {
 
 test("developer documents hold a script's whole code, so they follow the rule of the script", () => {
   const doc = (name: string): string => `${ENV}\\bml-developer-docs\\quote\\${name}.md`;
-  const withDocs = (tool_name: string, tool_input: Record<string, unknown>) => decide({ tool_name, tool_input, cwd: "C:\\work\\acme" }, () => transcript, holds, holds);
+  const documents = (dir: string): string[] => {
+    const prefix = dir === ENV ? "" : "Widgets/DEV/";
+    return holds(dir) ? ["priceCheck_c", "fetchToken"].map((name) => `${prefix}bml-developer-docs/quote/${name}.md`) : [];
+  };
+  const withDocs = (tool_name: string, tool_input: Record<string, unknown>) => decide({ tool_name, tool_input, cwd: "C:\\work\\acme" }, () => transcript, holds, documents);
   assert.equal(withDocs("Read", { file_path: doc("priceCheck_c") }), null, "the user opened this script");
   assert.match(String(withDocs("Read", { file_path: doc("fetchToken") })), /Blocked/);
   assert.match(String(withDocs("Grep", { pattern: "x", path: `${ENV}\\bml-developer-docs` })), /bml-developer-docs/);
@@ -137,4 +141,11 @@ test("developer documents hold a script's whole code, so they follow the rule of
   assert.match(String(withDocs("Bash", { command: "cat Widgets/DEV/bml-developer-docs/quote/*.md" })), /Blocked/);
   assert.match(String(withDocs("Bash", { command: `cat "${doc("fetchToken")}"` })), /Blocked/);
   assert.equal(withDocs("Bash", { command: `cat "${doc("priceCheck_c")}"` }), null);
+  for (const glob of ["fetch*.md", "**/fetchToken.md", "[a-z]*.md", "**/quote/*.md", "*.{md,txt}", "**"]) assert.match(String(withDocs("Grep", { pattern: "x", glob, path: ENV })), /Blocked/, glob);
+  assert.equal(withDocs("Grep", { pattern: "x", glob: "priceCheck_c.md", path: ENV }), null, "only the named script's document");
+  for (const command of ["grep -r --include=*.md foo .", "find . -name '*.md' | xargs cat", "Get-ChildItem -Recurse -Filter *.md | Get-Content"]) assert.match(String(withDocs("Bash", { command })), /Blocked/, command);
+  assert.equal(withDocs("Bash", { command: "grep -r --include=*.md foo Widgets/DEV/metadata" }), null);
+  const elsewhere = (command: string) => decide({ tool_name: "Bash", tool_input: { command }, cwd: "D:\\other" }, () => [], holds, documents);
+  assert.equal(elsewhere('grep -rn "bml-developer-docs" src'), null, "the folder's name alone is no read");
+  assert.equal(elsewhere("cat README.md docs/*.md"), null);
 });

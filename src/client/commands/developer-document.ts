@@ -3,6 +3,7 @@
 
 import { basename } from "node:path";
 import * as vscode from "vscode";
+import type { KnownCommerceAttributes } from "../../shared/attribute-lists.ts";
 import { buildDocumentPrompt, developerDocumentPath, documentConsentText, parseDocumentReply, renderDeveloperDocument, scriptFacts } from "../../shared/developer-document.ts";
 import type { DeveloperDocument } from "../../shared/developer-document.ts";
 import { countLines, librarySummaryMode } from "../../shared/library-directory.ts";
@@ -15,8 +16,8 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, metaPathOf, replaceTextFile, writeTextFile } from "../files.ts";
 import { chooseModel, explainNoModel } from "../lm-models.ts";
 import type { LmChatModel } from "../lm-models.ts";
-import { loadKnownCommerceAttributes } from "../meta-context.ts";
-import { LAST_MODEL_KEY, localDiagnostics, SCRIPT_REVIEW_SETTING } from "../script-review.ts";
+import { loadKnownCommerceAttributes, loadSystemNames } from "../meta-context.ts";
+import { localDiagnostics, SCRIPT_REVIEW_MODEL_KEY, SCRIPT_REVIEW_SETTING } from "../script-review.ts";
 import { requestWithRepair } from "../script-review-model.ts";
 import { readLiveOrDiskText, resolveTargetUri } from "./validate.ts";
 
@@ -53,7 +54,7 @@ async function pickModel(name: string, code: string, prompt: string, { state, ou
     settingName: SCRIPT_REVIEW_SETTING,
     declineLabel: "Do not create",
     declineDetail: "Nothing is sent.",
-    lastModelKey: LAST_MODEL_KEY,
+    lastModelKey: SCRIPT_REVIEW_MODEL_KEY,
     state,
     output,
   });
@@ -90,6 +91,14 @@ async function saveAndShow(path: string | null, markdown: string, output: vscode
   await showPreview(path);
 }
 
+/** A Util library has no process, but it can read the environment's system attributes. */
+async function knownAttributes(codePath: string, output: vscode.OutputChannel): Promise<KnownCommerceAttributes | undefined> {
+  const process = scriptTargetOf(codePath)?.process ?? null;
+  if (process !== null) return loadKnownCommerceAttributes(codePath, process, output);
+  const system = environmentRootOf(codePath) === null ? [] : await loadSystemNames(codePath);
+  return system.length === 0 ? undefined : { mainDoc: new Set(), subDoc: new Set(), system: new Set(system) };
+}
+
 async function createDocument(codePath: string, deps: DocumentDeps): Promise<void> {
   const code = await readLiveOrDiskText(codePath);
   if (code === null || code.trim() === "") return void vscode.window.showWarningMessage("The script is empty, so there is nothing to document.");
@@ -102,7 +111,7 @@ async function createDocument(codePath: string, deps: DocumentDeps): Promise<voi
   if (model === null) return;
   const document = await askModel(model, name, code, prompt, deps.output);
   if (document === null) return;
-  const known = await loadKnownCommerceAttributes(codePath, scriptTargetOf(codePath)?.process ?? null, deps.output);
+  const known = await knownAttributes(codePath, deps.output);
   const facts = scriptFacts({ code, meta: metaText === null ? null : parseMeta(metaText).meta, known });
   // The Swedish locale writes a local date as 2026-12-24.
   const date = new Date().toLocaleDateString("sv-SE");

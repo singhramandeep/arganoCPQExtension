@@ -37,12 +37,22 @@ export async function requestWithRepair<T>(
   token: vscode.CancellationToken,
   output: vscode.OutputChannel,
 ): Promise<{ ok: true; value: T } | { ok: false; error: string; raw: string }> {
-  const first = await completeWithModel(model, prompt, token);
+  // A cancelled request can also end in an error (Claude Code stops its process), which is not a failure to report.
+  const ask = async (text: string): Promise<string> => {
+    try {
+      return await completeWithModel(model, text, token);
+    } catch (error) {
+      if (token.isCancellationRequested) return "";
+      throw error;
+    }
+  };
+  const first = await ask(prompt);
   if (token.isCancellationRequested) return { ok: false, error: "Cancelled.", raw: first };
   const parsed = parse(first);
   if (parsed.ok) return parsed;
   log(output, `${label} reply could not be used (${parsed.error}); asking once more.`);
-  const second = await completeWithModel(model, `${prompt}\n\n## Your previous reply\n${first}\n\n${buildRepairPrompt(parsed.error)}`, token);
+  const second = await ask(`${prompt}\n\n## Your previous reply\n${first}\n\n${buildRepairPrompt(parsed.error)}`);
+  if (token.isCancellationRequested) return { ok: false, error: "Cancelled.", raw: second };
   const again = parse(second);
   if (!again.ok) log(output, `${label} reply could not be used after a second try: ${again.error}`);
   return again.ok ? again : { ok: false, error: again.error, raw: second };

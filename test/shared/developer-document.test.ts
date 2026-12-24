@@ -111,3 +111,31 @@ test("documents are kept per process, outside metadata", () => {
   assert.equal(developerDocumentPath("C:/w/Acme/DEV", { process: "quote", varName: "sum_c" }), "C:/w/Acme/DEV/bml-developer-docs/quote/sum_c.md");
   assert.equal(developerDocumentPath("C:/w/Acme/DEV", { process: null, varName: "netOf" }), "C:/w/Acme/DEV/bml-developer-docs/netOf.md");
 });
+
+test("a segment never starts inside a statement or a block comment, and is never blank", () => {
+  const code = "/* a\n b */\nx = max(1,\n\t2);\n\n\nfor line in transactionLine {\n\tprint(x);\n}\n";
+  const starts = (...lines: number[]) => {
+    const result = parseDocumentReply(reply(lines.map((n) => segment(n, "Loop & Line-Item Processing", `s${n}`))), code);
+    return result.ok ? result.value.segments.map((s) => s.startLine) : result.error;
+  };
+  assert.deepEqual(starts(1, 4, 7), [1, 3, 7], "moved up to the start of the call");
+  assert.match(String(starts(1, 2)), /start of a statement or comment/);
+  assert.match(String(starts(1, 5, 7)), /only blank lines/);
+  assert.deepEqual(starts(1, 8), [1, 8], "a long loop may be split between statements");
+});
+
+test("spaces at the end of a line stay, and text from the model cannot break the page", () => {
+  const code = "a = 1;   \nreturn a;  ";
+  const document = parsed(reply([segment(1, "Initializations & State Flags", "The <b>_x_</b> flag")], { overview: "# Big" }), code);
+  const md = renderDeveloperDocument({ scriptName: "s", document, code, facts: scriptFacts({ code, meta: null }), model: "Test", date: "2026-12-24" });
+  assert.ok(md.includes("```bml\na = 1;   \nreturn a;  \n```"));
+  assert.ok(md.includes("\n\\# Big\n"));
+  assert.ok(md.includes("### 1. Initializations & State Flags: The \\<b\\>\\_x\\_\\</b\\> flag"));
+  assert.ok(md.includes("(#1-initializations--state-flags-the-b_x_b-flag)"));
+});
+
+test("with the attributes loaded, a name that is no attribute is not listed", () => {
+  const known = { mainDoc: new Set(["price_t"]), subDoc: new Set<string>(), system: new Set(["_user_login"]) };
+  const facts = scriptFacts({ code: "return price_t + typoVar + _user_login;", meta: null, known });
+  assert.deepEqual([facts.header, facts.system], [["price_t"], ["_user_login"]]);
+});

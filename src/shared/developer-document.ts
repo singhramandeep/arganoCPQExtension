@@ -2,7 +2,7 @@
 // The model only says where each segment starts and what it does. The code, the links and the dependencies table are made here,
 // so no line of code can be changed, left out or shown twice.
 
-import { assignedNames, directCalls, libraryCalls, readIdentifiers } from "./analysis.ts";
+import { assignedNames, directCalls, libraryCalls, readIdentifiers, walk } from "./analysis.ts";
 import { isSystemAttribute } from "./attribute-lists.ts";
 import type { KnownCommerceAttributes } from "./attribute-lists.ts";
 import { analyzeBmqlSql, extractBmqlQueries } from "./data-table-usage.ts";
@@ -10,6 +10,7 @@ import { attributeReads } from "./meta-actions.ts";
 import { NON_PARAMETER_NAMES } from "./meta.ts";
 import type { ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
+import { DOCUMENT_FOLDER } from "./pathing.ts";
 import { extractJson, isObject, isText, oneOf, textList } from "./script-review.ts";
 import { diagnosticsSection, numbered } from "./script-review-prompt.ts";
 
@@ -64,6 +65,35 @@ function parseSegment(raw: unknown, index: number, count: number): DocumentSegme
   return { startLine: raw.startLine, category, title: raw.title, whatItDoes, intent, edgeCases, dependsOn: links(raw.dependsOn), feedsInto: links(raw.feedsInto) };
 }
 
+/** Parts of the code that must not be cut: block comments, simple statements, and the head of an `if`, `for` or `while`. */
+function uncuttable(code: string): { start: number; end: number }[] {
+  const { program, comments } = parse(code);
+  const spans: { start: number; end: number }[] = comments.filter((c) => c.block);
+  walk(program, (node) => {
+    if (node.kind === "Assign" || node.kind === "ExpressionStatement" || node.kind === "Print" || node.kind === "Return") spans.push(node);
+    else if (node.kind === "For" || node.kind === "While") spans.push({ start: node.start, end: node.body.start });
+    else if (node.kind === "If") node.branches.forEach((b, i) => spans.push({ start: i === 0 ? node.start : b.condition.start, end: b.body.start }));
+  });
+  return spans;
+}
+
+/** Moves a segment that starts inside a statement or block comment up to the line where that statement or comment starts. */
+function wholeStatements(segments: readonly DocumentSegment[], code: string): DocumentSegment[] {
+  const spans = uncuttable(code);
+  const starts = [0, ...[...code.matchAll(/\n/g)].map((m) => m.index + 1)];
+  const lineOf = (offset: number): number => starts.filter((start) => start <= offset).length - 1;
+  return segments.map((segment) => {
+    let line = segment.startLine - 1;
+    for (;;) {
+      const text = code.slice(starts[line], starts[line + 1] ?? code.length);
+      const first = starts[line] + (text.length - text.trimStart().length);
+      const cut = spans.find((s) => s.start < first && first < s.end && lineOf(s.start) < line);
+      if (cut === undefined) return { ...segment, startLine: line + 1 };
+      line = lineOf(cut.start);
+    }
+  });
+}
+
 /** Reads the model's reply. On failure the error says what to fix, so it can go back to the model. */
 export function parseDocumentReply(reply: string, code: string): DocumentParse {
   try {
@@ -72,11 +102,17 @@ export function parseDocumentReply(reply: string, code: string): DocumentParse {
     if (!isText(raw.overview) || !isText(raw.returnFormat)) throw new Error('"overview" and "returnFormat" must be non-empty text.');
     const list = raw.segments;
     if (!Array.isArray(list) || list.length === 0) throw new Error('"segments" must be a list with at least one segment.');
-    const segments = list.map((segment, i) => parseSegment(segment, i, list.length));
-    const total = linesOf(code).length;
+    const given = list.map((segment, i) => parseSegment(segment, i, list.length));
+    const lines = linesOf(code);
+    given.forEach((segment, i) => {
+      if (segment.startLine > lines.length) throw new Error(`Segment ${i + 1} starts at line ${segment.startLine}, but the script has ${lines.length} lines.`);
+    });
+    const segments = wholeStatements(given, code);
     segments.forEach((segment, i) => {
-      if (i > 0 && segment.startLine <= segments[i - 1].startLine) throw new Error(`Segment ${i + 1} must start after the start of the one before it.`);
-      if (segment.startLine > total) throw new Error(`Segment ${i + 1} starts at line ${segment.startLine}, but the script has ${total} lines.`);
+      if (i > 0 && segment.startLine <= segments[i - 1].startLine) throw new Error(`Segment ${i + 1} must start after the start of the one before it, at the start of a statement or comment.`);
+    });
+    segments.forEach((_segment, i) => {
+      if (lines.slice(i === 0 ? 0 : segments[i].startLine - 1, (segments[i + 1]?.startLine ?? lines.length + 1) - 1).every((line) => line.trim() === "")) throw new Error(`Segment ${i + 1} holds only blank lines.`);
     });
     return { ok: true, value: { overview: raw.overview, returnFormat: raw.returnFormat, segments, watchOuts: textList(raw.watchOuts ?? [], "watchOuts") } };
   } catch (error) {
@@ -121,6 +157,7 @@ const QUERY_VARIABLE = /\$([A-Za-z_]\w*)/g;
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 
+/** With `known` loaded, a name that is neither known nor declared in the Meta file is not listed: it is no attribute. */
 export function scriptFacts(input: { code: string; meta: ScriptMeta | null; known?: KnownCommerceAttributes }): ScriptFacts {
   const { code, meta, known } = input;
   const { program } = parse(code);
@@ -130,11 +167,11 @@ export function scriptFacts(input: { code: string; meta: ScriptMeta | null; know
   const queries = extractBmqlQueries(program, code).map((q) => q.sql);
   const read = [...readIdentifiers(program).map((id) => id.name), ...queries.flatMap((sql) => [...sql.matchAll(QUERY_VARIABLE)].map((m) => m[1]))];
   const declared = new Set([...(meta?.mainDocAttributes ?? []), ...(meta?.systemAttributes ?? []), ...(meta?.attributes ?? [])]);
+  const isSystem = (name: string): boolean => isSystemAttribute(name, known);
   // NON_PARAMETER_NAMES holds lower-case names, such as `transactionline`.
-  const isAttribute = (name: string): boolean => !own.has(name) && !NON_PARAMETER_NAMES.has(name.toLowerCase()) && (!assigned.has(name) || declared.has(name));
+  const isAttribute = (name: string): boolean => !own.has(name) && !NON_PARAMETER_NAMES.has(name.toLowerCase()) && (declared.has(name) || (!assigned.has(name) && (known === undefined || known.mainDoc.has(name) || isSystem(name))));
   const bare = [...read, ...assigned].filter(isAttribute);
   const onLine = [...attributeReads(program, parameters).onLine];
-  const isSystem = (name: string): boolean => isSystemAttribute(name, known);
   const tables = queries.flatMap((sql) => {
     const analyzed = analyzeBmqlSql(sql);
     return analyzed === null ? ["A query built while the script runs"] : analyzed.tables.map((t) => `${t.name} (${analyzed.verb})`);
@@ -202,11 +239,13 @@ export function headingSlug(heading: string): string {
   return heading.trim().toLowerCase().replace(/[^\p{L}\p{N}_\s-]/gu, "").replace(/\s/g, "-");
 }
 
-const link = (heading: string): string => `[${heading}](#${headingSlug(heading)})`;
+/** Shows text as it is: a name such as `_x_` in a heading would become italic, and its anchor would lose the underscores. */
+const plain = (text: string): string => text.replace(/[\\`*_<>[\]]/g, "\\$&");
+const link = (heading: string): string => `[${plain(heading)}](#${headingSlug(heading)})`;
 const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-function codeBlock({ lines, from }: SegmentCode, offset: number): string {
-  const text = lines.slice(from - 1 - offset).join("\n").trimEnd();
+function codeBlock({ lines, from, to }: SegmentCode, offset: number): string {
+  const text = lines.slice(from - 1 - offset, to - offset).join("\n");
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
   const fence = "`".repeat(longest + 1);
   return `${fence}bml\n${text}\n${fence}`;
@@ -221,7 +260,7 @@ function dependenciesTable(facts: ScriptFacts, returnFormat: string): string {
     ["Line attributes", names(facts.line)],
     ["System attributes", names(facts.system)],
     ["Data tables queried", names(facts.tables)],
-    ["Util and commerce functions called", names(facts.libraries)],
+    ["Util and Commerce libraries called", names(facts.libraries)],
     ["External calls", names(facts.external)],
     ["Return", `${facts.returnType === null ? "" : `\`${facts.returnType}\`: `}${cell(returnFormat)}`],
   ];
@@ -242,14 +281,14 @@ const [OVERVIEW, DEPENDENCIES, SEGMENTS, WATCH_OUTS] = ["Executive overview", "D
 
 export function renderDeveloperDocument({ scriptName, document, code, facts, model, date }: RenderInput): string {
   const { segments } = document;
-  const headings = segments.map((s, i) => `${i + 1}. ${s.category}: ${oneLine(s.title).replace(/[[\]`*]/g, "")}`);
+  const headings = segments.map((s, i) => `${i + 1}. ${s.category}: ${oneLine(s.title)}`);
   const blocks = codeOfSegments(document, code);
   const flow = (numbers: readonly number[]): string => (numbers.length === 0 ? "None" : numbers.map((n) => link(headings[n - 1])).join(", "));
   const bullets = (label: string, texts: readonly string[]): string[] => texts.map((text) => `- **${label}:** ${oneLine(text)}`);
   const sections = segments.map((s, i) => {
     const block = blocks[i];
     return [
-      `### ${headings[i]}`,
+      `### ${plain(headings[i])}`,
       block.from === block.to ? `Line ${block.from}` : `Lines ${block.from} to ${block.to}`,
       codeBlock(block, i === 0 ? 0 : s.startLine - 1),
       [...bullets("What it does", s.whatItDoes), ...bullets("Intent", s.intent), ...bullets("Edge case", s.edgeCases)].join("\n"),
@@ -262,7 +301,7 @@ export function renderDeveloperDocument({ scriptName, document, code, facts, mod
     "## Contents",
     [`- ${link(OVERVIEW)}`, `- ${link(DEPENDENCIES)}`, `- ${link(SEGMENTS)}`, ...headings.map((h) => `  - ${link(h)}`), `- ${link(WATCH_OUTS)}`].join("\n"),
     `## ${OVERVIEW}`,
-    oneLine(document.overview),
+    oneLine(document.overview).replace(/^(?=[#>]|[-+*] )/, "\\"),
     `## ${DEPENDENCIES}`,
     dependenciesTable(facts, document.returnFormat),
     `## ${SEGMENTS}`,
@@ -271,9 +310,6 @@ export function renderDeveloperDocument({ scriptName, document, code, facts, mod
     document.watchOuts.length === 0 ? "None identified." : document.watchOuts.map((w) => `- ${oneLine(w)}`).join("\n"),
   ].join("\n\n")}\n`;
 }
-
-/** Outside `metadata/`, which AI assistants search: a document holds customer code. */
-export const DOCUMENT_FOLDER = "bml-developer-docs";
 
 export function developerDocumentPath(envRoot: string, script: { process: string | null; varName: string }): string {
   return [envRoot, DOCUMENT_FOLDER, ...(script.process === null ? [] : [script.process]), `${script.varName}.md`].join("/");

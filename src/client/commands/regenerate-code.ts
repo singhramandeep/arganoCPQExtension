@@ -11,7 +11,7 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf } from "../files.ts";
 import { chooseModel, completeWithModel, explainNoModel } from "../lm-models.ts";
 import type { LmChatModel } from "../lm-models.ts";
-import { LAST_MODEL_KEY, SCRIPT_REVIEW_SETTING } from "../script-review.ts";
+import { SCRIPT_REVIEW_MODEL_KEY, SCRIPT_REVIEW_SETTING } from "../script-review.ts";
 import { openBmlEditor, replaceActiveBml } from "./code-actions.ts";
 
 const DIFF_SCHEME = "bml-regenerate";
@@ -90,7 +90,7 @@ async function pickRegenerateModel(
     settingName: SCRIPT_REVIEW_SETTING,
     declineLabel: "Do not regenerate",
     declineDetail: "Nothing is sent.",
-    lastModelKey: LAST_MODEL_KEY,
+    lastModelKey: SCRIPT_REVIEW_MODEL_KEY,
     state: deps.state,
     output: deps.output,
   });
