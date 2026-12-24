@@ -68,7 +68,7 @@ export interface ReviewPromptInput {
   inlineCommentEveryLines: number;
 }
 
-function numbered(code: string): string {
+export function numbered(code: string): string {
   return code
     .split(/\r?\n/)
     .map((line, i) => `${String(i + 1).padStart(4)}| ${line}`)
@@ -112,7 +112,7 @@ function topicsSection(topics: readonly TopicText[]): string {
   return topics.map((t) => `### ${t.name}\n${t.text.trim()}`).join("\n\n");
 }
 
-function diagnosticsSection(diagnostics: ReviewPromptInput["diagnostics"]): string {
+export function diagnosticsSection(diagnostics: ReviewPromptInput["diagnostics"]): string {
   if (diagnostics.length === 0) return "none reported";
   return diagnostics.map((d) => `- line ${d.line}: ${d.message}`).join("\n");
 }

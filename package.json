@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.100",
+  "version": "0.1.101",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -483,6 +483,11 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.createDeveloperDocument",
+        "title": "Create Developer Document",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.regenerateCode",
         "title": "Regenerate Code",
         "category": "BML"
@@ -665,6 +670,11 @@
           "command": "argano.bml.openOnServer",
           "when": "view == argano.bml.explorer && viewItem == bmlScript",
           "group": "navigation"
+        },
+        {
+          "command": "argano.bml.createDeveloperDocument",
+          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "group": "navigation"
         }
       ],
       "explorer/context": [
@@ -721,6 +731,11 @@
           "command": "argano.bml.regenerateMetadata",
           "when": "resourceExtname == .bml || editorLangId == bml",
           "group": "2_files@2"
+        },
+        {
+          "command": "argano.bml.createDeveloperDocument",
+          "when": "resourceExtname == .bml || editorLangId == bml",
+          "group": "2_files@3"
         },
         {
           "command": "argano.bml.convertSelectionToStringBuilder",
@@ -1114,7 +1129,7 @@
         "argano.bml.ai.claudeBlockCustomerCode": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "After **BML: Set Up Claude Code**, add a Claude Code hook that blocks reading existing customer `.bml` and `-meta.json` files, so Claude takes names from the metadata tools and patterns from the bundled guides. Only scripts you name, open or ask Claude to change can be read. Turn off to remove the hook from `~/.claude/settings.json`."
+          "markdownDescription": "After **BML: Set Up Claude Code**, add a Claude Code hook that blocks reading existing customer `.bml` and `-meta.json` files and developer documents, so Claude takes names from the metadata tools and patterns from the bundled guides. Only scripts you name, open or ask Claude to change can be read. Turn off to remove the hook from `~/.claude/settings.json`."
         },
         "argano.bml.ai.includePromptComment": {
           "type": "boolean",
@@ -1165,12 +1180,12 @@
             "never"
           ],
           "enumDescriptions": [
-            "Before each Script review, ask which AI model may read the script, or send nothing. The question says how much will be sent.",
+            "Before each request, ask which AI model may read the script, or send nothing. The question says how much will be sent.",
             "Use the model chosen last time (or the first available) without asking.",
-            "Never send a script to an AI model for a review."
+            "Never send a script to an AI model for these commands."
           ],
           "default": "ask",
-          "markdownDescription": "Whether **Review Script** may send the open script, its `-meta.json` and bundled BML guidance to a VS Code language model (Copilot, Claude or any other provider extension) or Claude Code. Separate from `argano.bml.ai.librarySummaries`. Read from user settings only."
+          "markdownDescription": "Whether **Review Script**, **Regenerate Code** and **Create Developer Document** may send the script, its `-meta.json` and BML guidance to a VS Code language model (Copilot, Claude or any other provider extension) or Claude Code. Separate from `argano.bml.ai.librarySummaries`. Read from user settings only."
         },
         "argano.bml.publish.allowProd": {
           "type": "boolean",

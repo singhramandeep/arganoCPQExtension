@@ -124,3 +124,17 @@ test("hookWrapper runs the hook with VS Code's runtime in Node mode", () => {
   assert.match(hookWrapper(true, "C:\\VS Code\\Code.exe", "C:\\ext\\dist\\claude-hook.cjs").content, /set ELECTRON_RUN_AS_NODE=1\r\n"C:\\VS Code\\Code\.exe" "C:\\ext\\dist\\claude-hook\.cjs"/);
   assert.match(hookWrapper(false, "/usr/share/code/code", "/ext/dist/claude-hook.cjs").content, /^#!\/bin\/sh\nELECTRON_RUN_AS_NODE=1 exec /);
 });
+
+test("developer documents hold a script's whole code, so they follow the rule of the script", () => {
+  const doc = (name: string): string => `${ENV}\\bml-developer-docs\\quote\\${name}.md`;
+  const withDocs = (tool_name: string, tool_input: Record<string, unknown>) => decide({ tool_name, tool_input, cwd: "C:\\work\\acme" }, () => transcript, holds, holds);
+  assert.equal(withDocs("Read", { file_path: doc("priceCheck_c") }), null, "the user opened this script");
+  assert.match(String(withDocs("Read", { file_path: doc("fetchToken") })), /Blocked/);
+  assert.match(String(withDocs("Grep", { pattern: "x", path: `${ENV}\\bml-developer-docs` })), /bml-developer-docs/);
+  assert.match(String(withDocs("Grep", { pattern: "x", glob: "*.md", path: ENV })), /metadata folder instead/);
+  assert.equal(withDocs("Grep", { pattern: "x", glob: "**/metadata/*/common-variables.md", path: ENV }), null);
+  assert.equal(withDocs("Bash", { command: "cat metadata/quote/common-variables.md" }), null);
+  assert.match(String(withDocs("Bash", { command: "cat Widgets/DEV/bml-developer-docs/quote/*.md" })), /Blocked/);
+  assert.match(String(withDocs("Bash", { command: `cat "${doc("fetchToken")}"` })), /Blocked/);
+  assert.equal(withDocs("Bash", { command: `cat "${doc("priceCheck_c")}"` }), null);
+});

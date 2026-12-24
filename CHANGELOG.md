@@ -5,6 +5,14 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.101 (2026-12-24)
+
+- **BML: Create Developer Document**: an AI model explains one script for a developer who takes it over. The Markdown document has an overview, a table of attributes, data tables and calls, every part of the code with a short explanation, links between the parts, and the watch-outs. Start it from the Command Palette, the **BML** right-click menu, or a script in the Argano CPQ Explorer.
+- **Exact code**: the extension puts the code into the document, not the model, so every line is there once and unchanged. The table comes from the code and its `-meta.json`.
+- **Where it is saved**: `<environment folder>/bml-developer-docs/`. It asks before it replaces a document. The files hold your code, so AI assistants are told not to read them, and the Claude Code hook blocks it unless you name the script.
+- **Your choice of model**: the command follows `argano.bml.ai.scriptReview`, so nothing is sent before you pick a model, unless the setting is `always`.
+- Documents of commerce processes that are not selected are offered for deletion after a download, with the process's other folders.
+
 ## 0.1.100 (2026-12-24)
 
 - **New look for all six pages**: Manage Customer Environments, Metadata, Script review, Data table, Inbuilt Functions and Welcome / What's New share one design. It follows your VS Code theme, including light and high contrast themes.

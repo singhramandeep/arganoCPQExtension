@@ -1,0 +1,124 @@
+// "BML: Create Developer Document": asks an AI model to explain one script segment by segment and saves the result as Markdown in the
+// environment's bml-developer-docs folder. The code goes to a model only through chooseModel (setting argano.bml.ai.scriptReview).
+
+import { basename } from "node:path";
+import * as vscode from "vscode";
+import { buildDocumentPrompt, developerDocumentPath, documentConsentText, parseDocumentReply, renderDeveloperDocument, scriptFacts } from "../../shared/developer-document.ts";
+import type { DeveloperDocument } from "../../shared/developer-document.ts";
+import { countLines, librarySummaryMode } from "../../shared/library-directory.ts";
+import { parseMeta } from "../../shared/meta.ts";
+import { scriptTargetOf } from "../../shared/pathing.ts";
+import { estimateTokens } from "../../shared/script-review-prompt.ts";
+import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
+import { environmentRootOf } from "../../shared/validate.ts";
+import type { EnvironmentService } from "../environment-service.ts";
+import { fileExists, log, metaPathOf, replaceTextFile, writeTextFile } from "../files.ts";
+import { chooseModel, explainNoModel } from "../lm-models.ts";
+import type { LmChatModel } from "../lm-models.ts";
+import { loadKnownCommerceAttributes } from "../meta-context.ts";
+import { LAST_MODEL_KEY, localDiagnostics, SCRIPT_REVIEW_SETTING } from "../script-review.ts";
+import { requestWithRepair } from "../script-review-model.ts";
+import { readLiveOrDiskText, resolveTargetUri } from "./validate.ts";
+
+export interface DocumentDeps {
+  service: EnvironmentService;
+  output: vscode.OutputChannel;
+  state: vscode.Memento;
+}
+
+/** Where the document goes; null for a loose script outside an environment, whose document opens unsaved. */
+function documentPathOf(codePath: string): string | null {
+  const envRoot = environmentRootOf(codePath);
+  const target = scriptTargetOf(codePath);
+  return envRoot === null || target === null ? null : developerDocumentPath(envRoot, target);
+}
+
+const showPreview = (path: string): Thenable<unknown> => vscode.commands.executeCommand("markdown.showPreview", vscode.Uri.file(path));
+
+/** An existing document can hold edits, so it is replaced only after a question, asked before anything is sent. */
+async function mayWrite(path: string | null): Promise<boolean> {
+  if (path === null || !(await fileExists(vscode.Uri.file(path)))) return true;
+  const answer = await vscode.window.showWarningMessage(`${basename(path)} already exists. Replace it with a new one?`, { modal: true, detail: "Changes you made in it are lost." }, "Open Existing", "Replace");
+  if (answer === "Open Existing") await showPreview(path);
+  return answer === "Replace";
+}
+
+async function pickModel(name: string, code: string, prompt: string, { state, output }: DocumentDeps): Promise<LmChatModel | null> {
+  const tokens = estimateTokens(prompt);
+  const choice = await chooseModel({
+    mode: librarySummaryMode(vscode.workspace.getConfiguration("argano.bml").inspect<string>(SCRIPT_REVIEW_SETTING)?.globalValue),
+    subject: `Developer document of ${name}`,
+    fallback: "nothing was sent",
+    consentTitle: documentConsentText(name, countLines(code), tokens),
+    settingName: SCRIPT_REVIEW_SETTING,
+    declineLabel: "Do not create",
+    declineDetail: "Nothing is sent.",
+    lastModelKey: LAST_MODEL_KEY,
+    state,
+    output,
+  });
+  if (choice.model === null) {
+    await explainNoModel(choice.reason, SCRIPT_REVIEW_SETTING);
+    return null;
+  }
+  const limit = choice.model.maxInputTokens;
+  if (limit === undefined || tokens <= limit) return choice.model;
+  void vscode.window.showErrorMessage(`This script needs about ${tokens.toLocaleString("en-US")} tokens, more than ${choice.model.name} accepts (${limit.toLocaleString("en-US")}). Pick a model with a larger context; nothing was sent.`);
+  return null;
+}
+
+async function askModel(model: LmChatModel, name: string, code: string, prompt: string, output: vscode.OutputChannel): Promise<DeveloperDocument | null> {
+  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Writing the developer document of ${name}...`, cancellable: true }, async (_progress, token) => {
+    const reply = await requestWithRepair(model, prompt, (text) => parseDocumentReply(text, code), "Developer document", token, output);
+    if (token.isCancellationRequested) return null;
+    if (reply.ok) return reply.value;
+    log(output, `Developer document: the model's reply could not be used (${reply.error}). Raw reply:\n${reply.raw}`);
+    void vscode.window.showErrorMessage(`The model's reply could not be used: ${reply.error} The raw reply is in the Argano BML output.`);
+    return null;
+  });
+}
+
+async function saveAndShow(path: string | null, markdown: string, output: vscode.OutputChannel): Promise<void> {
+  if (path === null) {
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: "markdown", content: markdown }));
+    return;
+  }
+  // Through the editor when the file exists, so a replaced document can be undone in an open tab.
+  if (await fileExists(vscode.Uri.file(path))) await replaceTextFile(path, markdown);
+  else await writeTextFile(path, markdown);
+  log(output, `Developer document saved to ${path}`);
+  await showPreview(path);
+}
+
+async function createDocument(codePath: string, deps: DocumentDeps): Promise<void> {
+  const code = await readLiveOrDiskText(codePath);
+  if (code === null || code.trim() === "") return void vscode.window.showWarningMessage("The script is empty, so there is nothing to document.");
+  const path = documentPathOf(codePath);
+  if (!(await mayWrite(path))) return;
+  const name = basename(codePath).replace(/\.bml$/i, "");
+  const metaText = await readLiveOrDiskText(metaPathOf(codePath));
+  const prompt = buildDocumentPrompt({ scriptName: name, code, meta: metaText, diagnostics: localDiagnostics(vscode.Uri.file(codePath)) });
+  const model = await pickModel(name, code, prompt, deps);
+  if (model === null) return;
+  const document = await askModel(model, name, code, prompt, deps.output);
+  if (document === null) return;
+  const known = await loadKnownCommerceAttributes(codePath, scriptTargetOf(codePath)?.process ?? null, deps.output);
+  const facts = scriptFacts({ code, meta: metaText === null ? null : parseMeta(metaText).meta, known });
+  // The Swedish locale writes a local date as 2026-12-24.
+  const date = new Date().toLocaleDateString("sv-SE");
+  await saveAndShow(path, renderDeveloperDocument({ scriptName: name, document, code, facts, model: model.name, date }), deps.output);
+}
+
+/** `source` is a file from an editor or File Explorer menu, or a script row of the Argano CPQ Explorer; else the active editor counts. */
+export async function createDeveloperDocumentCommand(deps: DocumentDeps, source?: vscode.Uri | { path?: string }): Promise<void> {
+  const given = source === undefined ? undefined : "fsPath" in source ? source : source.path === undefined ? undefined : vscode.Uri.file(source.path);
+  const uri = resolveTargetUri(given);
+  if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to create its developer document.");
+  if (deps.service.isUnselected(uri.fsPath)) return void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
+  try {
+    await createDocument(uri.fsPath, deps);
+  } catch (error) {
+    log(deps.output, `Developer document of ${uri.fsPath} failed`, error);
+    void vscode.window.showErrorMessage(`Developer document failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}

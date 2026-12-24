@@ -9,12 +9,11 @@ import { buildRegeneratePrompt, extractRegeneratedCode, regenerateConsentText } 
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf } from "../files.ts";
-import { chooseModel, completeWithModel } from "../lm-models.ts";
+import { chooseModel, completeWithModel, explainNoModel } from "../lm-models.ts";
 import type { LmChatModel } from "../lm-models.ts";
-import { SCRIPT_REVIEW_SETTING } from "../script-review.ts";
+import { LAST_MODEL_KEY, SCRIPT_REVIEW_SETTING } from "../script-review.ts";
 import { openBmlEditor, replaceActiveBml } from "./code-actions.ts";
 
-const LAST_MODEL_KEY = "argano.bml.scriptReviewModelId";
 const DIFF_SCHEME = "bml-regenerate";
 
 class RegenerateDiffProvider implements vscode.TextDocumentContentProvider, vscode.Disposable {
@@ -96,12 +95,7 @@ async function pickRegenerateModel(
     output: deps.output,
   });
   if (choice.model !== null) return choice.model;
-  if (choice.reason === "never") {
-    const open = await vscode.window.showInformationMessage(`AI script features are turned off (argano.bml.${SCRIPT_REVIEW_SETTING} is "never").`, "Open Setting");
-    if (open === "Open Setting") void vscode.commands.executeCommand("workbench.action.openSettings", `argano.bml.${SCRIPT_REVIEW_SETTING}`);
-  } else if (choice.reason === "no-models") {
-    void vscode.window.showInformationMessage("No AI language model is available in VS Code.");
-  }
+  await explainNoModel(choice.reason, SCRIPT_REVIEW_SETTING);
   return null;
 }
 

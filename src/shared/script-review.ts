@@ -38,11 +38,11 @@ export type ReviewParse = { ok: true; review: ScriptReview } | { ok: false; erro
 
 type Obj = Record<string, unknown>;
 
-const isObject = (value: unknown): value is Obj => typeof value === "object" && value !== null && !Array.isArray(value);
-const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+export const isObject = (value: unknown): value is Obj => typeof value === "object" && value !== null && !Array.isArray(value);
+export const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
 /** The JSON object in a reply, which may be wrapped in a markdown fence or surrounded by prose. */
-function extractJson(reply: string): unknown {
+export function extractJson(reply: string): unknown {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(reply);
   const candidate = fenced !== null ? fenced[1] : reply;
   const start = candidate.indexOf("{");
@@ -51,14 +51,14 @@ function extractJson(reply: string): unknown {
   return JSON.parse(candidate.slice(start, end + 1));
 }
 
-function textList(value: unknown, name: string): string[] {
+export function textList(value: unknown, name: string): string[] {
   if (!Array.isArray(value) || !value.every(isText)) throw new Error(`"${name}" must be a list of non-empty text.`);
   return value as string[];
 }
 
-function oneOf<T extends string>(value: unknown, allowed: readonly T[], name: string): T {
+export function oneOf<T extends string>(value: unknown, allowed: readonly T[], name: string): T {
   const lowered = typeof value === "string" ? value.trim().toLowerCase() : "";
-  const found = allowed.find((a) => a === lowered);
+  const found = allowed.find((a) => a.toLowerCase() === lowered);
   if (found === undefined) throw new Error(`Unknown ${name} "${String(value)}"; use one of ${allowed.join(", ")}.`);
   return found;
 }

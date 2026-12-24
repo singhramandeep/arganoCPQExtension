@@ -1,0 +1,280 @@
+// The developer document of one script: a knowledge transfer text with the code split into explained segments. Pure.
+// The model only says where each segment starts and what it does. The code, the links and the dependencies table are made here,
+// so no line of code can be changed, left out or shown twice.
+
+import { assignedNames, directCalls, libraryCalls, readIdentifiers } from "./analysis.ts";
+import { isSystemAttribute } from "./attribute-lists.ts";
+import type { KnownCommerceAttributes } from "./attribute-lists.ts";
+import { analyzeBmqlSql, extractBmqlQueries } from "./data-table-usage.ts";
+import { attributeReads } from "./meta-actions.ts";
+import { NON_PARAMETER_NAMES } from "./meta.ts";
+import type { ScriptMeta } from "./meta.ts";
+import { parse } from "./parser.ts";
+import { extractJson, isObject, isText, oneOf, textList } from "./script-review.ts";
+import { diagnosticsSection, numbered } from "./script-review-prompt.ts";
+
+export const DOCUMENT_CATEGORIES = [
+  "Initializations & State Flags",
+  "Non-Standard / Custom Field Mappings",
+  "Data Table Lookups (BMQL)",
+  "Header / Pre-Loop Validations",
+  "Loop & Line-Item Processing",
+  "Payload Construction & External Calls",
+  "Utility / Sub-Function Calls",
+  "Commented / Legacy Code Blocks",
+  "Output Assembly & Return Formatting",
+] as const;
+
+const MAX_BULLETS = 6;
+
+export interface DocumentSegment {
+  /** 1-based; the segment runs to the line before the next one starts. */
+  startLine: number;
+  category: (typeof DOCUMENT_CATEGORIES)[number];
+  title: string;
+  whatItDoes: string[];
+  intent: string[];
+  edgeCases: string[];
+  /** 1-based numbers of other segments. */
+  dependsOn: number[];
+  feedsInto: number[];
+}
+
+export interface DeveloperDocument {
+  overview: string;
+  returnFormat: string;
+  segments: DocumentSegment[];
+  watchOuts: string[];
+}
+
+export type DocumentParse = { ok: true; value: DeveloperDocument } | { ok: false; error: string };
+
+const linesOf = (code: string): string[] => code.split(/\r?\n/);
+
+function parseSegment(raw: unknown, index: number, count: number): DocumentSegment {
+  const label = `Segment ${index + 1}`;
+  if (!isObject(raw) || !isText(raw.title)) throw new Error(`${label} needs a title.`);
+  if (typeof raw.startLine !== "number" || !Number.isInteger(raw.startLine) || raw.startLine < 1) throw new Error(`${label} needs a "startLine", a positive whole number.`);
+  const list = (name: "whatItDoes" | "intent" | "edgeCases"): string[] => textList(raw[name] ?? [], `${label} ${name}`);
+  const [whatItDoes, intent, edgeCases] = [list("whatItDoes"), list("intent"), list("edgeCases")];
+  if (whatItDoes.length === 0) throw new Error(`${label} "whatItDoes" is empty.`);
+  if (whatItDoes.length + intent.length + edgeCases.length > MAX_BULLETS) throw new Error(`${label} has too many bullets; use at most ${MAX_BULLETS} in total.`);
+  const links = (value: unknown): number[] => (Array.isArray(value) ? [...new Set(value as number[])].filter((n) => Number.isInteger(n) && n >= 1 && n <= count && n !== index + 1) : []);
+  const category = oneOf(raw.category, DOCUMENT_CATEGORIES, "category");
+  return { startLine: raw.startLine, category, title: raw.title, whatItDoes, intent, edgeCases, dependsOn: links(raw.dependsOn), feedsInto: links(raw.feedsInto) };
+}
+
+/** Reads the model's reply. On failure the error says what to fix, so it can go back to the model. */
+export function parseDocumentReply(reply: string, code: string): DocumentParse {
+  try {
+    const raw = extractJson(reply);
+    if (!isObject(raw)) throw new Error("The reply is not a JSON object.");
+    if (!isText(raw.overview) || !isText(raw.returnFormat)) throw new Error('"overview" and "returnFormat" must be non-empty text.');
+    const list = raw.segments;
+    if (!Array.isArray(list) || list.length === 0) throw new Error('"segments" must be a list with at least one segment.');
+    const segments = list.map((segment, i) => parseSegment(segment, i, list.length));
+    const total = linesOf(code).length;
+    segments.forEach((segment, i) => {
+      if (i > 0 && segment.startLine <= segments[i - 1].startLine) throw new Error(`Segment ${i + 1} must start after the start of the one before it.`);
+      if (segment.startLine > total) throw new Error(`Segment ${i + 1} starts at line ${segment.startLine}, but the script has ${total} lines.`);
+    });
+    return { ok: true, value: { overview: raw.overview, returnFormat: raw.returnFormat, segments, watchOuts: textList(raw.watchOuts ?? [], "watchOuts") } };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export interface SegmentCode {
+  /** First and last line that is not blank, 1-based. */
+  from: number;
+  to: number;
+  /** All lines of the segment, blank ones at the ends included. */
+  lines: string[];
+}
+
+/** The script cut at the segment starts. The first segment also gets anything before it. */
+export function codeOfSegments(document: DeveloperDocument, code: string): SegmentCode[] {
+  const all = linesOf(code);
+  return document.segments.map((segment, i) => {
+    const start = i === 0 ? 0 : segment.startLine - 1;
+    const lines = all.slice(start, document.segments[i + 1] === undefined ? all.length : document.segments[i + 1].startLine - 1);
+    const filled = lines.flatMap((line, n) => (line.trim() === "" ? [] : [n]));
+    return { from: start + (filled[0] ?? 0) + 1, to: start + (filled.at(-1) ?? lines.length - 1) + 1, lines };
+  });
+}
+
+/** What the script reads and calls, taken from the code and its Meta file, never from the model. */
+export interface ScriptFacts {
+  parameters: string[];
+  header: string[];
+  line: string[];
+  system: string[];
+  tables: string[];
+  libraries: string[];
+  external: string[];
+  returnType: string | null;
+}
+
+const EXTERNAL_CALL = /^(urldata|urlmultipart|sendemail|sendmail|invoke$)/i;
+/** `$name` in a `bmql` query reads the variable or attribute of that name. */
+const QUERY_VARIABLE = /\$([A-Za-z_]\w*)/g;
+
+const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort();
+
+export function scriptFacts(input: { code: string; meta: ScriptMeta | null; known?: KnownCommerceAttributes }): ScriptFacts {
+  const { code, meta, known } = input;
+  const { program } = parse(code);
+  const parameters = meta?.parameters ?? [];
+  const assigned = assignedNames(program);
+  const own = new Set(parameters.map((p) => p.name));
+  const queries = extractBmqlQueries(program, code).map((q) => q.sql);
+  const read = [...readIdentifiers(program).map((id) => id.name), ...queries.flatMap((sql) => [...sql.matchAll(QUERY_VARIABLE)].map((m) => m[1]))];
+  const declared = new Set([...(meta?.mainDocAttributes ?? []), ...(meta?.systemAttributes ?? []), ...(meta?.attributes ?? [])]);
+  // NON_PARAMETER_NAMES holds lower-case names, such as `transactionline`.
+  const isAttribute = (name: string): boolean => !own.has(name) && !NON_PARAMETER_NAMES.has(name.toLowerCase()) && (!assigned.has(name) || declared.has(name));
+  const bare = [...read, ...assigned].filter(isAttribute);
+  const onLine = [...attributeReads(program, parameters).onLine];
+  const isSystem = (name: string): boolean => isSystemAttribute(name, known);
+  const tables = queries.flatMap((sql) => {
+    const analyzed = analyzeBmqlSql(sql);
+    return analyzed === null ? ["A query built while the script runs"] : analyzed.tables.map((t) => `${t.name} (${analyzed.verb})`);
+  });
+  return {
+    parameters: parameters.map((p) => `${p.name} (${p.type})`),
+    header: sorted(bare.filter((name) => !isSystem(name))),
+    line: sorted(onLine.filter((name) => !isSystem(name))),
+    system: sorted([...bare, ...onLine].filter(isSystem)),
+    tables: sorted(tables),
+    libraries: sorted(libraryCalls(program).map((c) => `${c.kind}.${c.name}`)),
+    external: sorted(directCalls(program).map((c) => c.name).filter((name) => EXTERNAL_CALL.test(name))),
+    returnType: meta?.returnType ?? null,
+  };
+}
+
+export interface DocumentPromptInput {
+  scriptName: string;
+  code: string;
+  /** The `-meta.json` text, or null when the script has none. */
+  meta: string | null;
+  /** What the editor's own rules report, for the watch-outs. */
+  diagnostics: readonly { line: number; message: string }[];
+}
+
+export function buildDocumentPrompt(input: DocumentPromptInput): string {
+  return [
+    `You are a senior Oracle CPQ architect. Explain the BML script \`${input.scriptName}\` to a new developer who has to take it over, segment by segment.`,
+    [
+      "## Rules",
+      "- Split the whole script, in order, into logical blocks that can be understood on their own. Group closely related queries; split large blocks. A category can be used more than once; use only categories that appear in the script.",
+      "- Give only the line where each segment starts. It runs to the line before the next one, so the segments cover every line. Start a segment at a statement or at the comment above it, never in the middle of a statement.",
+      "- Do not repeat code: the document shows the exact code above your explanation.",
+      `- Explain each segment in 3 to ${MAX_BULLETS} short bullets in total: what it does, the business rule or intent, and the key edge cases.`,
+      "- Link segments by data flow: dependsOn lists the segments that fill its inputs, feedsInto the ones that use its results.",
+      "- Do not invent business context that the code does not show. When the meaning of a custom field is not clear, say so plainly.",
+      "- watchOuts: concrete bugs, dead or commented code, hardcoded credentials, unindexed or inefficient BMQL and CPQ behaviour that is not obvious, each with its line. Use [] when there are none. For a credential name only its line and kind; never write its value.",
+      "- Write plain English in short sentences.",
+    ].join("\n"),
+    [
+      "## Output",
+      "Reply with only a JSON object and nothing else (no markdown fence, no prose), in this shape:",
+      "{",
+      '  "overview": "2 or 3 sentences: the purpose of the script and when it runs, as far as the code shows",',
+      '  "returnFormat": "what it returns and how that text is built",',
+      `  "segments": [{ "startLine": 1, "category": "${DOCUMENT_CATEGORIES.join(" | ")}", "title": "short name",`,
+      '                 "whatItDoes": ["..."], "intent": ["..."], "edgeCases": ["..."], "dependsOn": [1], "feedsInto": [3] }],',
+      '  "watchOuts": ["..."]',
+      "}",
+      '"startLine" is the 1-based line in the numbered code below. "dependsOn" and "feedsInto" hold segment numbers, counted from 1.',
+    ].join("\n"),
+    `## Reported by the editor\n${diagnosticsSection(input.diagnostics)}`,
+    `## Meta file\n${input.meta ?? "No meta file."}`,
+    `## Script (line numbers added for reference)\n${numbered(input.code)}`,
+  ].join("\n\n");
+}
+
+/** The question at the top of the model picker: what goes to the model, and how much. */
+export function documentConsentText(scriptName: string, lines: number, tokens: number): string {
+  return `Send ${scriptName} (${lines} ${lines === 1 ? "line" : "lines"}, about ${tokens.toLocaleString("en-US")} tokens with the instructions) and its -meta.json to an AI model to write a developer document?`;
+}
+
+/** The anchor that GitHub and the VS Code Markdown preview give a heading. */
+export function headingSlug(heading: string): string {
+  return heading.trim().toLowerCase().replace(/[^\p{L}\p{N}_\s-]/gu, "").replace(/\s/g, "-");
+}
+
+const link = (heading: string): string => `[${heading}](#${headingSlug(heading)})`;
+const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+function codeBlock({ lines, from }: SegmentCode, offset: number): string {
+  const text = lines.slice(from - 1 - offset).join("\n").trimEnd();
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
+  const fence = "`".repeat(longest + 1);
+  return `${fence}bml\n${text}\n${fence}`;
+}
+
+function dependenciesTable(facts: ScriptFacts, returnFormat: string): string {
+  const cell = (text: string): string => oneLine(text).replace(/\|/g, "\\|");
+  const names = (values: readonly string[]): string => (values.length === 0 ? "None" : values.map((v) => `\`${cell(v)}\``).join(", "));
+  const rows: [string, string][] = [
+    ["Parameters", names(facts.parameters)],
+    ["Header attributes", names(facts.header)],
+    ["Line attributes", names(facts.line)],
+    ["System attributes", names(facts.system)],
+    ["Data tables queried", names(facts.tables)],
+    ["Util and commerce functions called", names(facts.libraries)],
+    ["External calls", names(facts.external)],
+    ["Return", `${facts.returnType === null ? "" : `\`${facts.returnType}\`: `}${cell(returnFormat)}`],
+  ];
+  return ["| Touchpoint | Used here |", "|---|---|", ...rows.map(([label, value]) => `| ${label} | ${value} |`)].join("\n");
+}
+
+export interface RenderInput {
+  scriptName: string;
+  document: DeveloperDocument;
+  code: string;
+  facts: ScriptFacts;
+  model: string;
+  /** `2026-12-24` */
+  date: string;
+}
+
+const [OVERVIEW, DEPENDENCIES, SEGMENTS, WATCH_OUTS] = ["Executive overview", "Dependencies and touchpoints", "Segments", "Watch-outs and gotchas"];
+
+export function renderDeveloperDocument({ scriptName, document, code, facts, model, date }: RenderInput): string {
+  const { segments } = document;
+  const headings = segments.map((s, i) => `${i + 1}. ${s.category}: ${oneLine(s.title).replace(/[[\]`*]/g, "")}`);
+  const blocks = codeOfSegments(document, code);
+  const flow = (numbers: readonly number[]): string => (numbers.length === 0 ? "None" : numbers.map((n) => link(headings[n - 1])).join(", "));
+  const bullets = (label: string, texts: readonly string[]): string[] => texts.map((text) => `- **${label}:** ${oneLine(text)}`);
+  const sections = segments.map((s, i) => {
+    const block = blocks[i];
+    return [
+      `### ${headings[i]}`,
+      block.from === block.to ? `Line ${block.from}` : `Lines ${block.from} to ${block.to}`,
+      codeBlock(block, i === 0 ? 0 : s.startLine - 1),
+      [...bullets("What it does", s.whatItDoes), ...bullets("Intent", s.intent), ...bullets("Edge case", s.edgeCases)].join("\n"),
+      `**Depends on:** ${flow(s.dependsOn)}  \n**Feeds into:** ${flow(s.feedsInto)}`,
+    ].join("\n\n");
+  });
+  return `${[
+    `# Developer document: ${scriptName}`,
+    `_Written by ${model} on ${date} from the script as it was then. The code and the dependencies table come from the script itself; check the explanations before you rely on them. This file holds customer code._`,
+    "## Contents",
+    [`- ${link(OVERVIEW)}`, `- ${link(DEPENDENCIES)}`, `- ${link(SEGMENTS)}`, ...headings.map((h) => `  - ${link(h)}`), `- ${link(WATCH_OUTS)}`].join("\n"),
+    `## ${OVERVIEW}`,
+    oneLine(document.overview),
+    `## ${DEPENDENCIES}`,
+    dependenciesTable(facts, document.returnFormat),
+    `## ${SEGMENTS}`,
+    ...sections,
+    `## ${WATCH_OUTS}`,
+    document.watchOuts.length === 0 ? "None identified." : document.watchOuts.map((w) => `- ${oneLine(w)}`).join("\n"),
+  ].join("\n\n")}\n`;
+}
+
+/** Outside `metadata/`, which AI assistants search: a document holds customer code. */
+export const DOCUMENT_FOLDER = "bml-developer-docs";
+
+export function developerDocumentPath(envRoot: string, script: { process: string | null; varName: string }): string {
+  return [envRoot, DOCUMENT_FOLDER, ...(script.process === null ? [] : [script.process]), `${script.varName}.md`].join("/");
+}

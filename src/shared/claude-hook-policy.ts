@@ -20,12 +20,19 @@ const slash = (p: string): string => p.replace(/\\/g, "/");
 /** The script name a `.bml` or `-meta.json` path belongs to (`.../sendHold_c/sendHold_c.bml` → `sendhold_c`). */
 export function scriptName(path: string): string {
   const base = slash(path).split("/").pop() ?? "";
-  return base.replace(META_FILE, "").replace(BML_FILE, "").toLowerCase();
+  return base.replace(META_FILE, "").replace(BML_FILE, "").replace(/\.md$/i, "").toLowerCase();
 }
 
-/** Is this a customer script or its metadata inside a downloaded CPQ environment? */
+/** Developer documents repeat a script's whole code (`<environment>/bml-developer-docs/`), so they follow the same rule as the script. */
+const IN_DOCUMENTS = /\/bml-developer-docs(\/|$)/i;
+
+const DOCUMENT_DENY_REASON =
+  "Blocked by the Argano BML extension: bml-developer-docs holds developer documents with the full code of customer scripts, and this search would read them. " +
+  "Search the metadata folder instead (for example path `<environment>/metadata` with glob `*.md`). Only the document of a script the user named or opened may be read.";
+
+/** Is this a customer script, its metadata or its developer document inside a downloaded CPQ environment? */
 export function isCustomerCode(path: string): boolean {
-  return (BML_FILE.test(path) || META_FILE.test(path)) && CPQ_SEGMENTS.test(slash(`/${path}`));
+  return ((BML_FILE.test(path) || META_FILE.test(path)) && CPQ_SEGMENTS.test(slash(`/${path}`))) || IN_DOCUMENTS.test(slash(`/${path}`));
 }
 
 const DENY_REASON =
@@ -78,6 +85,13 @@ export function globReachesReviewStore(glob: string): boolean {
   return pattern.test("script-reviews.json") || pattern.test("metadata/script-reviews.json");
 }
 
+/** True when a search with this glob would open a developer document. A search without a glob is stopped by the script rule. */
+function globReachesDocuments(glob: string): boolean {
+  if (glob.trim() === "") return false;
+  const pattern = globToRegExp(glob.trim());
+  return ["x.md", "bml-developer-docs/quote/x.md", "a/b/bml-developer-docs/quote/x.md"].some((path) => pattern.test(path));
+}
+
 const IN_METADATA_FOLDER = /[\\/]metadata[\\/]?$/i;
 
 /** Script names the conversation allows: words of user text, subagent prompts, and files the AI wrote or edited. */
@@ -119,8 +133,8 @@ export function globAvoidsCode(glob: string, path: string): boolean {
   return exts.every((e) => e !== "json" || (/[\\/]metadata([\\/]|$)/i.test(path) && !globReachesReviewStore(glob)));
 }
 
-/** Returns a deny reason, or null to let the tool run. `holdsCustomerCode(dir)` checks the disk for a CPQ environment. */
-export function decide(input: HookInput, transcriptLines: () => readonly string[], holdsCustomerCode: (dir: string) => boolean): string | null {
+/** Returns a deny reason, or null to let the tool run. `holdsCustomerCode(dir)` checks the disk for a CPQ environment, `holdsDocuments(dir)` for developer documents. */
+export function decide(input: HookInput, transcriptLines: () => readonly string[], holdsCustomerCode: (dir: string) => boolean, holdsDocuments: (dir: string) => boolean = () => false): string | null {
   const tool = String(input.tool_name ?? "");
   const args = input.tool_input ?? {};
   const cwd = String(input.cwd ?? "");
@@ -136,6 +150,8 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
     const glob = typeof args.glob === "string" ? args.glob : "";
     if (isReviewStore(path) || (IN_METADATA_FOLDER.test(path) && globReachesReviewStore(glob))) return REVIEW_DENY_REASON;
     if (BML_FILE.test(path) || META_FILE.test(path)) return allowedPath(path) ? null : DENY_REASON;
+    if (IN_DOCUMENTS.test(slash(path))) return /\.md$/i.test(path) && allowedPath(path) ? null : DOCUMENT_DENY_REASON;
+    if (globReachesDocuments(glob) && holdsDocuments(path)) return DOCUMENT_DENY_REASON;
     if (/\.[a-z0-9]+$/i.test(path)) return null; // another single file
     if (globAvoidsCode(typeof args.glob === "string" ? args.glob : "", path)) return null;
     if (/[\\/]metadata([\\/]|$)/i.test(path) && !/bml/i.test(String(args.glob ?? ""))) return null;
@@ -144,6 +160,10 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
   if (tool === "Bash" || tool === "PowerShell") {
     const command = typeof args.command === "string" ? args.command : "";
     if (READ_COMMAND.test(command) && (/script-reviews\.json/i.test(command) || /metadata[\\/]+\*/i.test(command))) return REVIEW_DENY_REASON;
+    if (READ_COMMAND.test(command) && /bml-developer-docs/i.test(command)) {
+      const documents = command.match(/[^\s"'`|;&<>]*bml-developer-docs[^\s"'`|;&<>]*/gi) ?? [];
+      if (!documents.every((p) => /\.md$/i.test(p) && !/[*?]/.test(p) && allowedPath(p))) return DOCUMENT_DENY_REASON;
+    }
     if (!READ_COMMAND.test(command) || !/\.bml\b|-meta\.json/i.test(command)) return null;
     const paths = command.match(/[^\s"'`|;&<>]+(\.bml|-meta\.json)\b/gi) ?? [];
     // A wildcard read (`grep -r --include=*.bml`, `cat **/*.bml`) counts only where the folder holds a CPQ environment.

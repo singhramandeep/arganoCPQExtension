@@ -124,6 +124,7 @@ test("the shipped AI rules forbid reading the saved reviews file, which holds cu
   assert.match(rules, /Never read `metadata\/script-reviews\.json`/);
   const agent = buildClaudeAgent(readFileSync("resources/ai/bml-developer.agent.md", "utf8"), refs, rules);
   assert.match(agent, /Never read `metadata\/script-reviews\.json`/);
+  assert.match(agent, /Never read `bml-developer-docs\/`/);
   for (const f of ["resources/ai/bml.instructions.md", "resources/ai/INDEX.md", "resources/ai/bml-developer.agent.md"]) {
     assert.doesNotMatch(readFileSync(f, "utf8"), /open[^.]*script-reviews\.json[^.]*to (learn|copy|see)/i, f);
   }

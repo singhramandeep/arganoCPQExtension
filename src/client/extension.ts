@@ -10,6 +10,7 @@ import { checkBmlAssociations } from "./association-check.ts";
 import { registerBmlTasks } from "./bml-tasks.ts";
 import { BmlTreeDataProvider } from "./bml-tree-view.ts";
 import { registerMetadataEditor } from "./metadata-editor.ts";
+import { createDeveloperDocumentCommand } from "./commands/developer-document.ts";
 import { openOnServerCommand } from "./server-link.ts";
 import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
@@ -212,6 +213,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),
     vscode.commands.registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", serverDeps, uri)),
     vscode.commands.registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", serverDeps, uri)),
+    vscode.commands.registerCommand("argano.bml.createDeveloperDocument", (source?: vscode.Uri | { path?: string }) => createDeveloperDocumentCommand({ service: environments, output, state: context.globalState }, source)),
     vscode.commands.registerCommand("argano.bml.openOnServer", (source?: vscode.Uri | { path?: string }) => openOnServerCommand(linkDeps, source)),
     vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
     vscode.commands.registerCommand("argano.bml.prePublishCheck", () => prePublishCheckCommand(environments, output, validationTracker)),

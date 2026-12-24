@@ -17,7 +17,8 @@ const customers = (...processes: string[]): Customer[] => [
 test("a path belongs to a process only inside its code or metadata folder", () => {
   assert.equal(processOfPath("C:\\ws\\Acme\\DEV\\commerceAndDocuments\\processDefinition\\alpha\\x.bml"), "alpha");
   assert.equal(processOfPath("/ws/Acme/DEV/metadata/alpha/attributes.json"), "alpha");
-  for (const path of ["/ws/Acme/DEV/metadata/dataTables.json", "/ws/Acme/DEV/developerTools/bmlLibrary/a/a.bml", "/ws/metadata/DEV/.bmlenv.json", "/ws/loose.bml"]) {
+  assert.equal(processOfPath("/ws/Acme/DEV/bml-developer-docs/alpha/a_c.md"), "alpha");
+  for (const path of ["/ws/Acme/DEV/metadata/dataTables.json", "/ws/Acme/DEV/bml-developer-docs/helper.md", "/ws/Acme/DEV/developerTools/bmlLibrary/a/a.bml", "/ws/metadata/DEV/.bmlenv.json", "/ws/loose.bml"]) {
     assert.equal(processOfPath(path), undefined, path);
   }
 });

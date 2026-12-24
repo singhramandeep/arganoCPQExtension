@@ -3,6 +3,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { DOCUMENT_FOLDER } from "../shared/developer-document.ts";
 import { isInUnselectedProcess } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { log } from "./files.ts";
@@ -20,7 +21,8 @@ export function unselectedProcessFolders(root: string, selected: SelectedProcess
   const metadata = subfolders(root, "metadata").filter((folder) =>
     ["attributes.json", "common-variables.md"].some((file) => existsSync(join(root, folder, file)) && isInUnselectedProcess(join(folder, file), selected)),
   );
-  return [...code, ...metadata];
+  const documents = subfolders(root, DOCUMENT_FOLDER).filter((folder) => isInUnselectedProcess(`${folder}/`, selected));
+  return [...code, ...metadata, ...documents];
 }
 
 /** Names the folders and deletes them only when the user agrees. They go to the Recycle Bin. */
@@ -29,7 +31,7 @@ export async function offerToDeleteUnselected(root: string, label: string, selec
   if (folders.length === 0) return;
   const detail =
     `${folders.map((f) => f.replace(/\\/g, "/")).join("\n")}\n\n` +
-    "They go to the Recycle Bin, with any changes you have not deployed and any User Descriptions you typed. If you keep them, they stay on disk but are not used.";
+    "They go to the Recycle Bin, with any changes you have not deployed and any User Descriptions or developer document text you typed. If you keep them, they stay on disk but are not used.";
   const choice = await vscode.window.showWarningMessage(`Delete the folders of commerce processes that are not selected for ${label}?`, { modal: true, detail }, "Delete Folders");
   if (choice !== "Delete Folders") return;
   const failed: string[] = [];

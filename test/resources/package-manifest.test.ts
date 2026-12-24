@@ -136,6 +136,7 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     "argano.bml.commentUnusedVariables",
     "argano.bml.convertAllStringConcats",
     "argano.bml.convertSelectionToStringBuilder",
+    "argano.bml.createDeveloperDocument",
     "argano.bml.deployToServer",
     "argano.bml.markVariableVerified",
     "argano.bml.moveToLibrary",

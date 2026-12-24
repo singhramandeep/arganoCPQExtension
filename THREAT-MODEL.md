@@ -79,7 +79,7 @@ VS Code / Cursor language extension for Oracle CPQ BML (`argano-oracle-cpq-bml`)
 - sinks: Filesystem reads/writes (`writeTextFile`, `writeFileIfChanged`, move/new library commands), LSP parsing/indexing CPU & memory, `vscode.commands.executeCommand`.
 
 ### S5 AI Knowledge, LM Tools & Library Directory
-- paths: `src/client/ai-setup.ts`, `src/shared/ai-knowledge.ts`, `src/client/library-directory.ts`, `src/shared/library-directory.ts`, `resources/ai/**`
+- paths: `src/client/ai-setup.ts`, `src/shared/ai-knowledge.ts`, `src/client/library-directory.ts`, `src/shared/library-directory.ts`, `src/client/commands/developer-document.ts`, `src/shared/developer-document.ts`, `resources/ai/**`
 - reached by: P1 (workspace `.bml` and `*-meta.json` fed into `library-directory.md` and `vscode.lm` prompts), P3 (LM tool calls and LM summary outputs), P4
 - input: LM tool queries, workspace BML/meta contents, `vscode.lm` responses, existing `library-directory.md` user notes.
 - invariants:
@@ -88,7 +88,8 @@ VS Code / Cursor language extension for Oracle CPQ BML (`argano-oracle-cpq-bml`)
   - I13c Library summaries through Claude Code run the CLI found inside the Claude Code extension or `~/.local/bin` (never a PATH lookup or a shell), with `--tools ""` and an empty strict MCP config, cwd = temp folder, prompt on stdin, a 2-minute timeout, and only after the same consent as VS Code models. Enforced: `src/shared/claude-cli.ts`, `test/shared/claude-cli.test.ts`.
   - I13a The MCP bridge (`src/client/mcp-bridge.ts`) listens on 127.0.0.1 only, needs a random 256-bit bearer token kept in `~/.argano-bml/bridges/<pid>.json` (mode 0600), refuses any request with an `Origin` header (browser pages), caps bodies at 1 MB, and runs only the tools in `package.json` `languageModelTools`. `argano_bml_validate` keeps the limits of `validateForAgent`: non-production, saved password, validate only. Enforced: `test/shared/no-network.test.ts` (loopback only), `test/shared/mcp-claude.test.ts`.
   - I13b Claude Code setup writes only `~/.claude.json` (only the `mcpServers.argano-bml` key, via a temp file and rename; a file that does not parse is left untouched), `~/.claude/skills/argano-bml/SKILL.md`, `~/.claude/agents/bml-developer.md`, the hook wrapper `~/.argano-bml/claude-hook.{cmd,sh}` and only our `PreToolUse` entry in `~/.claude/settings.json` (other settings and hooks kept; a file that does not parse is left untouched), and only after the user says yes. The hook (`dist/claude-hook.cjs`) only reads stdin, the session transcripts and folder names, writes nothing, and allows the call on any error. Enforced: `src/client/claude-code.ts`, `src/shared/claude-setup.ts`.
-- sinks: Writes to `~/.cursor/...` / `~/.gemini/...` / `~/.claude...`, the loopback MCP bridge, writes to `<envRoot>/metadata/library-directory.md`, prompts sent to `vscode.lm`, markdown rendered on hover.
+  - I13d A developer document sends one script and its `-meta.json` to a model only through `chooseModel` (`argano.bml.ai.scriptReview`), never for an unselected process. The prompt forbids writing credential values, but the exact code in the document keeps any that the script holds. The Claude Code hook blocks reads of `bml-developer-docs/` except for a script the user named. Enforced: `test/client/developer-document.test.ts`, `test/shared/claude-hook-policy.test.ts`.
+- sinks: Writes to `~/.cursor/...` / `~/.gemini/...` / `~/.claude...`, the loopback MCP bridge, writes to `<envRoot>/metadata/library-directory.md` and `<envRoot>/bml-developer-docs/`, prompts sent to `vscode.lm`, markdown rendered on hover.
 
 ### S6 Build, Packaging & Manifest
 - paths: `scripts/**`, `package.json`

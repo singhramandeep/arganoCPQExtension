@@ -148,6 +148,10 @@ The bundled topic guide that tells a **Script review** what to look for, how sev
 **Saved review**:
 The last **Script review** of one **Script**, with its rewrite, kept in the **Environment**'s metadata so it can be shown again when the script is opened. It is customer code, so AI assistants must never read it.
 
+**Developer document**:
+A Markdown text that explains one **Script** part by part to a developer who takes it over. The code in it is exact, the explanations are written by an AI model. It is customer code, so AI assistants read it only when the user names that script.
+_Avoid_: KT document, script documentation
+
 **Library directory**:
 A per-**Environment** index of its **Util libraries** and **Commerce libraries**, with signatures and concise summaries so AI assistants and developers can discover reusable functions without scanning every `.bml` file.
 _Avoid_: function list, util index

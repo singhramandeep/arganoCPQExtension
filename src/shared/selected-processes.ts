@@ -13,6 +13,8 @@ export const PROCESS_NOT_SELECTED_MESSAGE = "This commerce process is not select
 export const PROCESS_NOT_SELECTED_FOR_AI = `${PROCESS_NOT_SELECTED_MESSAGE} Tell the user, and do not write code for it.`;
 
 const CODE_FOLDER = /(?:^|\/)commerceAndDocuments\/processDefinition\/([^/]+)\//i;
+/** Developer documents of a process's scripts; those of Util libraries sit directly in the folder. */
+const DEVELOPER_DOCUMENTS = /(?:^|\/)bml-developer-docs\/([^/]+)\//i;
 const METADATA_FOLDER = /(?:^|\/)metadata\/([^/]+)\/(?:attributes\.json|common-variables\.md)$/i;
 
 const folderKey = (process: string): string => environmentFolderName(process).toLowerCase();
@@ -30,10 +32,10 @@ export function isSameProcess(a: string, b: string): boolean {
   return folderKey(a) === folderKey(b);
 }
 
-/** The commerce process whose code or metadata a path is; undefined for anything that belongs to no process. End a folder path with `/`. */
+/** The commerce process whose code, metadata or developer document a path is; undefined for anything that belongs to no process. End a folder path with `/`. */
 export function processOfPath(path: string): string | undefined {
   const slashed = path.replace(/\\/g, "/");
-  return (CODE_FOLDER.exec(slashed) ?? METADATA_FOLDER.exec(slashed))?.[1];
+  return (CODE_FOLDER.exec(slashed) ?? METADATA_FOLDER.exec(slashed) ?? DEVELOPER_DOCUMENTS.exec(slashed))?.[1];
 }
 
 export function isInUnselectedProcess(path: string, selected: SelectedProcesses): boolean {

@@ -31,7 +31,7 @@ import { ReviewPanels } from "./script-review-panel.ts";
 import { clearSavedReviews, locateReview, readSavedReview, writeSavedReview } from "./script-review-store-io.ts";
 
 export const SCRIPT_REVIEW_SETTING = "ai.scriptReview";
-const LAST_MODEL_KEY = "argano.bml.scriptReviewModelId";
+export const LAST_MODEL_KEY = "argano.bml.scriptReviewModelId";
 const MAX_DIAGNOSTICS = 50;
 
 interface ReviewInput {
@@ -297,7 +297,7 @@ function inlineCommentEveryLines(): number {
 }
 
 /** What the editor's own rules already report, so the model does not repeat it. */
-function localDiagnostics(uri: vscode.Uri): { line: number; message: string }[] {
+export function localDiagnostics(uri: vscode.Uri): { line: number; message: string }[] {
   return vscode.languages
     .getDiagnostics(uri)
     .filter((d) => d.source !== "CPQ Server Validate")

@@ -135,3 +135,13 @@ async function pickModel(models: LmChatModel[], lastId: string | undefined, opti
   log(options.output, `${options.subject} uses ${picked.model.name} (${picked.model.vendor}).`);
   return { model: picked.model };
 }
+
+/** Says why no model was used. Declining needs no message. */
+export async function explainNoModel(reason: "never" | "no-models" | "declined", settingName: string): Promise<void> {
+  if (reason === "never") {
+    const open = await vscode.window.showInformationMessage(`AI script features are turned off (argano.bml.${settingName} is "never").`, "Open Setting");
+    if (open === "Open Setting") void vscode.commands.executeCommand("workbench.action.openSettings", `argano.bml.${settingName}`);
+  } else if (reason === "no-models") {
+    void vscode.window.showInformationMessage("No AI language model is available in VS Code.");
+  }
+}

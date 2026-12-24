@@ -28,7 +28,8 @@ export function loadReviewKnowledge(resourcesPath: string, code: string): Review
 export type ReviewRequest = { ok: true; review: ScriptReview } | { ok: false; error: string; raw: string };
 export type RewriteRequest = { ok: true; rewrite: ReviewRewrite } | { ok: false; error: string; raw: string };
 
-async function requestWithRepair<T>(
+/** Sends a prompt; when the reply does not parse, asks once more with the reason. */
+export async function requestWithRepair<T>(
   model: LmChatModel,
   prompt: string,
   parse: (reply: string) => { ok: true; value: T } | { ok: false; error: string },

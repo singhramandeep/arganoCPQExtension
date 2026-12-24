@@ -137,15 +137,17 @@ test("folders of an unselected process are deleted after a download only when th
   write(script("beta", "old_c"), "return 1;");
   writeMetadata("beta");
   writeMetadata("alpha");
+  write("bml-developer-docs/beta/old_c.md", "# old");
+  write("bml-developer-docs/alpha/one_c.md", "# one");
   assert.equal(await downloadEnvironmentCode(service, output, preselected), true);
   const warning = warnings.find((w) => w.text.startsWith("Delete the folders"));
-  assert.match(warning?.detail ?? "", /processDefinition\/beta\nmetadata\/beta\n/);
+  assert.match(warning?.detail ?? "", /processDefinition\/beta\nmetadata\/beta\nbml-developer-docs\/beta\n/);
   assert.doesNotMatch(warning?.detail ?? "", /alpha/);
   assert.ok(existsSync(join(env, script("beta", "old_c"))), "kept without the user's agreement");
 
   answer = "Delete Folders";
   assert.equal(await downloadEnvironmentCode(service, output, preselected), true);
-  assert.equal(deletedWithTrash.length, 2);
+  assert.equal(deletedWithTrash.length, 3);
   assert.ok(!existsSync(join(env, "metadata", "beta")));
   assert.ok(existsSync(join(env, "metadata", "alpha", "attributes.json")));
 });

@@ -9,8 +9,10 @@ import type { HookInput } from "../shared/claude-hook-policy.ts";
 
 const CPQ_FOLDERS = new Set(["commerceanddocuments", "commercedocuments", "developertools"]);
 
-/** Is there a downloaded CPQ environment in this folder, up to 4 levels down (<customer>/<env>/commerceAndDocuments)? */
-function holdsCustomerCode(dir: string, depth = 0): boolean {
+const DOCUMENT_FOLDERS = new Set(["bml-developer-docs"]);
+
+/** Is one of these folders in this folder, up to 4 levels down (<customer>/<env>/commerceAndDocuments)? */
+function holdsFolder(names: ReadonlySet<string>, dir: string, depth = 0): boolean {
   if (depth > 4) return false;
   let entries: import("node:fs").Dirent[];
   try {
@@ -20,9 +22,9 @@ function holdsCustomerCode(dir: string, depth = 0): boolean {
   }
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "node_modules") continue;
-    if (CPQ_FOLDERS.has(entry.name.toLowerCase())) return true;
+    if (names.has(entry.name.toLowerCase())) return true;
   }
-  return entries.some((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules" && holdsCustomerCode(join(dir, e.name), depth + 1));
+  return entries.some((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules" && holdsFolder(names, join(dir, e.name), depth + 1));
 }
 
 function transcript(input: Record<string, unknown>): string[] {
@@ -45,7 +47,7 @@ process.stdin.on("end", () => {
   try {
     const input = JSON.parse(Buffer.concat(chunks).toString("utf8")) as HookInput & Record<string, unknown>;
     let lines: string[] | undefined;
-    const reason = decide(input, () => (lines ??= transcript(input)), (dir) => holdsCustomerCode(dir));
+    const reason = decide(input, () => (lines ??= transcript(input)), (dir) => holdsFolder(CPQ_FOLDERS, dir), (dir) => holdsFolder(DOCUMENT_FOLDERS, dir));
     if (reason !== null) {
       process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }));
     }
