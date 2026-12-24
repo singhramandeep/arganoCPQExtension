@@ -2,7 +2,7 @@
 // validations reach the CPQ server one at a time instead of all at once.
 
 import type { EnvironmentType } from "./environments.ts";
-import type { FileValidationStatus } from "./validation-state.ts";
+import type { FileValidationStatus } from "./script-status.ts";
 
 export interface AutoValidateInput {
   enabled: boolean;

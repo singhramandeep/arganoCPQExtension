@@ -5,6 +5,14 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.96 (2026-12-24)
+
+- **Script status in the Explorer, in words and colours**: each script now shows how far it has got: *Not validated* (orange), *Validated, not saved to CPQ* (blue), *Saved to CPQ, not deployed* (purple), *Deployed* or *Same as CPQ* (green), or what failed (red). A mark tells a new script (`N`, `NV`, `NS`) from one that CPQ already has and you changed (`M`, `MV`, `MS`). The marks and colours also show in VS Code's File Explorer and on the editor tabs. Hover for when it was last downloaded, saved or deployed, or why it failed.
+- **Counts**: **Util Libraries** and each commerce process show how many scripts are not deployed yet.
+- **No extra calls to CPQ**: the status comes from the last download and from CPQ's answers to Validate, Save and Deploy, for exactly the code and metadata that were sent. Editing sets a script back to *Not validated*; undoing the edit brings the status back. In an environment that was never downloaded on this computer, scripts show a grey `?` until you run **Step 1: Download code**.
+- **Download warns about lost work**: the overwrite question says how many scripts have changes that are not saved to CPQ.
+- Scripts you changed before this version count as modified, also new ones, until you run **Step 1: Download code** again.
+
 ## 0.1.95 (2026-12-24)
 
 - **System attributes can be edited in the Metadata panel**: add one from a dropdown (filled by **Fetch system attributes**) or type its name, and remove one the code does not use, as for Header and Line attributes. Util libraries have the same list. Saving the script and **Regenerate Metadata File** keep what you add.

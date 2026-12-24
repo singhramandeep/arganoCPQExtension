@@ -17,5 +17,5 @@ test("script tree items include a problem badge from diagnostics, refreshed when
   assert.match(tree, /withProblemBadge\(/);
   assert.match(tree, /problemBadgeCount\(/);
   assert.match(tree, /getDiagnostics\(/);
-  assert.match(extension, /onDidChangeDiagnostics[\s\S]*?treeProvider\.refresh\(/);
+  assert.match(extension, /refreshTreeSoon = [\s\S]*?treeProvider\.refresh\([\s\S]*?onDidChangeDiagnostics\(refreshTreeSoon\)/);
 });

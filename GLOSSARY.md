@@ -25,6 +25,16 @@ _Avoid_: scratch file
 **Meta file**:
 The `-meta.json` file that is the source of truth for a **Script**'s name, variable name, description, library functions, return type, parameters and attribute lists. The generated header in the `.bml` can be wrong, so the meta file wins. The return type follows the code when the code makes it certain.
 
+**Script status**:
+How far a **Script**'s current code and **Meta file** have got: not validated, validated, saved to CPQ or deployed. It comes from what this computer downloaded and sent, not from asking the **CPQ server**.
+_Avoid_: dirty, clean
+
+**New script**:
+A **Script** created locally that hasn't been deployed or downloaded yet.
+
+**Modified script**:
+A **Script** that exists on the **CPQ server** and whose local copy has changed since it was last downloaded or deployed.
+
 **Metadata panel**:
 The **Meta file** form shown beside a library **Script**'s `.bml`. Opening that script from the Argano CPQ Explorer always shows the panel. Other ways of activating the `.bml` (File Explorer, tabs, Go to Definition, New Library, and so on) show it only when the user allows follow. The panel follows whichever library script is active, and closes when that script's `.bml` tab closes.
 _Avoid_: meta tab, sidecar

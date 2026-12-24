@@ -78,9 +78,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel("Argano BML", { log: true });
   const validateDiagnostics = vscode.languages.createDiagnosticCollection("argano-bml-cpq-validate");
   const validationStatus = new ValidationStatusBar();
-  const validationTracker = new ValidationTracker(context.workspaceState);
   setCpqRequestLogger((line) => output.appendLine(line));
   const environments = new EnvironmentService(context.secrets, output);
+  const validationTracker = new ValidationTracker(context.workspaceState, environments);
   const serverDeps = { service: environments, output, diagnostics: validateDiagnostics, statusBar: validationStatus, tracker: validationTracker };
   const resources = context.asAbsolutePath("resources");
   client = startLanguageClient(context, output);
@@ -125,7 +125,15 @@ export function activate(context: vscode.ExtensionContext): void {
     { dispose: () => autoValidateTimers.forEach((timer) => clearTimeout(timer)) },
   );
   void checkBmlAssociations(output);
-  const treeProvider = new BmlTreeDataProvider(environments, output, resources);
+  const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker);
+  let treeTimer: ReturnType<typeof setTimeout> | undefined;
+  const refreshTreeSoon = (): void => {
+    if (treeTimer !== undefined) clearTimeout(treeTimer);
+    treeTimer = setTimeout(() => treeProvider.refresh(), 200);
+  };
+  // Only repaints the Script status after changes made outside the editor, such as by an AI assistant or git. It never validates (REVIEW.md B1).
+  const scriptWatcher = vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json}");
+  const repaint = (uri: vscode.Uri): void => validationTracker.notifyFileChanged(uri.fsPath);
   context.subscriptions.push(
     output,
     validateDiagnostics,
@@ -133,15 +141,15 @@ export function activate(context: vscode.ExtensionContext): void {
     validationTracker,
     vscode.window.registerTreeDataProvider("argano.bml.explorer", treeProvider),
     vscode.commands.registerCommand("argano.bml.refreshExplorer", () => treeProvider.refresh()),
-    vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration("argano.bml.customers") && treeProvider.refresh()),
-    (() => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const sub = vscode.languages.onDidChangeDiagnostics(() => {
-        if (timer !== undefined) clearTimeout(timer);
-        timer = setTimeout(() => treeProvider.refresh(), 200);
-      });
-      return { dispose: () => { if (timer !== undefined) clearTimeout(timer); sub.dispose(); } };
-    })(),
+    // Every status change also refreshes the tree.
+    vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration("argano.bml.customers") && validationTracker.notifyAllChanged()),
+    vscode.languages.onDidChangeDiagnostics(refreshTreeSoon),
+    validationTracker.onDidChangeFileDecorations(refreshTreeSoon),
+    { dispose: () => clearTimeout(treeTimer) },
+    scriptWatcher,
+    scriptWatcher.onDidCreate(repaint),
+    scriptWatcher.onDidChange(repaint),
+    scriptWatcher.onDidDelete(repaint),
     vscode.window.registerFileDecorationProvider(validationTracker),
     vscode.languages.registerCodeLensProvider({ language: "bml" }, validationTracker),
     vscode.workspace.onDidChangeTextDocument((event) => {

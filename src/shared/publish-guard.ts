@@ -1,7 +1,7 @@
 // Pure rules for when a Save or Deploy to a CPQ server may run without asking the user first.
 
 import type { EnvironmentType } from "./environments.ts";
-import type { FileValidationStatus } from "./validation-state.ts";
+import type { FileValidationStatus } from "./script-status.ts";
 
 export type PublishAction = "save" | "deploy";
 /** `allow` runs now, `confirm` asks first, `block` refuses. */

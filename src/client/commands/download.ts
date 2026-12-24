@@ -59,13 +59,15 @@ export async function resolveSelectedEnvironment(
   return resolved;
 }
 
-async function confirmOverwriteIfNeeded(root: string, label: string): Promise<boolean> {
+async function confirmOverwriteIfNeeded(root: string, label: string, tracker: ValidationTracker | undefined): Promise<boolean> {
   if (!existsSync(root)) return true;
   const existing = readdirSync(root).filter((name) => name !== ENV_MARKER);
   if (existing.length === 0) return true;
+  const unsaved = (await tracker?.countUnsavedChanges(root)) ?? 0;
+  const detail = unsaved === 0 ? undefined : `${unsaved} script${unsaved === 1 ? " has" : "s have"} changes that are not saved to CPQ. The download replaces them.`;
   const choice = await vscode.window.showWarningMessage(
     `Existing files in ${label} will be overwritten. Continue?`,
-    { modal: true },
+    { modal: true, detail },
     "Overwrite",
   );
   return choice === "Overwrite";
@@ -129,7 +131,7 @@ export async function downloadEnvironmentCode(
 
   const label = `${selected.customer} / ${selected.environment.name}`;
   const root = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
-  if (!(await confirmOverwriteIfNeeded(root, label))) return false;
+  if (!(await confirmOverwriteIfNeeded(root, label, tracker))) return false;
 
   const password = await resolvePassword(service, selected);
   if (password === null) return false;

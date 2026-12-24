@@ -6,7 +6,7 @@ import type { Diagnostic } from "./diagnostics.ts";
 import type { Comment } from "./lexer.ts";
 import { applySuppressions } from "./suppressions.ts";
 import type { RuleSettings } from "./suppressions.ts";
-import type { FileValidationStatus } from "./validation-state.ts";
+import type { FileValidationStatus } from "./script-status.ts";
 
 export interface PrePublishIssue {
   filePath: string;

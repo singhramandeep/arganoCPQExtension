@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { serializeSystemAttributes } from "../../src/shared/system-attributes.ts";
 import { createZip } from "../../src/shared/zip.ts";
 
-const NAMES = ["window", "workspace", "commands", "languages", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "lm", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon"];
+const NAMES = ["window", "workspace", "commands", "languages", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "lm", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "Range"];
 registerHooks({
   resolve: (specifier, context, next) => (specifier === "vscode" ? { url: "stub:vscode", shortCircuit: true } : next(specifier, context)),
   load: (url, context, next) =>
@@ -175,7 +175,7 @@ test("Analyze Code counts each process on its own and leaves out the unselected 
 
 test("the Explorer shows BML > Commerce > process > libraries, and attributes under their process", async () => {
   await fullEnvironment();
-  const tree = new BmlTreeDataProvider(service, output, fileURLToPath(new URL("../../resources", import.meta.url)));
+  const tree = new BmlTreeDataProvider(service, output, fileURLToPath(new URL("../../resources", import.meta.url)), { shownStatus: async () => null });
   type Node = Parameters<typeof tree.getChildren>[0];
   const labels = (nodes: ReturnType<typeof tree.getChildren>): string[] => nodes.map((n) => n.label);
   const open = (...path: string[]): ReturnType<typeof tree.getChildren> => {
@@ -190,7 +190,7 @@ test("the Explorer shows BML > Commerce > process > libraries, and attributes un
   assert.deepEqual(labels(open("Acme", "DEV", "BML")), ["Util Libraries", "Commerce", "Inbuilt Functions"]);
   assert.equal(open("Acme", "DEV", "BML", "Inbuilt Functions").length, 16);
   const dateNodes = open("Acme", "DEV", "BML", "Inbuilt Functions", "Date");
-  const adddays = tree.getTreeItem(dateNodes.find((n) => n.label === "adddays") as never);
+  const adddays = await tree.getTreeItem(dateNodes.find((n) => n.label === "adddays") as never);
   assert.deepEqual([adddays.command?.command, adddays.command?.arguments], [OPEN_FUNCTION_DOC_COMMAND, [{ fn: "adddays" }]]);
   assert.deepEqual(labels(open("Acme", "DEV", "BML", "Commerce")), ["alpha", "gamma"]);
   assert.deepEqual(labels(open("Acme", "DEV", "BML", "Commerce", "alpha")), ["one_c", "two_c"]);

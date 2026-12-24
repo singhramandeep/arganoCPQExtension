@@ -30,6 +30,8 @@ import { processFolders } from "./commands/pick-process.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { bundledFunctionGroups } from "./commands/open-function-doc.ts";
 import { log } from "./files.ts";
+import { statusThemeColor } from "./validation-tracker.ts";
+import type { ValidationTracker } from "./validation-tracker.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { problemBadgeCount, withProblemBadge } from "../shared/problems-view.ts";
 import type { ProblemSeverity } from "../shared/problems-view.ts";
@@ -104,6 +106,11 @@ function listBmlScripts(dir: string): { label: string; path: string }[] {
 /** The library scripts of one commerce process. */
 function listProcessScripts(envRoot: string, process: string): { label: string; path: string }[] {
   return listBmlScripts(join(envRoot, "commerceAndDocuments", "processDefinition", environmentFolderName(process), "transaction", "libraries"));
+}
+
+/** The scripts of a process, or the util libraries without one. */
+function scriptsOf(envPath: string, processVarName: string | undefined): { label: string; path: string }[] {
+  return processVarName === undefined ? listBmlScripts(join(envPath, "developerTools", "bmlLibrary")) : listProcessScripts(envPath, processVarName);
 }
 
 function loadDataTablesStatus(envPath: string, output: vscode.OutputChannel) {
@@ -246,10 +253,12 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
   private readonly resources: string;
+  private readonly statuses: Pick<ValidationTracker, "shownStatus">;
   private attributesSortMode: AttributeSortMode = "name";
   readonly onDidChangeTreeData = this.emitter.event;
 
-  constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string) {
+  constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string, statuses: Pick<ValidationTracker, "shownStatus">) {
+    this.statuses = statuses;
     this.resources = resources;
     this.service = service;
     this.output = output;
@@ -264,7 +273,24 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     this.refresh();
   }
 
-  getTreeItem(node: BmlTreeNode): vscode.TreeItem {
+  async getTreeItem(node: BmlTreeNode): Promise<vscode.TreeItem> {
+    const item = this.itemOf(node);
+    if (node.kind === "script" && node.path !== undefined) {
+      const status = await this.statuses.shownStatus(node.path);
+      if (status !== null) {
+        item.iconPath = new vscode.ThemeIcon("file-code", statusThemeColor(status.color));
+        item.description = withProblemBadge(status.words, problemBadgeCount(diagnosticsOf(node.path)));
+        item.tooltip = status.tooltip;
+      }
+    } else if (node.kind === "group" && node.envPath !== undefined && (node.groupKind === "util" || node.groupKind === "commerceProcess")) {
+      const statuses = await Promise.all(scriptsOf(node.envPath, node.processVarName).map((s) => this.statuses.shownStatus(s.path)));
+      const waiting = statuses.filter((s) => s?.needsWork).length;
+      if (waiting > 0) item.description = [node.description, `${waiting} not deployed`].filter((part) => part !== undefined && part !== "").join(" · ");
+    }
+    return item;
+  }
+
+  private itemOf(node: BmlTreeNode): vscode.TreeItem {
     const expandableAttribute = node.kind === "attribute" && node.menuItems !== undefined && node.menuItems.length > 0;
     const leaf =
       node.kind === "script" ||
@@ -414,9 +440,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         }));
       }
       if (element.groupKind === "util" || element.groupKind === "commerceProcess") {
-        const scripts =
-          element.processVarName === undefined ? listBmlScripts(join(envPath, "developerTools", "bmlLibrary")) : listProcessScripts(envPath, element.processVarName);
-        return scripts.map((s) => ({ kind: "script", label: s.label, path: s.path }));
+        return scriptsOf(envPath, element.processVarName).map((s) => ({ kind: "script", label: s.label, path: s.path }));
       }
       if (element.groupKind === "dataTables") {
         const usage = loadDataTableUsage(element.envPath, this.output, this.service.selectedProcesses(join(element.envPath, "metadata", "dataTables.json")));

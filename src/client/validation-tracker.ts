@@ -1,24 +1,45 @@
-// Tracks clean/dirty/failed CPQ validation state in workspaceState and renders Explorer/tab badges + CodeLens.
+// Stores the Script status on this computer (workspaceState) and shows it as marks and colours on files and tabs, and in the first line's lens.
 
+import { readFile, stat } from "node:fs/promises";
 import * as vscode from "vscode";
-import { normalizePath } from "../shared/pathing.ts";
-import { cpqRelativePath } from "../shared/validate.ts";
-import {
-  computeScriptHash,
-  evaluateFileStatus,
-  formatCodeLensTitle,
-  type FileValidationStatus,
-  type ValidationRecord,
-} from "../shared/validation-state.ts";
-import { metaPathOf, readTextFile } from "./files.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
+import { normalizePath } from "../shared/pathing.ts";
+import { afterDownload, afterResult, migrateRecord, needsWork, presentStatus, scriptHashes, scriptStatus, validationStatusOf } from "../shared/script-status.ts";
+import type { ActionResult, FileValidationStatus, ScriptRecord, ScriptStatus, StatusColor, StatusPresentation } from "../shared/script-status.ts";
+import { cpqRelativePath, environmentRootOf } from "../shared/validate.ts";
+import type { EnvironmentService } from "./environment-service.ts";
+import { metaPathOf } from "./files.ts";
 
 const STORAGE_KEY = "argano.bml.validationRecords";
 
-async function readLiveOrDiskText(filePath: string): Promise<string | null> {
-  const openDoc = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === filePath);
-  if (openDoc !== undefined) return openDoc.getText();
-  return readTextFile(filePath);
+const THEME_COLORS: Readonly<Record<StatusColor, string>> = {
+  orange: "charts.orange",
+  red: "charts.red",
+  blue: "charts.blue",
+  purple: "charts.purple",
+  green: "charts.green",
+  grey: "disabledForeground",
+};
+
+export function statusThemeColor(color: StatusColor): vscode.ThemeColor {
+  return new vscode.ThemeColor(THEME_COLORS[color]);
+}
+
+/** One script's status, ready to show. */
+export interface ShownStatus extends StatusPresentation {
+  needsWork: boolean;
+}
+
+/** What a server action answered for the exact text that was sent. */
+export interface SentResult extends Omit<ActionResult, "hash" | "at"> {
+  bmlPath: string;
+  bmlText: string;
+  metaText: string | null;
+}
+
+function openDocument(path: string): vscode.TextDocument | undefined {
+  const key = normalizePath(path);
+  return vscode.workspace.textDocuments.find((doc) => normalizePath(doc.uri.fsPath) === key);
 }
 
 function bmlPathFor(filePath: string): string | null {
@@ -27,57 +48,65 @@ function bmlPathFor(filePath: string): string | null {
   return null;
 }
 
+async function diskText(path: string): Promise<string | null> {
+  try {
+    return new TextDecoder().decode(await readFile(path));
+  } catch {
+    return null;
+  }
+}
+
+/** Changes when the file on disk changes; "none" when it is missing. */
+async function diskStamp(path: string): Promise<string> {
+  try {
+    const { mtimeMs, size } = await stat(path);
+    return `${mtimeMs}:${size}`;
+  } catch {
+    return "none";
+  }
+}
+
 export class ValidationTracker implements vscode.FileDecorationProvider, vscode.CodeLensProvider, vscode.Disposable {
   private readonly decorationEmitter = new vscode.EventEmitter<vscode.Uri | vscode.Uri[] | undefined>();
   private readonly codeLensEmitter = new vscode.EventEmitter<void>();
-  private readonly records: Record<string, ValidationRecord>;
+  private readonly records = new Map<string, ScriptRecord>();
+  /** Environment folders whose code was downloaded on this computer. */
+  private readonly downloadedRoots = new Set<string>();
+  /** Hashes of files on disk, so the Explorer does not read every script again on each refresh. */
+  private readonly diskHashes = new Map<string, { stamp: string; hashes: string[] }>();
   private readonly state: vscode.Memento;
+  private readonly service: Pick<EnvironmentService, "detect" | "isUnselected">;
 
   readonly onDidChangeFileDecorations = this.decorationEmitter.event;
   readonly onDidChangeCodeLenses = this.codeLensEmitter.event;
 
-  constructor(workspaceState: vscode.Memento) {
+  constructor(workspaceState: vscode.Memento, service: Pick<EnvironmentService, "detect" | "isUnselected">) {
     this.state = workspaceState;
-    this.records = { ...workspaceState.get<Record<string, ValidationRecord>>(STORAGE_KEY, {}) };
-  }
-
-  async recordDownloadedBatch(
-    items: readonly { bmlPath: string; bmlText: string; metaText: string | null }[],
-    envName: string,
-  ): Promise<void> {
-    const verifiedAt = new Date().toISOString();
-    const uris: vscode.Uri[] = [];
-    for (const item of items) {
-      this.records[normalizePath(item.bmlPath)] = {
-        hash: computeScriptHash(item.bmlText, item.metaText),
-        verifiedAt,
-        envName,
-        source: "downloaded",
-        lastResult: "passed",
-      };
-      uris.push(vscode.Uri.file(item.bmlPath));
+    this.service = service;
+    for (const [path, value] of Object.entries(workspaceState.get<Record<string, unknown>>(STORAGE_KEY, {}))) {
+      const record = migrateRecord(value);
+      if (record !== undefined) this.setRecord(path, record);
     }
-    await this.state.update(STORAGE_KEY, this.records);
-    this.decorationEmitter.fire(uris);
-    this.codeLensEmitter.fire();
   }
 
-  async recordValidated(
-    bmlPath: string,
-    bmlText: string,
-    metaText: string | null,
-    envName: string,
-    passed: boolean,
-  ): Promise<void> {
-    this.records[normalizePath(bmlPath)] = {
-      hash: computeScriptHash(bmlText, metaText),
-      verifiedAt: new Date().toISOString(),
-      envName,
-      source: "validated",
-      lastResult: passed ? "passed" : "failed",
-    };
-    await this.state.update(STORAGE_KEY, this.records);
-    this.decorationEmitter.fire(vscode.Uri.file(bmlPath));
+  async recordDownloadedBatch(items: readonly { bmlPath: string; bmlText: string; metaText: string | null }[], envName: string): Promise<void> {
+    const at = new Date().toISOString();
+    for (const { bmlPath, bmlText, metaText } of items) this.setRecord(normalizePath(bmlPath), afterDownload(scriptHashes(bmlText, metaText)[0], at, envName));
+    await this.store();
+    // All files: a download also changes what a script without a record means.
+    this.notifyAllChanged();
+  }
+
+  async recordResult(sent: SentResult): Promise<void> {
+    const { bmlPath, bmlText, metaText, ...result } = sent;
+    const key = normalizePath(bmlPath);
+    this.setRecord(key, afterResult(this.records.get(key), { ...result, hash: scriptHashes(bmlText, metaText)[0], at: new Date().toISOString() }));
+    await this.store();
+    this.notifyFileChanged(bmlPath);
+  }
+
+  notifyAllChanged(): void {
+    this.decorationEmitter.fire(undefined);
     this.codeLensEmitter.fire();
   }
 
@@ -89,26 +118,45 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   }
 
   async statusForPath(bmlPath: string): Promise<FileValidationStatus> {
-    const record = this.records[normalizePath(bmlPath)];
-    if (record === undefined) return "unknown";
-    return this.statusOf(bmlPath, record);
+    const record = this.records.get(normalizePath(bmlPath));
+    const status = await this.statusOf(bmlPath, record);
+    return status === null ? "unknown" : validationStatusOf(status, record);
+  }
+
+  /** The status to show for a script, or null for a file that has none: outside an environment, or of a process that is not selected. */
+  async shownStatus(bmlPath: string): Promise<ShownStatus | null> {
+    if (!isBmlPath(bmlPath) || cpqRelativePath(bmlPath) === null || this.service.isUnselected(bmlPath)) return null;
+    const record = this.records.get(normalizePath(bmlPath));
+    if (record === undefined && this.service.detect(bmlPath) === null) return null;
+    const status = await this.statusOf(bmlPath, record);
+    return status === null ? null : { ...presentStatus(status, record), needsWork: needsWork(status) };
   }
 
   async trackedDirtyFiles(): Promise<{ bmlPath: string; status: FileValidationStatus }[]> {
     const dirty: { bmlPath: string; status: FileValidationStatus }[] = [];
-    for (const [bmlPath, record] of Object.entries(this.records)) {
-      const status = await this.statusOf(bmlPath, record);
+    for (const bmlPath of this.records.keys()) {
+      const status = await this.statusForPath(bmlPath);
       if (status === "dirty" || status === "failed") dirty.push({ bmlPath, status });
     }
     return dirty;
   }
 
+  /** How many scripts that CPQ also has were changed in this environment folder and not saved to CPQ: a download overwrites them. */
+  async countUnsavedChanges(environmentRoot: string): Promise<number> {
+    const root = `${normalizePath(environmentRoot)}/`;
+    let count = 0;
+    for (const [bmlPath, record] of this.records) {
+      if (!bmlPath.startsWith(root)) continue;
+      const status = await this.statusOf(bmlPath, record);
+      if (status !== null && !status.isNew && needsWork(status) && status.stage !== "saved") count++;
+    }
+    return count;
+  }
+
   async provideFileDecoration(uri: vscode.Uri): Promise<vscode.FileDecoration | undefined> {
-    if (uri.scheme !== "file" || !isBmlPath(uri.fsPath)) return undefined;
-    const record = this.records[normalizePath(uri.fsPath)];
-    if (record === undefined) return undefined;
-    const status = await this.statusOf(uri.fsPath, record);
-    return this.buildDecoration(status, record);
+    if (uri.scheme !== "file") return undefined;
+    const shown = await this.shownStatus(uri.fsPath);
+    return shown === null ? undefined : new vscode.FileDecoration(shown.mark, shown.tooltip, statusThemeColor(shown.color));
   }
 
   async provideCodeLenses(document: vscode.TextDocument): Promise<vscode.CodeLens[]> {
@@ -123,11 +171,11 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
         }),
       ];
     }
-    const record = this.records[normalizePath(document.uri.fsPath)];
-    const status = record !== undefined ? await this.statusOf(document.uri.fsPath, record) : "unknown";
+    const shown = await this.shownStatus(document.uri.fsPath);
     return [
       new vscode.CodeLens(range, {
-        title: formatCodeLensTitle(status, record),
+        title: shown === null ? "Validate on CPQ Server" : `CPQ: ${shown.words} ${shown.mark} (Click to Validate)`,
+        tooltip: shown?.tooltip,
         command: "argano.bml.validateOnServer",
         arguments: [document.uri],
       }),
@@ -139,24 +187,42 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     this.codeLensEmitter.dispose();
   }
 
-  private async statusOf(bmlPath: string, record: ValidationRecord): Promise<FileValidationStatus> {
-    const bmlText = await readLiveOrDiskText(bmlPath);
-    if (bmlText === null) return "unknown";
-    const metaText = await readLiveOrDiskText(metaPathOf(bmlPath));
-    return evaluateFileStatus(record, computeScriptHash(bmlText, metaText));
+  private setRecord(key: string, record: ScriptRecord): void {
+    this.records.set(key, record);
+    // A record of 0.1.95 or earlier that was only validated has an empty hash: that is no proof of a download.
+    const root = record.server?.from === "download" && record.server.hash !== "" ? environmentRootOf(key) : null;
+    if (root !== null) this.downloadedRoots.add(root);
   }
 
-  private buildDecoration(status: FileValidationStatus, record: ValidationRecord): vscode.FileDecoration | undefined {
-    const tooltip = formatCodeLensTitle(status, record);
-    if (status === "clean") {
-      return new vscode.FileDecoration("✓", tooltip, new vscode.ThemeColor("testing.iconPassed"));
+  private async store(): Promise<void> {
+    await this.state.update(STORAGE_KEY, Object.fromEntries(this.records));
+  }
+
+  /** Null when the script does not exist. */
+  private async statusOf(bmlPath: string, record: ScriptRecord | undefined): Promise<ScriptStatus | null> {
+    const hashes = await this.currentHashes(bmlPath);
+    if (hashes === null) return null;
+    const root = environmentRootOf(bmlPath);
+    return scriptStatus(record, hashes, root !== null && this.downloadedRoots.has(root));
+  }
+
+  /** The hashes of the script as it is now, unsaved typing included. */
+  private async currentHashes(bmlPath: string): Promise<string[] | null> {
+    const metaPath = metaPathOf(bmlPath);
+    const openBml = openDocument(bmlPath);
+    const openMeta = openDocument(metaPath);
+    if (openBml !== undefined || openMeta !== undefined) {
+      const bmlText = openBml?.getText() ?? (await diskText(bmlPath));
+      return bmlText === null ? null : scriptHashes(bmlText, openMeta?.getText() ?? (await diskText(metaPath)));
     }
-    if (status === "dirty") {
-      return new vscode.FileDecoration("●", tooltip, new vscode.ThemeColor("editorWarning.foreground"));
-    }
-    if (status === "failed") {
-      return new vscode.FileDecoration("✗", tooltip, new vscode.ThemeColor("testing.iconFailed"));
-    }
-    return undefined;
+    const key = normalizePath(bmlPath);
+    const stamp = (await Promise.all([diskStamp(bmlPath), diskStamp(metaPath)])).join("|");
+    const cached = this.diskHashes.get(key);
+    if (cached?.stamp === stamp) return cached.hashes;
+    const [bmlText, metaText] = await Promise.all([diskText(bmlPath), diskText(metaPath)]);
+    if (bmlText === null) return null;
+    const hashes = scriptHashes(bmlText, metaText);
+    this.diskHashes.set(key, { stamp, hashes });
+    return hashes;
   }
 }

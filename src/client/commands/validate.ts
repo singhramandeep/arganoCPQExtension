@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import { normalizePath } from "../../shared/pathing.ts";
 import { cpqRelativePath, formatValidationSummary, parseValidationLog } from "../../shared/validate.ts";
 import type { ValidationResult } from "../../shared/validate.ts";
+import type { ServerAction } from "../../shared/script-status.ts";
 import { createZip, extractZip } from "../../shared/zip.ts";
 import { autoValidateDecision } from "../../shared/auto-validate.ts";
 import type { ZipFileEntry } from "../../shared/zip.ts";
@@ -22,6 +23,9 @@ import { isInUnselectedProcess, PROCESS_NOT_SELECTED_MESSAGE, selectedProcessesO
 export const SHOW_VALIDATION_OUTPUT_CMD = "argano.bml.showValidationOutput";
 const PASS_BADGE_TIMEOUT_MS = 10_000;
 const OUTSIDE_LAYOUT_MESSAGE = "This .bml file must be inside a CPQ folder layout (developerTools/ or commerceAndDocuments/) to send it to the server.";
+
+/** The step of the Script status that each server action confirms. */
+const STATUS_ACTION: Readonly<Record<AdminMetaAction, ServerAction>> = { validate: "validate", forceSave: "save", deploy: "deploy", forceDeploy: "deploy" };
 
 /** Wording for one server action. Validate, Save and Deploy share the flow and differ only in these strings. */
 export interface ActionCopy {
@@ -323,7 +327,7 @@ export async function runServerAction(
 
     log(deps.output, formatValidationSummary(relBml, label, result));
     publishDiagnostics(deps.diagnostics, uri, result.errors);
-    await deps.tracker.recordValidated(uri.fsPath, upload.bmlText, upload.metaText, selected.environment.name, result.valid);
+    await deps.tracker.recordResult({ action: STATUS_ACTION[action], bmlPath: uri.fsPath, bmlText: upload.bmlText, metaText: upload.metaText, envName: selected.environment.name, passed: result.valid, reason: result.errors[0]?.message });
     if (quiet) {
       // Background check: status bar and Problems only, never steal focus or pop a notification.
       if (result.valid) deps.statusBar.showPass(uri.fsPath, selected.environment.name, copy.statusPass);
@@ -487,7 +491,7 @@ export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<v
 
             log(deps.output, `CPQ Batch Validation (${envKey}) for ${relBml}:\n${combinedLog}`);
             publishDiagnostics(deps.diagnostics, uri, result.errors);
-            await deps.tracker.recordValidated(bmlPath, upload.bmlText, upload.metaText, selected.environment.name, result.valid);
+            await deps.tracker.recordResult({ action: "validate", bmlPath, bmlText: upload.bmlText, metaText: upload.metaText, envName: selected.environment.name, passed: result.valid, reason: result.errors[0]?.message });
             if (result.valid) passed++;
             else failed++;
           } catch (error) {
