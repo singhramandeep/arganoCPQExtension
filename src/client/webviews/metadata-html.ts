@@ -2,7 +2,7 @@
 
 import { META_TYPES } from "../../shared/meta.ts";
 import type { ScriptMeta } from "../../shared/meta.ts";
-import type { DerivedList, EditableList, EditableSection, MetaPanelModel } from "../../shared/meta-panel-model.ts";
+import type { EditableList, EditableSection, MetaPanelModel } from "../../shared/meta-panel-model.ts";
 import type { ScriptKind } from "../../shared/pathing.ts";
 import { escapeHtml, page } from "./html.ts";
 
@@ -15,12 +15,12 @@ export interface MetadataFormInput {
   cspSource: string;
 }
 
-const SECTION_TITLES: Record<EditableList | DerivedList, string> = {
+const SECTION_TITLES: Record<EditableList, string> = {
   mainDocAttributes: "Header attributes",
   subDocAttributes: "Line attributes",
   libraryFunctions: "Libraries",
   systemAttributes: "System attributes",
-  attributes: "Attributes",
+  attributes: "System attributes",
 };
 
 const USED_TITLE = "Used in the code. Remove it from the code first.";
@@ -69,19 +69,16 @@ function sectionHtml(section: EditableSection): string {
 <datalist id="choices-${list}">${options}</datalist>`;
 }
 
-function derivedHtml(model: MetaPanelModel): string {
-  const items = model.derived.names.map((n) => `<li><code>${escapeHtml(n)}</code></li>`).join("") || `<li class="hint">none</li>`;
-  return `<h2>${SECTION_TITLES[model.derived.list]}</h2><p class="hint">Read from the code; not editable.</p><ul>${items}</ul>`;
-}
-
 const FETCH_HINT = `<p class="hint">This process has no attributes.json yet, so the Header and Line lists offer nothing. Run <b>Fetch Commerce Attributes</b> from <b>BML: Manage Customer Environments</b>, or type a name.</p>`;
+
+const FETCH_SYSTEM_HINT = `<p class="hint">The system attributes are not fetched yet, so the System list offers nothing. Run <b>Fetch system attributes</b> from <b>BML: Manage Customer Environments</b>, or type a name.</p>`;
 
 /** Everything below the text fields; the page swaps it on an `update` message. */
 export function metadataListsHtml(input: { kind: ScriptKind; model: MetaPanelModel }): string {
   const { kind, model } = input;
   return `${kind === "commerce" && !model.attributesKnown ? FETCH_HINT : ""}
-${model.sections.map(sectionHtml).join("\n")}
-${derivedHtml(model)}`;
+${model.systemKnown ? "" : FETCH_SYSTEM_HINT}
+${model.sections.map(sectionHtml).join("\n")}`;
 }
 
 const UPDATE_SCRIPT = `

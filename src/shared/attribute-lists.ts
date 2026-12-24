@@ -117,3 +117,16 @@ export function correctPlacement(
   if (inHeader) return { name, list: "mainDocAttributes" };
   return { name, list: inLine ? "subDocAttributes" : current };
 }
+
+/** True for a `_system_*` name and for one in the fetched system attributes (ADR 0010). */
+export function isSystemAttribute(name: string, known: KnownCommerceAttributes | undefined): boolean {
+  return isSystemName(name) || known?.system?.has(name) === true;
+}
+
+/**
+ * True when a util library may list the name in `attributes`: a `_` name that is not line-only. Util libraries belong to no
+ * process, so nothing more can be checked; the save sync collects the same names from the code.
+ */
+export function isUtilAttributeName(name: string): boolean {
+  return name.startsWith("_") && !LINE_ONLY_ATTRIBUTES.has(name);
+}

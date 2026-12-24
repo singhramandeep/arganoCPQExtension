@@ -9,6 +9,7 @@ import { createMetaTemplate, metaFromHeader, parseMeta, serializeMeta, suggestPa
 import type { MetaParameter, ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
 import type { ScriptKind } from "./pathing.ts";
+import { returnTypeFor } from "./return-type.ts";
 
 export interface BuildMetadataInput {
   kind: ScriptKind;
@@ -67,10 +68,11 @@ function collectCommerceAttributeNames(program: Program, parameters: readonly Me
 /** Metadata for a script that has none: header first, then what the code reveals, then defaults. */
 export function buildMetadata(input: BuildMetadataInput): ScriptMeta {
   const header = metaFromHeader(input.source);
-  const program = parse(input.source).program;
+  const parsed = parse(input.source);
+  const { program } = parsed;
   const template = createMetaTemplate(input.kind, input.variableName, header.name ?? input.variableName);
   const parameters = header.parameters ?? (input.kind === "util" ? suggestParameters(program).map((name) => ({ name, type: "String" })) : []);
-  const derived = syncDerivedFields({ ...template, parameters, returnType: header.returnType ?? template.returnType }, program);
+  const derived = syncDerivedFields({ ...template, parameters, returnType: returnTypeFor(header.returnType ?? template.returnType, parsed, header.parameters ?? []) }, program);
   if (input.kind === "commerce") {
     const attrs = collectCommerceAttributeNames(program, parameters, input.knownAttributes);
     const merged: ScriptMeta = {
@@ -139,13 +141,14 @@ export function addAttributeToMetaText(text: string, name: string, list: Attribu
   });
 }
 
-/** On-save sync: adds library calls, system attributes, and known CPQ header/line attributes found in code. It moves an entry that is in the wrong list and never removes one the code no longer uses. Null when nothing changes. */
+/** On-save sync: sets the return type the code gives (when it is certain) and adds library calls, system attributes, and known CPQ header/line attributes found in code. It moves an entry that is in the wrong list and never removes one the code no longer uses. Null when nothing changes. */
 export function syncMetaText(metaText: string, source: string, knownAttributes?: KnownCommerceAttributes): string | null {
   const { meta } = parseMeta(metaText);
   if (meta === null) return null;
-  const program = parse(source).program;
+  const parsed = parse(source);
+  const { program } = parsed;
   const derived = syncDerivedFields(meta, program);
-  const merged: ScriptMeta = { ...meta, libraryFunctions: union(meta.libraryFunctions, derived.libraryFunctions) };
+  const merged: ScriptMeta = { ...meta, returnType: returnTypeFor(meta.returnType, parsed, meta.parameters), libraryFunctions: union(meta.libraryFunctions, derived.libraryFunctions) };
   if (derived.systemAttributes !== undefined) merged.systemAttributes = union(meta.systemAttributes, derived.systemAttributes);
   if (derived.attributes !== undefined) merged.attributes = union(meta.attributes, derived.attributes);
   if (knownAttributes !== undefined && (meta.mainDocAttributes !== undefined || meta.subDocAttributes !== undefined)) {
@@ -158,7 +161,7 @@ export function syncMetaText(metaText: string, source: string, knownAttributes?:
   return result === serializeMeta(meta) ? null : result;
 }
 
-/** Merges freshly derived fields into existing metadata, preserving manual name, description, returnType, and parameter types. */
+/** Merges freshly derived fields into existing metadata, preserving manual name, description and parameter types. The return type follows the code when it is certain. */
 export function regenerateMetaText(
   existingText: string | null,
   source: string,
@@ -170,6 +173,7 @@ export function regenerateMetaText(
   if (existingText === null) return serializeMeta(fresh);
   const { meta: existing } = parseMeta(existingText);
   if (existing === null) return serializeMeta(fresh);
+  const parsed = parse(source);
   const existingParams = new Map(existing.parameters.map((p) => [p.name, p]));
   const mergedParams: MetaParameter[] = [...existing.parameters];
   for (const param of fresh.parameters) {
@@ -180,7 +184,7 @@ export function regenerateMetaText(
     name: existing.name,
     variableName,
     description: existing.description,
-    returnType: existing.returnType,
+    returnType: returnTypeFor(existing.returnType, parsed, existing.parameters),
     parameters: mergedParams,
     libraryFunctions: union(existing.libraryFunctions, fresh.libraryFunctions),
   };
@@ -196,5 +200,5 @@ export function regenerateMetaText(
   if (existing.systemAttributes !== undefined || fresh.systemAttributes !== undefined) {
     merged.systemAttributes = union(existing.systemAttributes, fresh.systemAttributes ?? []);
   }
-  return serializeMeta(correctAttributeLists(merged, parse(source).program, knownAttributes));
+  return serializeMeta(correctAttributeLists(merged, parsed.program, knownAttributes));
 }

@@ -58,7 +58,7 @@ test("syncMetaText is additive: it adds missing libraries and attributes and nev
 
 test("syncMetaText returns null when nothing changes or the meta is invalid", () => {
   const meta = serializeMeta({ ...createMetaTemplate("util", "a", "A") });
-  assert.equal(syncMetaText(meta, "return 1;\n"), null);
+  assert.equal(syncMetaText(meta, "return \"\";\n"), null);
   assert.equal(syncMetaText("{ nope", "return 1;\n"), null);
 });
 

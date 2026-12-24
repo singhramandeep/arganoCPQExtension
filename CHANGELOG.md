@@ -5,6 +5,16 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.95 (2026-12-24)
+
+- **System attributes can be edited in the Metadata panel**: add one from a dropdown (filled by **Fetch system attributes**) or type its name, and remove one the code does not use, as for Header and Line attributes. Util libraries have the same list. Saving the script and **Regenerate Metadata File** keep what you add.
+- **The panel shows the system attributes that are in the metadata file**: before, it showed only the ones the code uses, so an entry the code did not use was hidden. One you just typed in the code appears after you save the script.
+
+## 0.1.94 (2026-12-24)
+
+- **Return type follows the code**: when you change what a script returns, for example from `return "";` to `return 1.5;`, saving it now updates `returnType` in its `-meta.json`. Before, the old type stayed and the CPQ validation failed. The type changes only when every `return` makes it certain; otherwise the declared type stays, also while the code has syntax errors, when a Float library returns a whole number, or when the script returns a String parameter (String is the default type of a new parameter, so it proves nothing). **Generate** and **Regenerate Metadata File** do the same. `argano.bml.syncMetadataOnSave` turns it off for saves.
+- **Validation waits for the metadata**: Validate, Save, Deploy and the check on save wait until the metadata is updated, so CPQ no longer gets new code with old metadata. Validating unsaved code also sends metadata that matches it.
+
 ## 0.1.93 (2026-12-24)
 
 - **Inbuilt Functions in the Explorer**: a new folder under **BML** holds every built-in function, in 16 folders by type. Click the top folder for links to all folders with a line on what each contains, a folder for its functions with their syntax, or a function for its full documentation. All pages open in one reused tab.

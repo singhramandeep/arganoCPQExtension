@@ -12,7 +12,7 @@ import { COMMANDS } from "../shared/quick-fixes.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { fileExists, log, metaPathOf, replaceTextFile } from "./files.ts";
 import { readAiSummaryForTarget } from "./library-directory.ts";
-import { loadKnownCommerceAttributes, loadLibraries } from "./meta-context.ts";
+import { loadKnownCommerceAttributes, loadLibraries, loadSystemNames } from "./meta-context.ts";
 import { metadataErrorHtml, metadataFormHtml, metadataListsHtml, metadataMissingHtml } from "./webviews/metadata-html.ts";
 import type { MetadataView } from "./webviews/metadata-presenter.ts";
 
@@ -30,12 +30,13 @@ export async function buildMetadataView(target: ScriptTarget, webview: vscode.We
   if (!(await fileExists(metaUri))) return { html: metadataMissingHtml({ variableName: target.varName, nonce, cspSource }) };
   const { meta, errors } = parseMeta((await vscode.workspace.openTextDocument(metaUri)).getText());
   if (meta === null) return { html: metadataErrorHtml({ errors, nonce, cspSource }) };
-  const [source, knownAttributes, libraries] = await Promise.all([
+  const [source, knownAttributes, systemNames, libraries] = await Promise.all([
     currentSource(target.codePath),
     loadKnownCommerceAttributes(target.codePath, target.process, output),
+    loadSystemNames(target.codePath),
     loadLibraries(target),
   ]);
-  const model = buildMetaPanelModel({ meta, kind: target.kind, source, knownAttributes, libraries });
+  const model = buildMetaPanelModel({ meta, kind: target.kind, source, knownAttributes, systemNames, libraries });
   const aiSummary = readAiSummaryForTarget(target);
   const fields = { name: meta.name, description: meta.description, returnType: meta.returnType, parameters: meta.parameters };
   return {
@@ -72,7 +73,8 @@ async function applyMessage(target: ScriptTarget, message: MetadataFormMessage, 
       });
     case "remove":
       return editMeta(target, webview, async (meta) => {
-        const used = usedNames(meta, target.kind, await currentSource(target.codePath))[message.list];
+        const known = await loadKnownCommerceAttributes(target.codePath, target.process, output);
+        const used = usedNames(meta, target.kind, await currentSource(target.codePath), known)[message.list];
         return removeMetaEntry(meta, { list: message.list, name: message.name, used });
       });
   }

@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addMetaEntry, applyFormFields, availableLibraries, buildMetaPanelModel, isMetadataFormMessage, removeMetaEntry } from "../../src/shared/meta-panel-model.ts";
 import type { EditableSection, MetaPanelModel } from "../../src/shared/meta-panel-model.ts";
-import { createMetaTemplate } from "../../src/shared/meta.ts";
+import { regenerateMetaText, syncMetaText } from "../../src/shared/meta-actions.ts";
+import { createMetaTemplate, parseMeta, serializeMeta } from "../../src/shared/meta.ts";
 import type { ScriptMeta } from "../../src/shared/meta.ts";
 
 const KNOWN = { mainDoc: new Set(["orderType_t", "currency_t", "_document_number", "_shared_attr"]), subDoc: new Set(["netPrice_l", "qty_l", "_document_number", "_shared_attr"]) };
@@ -47,18 +48,55 @@ test("the library dropdown leaves out the script itself and libraries already li
   assert.deepEqual(section(model, "libraryFunctions").choices, ["commerce.taxes", "util.lookupRate"]);
 });
 
-test("a commerce model shows the _system_ names the code reads as read-only system attributes", () => {
-  const meta = commerceMeta({ systemAttributes: ["_system_stale"] });
-  const model = buildMetaPanelModel({ meta, kind: "commerce", source: SOURCE, knownAttributes: KNOWN, libraries: [] });
-  assert.deepEqual(model.derived, { list: "systemAttributes", names: ["_system_user_login"] });
+test("a commerce model lists the system attributes in the file, marks the used ones and offers the rest", () => {
+  const meta = commerceMeta({ systemAttributes: ["_system_stale", "_system_user_login"] });
+  const model = buildMetaPanelModel({ meta, kind: "commerce", source: SOURCE, knownAttributes: KNOWN, systemNames: ["_system_user_login", "_system_date", "_document_number"], libraries: [] });
+  assert.deepEqual(section(model, "systemAttributes").entries, [{ name: "_system_stale", used: false }, { name: "_system_user_login", used: true }]);
+  assert.deepEqual(section(model, "systemAttributes").choices, ["_system_date"]);
 });
 
-test("a util model has only the library section, util-only choices and read-only _ attributes", () => {
-  const meta = createMetaTemplate("util", "calc", "Calc");
-  const model = buildMetaPanelModel({ meta, kind: "util", source: "return _company_name + util.lookupRate();", libraries: ["util.lookupRate", "util.calc"] });
-  assert.deepEqual(model.sections.map((s) => s.list), ["libraryFunctions"]);
+test("a util model has the libraries and the system attributes, and offers only what a util library may use", () => {
+  const meta = { ...createMetaTemplate("util", "calc", "Calc"), attributes: ["_company_name", "_old_name"] };
+  const model = buildMetaPanelModel({ meta, kind: "util", source: "return _company_name + util.lookupRate();", systemNames: ["_system_date"], libraries: ["util.lookupRate", "util.calc"] });
+  assert.deepEqual(model.sections.map((s) => s.list), ["attributes", "libraryFunctions"]);
   assert.deepEqual(section(model, "libraryFunctions").choices, ["util.lookupRate"]);
-  assert.deepEqual(model.derived, { list: "attributes", names: ["_company_name"] });
+  assert.deepEqual(section(model, "attributes").entries, [{ name: "_company_name", used: true }, { name: "_old_name", used: false }]);
+  assert.deepEqual(section(model, "attributes").choices, ["_system_date"]);
+});
+
+test("system attributes can be added and removed by hand, and a save or Regenerate keeps them", () => {
+  const known = { ...KNOWN, system: new Set(["_system_date"]) };
+  const added = addMetaEntry(commerceMeta(), { kind: "commerce", list: "systemAttributes", name: "_system_date", knownAttributes: known });
+  assert.ok("meta" in added);
+  assert.deepEqual(added.meta.systemAttributes, ["_system_date"]);
+  const text = serializeMeta(added.meta);
+  assert.deepEqual(parseMeta(syncMetaText(text, 'return "";', known) ?? text).meta?.systemAttributes, ["_system_date"]);
+  assert.deepEqual(parseMeta(regenerateMetaText(text, 'return "";', "commerce", "pricing", known)).meta?.systemAttributes, ["_system_date"]);
+  const removed = removeMetaEntry(added.meta, { list: "systemAttributes", name: "_system_date", used: new Set() });
+  assert.ok("meta" in removed);
+  assert.deepEqual(removed.meta.systemAttributes, []);
+  const util = addMetaEntry(createMetaTemplate("util", "calc", "Calc"), { kind: "util", list: "attributes", name: "_company_name" });
+  assert.ok("meta" in util);
+  assert.deepEqual(util.meta.attributes, ["_company_name"]);
+});
+
+test("a wrong name does not get stuck in the system list", () => {
+  const known = { ...KNOWN, system: new Set(["_special"]) };
+  const refused = addMetaEntry(commerceMeta(), { kind: "commerce", list: "systemAttributes", name: "total", knownAttributes: known });
+  assert.deepEqual(refused, { error: "total is not a system attribute of this environment. If it is new in CPQ, run Fetch system attributes again." });
+  const meta = commerceMeta({ systemAttributes: ["total", "_special"] });
+  const model = buildMetaPanelModel({ meta, kind: "commerce", source: "total = _special; return total;", knownAttributes: known, libraries: [] });
+  assert.deepEqual(section(model, "systemAttributes").entries, [{ name: "total", used: false }, { name: "_special", used: true }]);
+});
+
+test("the system list refuses names that belong elsewhere", () => {
+  const add = (kind: "util" | "commerce", list: EditableSection["list"], name: string) => addMetaEntry(kind === "util" ? createMetaTemplate("util", "calc", "Calc") : commerceMeta(), { kind, list, name, knownAttributes: KNOWN });
+  assert.deepEqual(add("commerce", "systemAttributes", "orderType_t"), { error: "orderType_t is a Header attribute." });
+  assert.deepEqual(add("commerce", "systemAttributes", "_document_number"), { error: "_document_number is a Line attribute." });
+  assert.deepEqual(add("commerce", "mainDocAttributes", "_system_date"), { error: "_system_date is a System attribute." });
+  assert.deepEqual(add("util", "attributes", "orderType_t"), { error: "A util library can only use system attributes, such as _system_date. orderType_t is not one." });
+  assert.deepEqual(add("util", "attributes", "_document_number"), { error: "A util library can only use system attributes, such as _system_date. _document_number is not one." });
+  assert.deepEqual(add("commerce", "attributes", "_system_date"), { error: "Commerce libraries have no such list." });
 });
 
 test("without attributes.json the attribute dropdowns are empty and the model says so", () => {
@@ -118,13 +156,15 @@ test("isMetadataFormMessage accepts the messages the page sends and rejects anyt
   for (const message of [
     { type: "add", list: "mainDocAttributes", name: "x" },
     { type: "remove", list: "libraryFunctions", name: "util.a" },
+    { type: "add", list: "systemAttributes", name: "_system_date" },
+    { type: "remove", list: "attributes", name: "_company_name" },
     { type: "setFields", fields: {} },
     { type: "generate" },
     { type: "openText" },
   ]) {
     assert.equal(isMetadataFormMessage(message), true, JSON.stringify(message));
   }
-  for (const message of [null, "add", { type: "add", list: "systemAttributes", name: "x" }, { type: "remove", list: "mainDocAttributes" }, { type: "save" }]) {
+  for (const message of [null, "add", { type: "add", list: "parameters", name: "x" }, { type: "remove", list: "mainDocAttributes" }, { type: "save" }]) {
     assert.equal(isMetadataFormMessage(message), false, JSON.stringify(message));
   }
 });

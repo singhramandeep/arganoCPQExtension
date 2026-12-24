@@ -9,7 +9,16 @@ import { availableLibraries } from "../shared/meta-panel-model.ts";
 import { environmentRoot } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
 import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
+import type { SystemAttribute } from "../shared/system-attributes.ts";
 import { log, readTextFile } from "./files.ts";
+
+function metadataDirOf(bmlPath: string): string {
+  return join(environmentRoot(bmlPath, new Set()), "metadata");
+}
+
+async function readSystemAttributes(metadataDir: string): Promise<SystemAttribute[] | null> {
+  return parseSystemAttributesJson(await readTextFile(join(metadataDir, SYSTEM_ATTRIBUTES_JSON)));
+}
 
 export async function loadKnownCommerceAttributes(
   bmlPath: string,
@@ -17,19 +26,24 @@ export async function loadKnownCommerceAttributes(
   output: vscode.OutputChannel,
 ): Promise<KnownCommerceAttributes | undefined> {
   if (processVarName === null) return undefined;
-  const metadataDir = join(environmentRoot(bmlPath, new Set()), "metadata");
+  const metadataDir = metadataDirOf(bmlPath);
   const attributesPath = join(metadataDir, processVarName, "attributes.json");
   const raw = await readTextFile(attributesPath);
   if (raw === null) return undefined;
   try {
     const parsed = JSON.parse(raw) as Partial<ProcessAttributesFile>;
     if (!Array.isArray(parsed.transaction) || !Array.isArray(parsed.transactionLine)) return undefined;
-    const system = parseSystemAttributesJson(await readTextFile(join(metadataDir, SYSTEM_ATTRIBUTES_JSON)));
+    const system = await readSystemAttributes(metadataDir);
     return knownCommerceAttributesFrom({ transactionVarName: parsed.transactionVarName, transaction: parsed.transaction, transactionLine: parsed.transactionLine }, system);
   } catch (error) {
     log(output, `Could not parse ${attributesPath}`, error);
     return undefined;
   }
+}
+
+/** The names of the environment's fetched system attributes; empty until they are fetched. */
+export async function loadSystemNames(codePath: string): Promise<string[]> {
+  return ((await readSystemAttributes(metadataDirOf(codePath))) ?? []).map((a) => a.variableName);
 }
 
 /** Libraries in the target's environment that it may call, as `util.x` / `commerce.y`. */

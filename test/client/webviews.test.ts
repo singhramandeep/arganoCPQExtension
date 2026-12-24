@@ -28,7 +28,7 @@ function formHtml(meta: ScriptMeta, kind: "util" | "commerce", source = "", know
 }
 
 test("the metadata form shows the editable fields, escapes values and saves on change (no Save button)", () => {
-  const meta = { ...createMetaTemplate("util", "calc", 'Calc <b>"x"</b>'), description: "</textarea><script>alert(1)</script>", parameters: [{ name: "a", type: "String" }], libraryFunctions: ["util.helper"] };
+  const meta = { ...createMetaTemplate("util", "calc", 'Calc <b>"x"</b>'), description: "</textarea><script>alert(1)</script>", parameters: [{ name: "a", type: "String" }], libraryFunctions: ["util.helper"], attributes: ["_company_name"] };
   const html = formHtml(meta, "util", "return _company_name;");
   assert.ok(!html.includes("<script>alert(1)"), "description must be escaped");
   assert.match(html, /value="calc"[^>]*readonly|readonly[^>]*value="calc"/);
@@ -60,6 +60,18 @@ test("a used entry cannot be removed and an unused one can", () => {
   assert.match(html, /used in code/);
 });
 
+test("system attributes have an add box, and an unused one can be removed", () => {
+  const commerce = { ...createMetaTemplate("commerce", "step", "Step"), systemAttributes: ["_system_stale"] };
+  const html = metadataListsHtml({ kind: "commerce", model: buildMetaPanelModel({ meta: commerce, kind: "commerce", source: "", systemNames: ["_system_date"], libraries: [] }) });
+  assert.match(html, /data-action="add" data-list="systemAttributes"/);
+  assert.match(html, /<datalist id="choices-systemAttributes"><option value="_system_date">/);
+  assert.match(html, /data-action="remove" data-list="systemAttributes" data-name="_system_stale">/);
+  assert.doesNotMatch(html, /Fetch system attributes/);
+  const util = formHtml(createMetaTemplate("util", "calc", "Calc"), "util");
+  assert.match(util, /data-action="add" data-list="attributes"/);
+  assert.match(util, /Fetch system attributes/, "not fetched yet");
+});
+
 test("the add boxes offer attributes.json names and libraries in dropdowns", () => {
   const known = { mainDoc: new Set(["orderType_t", "_document_number"]), subDoc: new Set(["netPrice_l", "_document_number"]) };
   const html = formHtml(createMetaTemplate("commerce", "step", "Step"), "commerce", "", known);
@@ -86,13 +98,12 @@ test("an invalid metadata file shows the escaped errors and a button to open it 
   assert.match(html, /type: 'openText'/);
 });
 
-test("a commerce metadata form has Header, Line and library sections and read-only system attributes", () => {
-  const html = formHtml(createMetaTemplate("commerce", "step", "Step"), "commerce", "return _system_user_login;");
-  for (const list of ["mainDocAttributes", "subDocAttributes", "libraryFunctions"]) assert.match(html, new RegExp(`id="add-${list}"`));
+test("a commerce metadata form has Header, Line, System and library sections", () => {
+  const html = formHtml({ ...createMetaTemplate("commerce", "step", "Step"), systemAttributes: ["_system_user_login"] }, "commerce", "return _system_user_login;");
+  for (const list of ["mainDocAttributes", "subDocAttributes", "systemAttributes", "libraryFunctions"]) assert.match(html, new RegExp(`id="add-${list}"`));
   assert.match(html, /Header attributes/);
   assert.match(html, /Line attributes/);
   assert.match(html, /_system_user_login/);
-  assert.doesNotMatch(html, /id="add-systemAttributes"/);
 });
 
 const customers = [

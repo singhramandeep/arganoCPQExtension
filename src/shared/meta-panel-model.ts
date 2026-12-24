@@ -1,17 +1,17 @@
 // What the Metadata panel shows and the edits it allows: entries with their "used in code" state, dropdown choices, and add/remove rules.
 
 import { libraryCalls } from "./analysis.ts";
-import { correctPlacement } from "./attribute-lists.ts";
+import { correctPlacement, isSystemAttribute, isUtilAttributeName } from "./attribute-lists.ts";
 import type { AttributeListName, KnownCommerceAttributes } from "./attribute-lists.ts";
 import { attributeReads } from "./meta-actions.ts";
-import { parseMeta, serializeMeta, syncDerivedFields } from "./meta.ts";
+import { parseMeta, serializeMeta } from "./meta.ts";
 import type { MetaParameter, ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
 import { classifyScriptFile } from "./pathing.ts";
 import type { ScriptKind } from "./pathing.ts";
 
-export type EditableList = "mainDocAttributes" | "subDocAttributes" | "libraryFunctions";
-export type DerivedList = "systemAttributes" | "attributes";
+/** `attributes` holds the system attributes of a util library; commerce libraries have `systemAttributes`. */
+export type EditableList = AttributeListName | "attributes" | "libraryFunctions";
 
 export interface ListEntry {
   name: string;
@@ -27,10 +27,10 @@ export interface EditableSection {
 
 export interface MetaPanelModel {
   sections: EditableSection[];
-  /** Read-only: the `_` names the code reads (commerce: `_system_*` only). */
-  derived: { list: DerivedList; names: string[] };
   /** False when the process has no attributes.json, so the attribute dropdowns are empty. */
   attributesKnown: boolean;
+  /** False until the system attributes are fetched, so that dropdown is empty. */
+  systemKnown: boolean;
 }
 
 export interface MetaPanelInput {
@@ -39,6 +39,8 @@ export interface MetaPanelInput {
   /** The script's code as it is in the editor. */
   source: string;
   knownAttributes?: KnownCommerceAttributes;
+  /** The environment's fetched system attributes, offered in the system list. */
+  systemNames?: readonly string[];
   /** Libraries the script may call, as `util.x` / `commerce.y` (see `availableLibraries`). */
   libraries: readonly string[];
 }
@@ -46,8 +48,8 @@ export interface MetaPanelInput {
 export type EditResult = { meta: ScriptMeta } | { error: string };
 
 const EDITABLE_LISTS: Record<ScriptKind, EditableList[]> = {
-  util: ["libraryFunctions"],
-  commerce: ["mainDocAttributes", "subDocAttributes", "libraryFunctions"],
+  util: ["attributes", "libraryFunctions"],
+  commerce: ["mainDocAttributes", "subDocAttributes", "systemAttributes", "libraryFunctions"],
 };
 
 const ATTRIBUTE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -58,12 +60,13 @@ function sortedUnique(values: Iterable<string>): string[] {
 }
 
 /** The names the code uses, per editable list. */
-export function usedNames(meta: ScriptMeta, kind: ScriptKind, source: string): Record<EditableList, Set<string>> {
+export function usedNames(meta: ScriptMeta, kind: ScriptKind, source: string, known?: KnownCommerceAttributes): Record<EditableList, ReadonlySet<string>> {
   const program = parse(source).program;
   const libraries = new Set(libraryCalls(program).map((c) => `${c.kind}.${c.name}`));
-  if (kind === "util") return { mainDocAttributes: new Set(), subDocAttributes: new Set(), libraryFunctions: libraries };
+  const none: ReadonlySet<string> = new Set();
   const { bare, onLine } = attributeReads(program, meta.parameters);
-  return { mainDocAttributes: bare, subDocAttributes: onLine, libraryFunctions: libraries };
+  if (kind === "util") return { mainDocAttributes: none, subDocAttributes: none, systemAttributes: none, attributes: bare, libraryFunctions: libraries };
+  return { mainDocAttributes: bare, subDocAttributes: onLine, systemAttributes: new Set([...bare, ...onLine].filter((name) => isSystemAttribute(name, known))), attributes: none, libraryFunctions: libraries };
 }
 
 function knownChoices(list: EditableList, input: MetaPanelInput): Iterable<string> {
@@ -71,28 +74,20 @@ function knownChoices(list: EditableList, input: MetaPanelInput): Iterable<strin
     const self = `${input.kind}.${input.meta.variableName}`;
     return input.libraries.filter((name) => name !== self && (input.kind === "commerce" || name.startsWith("util.")));
   }
+  if (list === "attributes" || list === "systemAttributes") return [...(input.systemNames ?? []), ...(input.knownAttributes?.system ?? [])].filter((name) => attributeError(list, name, input.knownAttributes) === null);
   const names = list === "subDocAttributes" ? input.knownAttributes?.subDoc : input.knownAttributes?.mainDoc;
   return [...(names ?? [])].filter((name) => attributeError(list, name, input.knownAttributes) === null);
 }
 
 export function buildMetaPanelModel(input: MetaPanelInput): MetaPanelModel {
-  const used = usedNames(input.meta, input.kind, input.source);
+  const used = usedNames(input.meta, input.kind, input.source, input.knownAttributes);
   const sections = EDITABLE_LISTS[input.kind].map((list): EditableSection => {
     const listed = input.meta[list] ?? [];
     const entries = listed.map((name) => ({ name, used: used[list].has(name) }));
     const choices = sortedUnique(knownChoices(list, input)).filter((name) => !listed.includes(name));
     return { list, entries, choices };
   });
-  const program = parse(input.source).program;
-  const derived = syncDerivedFields(input.meta, program);
-  const derivedList: DerivedList = input.kind === "commerce" ? "systemAttributes" : "attributes";
-  let names = (input.kind === "commerce" ? derived.systemAttributes : derived.attributes) ?? [];
-  if (input.kind === "commerce" && input.knownAttributes?.system !== undefined) {
-    const { bare, onLine } = attributeReads(program, input.meta.parameters);
-    const extra = [...bare, ...onLine].filter((n) => input.knownAttributes?.system?.has(n));
-    names = sortedUnique([...names, ...extra]);
-  }
-  return { sections, derived: { list: derivedList, names }, attributesKnown: input.knownAttributes !== undefined };
+  return { sections, attributesKnown: input.knownAttributes !== undefined, systemKnown: (input.systemNames ?? []).length > 0 };
 }
 
 /** Libraries a script may call: every util library and, for a commerce script, the commerce libraries of its process. */
@@ -124,14 +119,18 @@ function libraryError(kind: ScriptKind, name: string): string | null {
 const LEVEL_LABEL: Record<AttributeListName, string> = {
   mainDocAttributes: "a Header attribute",
   subDocAttributes: "a Line attribute",
-  systemAttributes: "a System attribute, which is listed on its own when the code uses it",
+  systemAttributes: "a System attribute",
 };
 
 /** Refuses a name that belongs in another list or has another name in BML; names attributes.json does not know are accepted. */
 function attributeError(list: Exclude<EditableList, "libraryFunctions">, name: string, known?: KnownCommerceAttributes): string | null {
   if (!ATTRIBUTE_NAME.test(name)) return `'${name}' is not a valid attribute name.`;
+  if (list === "attributes") return isUtilAttributeName(name) ? null : `A util library can only use system attributes, such as _system_date. ${name} is not one.`;
   const right = correctPlacement(name, list, known, list === "subDocAttributes");
   if (right.list !== list) return `${name} is ${LEVEL_LABEL[right.list]}.`;
+  if (list === "systemAttributes" && known?.system !== undefined && !isSystemAttribute(name, known)) {
+    return `${name} is not a system attribute of this environment. If it is new in CPQ, run Fetch system attributes again.`;
+  }
   return right.name === name ? null : `${name} is called ${right.name} in BML. Add it under that name.`;
 }
 
@@ -139,6 +138,8 @@ export function addMetaEntry(meta: ScriptMeta, request: AddRequest): EditResult 
   const name = request.name.trim();
   if (name === "") return { error: "Enter a name to add." };
   if (!EDITABLE_LISTS[request.kind].includes(request.list)) {
+    if (request.kind === "commerce") return { error: "Commerce libraries have no such list." };
+    if (request.list === "systemAttributes") return { error: "Util libraries keep their system attributes in the attributes list." };
     return { error: `Util libraries have no ${request.list === "subDocAttributes" ? "Line" : "Header"} attributes.` };
   }
   const error = request.list === "libraryFunctions" ? libraryError(request.kind, name) : attributeError(request.list, name, request.knownAttributes);
@@ -158,7 +159,7 @@ export type MetadataFormMessage =
   | { type: "setFields"; fields: unknown }
   | { type: "generate" | "openText" };
 
-const ALL_EDITABLE_LISTS: ReadonlySet<string> = new Set(EDITABLE_LISTS.commerce);
+const ALL_EDITABLE_LISTS: ReadonlySet<string> = new Set([...EDITABLE_LISTS.commerce, ...EDITABLE_LISTS.util]);
 
 /** Messages come from the webview page, so they are checked before use. */
 export function isMetadataFormMessage(value: unknown): value is MetadataFormMessage {

@@ -7,6 +7,7 @@ import { isGlobalAllowProd, precheckDecision, publishGate } from "../../shared/p
 import type { PublishAction } from "../../shared/publish-guard.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
 import { metaPathOf } from "../files.ts";
+import { metadataSynced } from "../metadata-sync.ts";
 import { DEPLOY_COPY, SAVE_COPY, resolveServerTarget, runServerAction, validateBmlCommand, whilePublishing } from "./validate.ts";
 import type { ActionCopy, ServerActionDeps, ServerTarget } from "./validate.ts";
 
@@ -40,6 +41,7 @@ async function confirmPublish(target: ServerTarget, label: string, verb: string)
 
 /** Returns false when the user chose to validate first (or cancelled), so the publish should not go ahead. */
 async function passDirtyCheck(target: ServerTarget, label: string, deps: ServerActionDeps): Promise<boolean> {
+  await metadataSynced(target.uri.fsPath); // The save before this may still be updating the metadata, which counts in the status.
   const status = await deps.tracker.statusForPath(target.uri.fsPath);
   if (precheckDecision(status) === "proceed") return true;
   const relBml = cpqRelativePath(target.uri.fsPath) ?? target.uri.fsPath;

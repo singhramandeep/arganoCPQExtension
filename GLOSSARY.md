@@ -23,7 +23,7 @@ A `.bml` file outside any **Util library** or **Commerce library** folder. It is
 _Avoid_: scratch file
 
 **Meta file**:
-The `-meta.json` file that is the source of truth for a **Script**'s name, variable name, description, library functions, return type, parameters and attribute lists. The generated header in the `.bml` can be wrong, so the meta file wins.
+The `-meta.json` file that is the source of truth for a **Script**'s name, variable name, description, library functions, return type, parameters and attribute lists. The generated header in the `.bml` can be wrong, so the meta file wins. The return type follows the code when the code makes it certain.
 
 **Metadata panel**:
 The **Meta file** form shown beside a library **Script**'s `.bml`. Opening that script from the Argano CPQ Explorer always shows the panel. Other ways of activating the `.bml` (File Explorer, tabs, Go to Definition, New Library, and so on) show it only when the user allows follow. The panel follows whichever library script is active, and closes when that script's `.bml` tab closes.

@@ -2,6 +2,7 @@
 // Save and Deploy reuse the same upload and log handling through runServerAction with their own copy.
 
 import * as vscode from "vscode";
+import { normalizePath } from "../../shared/pathing.ts";
 import { cpqRelativePath, formatValidationSummary, parseValidationLog } from "../../shared/validate.ts";
 import type { ValidationResult } from "../../shared/validate.ts";
 import { createZip, extractZip } from "../../shared/zip.ts";
@@ -11,6 +12,7 @@ import { postAdminMetaAction } from "../cpq-api.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf, readTextFile } from "../files.ts";
+import { loadMetaSync, metadataSynced } from "../metadata-sync.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
 import { pickEnvironment, resolvePassword } from "./download.ts";
 import type { SelectedEnvironment } from "./download.ts";
@@ -237,11 +239,18 @@ export function zipScript(relBml: string, bmlText: string, metaText: string | nu
   return createZip(entries);
 }
 
-/** Zips a script and its sibling -meta.json, using unsaved editor text when the file is open. */
-export async function buildScriptUpload(bmlPath: string, relBml: string): Promise<ScriptUpload | null> {
+/**
+ * Zips a script and its sibling -meta.json, using unsaved editor text when the file is open. Waits for the metadata
+ * update of the last save. Unsaved code is sent with the metadata its save would write; nothing is written here.
+ */
+export async function buildScriptUpload(bmlPath: string, relBml: string, output: vscode.OutputChannel): Promise<ScriptUpload | null> {
+  await metadataSynced(bmlPath);
+  const sync = await loadMetaSync(bmlPath, output);
   const bmlText = await readLiveOrDiskText(bmlPath);
   if (bmlText === null) return null;
-  const metaText = await readLiveOrDiskText(metaPathOf(bmlPath));
+  let metaText = await readLiveOrDiskText(metaPathOf(bmlPath));
+  const unsaved = vscode.workspace.textDocuments.some((doc) => doc.isDirty && normalizePath(doc.uri.fsPath) === normalizePath(bmlPath));
+  if (unsaved && metaText !== null) metaText = sync(metaText, bmlText);
   return { bmlText, metaText, zip: zipScript(relBml, bmlText, metaText) };
 }
 
@@ -287,7 +296,7 @@ export async function runServerAction(
     void vscode.window.showErrorMessage(OUTSIDE_LAYOUT_MESSAGE);
     return;
   }
-  const upload = await buildScriptUpload(uri.fsPath, relBml);
+  const upload = await buildScriptUpload(uri.fsPath, relBml, deps.output);
   if (upload === null) {
     void vscode.window.showErrorMessage(`Could not read ${uri.fsPath}.`);
     return;
@@ -389,8 +398,9 @@ export async function whilePublishing<T>(filePath: string, run: () => Promise<T>
  * and other bulk writes do not start validations.
  */
 export async function autoValidateBmlFile(deps: ServerActionDeps, uri: vscode.Uri): Promise<void> {
-  if (publishingPaths.has(uri.fsPath)) return; // Save/Deploy saved the file itself and records the result.
   if (deps.service.isUnselected(uri.fsPath)) return;
+  await metadataSynced(uri.fsPath);
+  if (publishingPaths.has(uri.fsPath)) return; // Save/Deploy saved the file itself and records the result.
   const detected = deps.service.detect(uri.fsPath);
   const password = detected === null ? undefined : await deps.service.getPassword(detected.customer.name, detected.environment.name);
   const decision = autoValidateDecision({
@@ -465,7 +475,7 @@ export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<v
             passwords.set(envKey, password);
           }
 
-          const upload = await buildScriptUpload(bmlPath, relBml);
+          const upload = await buildScriptUpload(bmlPath, relBml, deps.output);
           if (upload === null) continue;
 
           progress.report({ message: `${i + 1}/${dirty.length}: ${relBml}` });

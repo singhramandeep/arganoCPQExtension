@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.93",
+  "version": "0.1.95",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -1028,7 +1028,7 @@
         "argano.bml.syncMetadataOnSave": {
           "type": "boolean",
           "default": true,
-          "description": "When a script is saved, add the library calls and system attributes it uses to its metadata file. Nothing is ever removed."
+          "description": "When a script is saved, update its metadata file: set the return type when the code makes it certain, and add the library calls and system attributes it uses. Library calls and attributes are never removed."
         },
         "argano.bml.showMetadataBeside": {
           "type": "boolean",
