@@ -20,6 +20,7 @@ import type { ScriptKind, ScriptLocation } from "./pathing.ts";
 import { mergeRuleSettings, parseRuleSettings, RULES_FILE } from "./suppressions.ts";
 import type { RuleSettings } from "./suppressions.ts";
 import { isBmlPath } from "./file-kinds.ts";
+import { isInUnselectedProcess, isSameProcess } from "./selected-processes.ts";
 
 export interface CommerceAttributeEntry extends NamedAttribute {
   scope: AttributeListName;
@@ -69,10 +70,27 @@ export class WorkspaceIndex {
   private readonly dataTablesFiles = new Map<string, { root: string; file: DataTablesFile; text: string }>();
   private readonly ruleFiles = new Map<string, RuleSettings>();
   private markerDirs = new Set<string>();
+  private selections: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
   setMarkerDirs(dirs: Iterable<string>): void {
     this.markerDirs = new Set([...dirs].map(normalizePath));
     this.attributeCache.clear();
+  }
+
+  /** The selected processes per environment folder, from `selectionsByRoot`. The other processes stay indexed but are never returned. */
+  setSelections(selections: ReadonlyMap<string, ReadonlySet<string>>): void {
+    this.selections = selections;
+    this.attributeCache.clear();
+  }
+
+  /** True for a script of a commerce process that is not selected in its environment. */
+  isUnselected(path: string): boolean {
+    return this.isUnselectedIn(this.rootOf(path), path);
+  }
+
+  /** For metadata files, whose environment folder is known from their path and not from `rootOf`. */
+  private isUnselectedIn(root: string, path: string): boolean {
+    return isInUnselectedProcess(path, this.selections.get(root.toLowerCase()) ?? null);
   }
 
   rootOf(path: string): string {
@@ -165,7 +183,7 @@ export class WorkspaceIndex {
   }
 
   entries(root?: string): ScriptEntry[] {
-    const all = [...this.scripts.values()];
+    const all = [...this.scripts.values()].filter((e) => !this.isUnselected(e.codePath));
     return root === undefined ? all : all.filter((e) => this.rootOf(e.codePath) === normalizePath(root));
   }
 
@@ -226,13 +244,16 @@ export class WorkspaceIndex {
   /** The attribute lists of a commerce script's process; undefined when its attributes are not fetched. */
   knownAttributes(fromPath: string): KnownCommerceAttributes | undefined {
     const root = this.rootOf(fromPath);
-    const process = classifyScriptFile(fromPath)?.location.process?.toLowerCase();
-    if (process === undefined) return undefined;
-    const match = [...this.attributesFiles.values()].find((f) => f.root === root && f.file.processVarName.toLowerCase() === process);
+    const process = classifyScriptFile(fromPath)?.location.process ?? null;
+    if (process === null) return undefined;
+    const match = this.allAttributeFiles().find((f) => f.root === root && isSameProcess(f.file.processVarName, process));
     return match === undefined ? undefined : knownCommerceAttributesFrom(match.file, this.systemAttributes(fromPath));
   }
 
-  /** All commerce attributes of `fromPath`'s environment, under their BML names: header, line and system. */
+  /**
+   * The commerce attributes `fromPath` can use, under their BML names: header, line and system. A script that belongs to
+   * no process gets only the system attributes when the environment has several, because their attributes must not be mixed.
+   */
   commerceAttributes(fromPath: string): CommerceAttributeEntry[] {
     const root = this.rootOf(fromPath);
     const process = classifyScriptFile(fromPath)?.location.process ?? null;
@@ -241,11 +262,16 @@ export class WorkspaceIndex {
     if (cached !== undefined) return cached;
     const result: CommerceAttributeEntry[] = [];
     const system = this.systemAttributes(fromPath);
-    for (const { root: attrRoot, file } of this.attributesFiles.values()) {
-      if (attrRoot !== root) continue;
-      if (process !== null && file.processVarName.toLowerCase() !== process.toLowerCase()) continue;
+    const files = this.allAttributeFiles().filter((f) => f.root === root && (process === null || isSameProcess(f.file.processVarName, process)));
+    const isAmbiguous = process === null && files.length > 1;
+    for (const { file } of files) {
       const split = splitAttributes(file, system);
       const { processVarName } = file;
+      if (isAmbiguous) {
+        const isNew = (name: string): boolean => !result.some((e) => e.attribute.variableName === name);
+        for (const attribute of split.system) if (isNew(attribute.variableName)) result.push({ attribute, scope: "systemAttributes", processVarName });
+        continue;
+      }
       for (const entry of split.header) result.push({ ...entry, scope: "mainDocAttributes", processVarName });
       for (const entry of split.line) result.push({ ...entry, scope: "subDocAttributes", processVarName });
       for (const attribute of split.system) result.push({ attribute, scope: "systemAttributes", processVarName });
@@ -275,9 +301,9 @@ export class WorkspaceIndex {
     return list.find((e) => (e.dataName ?? e.attribute.variableName).toLowerCase() === lower) ?? list.find((e) => e.attribute.variableName.toLowerCase() === lower);
   }
 
-  /** Every loaded `attributes.json`, in every environment, with the text it was parsed from. */
+  /** Every loaded `attributes.json` of a selected process, in every environment, with the text it was parsed from. */
   allAttributeFiles(): { path: string; root: string; file: ProcessAttributesFile; text: string }[] {
-    return [...this.attributesFiles.entries()].map(([path, e]) => ({ path, root: e.root, file: e.file, text: e.text }));
+    return [...this.attributesFiles.entries()].filter(([path, e]) => !this.isUnselectedIn(e.root, path)).map(([path, e]) => ({ path, root: e.root, file: e.file, text: e.text }));
   }
 
   /** Every loaded `dataTables.json`, in every environment, with the text it was parsed from. */
@@ -304,7 +330,7 @@ export class WorkspaceIndex {
 
   /** Paths of the `.bml` documents in one environment root. */
   documentPaths(root: string): string[] {
-    return [...this.documents.keys()].filter((path) => this.rootOf(path) === root);
+    return [...this.documents.keys()].filter((path) => this.rootOf(path) === root && !this.isUnselected(path));
   }
 
   lookupDataTable(fromPath: string, name: string): ParsedDataTable | undefined {
@@ -323,7 +349,7 @@ export class WorkspaceIndex {
     const root = this.rootOf(target.codePath);
     const sites: CallSite[] = [];
     for (const path of this.documents.keys()) {
-      if (this.rootOf(path) !== root) continue;
+      if (this.rootOf(path) !== root || this.isUnselected(path)) continue;
       const parsed = this.parseOf(path);
       if (parsed === undefined) continue;
       for (const call of libraryCalls(parsed.program)) {

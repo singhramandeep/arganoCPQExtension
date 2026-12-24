@@ -62,11 +62,16 @@ test("right-clicking the Commerce Libraries group presets a commerce library in 
   assert.deepEqual(libraryPresetForGroup({ groupKind: "commerce", ...GROUP }), { kind: "commerce", root: "/ws/Acme/DEV", customerName: "Acme", environmentName: "DEV" });
 });
 
+test("right-clicking a commerce process also presets the process", () => {
+  assert.equal(libraryPresetForGroup({ groupKind: "commerceProcess", processVarName: "widgetProc", ...GROUP })?.process, "widgetProc");
+});
+
 test("the Util and Commerce Libraries right-click entries match the tree's context values", () => {
   const manifest = JSON.parse(readFileSync("package.json", "utf8")) as { contributes: { menus: Record<string, { command: string; when: string }[]> } };
   const entry = manifest.contributes.menus["view/item/context"].find((m) => m.command === "argano.bml.newLibrary");
   assert.match(entry?.when ?? "", /viewItem == utilLibrariesGroup/);
   assert.match(entry?.when ?? "", /viewItem == commerceLibrariesGroup/);
+  assert.match(entry?.when ?? "", /viewItem == commerceProcessGroup/);
 });
 
 test("no preset for other groups, a missing group or a group without its environment", () => {

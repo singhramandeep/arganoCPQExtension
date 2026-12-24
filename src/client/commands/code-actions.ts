@@ -1,6 +1,7 @@
 // Quick-fix handlers and bulk refactoring commands for BML scripts (print commenter, stringbuilder conversion).
 
 import * as vscode from "vscode";
+import type { EnvironmentService } from "../environment-service.ts";
 import {
   canConvertStringConcatAt,
   commentAllPrintStatements,
@@ -161,7 +162,7 @@ export async function commentUnusedVariablesCommand(output: vscode.OutputChannel
   refreshMenuContext(editor);
 }
 
-export async function commentAllPrintsCommand(output: vscode.OutputChannel, uri?: vscode.Uri): Promise<void> {
+export async function commentAllPrintsCommand(service: EnvironmentService, output: vscode.OutputChannel, uri?: vscode.Uri): Promise<void> {
   if (uri !== undefined) {
     const editor = await openBmlEditor(uri);
     if (editor !== undefined) await commentPrintsInEditor(editor, output);
@@ -182,7 +183,7 @@ export async function commentAllPrintsCommand(output: vscode.OutputChannel, uri?
   const uris =
     scope.scope === "current" && active !== undefined
       ? [active.uri]
-      : await vscode.workspace.findFiles("**/*.bml", "**/node_modules/**");
+      : (await vscode.workspace.findFiles("**/*.bml", "**/node_modules/**")).filter((file) => !service.isUnselected(file.fsPath));
   await commentPrintsInUris(uris, output);
 }
 

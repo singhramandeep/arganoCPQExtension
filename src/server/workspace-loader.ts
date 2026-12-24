@@ -1,11 +1,13 @@
 // Feeds the workspace index from disk. Open (unsaved) editors are applied separately by the server.
 
-import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { ENV_MARKER } from "../shared/environments.ts";
+import { ENV_MARKER, parseMarker } from "../shared/environments.ts";
+import type { Customer, EnvironmentMarker } from "../shared/environments.ts";
 import { normalizePath } from "../shared/pathing.ts";
 import { RULES_FILE, parseRuleSettings } from "../shared/suppressions.ts";
 import { SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
+import { selectionsByRoot } from "../shared/selected-processes.ts";
 import type { WorkspaceIndex } from "../shared/workspace-index.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 
@@ -46,7 +48,9 @@ function walk(dir: string, found: string[], maxFiles: number, onError: (path: st
 
 export class WorkspaceLoader {
   private readonly index: WorkspaceIndex;
-  private readonly markers = new Set<string>();
+  private readonly markers = new Map<string, EnvironmentMarker | null>();
+  private folders: readonly string[] = [];
+  private customers: readonly Customer[] = [];
   private readonly onError: (path: string, error: unknown) => void;
   private readonly maxFileBytes: number;
   private readonly maxFiles: number;
@@ -64,15 +68,31 @@ export class WorkspaceLoader {
 
   /** Loads every relevant file below the given folders. */
   scan(folders: readonly string[]): void {
+    this.folders = folders;
     const files: string[] = [];
     for (const folder of folders) walk(folder, files, this.maxFiles, this.onError);
     for (const file of files) this.load(file);
+    for (const folder of folders) this.loadMarkerAbove(folder);
     this.publishMarkers();
   }
 
-  /** Re-reads one file after it changed on disk, or removes it if it is gone. */
-  reload(path: string): void {
-    this.load(path);
+  /** When a folder inside an environment is opened, the environment's marker is above it. The nearest one counts, as in the client. */
+  private loadMarkerAbove(folder: string): void {
+    for (let dir = dirname(folder); dirname(dir) !== dir; dir = dirname(dir)) {
+      const marker = join(dir, ENV_MARKER);
+      if (existsSync(marker)) return this.load(marker);
+    }
+  }
+
+  /** Re-reads files after they changed on disk, or removes them if they are gone. Pass a batch in one call: publishing goes over every script. */
+  reload(...paths: string[]): void {
+    for (const path of paths) this.load(path);
+    this.publishMarkers();
+  }
+
+  /** The configured customers: their selected processes decide which code and metadata the index returns. */
+  setCustomers(customers: readonly Customer[]): void {
+    this.customers = customers;
     this.publishMarkers();
   }
 
@@ -96,7 +116,7 @@ export class WorkspaceLoader {
       return;
     }
     if (path.endsWith(ENV_MARKER)) {
-      this.markers.add(normalizePath(dirname(path)));
+      this.markers.set(normalizePath(dirname(path)), this.readMarker(path, stat.size));
       return;
     }
     if (stat.size > this.maxFileBytes) {
@@ -114,8 +134,19 @@ export class WorkspaceLoader {
     }
   }
 
+  private readMarker(path: string, size: number): EnvironmentMarker | null {
+    if (size > this.maxFileBytes) return null;
+    try {
+      return parseMarker(readFileSync(path, "utf8"));
+    } catch (error) {
+      this.onError(path, error);
+      return null;
+    }
+  }
+
   private publishMarkers(): void {
-    this.index.setMarkerDirs(this.markers);
+    this.index.setMarkerDirs(this.markers.keys());
+    this.index.setSelections(selectionsByRoot(this.index.roots(), this.markers, this.folders, this.customers));
   }
 }
 

@@ -13,6 +13,7 @@ import {
 import { environmentFolderName } from "../../shared/environments.ts";
 import { fetchDataTableRowCount } from "../cpq-api.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
+import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
@@ -62,9 +63,9 @@ async function runDataTablesReport(
     return;
   }
 
-  let usageFile = loadDataTableUsage(envRoot, output);
+  let usageFile = loadDataTableUsage(envRoot, output, selectedProcessesOf(selected.environment));
   if (usageFile === null) {
-    usageFile = await scanAndSaveDataTableUsage(envRoot, output, false);
+    usageFile = await scanAndSaveDataTableUsage(envRoot, output, false, selectedProcessesOf(selected.environment));
   }
 
   const mode = await vscode.window.showQuickPick(

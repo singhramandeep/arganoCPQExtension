@@ -1,15 +1,16 @@
 // "BML: New Library" - creates the folder, empty script and metadata template in the right place.
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { commerceProcessesOf, defaultCommerceProcess, ENV_MARKER, environmentFolderName } from "../../shared/environments.ts";
+import { ENV_MARKER, environmentFolderName } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { libraryFiles, normalizeLibraryVarName, validateVariableName } from "../../shared/new-library.ts";
 import type { NewLibraryPreset } from "../../shared/new-library.ts";
 import type { ScriptKind } from "../../shared/pathing.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, writeTextFile } from "../files.ts";
+import { pickProcess } from "./pick-process.ts";
 
 interface EnvChoice {
   label: string;
@@ -50,30 +51,6 @@ async function pickEnvironment(service: EnvironmentService): Promise<{ root: str
   return picked === undefined ? undefined : { root: picked.path, env: picked.env };
 }
 
-function existingProcesses(root: string): string[] {
-  const dir = join(root, "commerceAndDocuments", "processDefinition");
-  return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : [];
-}
-
-async function pickProcess(root: string, env?: Environment): Promise<string | undefined> {
-  const configured = env !== undefined ? commerceProcessesOf(env) : [];
-  const defaultProc = env !== undefined ? defaultCommerceProcess(env).processVarName : undefined;
-  const fromDisk = existingProcesses(root);
-  const byVar = new Map<string, { label: string; description: string; proc: string }>();
-  for (const p of configured) {
-    const isDef = p.processVarName === defaultProc;
-    const tag = p.label ? `${p.label} (${p.processVarName})` : p.processVarName;
-    byVar.set(p.processVarName, { label: tag, description: isDef ? "Default" : "", proc: p.processVarName });
-  }
-  for (const name of fromDisk) {
-    if (!byVar.has(name)) byVar.set(name, { label: name, description: "", proc: name });
-  }
-  const items = [...byVar.values()].sort((a, b) => (a.proc === defaultProc ? -1 : b.proc === defaultProc ? 1 : a.label.localeCompare(b.label)));
-  if (items.length === 1) return items[0].proc;
-  if (items.length > 1) return (await vscode.window.showQuickPick(items, { title: "Commerce process (transaction level)" }))?.proc;
-  return vscode.window.showInputBox({ title: "Commerce process folder name", value: defaultProc ?? "oraclecpqo", validateInput: (v) => (v.trim() === "" ? "Required." : null) });
-}
-
 async function askKind(): Promise<ScriptKind | undefined> {
   const pick = await vscode.window.showQuickPick(
     [
@@ -89,12 +66,14 @@ interface LibraryTarget {
   kind: ScriptKind;
   root: string;
   env?: Environment;
+  /** Known when the command was run on a process in the Explorer. */
+  process?: string;
 }
 
 /** From a Libraries group the kind and environment are known; otherwise the user picks them. */
 async function chooseTarget(service: EnvironmentService, preset: NewLibraryPreset | undefined): Promise<LibraryTarget | undefined> {
   if (preset !== undefined) {
-    return { kind: preset.kind, root: preset.root, env: service.findEnvironment(preset.customerName, preset.environmentName)?.environment };
+    return { kind: preset.kind, root: preset.root, process: preset.process, env: service.findEnvironment(preset.customerName, preset.environmentName)?.environment };
   }
   const kind = await askKind();
   if (kind === undefined) return undefined;
@@ -106,7 +85,7 @@ export async function newLibrary(service: EnvironmentService, output: vscode.Out
   const target = await chooseTarget(service, preset);
   if (target === undefined) return;
   const { kind } = target;
-  const process = kind === "commerce" ? await pickProcess(target.root, target.env) : undefined;
+  const process = kind === "commerce" ? target.process ?? await pickProcess(target.root, target.env) : undefined;
   if (kind === "commerce" && process === undefined) return;
   const rawVarName = await vscode.window.showInputBox({
     title: kind === "commerce" ? "Variable name (_c will be appended automatically if missing)" : "Variable name (used as util.<name>)",

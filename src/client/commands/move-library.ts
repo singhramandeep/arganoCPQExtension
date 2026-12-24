@@ -6,10 +6,10 @@ import * as vscode from "vscode";
 import { knownCommerceAttributesFrom } from "../../shared/attribute-lists.ts";
 import type { KnownCommerceAttributes } from "../../shared/attribute-lists.ts";
 import { parseProcessAttributesJson } from "../../shared/attributes.ts";
-import type { ParsedAttribute } from "../../shared/attributes.ts";
 import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../../shared/system-attributes.ts";
 import { classifyBmlSource } from "../../shared/classify-bml.ts";
-import { commerceProcessesOf, defaultCommerceProcess, ENV_MARKER, environmentFolderName } from "../../shared/environments.ts";
+import type { BmlClassification } from "../../shared/classify-bml.ts";
+import { ENV_MARKER, environmentFolderName } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { regenerateMetaText } from "../../shared/meta-actions.ts";
 import { libraryFiles, normalizeLibraryVarName, validateVariableName } from "../../shared/new-library.ts";
@@ -17,6 +17,9 @@ import { classifyScriptFile, type ScriptKind } from "../../shared/pathing.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, metaPathOf, readTextFile, writeTextFile } from "../files.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
+import { isProcessSelected, selectedProcessesOf } from "../../shared/selected-processes.ts";
+import type { SelectedProcesses } from "../../shared/selected-processes.ts";
+import { pickProcess } from "./pick-process.ts";
 
 interface EnvFolderOption {
   label: string;
@@ -40,29 +43,30 @@ function environmentFolders(service: EnvironmentService): EnvFolderOption[] {
   return found;
 }
 
-/** The attributes of one process, or of every fetched process when none is given. */
-function loadKnownCommerceAttributes(envRoot: string, output: vscode.OutputChannel, processVarName?: string): KnownCommerceAttributes | undefined {
+/** The attributes of one process; undefined when they are not fetched. */
+function loadKnownCommerceAttributes(envRoot: string, output: vscode.OutputChannel, processVarName: string): KnownCommerceAttributes | undefined {
   const metaDir = join(envRoot, "metadata");
-  if (!existsSync(metaDir)) return undefined;
-  const dirs = processVarName !== undefined ? [processVarName] : readdirSync(metaDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  const attrPath = join(metaDir, processVarName, "attributes.json");
+  if (!existsSync(attrPath)) return undefined;
+  const parsed = parseProcessAttributesJson(readFileSync(attrPath, "utf8"));
+  if (parsed === null) {
+    log(output, `Skipping malformed ${attrPath}`);
+    return undefined;
+  }
   const systemPath = join(metaDir, SYSTEM_ATTRIBUTES_JSON);
   const system = parseSystemAttributesJson(existsSync(systemPath) ? readFileSync(systemPath, "utf8") : null);
-  const merged = { transactionVarName: undefined as string | undefined, transaction: [] as ParsedAttribute[], transactionLine: [] as ParsedAttribute[] };
-  let found = false;
-  for (const dirName of dirs) {
-    const attrPath = join(metaDir, dirName, "attributes.json");
-    if (!existsSync(attrPath)) continue;
-    const parsed = parseProcessAttributesJson(readFileSync(attrPath, "utf8"));
-    if (parsed === null) {
-      log(output, `Skipping malformed ${attrPath}`);
-      continue;
-    }
-    found = true;
-    merged.transactionVarName ??= parsed.transactionVarName;
-    merged.transaction.push(...parsed.transaction);
-    merged.transactionLine.push(...parsed.transactionLine);
-  }
-  return found ? knownCommerceAttributesFrom(merged, system) : undefined;
+  return knownCommerceAttributesFrom(parsed, system);
+}
+
+/** Compares the code with each selected process on its own and keeps the best match: attributes of two processes are never combined. */
+export function classifyForEnvironment(envRoot: string, source: string, output: vscode.OutputChannel, selected: SelectedProcesses): BmlClassification {
+  const metaDir = join(envRoot, "metadata");
+  const processes = existsSync(metaDir) ? readdirSync(metaDir, { withFileTypes: true }).filter((e) => e.isDirectory() && isProcessSelected(e.name, selected)).map((e) => e.name) : [];
+  const results = processes.flatMap((process) => {
+    const known = loadKnownCommerceAttributes(envRoot, output, process);
+    return known === undefined ? [] : [classifyBmlSource(source, new Set([...known.mainDoc, ...(known.headerNames?.keys() ?? []), ...known.subDoc]))];
+  });
+  return results.sort((a, b) => b.matchedAttributes.length - a.matchedAttributes.length)[0] ?? classifyBmlSource(source, new Set());
 }
 
 async function pickEnvOption(service: EnvironmentService): Promise<EnvFolderOption | undefined> {
@@ -73,29 +77,6 @@ async function pickEnvOption(service: EnvironmentService): Promise<EnvFolderOpti
   }
   if (folders.length === 1) return folders[0];
   return vscode.window.showQuickPick(folders, { title: "Target CPQ environment" });
-}
-
-async function pickProcess(root: string, env: Environment): Promise<string | undefined> {
-  const configured = commerceProcessesOf(env);
-  const defaultProc = defaultCommerceProcess(env).processVarName;
-  const dir = join(root, "commerceAndDocuments", "processDefinition");
-  const fromDisk = existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : [];
-  const byVar = new Map<string, { label: string; description: string; proc: string }>();
-  for (const p of configured) {
-    const tag = p.label ? `${p.label} (${p.processVarName})` : p.processVarName;
-    byVar.set(p.processVarName, { label: tag, description: p.processVarName === defaultProc ? "Default" : "", proc: p.processVarName });
-  }
-  for (const name of fromDisk) {
-    if (!byVar.has(name)) byVar.set(name, { label: name, description: "", proc: name });
-  }
-  const items = [...byVar.values()].sort((a, b) => (a.proc === defaultProc ? -1 : b.proc === defaultProc ? 1 : a.label.localeCompare(b.label)));
-  if (items.length === 1) return items[0].proc;
-  if (items.length > 1) return (await vscode.window.showQuickPick(items, { title: "Commerce process (transaction level)" }))?.proc;
-  return vscode.window.showInputBox({
-    title: "Commerce process folder name",
-    value: defaultProc,
-    validateInput: (v) => (v.trim() === "" ? "Required." : null),
-  });
 }
 
 async function askTargetKind(detected: ScriptKind, matchedAttributes: readonly string[]): Promise<ScriptKind | undefined> {
@@ -136,9 +117,7 @@ export async function moveToCpqLibraryCommand(
   const root = envOption.path;
 
   const source = (await readTextFile(uri.fsPath)) ?? "";
-  const allAttrs = loadKnownCommerceAttributes(root, output);
-  const knownNames = new Set([...(allAttrs?.mainDoc ?? []), ...(allAttrs?.headerNames?.keys() ?? []), ...(allAttrs?.subDoc ?? [])]);
-  const classification = classifyBmlSource(source, knownNames);
+  const classification = classifyForEnvironment(root, source, output, selectedProcessesOf(envOption.env));
   const kind = await askTargetKind(classification.kind, classification.matchedAttributes);
   if (kind === undefined) return;
 
@@ -163,7 +142,7 @@ export async function moveToCpqLibraryCommand(
     }
     const oldMetaPath = metaPathOf(uri.fsPath);
     const existingMeta = await readTextFile(oldMetaPath);
-    const procAttrs = kind === "commerce" ? loadKnownCommerceAttributes(root, output, process) : undefined;
+    const procAttrs = process === undefined ? undefined : loadKnownCommerceAttributes(root, output, process);
     const metaText = regenerateMetaText(existingMeta, source, kind, varName, procAttrs);
 
     await writeTextFile(files.codePath, source);

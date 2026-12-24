@@ -25,7 +25,7 @@ async function onboardingState(environments: EnvironmentService): Promise<Onboar
     hasEnvironment: environments.customers().some((c) => c.environments.length > 0),
     hasDownload: await workspaceHas("**/.bmlenv.json"),
     hasSystemAttributes: await workspaceHas("**/metadata/system-attributes.json"),
-    hasAttributes: await workspaceHas("**/metadata/*/attributes.json"),
+    hasAttributes: (await vscode.workspace.findFiles("**/metadata/*/attributes.json", "**/node_modules/**", 200)).some((uri) => !environments.isUnselected(uri.fsPath)),
   };
 }
 

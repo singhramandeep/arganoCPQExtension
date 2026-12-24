@@ -1,6 +1,6 @@
 // Welcome (fresh install) and What's New (update) webview page.
 
-import { setupStepTitle } from "../../shared/environment-setup.ts";
+import { setupStepTitle, upgradeInstruction } from "../../shared/environment-setup.ts";
 import type { ReleaseSection } from "../../shared/onboarding-release.ts";
 import { escapeHtml, page } from "./html.ts";
 
@@ -58,6 +58,7 @@ function updateBody(currentVersion: string, sections: readonly ReleaseSection[],
         .join("")
     : `<p>Updated to version <strong>${escapeHtml(currentVersion)}</strong>. See the full release notes on GitHub.</p>`;
   return `<h1>What's New in Argano Oracle CPQ BML v${escapeHtml(currentVersion)}</h1>
+<p><strong>${escapeHtml(upgradeInstruction())}</strong></p>
 <p><button type="button" data-action="manageEnvironments">Open Manage Customer Environments</button> <button type="button" class="secondary" data-action="openRepo">View on GitHub</button></p>
 ${rendered}
 <p class="hint">Repository: <code>${escapeHtml(repoUrl)}</code></p>`;

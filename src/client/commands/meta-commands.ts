@@ -6,6 +6,8 @@ import type { AttributeList } from "../../shared/meta-actions.ts";
 import { serializeMeta } from "../../shared/meta.ts";
 import { classifyScriptFile, isWorkspaceLibraryCodePath, scriptTargetOf } from "../../shared/pathing.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
+import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
+import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, metaPathOf, readTextFile, replaceTextFile, writeTextFile } from "../files.ts";
 import { loadKnownCommerceAttributes } from "../meta-context.ts";
 import { showMetadataPanel } from "../metadata-panel.ts";
@@ -56,13 +58,21 @@ function resolveCodePath(target?: vscode.Uri | string): string | undefined {
   return activeScriptPath();
 }
 
-async function generateMetadata(target: vscode.Uri | string | undefined, output: vscode.OutputChannel): Promise<void> {
+/** Tells the user when the script's commerce process is not selected; its metadata is then neither read nor changed. */
+function isRefused(service: EnvironmentService, codePath: string): boolean {
+  if (!service.isUnselected(codePath)) return false;
+  void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
+  return true;
+}
+
+async function generateMetadata(target: vscode.Uri | string | undefined, output: vscode.OutputChannel, service: EnvironmentService): Promise<void> {
   const codePath = resolveCodePath(target);
   const classified = codePath === undefined ? null : classifyScriptFile(codePath);
   if (codePath === undefined || classified === null) {
     void vscode.window.showErrorMessage("Open a script inside developerTools/bmlLibrary/<name>/ or a commerce libraries/<name>/ folder first.");
     return;
   }
+  if (isRefused(service, codePath)) return;
   const metaPath = metaPathOf(codePath);
   if (await fileExists(vscode.Uri.file(metaPath))) {
     void vscode.window.showInformationMessage("This script already has a metadata file. Use 'BML: Regenerate Metadata File' to update it.");
@@ -80,13 +90,14 @@ async function generateMetadata(target: vscode.Uri | string | undefined, output:
   }
 }
 
-async function regenerateMetadata(target: vscode.Uri | string | undefined, output: vscode.OutputChannel): Promise<void> {
+async function regenerateMetadata(target: vscode.Uri | string | undefined, output: vscode.OutputChannel, service: EnvironmentService): Promise<void> {
   const codePath = resolveCodePath(target);
   const classified = codePath === undefined ? null : classifyScriptFile(codePath);
   if (codePath === undefined || classified === null) {
     void vscode.window.showErrorMessage("Select a .bml script inside developerTools/bmlLibrary/<name>/ or a commerce libraries/<name>/ folder first.");
     return;
   }
+  if (isRefused(service, codePath)) return;
   const metaPath = metaPathOf(codePath);
   try {
     const source = (await vscode.workspace.openTextDocument(vscode.Uri.file(codePath))).getText();
@@ -114,25 +125,25 @@ function openMetadataForm(): void {
   showMetadataPanel(target);
 }
 
-async function syncOnSave(document: vscode.TextDocument, output: vscode.OutputChannel): Promise<void> {
+async function syncOnSave(document: vscode.TextDocument, output: vscode.OutputChannel, service: EnvironmentService): Promise<void> {
   if (!isBmlPath(document.uri.fsPath)) return;
   if (!vscode.workspace.getConfiguration("argano.bml").get<boolean>("syncMetadataOnSave", true)) return;
   const classified = classifyScriptFile(document.uri.fsPath);
-  if (classified === null) return;
+  if (classified === null || service.isUnselected(document.uri.fsPath)) return;
   const knownAttributes = await loadKnownCommerceAttributes(document.uri.fsPath, classified.location.process, output);
   await editMeta(document.uri.fsPath, (text) => syncMetaText(text, document.getText(), knownAttributes) ?? text, output);
 }
 
-export function registerMetaCommands(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
+export function registerMetaCommands(context: vscode.ExtensionContext, output: vscode.OutputChannel, service: EnvironmentService): void {
   const register = (id: string, run: (...args: never[]) => unknown): void => {
     context.subscriptions.push(vscode.commands.registerCommand(id, run));
   };
-  register(COMMANDS.generateMetadata, (target?: vscode.Uri | string) => generateMetadata(target, output));
-  register("argano.bml.regenerateMetadata", (target?: vscode.Uri | string) => regenerateMetadata(target, output));
+  register(COMMANDS.generateMetadata, (target?: vscode.Uri | string) => generateMetadata(target, output, service));
+  register("argano.bml.regenerateMetadata", (target?: vscode.Uri | string) => regenerateMetadata(target, output, service));
   register(COMMANDS.addLibraryToMeta, (path: string, library: string) => editMeta(path, (t) => addLibraryToMetaText(t, library), output));
   register(COMMANDS.addAttributeToMeta, (path: string, name: string, list: AttributeList, oldName?: string, oldList?: AttributeList) =>
     editMeta(path, (t) => addAttributeToMetaText(t, name, list, oldName !== undefined && oldList !== undefined ? { name: oldName, list: oldList } : undefined), output));
   register(COMMANDS.addParameterToMeta, (path: string, name: string) => editMeta(path, (t) => addParameterToMetaText(t, name), output));
   register("argano.bml.editMetadata", () => openMetadataForm());
-  context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((document) => void syncOnSave(document, output)));
+  context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((document) => void syncOnSave(document, output, service)));
 }

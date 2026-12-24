@@ -70,6 +70,10 @@ A CPQ site of a **Customer**, with a name (for example DEV or TEST1), a type (`n
 A quoting flow defined on a CPQ site, such as `oraclecpqo`, with one main document (the transaction) and a sub-document (the transaction line). An **Environment** uses one or more, and one of them is its default.
 _Avoid_: commerce, process definition
 
+**Selected process**:
+A **Commerce process** that the user chose for an **Environment**. Only selected processes have their code and metadata used. An **Environment** whose processes were never saved uses all of them.
+_Avoid_: active process, configured process
+
 **Setup step**:
 One of the numbered actions that bring an **Environment**'s code and metadata into the workspace. They run in order the first time, and again from the first after the environment's settings change. Saving the settings is not a step.
 

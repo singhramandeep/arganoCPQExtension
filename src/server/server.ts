@@ -24,6 +24,7 @@ import type { RawCatalog } from "../shared/catalog.ts";
 import type { BmlCallHierarchyItem } from "../shared/features/call-hierarchy.ts";
 import { SEMANTIC_TOKEN_MODIFIERS, SEMANTIC_TOKEN_TYPES, semanticTokenEncoding } from "../shared/features/semantic-tokens.ts";
 import { NOT_RENAMABLE_MESSAGE } from "../shared/features/navigation.ts";
+import { parseCustomers } from "../shared/environments.ts";
 import { readDiagnosticOptions } from "../shared/options.ts";
 import { quickFixesFor } from "../shared/quick-fixes.ts";
 import { fromLspDiagnostic, pathToUri, toCompletionItem, toLspDiagnostic, toLspInlayHint, toLspLocation, toLspSignatureHelp, toRange, uriToPath } from "./convert.ts";
@@ -73,6 +74,7 @@ function scheduleValidation(): void {
 async function refreshSettings(): Promise<void> {
   try {
     service.options = readDiagnosticOptions(await connection.workspace.getConfiguration("argano.bml.diagnostics"));
+    loader.setCustomers(parseCustomers((await connection.workspace.getConfiguration("argano.bml.customers")) ?? undefined).customers);
   } catch (error) {
     connection.console.error(`Could not read settings: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -136,17 +138,19 @@ documents.onDidClose((event) => {
 connection.onDidChangeConfiguration(() => void refreshSettings());
 
 connection.onDidChangeWatchedFiles((event) => {
-  for (const change of event.changes) {
-    const path = uriToPath(change.uri);
-    if (isBmlPath(path) && documents.get(change.uri) !== undefined) continue; // the open editor is the truth
-    loader.reload(path);
-  }
+  const changed = event.changes
+    .map((change) => ({ uri: change.uri, path: uriToPath(change.uri) }))
+    .filter(({ uri, path }) => !(isBmlPath(path) && documents.get(uri) !== undefined)); // the open editor is the truth
+  loader.reload(...changed.map(({ path }) => path));
   scheduleValidation();
 });
 
+/** Runs a language feature for an open document. A script of an unselected commerce process gets none. */
 function withDocument<T>(uri: string, fallback: T, run: (document: TextDocument, path: string) => T): T {
   const document = documents.get(uri);
-  return document === undefined ? fallback : run(document, uriToPath(uri));
+  if (document === undefined) return fallback;
+  const path = uriToPath(uri);
+  return service.index.isUnselected(path) ? fallback : run(document, path);
 }
 
 connection.onCompletion((params) =>

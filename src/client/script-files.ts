@@ -3,27 +3,35 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ScriptInput } from "../shared/analyze-code.ts";
+import { isInUnselectedProcess, processOfPath } from "../shared/selected-processes.ts";
+import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 
 const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
 
-function collect(dir: string, byStem: Map<string, ScriptInput>): void {
+/** A script and the commerce process its folder is in; undefined for util libraries and loose scripts. */
+export interface CollectedScript extends ScriptInput {
+  process?: string;
+}
+
+function collect(dir: string, selected: SelectedProcesses, byStem: Map<string, CollectedScript>): void {
   if (!existsSync(dir)) return;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) collect(full, byStem);
+      if (!SKIP_DIRS.has(entry.name) && !isInUnselectedProcess(`${full}/`, selected)) collect(full, selected, byStem);
       continue;
     }
     const kind = isBmlPath(entry.name) ? "bml" : isMetaPath(entry.name) ? "meta" : null;
     if (kind === null) continue;
     const key = full.slice(0, -(kind === "bml" ? ".bml" : "-meta.json").length);
-    byStem.set(key, { ...byStem.get(key), [kind]: readFileSync(full, "utf8") });
+    byStem.set(key, { ...byStem.get(key), process: processOfPath(full), [kind]: readFileSync(full, "utf8") });
   }
 }
 
-export function collectScripts(envRoot: string): ScriptInput[] {
-  const byStem = new Map<string, ScriptInput>();
-  collect(envRoot, byStem);
+/** Every script of the environment, without the commerce processes that are not selected. */
+export function collectScripts(envRoot: string, selected: SelectedProcesses): CollectedScript[] {
+  const byStem = new Map<string, CollectedScript>();
+  collect(envRoot, selected, byStem);
   return [...byStem.values()];
 }

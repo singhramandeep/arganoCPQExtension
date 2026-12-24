@@ -22,6 +22,8 @@ import { parseMeta } from "../shared/meta.ts";
 import { escapeMarkdown } from "../shared/features/markdown.ts";
 import { classifyScriptFile, environmentRoot } from "../shared/pathing.ts";
 import type { ScriptKind, ScriptTarget } from "../shared/pathing.ts";
+import { isInUnselectedProcess } from "../shared/selected-processes.ts";
+import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { log, writeTextFile } from "./files.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { chooseModel, completeWithModel } from "./lm-models.ts";
@@ -44,21 +46,21 @@ interface DiscoveredLibrary {
 }
 
 
-function collectBmlFiles(dir: string, out: string[]): void {
+function collectBmlFiles(dir: string, selected: SelectedProcesses, out: string[]): void {
   if (!existsSync(dir)) return;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) collectBmlFiles(full, out);
+      if (!SKIP_DIRS.has(entry.name) && !isInUnselectedProcess(`${full}/`, selected)) collectBmlFiles(full, selected, out);
     } else if (isBmlPath(entry.name)) {
       out.push(full);
     }
   }
 }
 
-function discoverLibraries(envRoot: string): DiscoveredLibrary[] {
+function discoverLibraries(envRoot: string, selected: SelectedProcesses): DiscoveredLibrary[] {
   const bmlFiles: string[] = [];
-  collectBmlFiles(envRoot, bmlFiles);
+  collectBmlFiles(envRoot, selected, bmlFiles);
   const metaDir = join(envRoot, "metadata");
   const libraries: DiscoveredLibrary[] = [];
   for (const bmlPath of bmlFiles) {
@@ -170,11 +172,13 @@ export async function generateLibraryDirectory(
   envRoot: string,
   label: string,
   output: vscode.OutputChannel,
+  selected: SelectedProcesses,
 ): Promise<number> {
-  const libraries = discoverLibraries(envRoot);
+  const libraries = discoverLibraries(envRoot, selected);
+  const dirPath = join(envRoot, "metadata", DIRECTORY_FILE);
+  // An existing file is left alone, because it holds the User Notes. Its readers leave out unselected processes themselves.
   if (libraries.length === 0) return 0;
 
-  const dirPath = join(envRoot, "metadata", DIRECTORY_FILE);
   const existing = existsSync(dirPath) ? parseExistingDirectory(readFileSync(dirPath, "utf8")) : new Map();
   const { callsMap, calledByMap } = buildCallGraph(libraries);
   // Ask (or check the setting) only when some script has no up-to-date summary, so unchanged environments never prompt.

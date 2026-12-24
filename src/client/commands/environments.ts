@@ -368,7 +368,8 @@ class EnvironmentsPanel {
     const kept = existing === undefined ? [] : await this.savedProcesses(customer.name, existing);
     const env: Environment = { ...entered, ...(kept.length === 0 ? {} : { commerceProcesses: kept }) };
     const password = message.password ?? "";
-    const changed = existing === undefined || password !== "" || connectionOf(existing) !== connectionOf(env);
+    // A new password alone is the same site, so the finished steps still count.
+    const changed = existing === undefined || connectionOf(existing) !== connectionOf(env);
     upsertEnvironment(customers, customer.name, env);
     await this.service.saveCustomers(customers);
     if (password !== "") await this.service.setPassword(customer.name, env.name, password);

@@ -83,17 +83,17 @@ export function activate(context: vscode.ExtensionContext): void {
   const resources = context.asAbsolutePath("resources");
   client = startLanguageClient(context, output);
   registerActiveEditorSync(context, client, output);
-  registerMetaCommands(context, output);
+  registerMetaCommands(context, output, environments);
   registerCodeActionCommands(context, output);
-  registerRegenerateCode(context, output);
+  registerRegenerateCode(context, output, environments);
   registerEnvironmentStatusBar(context, environments);
   registerLanguageStatus(context, environments);
-  registerAiKnowledge(context, output);
+  registerAiKnowledge(context, environments, output);
   registerAiTools(context, serverDeps);
   registerOpenCreatedBml(context, output);
-  registerClaudeCode(context, { ...knowledgeToolHandlers(context.asAbsolutePath("resources")), ...agentToolHandlers(serverDeps) }, output);
-  registerMetadataEditor(context, output);
-  registerMetadataPanel(context, output);
+  registerClaudeCode(context, { ...knowledgeToolHandlers(context.asAbsolutePath("resources"), environments), ...agentToolHandlers(serverDeps) }, output);
+  registerMetadataEditor(context, output, environments);
+  registerMetadataPanel(context, output, environments);
   registerOnboarding(context, environments, output);
   registerLibrarySummaryHover(context, output);
   registerBmlTasks(context, output);
@@ -130,6 +130,7 @@ export function activate(context: vscode.ExtensionContext): void {
     validationTracker,
     vscode.window.registerTreeDataProvider("argano.bml.explorer", treeProvider),
     vscode.commands.registerCommand("argano.bml.refreshExplorer", () => treeProvider.refresh()),
+    vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration("argano.bml.customers") && treeProvider.refresh()),
     (() => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const sub = vscode.languages.onDidChangeDiagnostics(() => {
@@ -154,7 +155,11 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary(environments, output, libraryPresetForGroup(node))),
     vscode.commands.registerCommand("argano.bml.selectOccurrences", () => selectOccurrences()),
     vscode.commands.registerCommand("argano.bml.manageEnvironments", () => manageEnvironments(context, environments, output)),
-    vscode.commands.registerCommand("argano.bml.downloadEnvironment", (preselected?: unknown) => downloadEnvironmentCode(environments, output, preselected, validationTracker)),
+    vscode.commands.registerCommand("argano.bml.downloadEnvironment", async (preselected?: unknown) => {
+      const ok = await downloadEnvironmentCode(environments, output, preselected, validationTracker);
+      treeProvider.refresh();
+      return ok;
+    }),
     vscode.commands.registerCommand("argano.bml.fetchSystemAttributes", async (preselected?: unknown) => {
       const ok = await fetchSystemAttributesCommand(environments, output, preselected);
       treeProvider.refresh();
@@ -195,8 +200,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", serverDeps, uri)),
     vscode.commands.registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", serverDeps, uri)),
     vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
-    vscode.commands.registerCommand("argano.bml.prePublishCheck", () => prePublishCheckCommand(output, validationTracker)),
-    vscode.commands.registerCommand("argano.bml.commentAllPrints", (uri?: vscode.Uri) => commentAllPrintsCommand(output, uri)),
+    vscode.commands.registerCommand("argano.bml.prePublishCheck", () => prePublishCheckCommand(environments, output, validationTracker)),
+    vscode.commands.registerCommand("argano.bml.commentAllPrints", (uri?: vscode.Uri) => commentAllPrintsCommand(environments, output, uri)),
     vscode.commands.registerCommand("argano.bml.commentUnusedVariables", (uri?: vscode.Uri) => commentUnusedVariablesCommand(output, uri)),
     vscode.commands.registerCommand("argano.bml.insertExample", () => insertExample(resources, output)),
     vscode.commands.registerCommand("argano.bml.searchDocs", () => searchDocs(resources, output)),

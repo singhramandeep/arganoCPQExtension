@@ -151,8 +151,11 @@ async function clickRow(index) {
   await sleep(700);
 }
 
-/** The Argano CPQ tree opens collapsed and has no expand command, so click the rows (bottom-up keeps the upper rows in place). */
-const EXPLORER_ROWS = [0, 1, 4, 3, 2];
+/**
+ * The Argano CPQ tree opens collapsed and has no expand command, so click the rows (bottom-up keeps the upper rows in place):
+ * customer, environment, Commerce Attributes, Data Tables, BML, then inside BML: Commerce, its process, Util Libraries.
+ */
+const EXPLORER_ROWS = [0, 1, 4, 3, 2, 4, 5, 3];
 
 async function capture(name) {
   if (name === "explorer") for (const row of EXPLORER_ROWS) await clickRow(row);

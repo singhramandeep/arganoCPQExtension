@@ -7,11 +7,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { METADATA_GLOB, metadataReport } from "../shared/metadata-locator.ts";
+import { metadataReport } from "../shared/metadata-locator.ts";
 import { aiSettingsReport, buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../shared/ai-knowledge.ts";
-import type { TopicFile } from "../shared/ai-knowledge.ts";import { createCatalog } from "../shared/catalog.ts";
+import type { TopicFile } from "../shared/ai-knowledge.ts";
+import { createCatalog } from "../shared/catalog.ts";
 import type { Catalog } from "../shared/catalog.ts";
+import { PROCESS_NOT_SELECTED_FOR_AI } from "../shared/selected-processes.ts";
+import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
+import { findMetadataPaths } from "./metadata-files.ts";
 import { writeFileIfChanged } from "./user-file.ts";
 
 function syncUserFile(targetPath: string, content: string, output: vscode.OutputChannel): boolean {
@@ -70,7 +74,13 @@ interface LmToolApi {
   ) => vscode.Disposable;
 }
 
-function registerVsCodeTools(context: vscode.ExtensionContext, resourcesPath: string, output: vscode.OutputChannel): void {
+async function metadataTool(service: EnvironmentService, filePath: unknown): Promise<string> {
+  const file = typeof filePath === "string" ? filePath : undefined;
+  if (file !== undefined && service.isUnselected(file)) return PROCESS_NOT_SELECTED_FOR_AI;
+  return metadataReport(await findMetadataPaths(service), file, (folder) => service.selectedProcessNames(folder));
+}
+
+function registerVsCodeTools(context: vscode.ExtensionContext, service: EnvironmentService, resourcesPath: string, output: vscode.OutputChannel): void {
   const lm = (vscode as unknown as { lm?: LmToolApi }).lm;
   const ToolResult = (vscode as unknown as { LanguageModelToolResult?: new (parts: unknown[]) => unknown }).LanguageModelToolResult;
   const TextPart = (vscode as unknown as { LanguageModelTextPart?: new (text: string) => unknown }).LanguageModelTextPart;
@@ -96,8 +106,7 @@ function registerVsCodeTools(context: vscode.ExtensionContext, resourcesPath: st
       }),
       lm.registerTool("argano_bml_find_metadata", {
         invoke: async ({ input }) => {
-          const files = await vscode.workspace.findFiles(METADATA_GLOB, "**/node_modules/**", 2000);
-          return textResult(metadataReport(files.map((uri) => uri.fsPath), input?.filePath === undefined ? undefined : String(input.filePath)));
+          return textResult(await metadataTool(service, input?.filePath));
         },
       }),
       lm.registerTool("argano_bml_get_settings", {
@@ -113,7 +122,7 @@ function registerVsCodeTools(context: vscode.ExtensionContext, resourcesPath: st
 }
 
 /** The knowledge tools for the MCP bridge (Claude Code and other MCP clients). Keys are the tool names in package.json. */
-export function knowledgeToolHandlers(resourcesPath: string): Record<string, (input: Record<string, unknown>) => Promise<string>> {
+export function knowledgeToolHandlers(resourcesPath: string, service: EnvironmentService): Record<string, (input: Record<string, unknown>) => Promise<string>> {
   let catalog: Catalog | null = null;
   let topics: TopicFile[] | null = null;
   return {
@@ -126,8 +135,7 @@ export function knowledgeToolHandlers(resourcesPath: string): Record<string, (in
       return searchBmlTopics(topics, String(input.query ?? ""));
     },
     argano_bml_find_metadata: async (input) => {
-      const files = await vscode.workspace.findFiles(METADATA_GLOB, "**/node_modules/**", 2000);
-      return metadataReport(files.map((uri) => uri.fsPath), typeof input.filePath === "string" ? input.filePath : undefined);
+      return metadataTool(service, input.filePath);
     },
     argano_bml_get_settings: async () => aiSettingsFromConfig(),
     argano_bml_get_rules: async () => composeRulesFromSettings(resourcesPath, true),
@@ -168,11 +176,11 @@ export async function syncAiRulesCommand(context: vscode.ExtensionContext, outpu
   await vscode.window.showWarningMessage(`Argano BML AI sync is not supported in this IDE (${vscode.env.appName}).`);
 }
 
-export function registerAiKnowledge(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
+export function registerAiKnowledge(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel): void {
   const resourcesPath = context.asAbsolutePath("resources");
   const ide = detectIde(vscode.env.appName);
   if (ide === "vscode") {
-    registerVsCodeTools(context, resourcesPath, output);
+    registerVsCodeTools(context, service, resourcesPath, output);
     return;
   }
   if (ide !== "cursor" && ide !== "antigravity") return;

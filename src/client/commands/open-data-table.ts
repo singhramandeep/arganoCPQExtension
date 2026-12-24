@@ -150,7 +150,7 @@ export async function openDataTableCommand(
     { enableScripts: true },
   );
 
-  const render = (usageFile = loadDataTableUsage(args.envPath, output)) => {
+  const render = (usageFile = loadDataTableUsage(args.envPath, output, service.selectedProcesses(join(args.envPath, "metadata", "dataTables.json")))) => {
     const model = dataTableDetailViewModel(table, usageFile);
     panel.webview.html = dataTableHtml({
       model,
@@ -167,7 +167,7 @@ export async function openDataTableCommand(
     }
     if (message.type === "refreshUsage") {
       try {
-        const fresh = await scanAndSaveDataTableUsage(args.envPath, output, true);
+        const fresh = await scanAndSaveDataTableUsage(args.envPath, output, true, service.selectedProcesses(join(args.envPath, "metadata", "dataTables.json")));
         render(fresh);
         onUsageRefreshed?.();
       } catch (error) {

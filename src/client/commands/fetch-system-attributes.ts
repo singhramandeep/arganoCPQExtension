@@ -10,6 +10,8 @@ import { parseProcessAttributesJson } from "../../shared/attributes.ts";
 import type { ProcessAttributesFile } from "../../shared/attributes.ts";
 import { environmentFolderName } from "../../shared/environments.ts";
 import { parseSystemAttributes, parseSystemAttributesJson, serializeSystemAttributes, SYSTEM_ATTRIBUTES_JSON, SYSTEM_ATTRIBUTES_MD } from "../../shared/system-attributes.ts";
+import { isProcessSelected, selectedProcessesOf } from "../../shared/selected-processes.ts";
+import type { SelectedProcesses } from "../../shared/selected-processes.ts";
 import type { SystemAttribute } from "../../shared/system-attributes.ts";
 import { fetchSystemAttributes } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
@@ -32,19 +34,19 @@ export async function requireSystemAttributes(envRoot: string, label: string, se
   return loadSystemAttributes(envRoot);
 }
 
-/** Every readable attributes.json of the environment. */
-async function loadAttributeFiles(envRoot: string): Promise<ProcessAttributesFile[]> {
+/** Every readable attributes.json of the selected processes. */
+async function loadAttributeFiles(envRoot: string, selected: SelectedProcesses): Promise<ProcessAttributesFile[]> {
   const metadataDir = join(envRoot, "metadata");
   if (!existsSync(metadataDir)) return [];
-  const folders = readdirSync(metadataDir, { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  const folders = readdirSync(metadataDir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && isProcessSelected(entry.name, selected));
   const texts = await Promise.all(folders.map((folder) => readTextFile(join(metadataDir, folder.name, "attributes.json"))));
   return texts.flatMap((text) => (text === null ? [] : (parseProcessAttributesJson(text) ?? [])));
 }
 
 /** Writes system-attributes.md with usage counts, keeping the User Description column. */
-export async function writeSystemAttributesMarkdown(envRoot: string, attributes: readonly SystemAttribute[], scripts: readonly ScriptInput[]): Promise<void> {
+export async function writeSystemAttributesMarkdown(envRoot: string, attributes: readonly SystemAttribute[], scripts: readonly ScriptInput[], selected: SelectedProcesses): Promise<void> {
   const path = join(envRoot, "metadata", SYSTEM_ATTRIBUTES_MD);
-  const rows = analyzeSystemAttributes(scripts, attributes, await readTextFile(path), await loadAttributeFiles(envRoot));
+  const rows = analyzeSystemAttributes(scripts, attributes, await readTextFile(path), await loadAttributeFiles(envRoot, selected));
   await writeTextFile(path, renderSystemAttributesMarkdown(rows));
 }
 
@@ -70,7 +72,8 @@ export async function fetchSystemAttributesCommand(service: EnvironmentService, 
         const attributes = parseSystemAttributes(await fetchSystemAttributes(selected.environment, password, controller.signal));
         if (attributes.length === 0) throw new Error("The CPQ server returned no system attributes. The saved files were not changed.");
         await writeTextFile(join(envRoot, "metadata", SYSTEM_ATTRIBUTES_JSON), serializeSystemAttributes(attributes));
-        await writeSystemAttributesMarkdown(envRoot, attributes, collectScripts(envRoot));
+        const processes = selectedProcessesOf(selected.environment);
+        await writeSystemAttributesMarkdown(envRoot, attributes, collectScripts(envRoot, processes), processes);
         return attributes.length;
       },
     );

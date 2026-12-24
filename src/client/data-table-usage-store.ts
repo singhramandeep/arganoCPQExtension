@@ -8,6 +8,8 @@ import { analyzeDataTableUsage, parseDataTableUsageJson } from "../shared/data-t
 import type { DataTableUsageFile, EnvironmentScriptSource } from "../shared/data-table-usage.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { normalizePath } from "../shared/pathing.ts";
+import { isInUnselectedProcess } from "../shared/selected-processes.ts";
+import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { log, writeTextFile } from "./files.ts";
 
 const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
@@ -27,13 +29,14 @@ function collectBmlSources(
   envRoot: string,
   dir: string,
   openEditors: ReadonlyMap<string, string>,
+  selected: SelectedProcesses,
   out: EnvironmentScriptSource[],
 ): void {
   if (!existsSync(dir)) return;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) collectBmlSources(envRoot, full, openEditors, out);
+      if (!SKIP_DIRS.has(entry.name) && !isInUnselectedProcess(`${full}/`, selected)) collectBmlSources(envRoot, full, openEditors, selected, out);
       continue;
     }
     if (!isBmlPath(entry.name)) continue;
@@ -43,13 +46,21 @@ function collectBmlSources(
   }
 }
 
-export function loadDataTableUsage(envPath: string, output: vscode.OutputChannel): DataTableUsageFile | null {
+/** Leaves out scripts of unselected processes: the file can be older than the selection. */
+function onlySelected(usage: DataTableUsageFile, selected: SelectedProcesses): DataTableUsageFile {
+  const tables = Object.entries(usage.tables)
+    .map(([name, entry]) => [name, { ...entry, scripts: entry.scripts.filter((s) => !isInUnselectedProcess(s.relativePath, selected)) }] as const)
+    .filter(([, entry]) => entry.scripts.length > 0);
+  return { ...usage, tables: Object.fromEntries(tables) };
+}
+
+export function loadDataTableUsage(envPath: string, output: vscode.OutputChannel, selected: SelectedProcesses): DataTableUsageFile | null {
   const path = join(envPath, "metadata", USAGE_FILE);
   if (!existsSync(path)) return null;
   try {
     const usage = parseDataTableUsageJson(readFileSync(path, "utf8"));
     if (usage === null) log(output, `${path} is not a valid data table usage file. Run BML: Analyze Code to rebuild it.`);
-    return usage;
+    return usage === null ? null : onlySelected(usage, selected);
   } catch (error) {
     log(output, `Could not read ${path}`, error);
     return null;
@@ -60,10 +71,11 @@ export async function scanAndSaveDataTableUsage(
   envPath: string,
   output: vscode.OutputChannel,
   preferOpenEditors: boolean,
+  selected: SelectedProcesses,
 ): Promise<DataTableUsageFile> {
   const openEditors = preferOpenEditors ? openEditorMap() : new Map<string, string>();
   const scripts: EnvironmentScriptSource[] = [];
-  collectBmlSources(envPath, envPath, openEditors, scripts);
+  collectBmlSources(envPath, envPath, openEditors, selected, scripts);
 
   const dtPath = join(envPath, "metadata", "dataTables.json");
   const tables = existsSync(dtPath) ? parseDataTablesJson(readFileSync(dtPath, "utf8"))?.tables ?? [] : [];

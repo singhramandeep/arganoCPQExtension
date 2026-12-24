@@ -1,5 +1,6 @@
 // Keeps the user guide honest: it must mention every command and setting, and every image it shows must exist.
 
+import { upgradeInstruction } from "../../src/shared/environment-setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -60,4 +61,10 @@ test("the TODO still lists the GitHub release", () => {
 test("CHANGELOG.md documents the current package version", () => {
   const changelog = read("CHANGELOG.md");
   assert.match(changelog, new RegExp(`^## ${manifest.version.replace(/\./g, "\\.")}\\b`, "m"), `CHANGELOG.md is missing a section for ${manifest.version}`);
+});
+
+test("the release notes and the upgrade guide say to run every setup step again", () => {
+  for (const path of ["../../CHANGELOG.md", "../../resources/guide/user-guide.md"]) {
+    assert.ok(readFileSync(new URL(path, import.meta.url), "utf8").includes(upgradeInstruction()), path);
+  }
 });

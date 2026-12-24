@@ -9,6 +9,9 @@ import { extractZip } from "../../shared/zip.ts";
 import { downloadAdminMeta } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf, writeTextFile } from "../files.ts";
+import { selectedProcessesOf, splitDownload } from "../../shared/selected-processes.ts";
+import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
+import { offerToDeleteUnselected } from "../process-cleanup.ts";
 import { generateLibraryDirectory } from "../library-directory.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
 import { isBmlPath, isMetaPath } from "../../shared/file-kinds.ts";
@@ -86,8 +89,9 @@ async function writeExtractedFiles(
   zipBytes: Uint8Array,
   selected: SelectedEnvironment,
   tracker?: ValidationTracker,
-): Promise<number> {
-  const entries = extractZip(zipBytes);
+): Promise<{ count: number; skipped: string[]; missing: string[] }> {
+  // CPQ always sends every process; the ones that are not selected are never written.
+  const { kept: entries, skipped, missing } = splitDownload(extractZip(zipBytes), selected.environment);
   const decoder = new TextDecoder();
   const byPath = new Map<string, string>();
   for (const entry of entries) {
@@ -106,7 +110,7 @@ async function writeExtractedFiles(
       .map(([bmlPath, bmlText]) => ({ bmlPath, bmlText, metaText: byPath.get(metaPathOf(bmlPath)) ?? null }));
     await tracker.recordDownloadedBatch(batch, selected.environment.name);
   }
-  return entries.length;
+  return { count: entries.length, skipped, missing };
 }
 
 export async function downloadEnvironmentCode(
@@ -131,7 +135,7 @@ export async function downloadEnvironmentCode(
   if (password === null) return false;
 
   try {
-    const count = await vscode.window.withProgress(
+    const { count, skipped, missing } = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: `Downloading BML from ${label}...`, cancellable: true },
       async (progress, token) => {
         const controller = new AbortController();
@@ -143,8 +147,14 @@ export async function downloadEnvironmentCode(
       },
     );
     log(output, `Downloaded ${count} files from ${label} into ${root}`);
-    await generateLibraryDirectory(root, label, output);
-    void vscode.window.showInformationMessage(`Downloaded ${count} files from ${label} into ${root}.`);
+    if (skipped.length > 0) log(output, `Not saved, because these commerce processes are not selected: ${skipped.join(", ")}`);
+    const selectedProcesses = selectedProcessesOf(selected.environment);
+    await offerToDeleteUnselected(root, label, selectedProcesses, output);
+    await generateLibraryDirectory(root, label, output, selectedProcesses);
+    // An earlier usage file can still name scripts of a process that is no longer selected.
+    if (loadDataTableUsage(root, output, selectedProcesses) !== null) await scanAndSaveDataTableUsage(root, output, false, selectedProcesses);
+    if (missing.length > 0) void vscode.window.showWarningMessage(`The download from ${label} has no code for ${missing.join(", ")}. Check the name in Manage Customer Environments, or the process may have no BML yet.`);
+    void vscode.window.showInformationMessage(`Downloaded ${count} files from ${label} into ${root}.${skipped.length > 0 ? ` Left out ${skipped.length} commerce process${skipped.length === 1 ? "" : "es"} that ${skipped.length === 1 ? "is" : "are"} not selected.` : ""}`);
     return true;
   } catch (error) {
     log(output, `Download from ${label} failed`, error);

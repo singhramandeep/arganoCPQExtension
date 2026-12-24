@@ -11,9 +11,12 @@ import { parseDataTablesJson } from "../shared/data-tables.ts";
 import { parseSystemAttributesJson } from "../shared/system-attributes.ts";
 import { parseMeta } from "../shared/meta.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
-import { METADATA_GLOB, groupMetadata, processOfScript } from "../shared/metadata-locator.ts";
+import { chooseProcess, groupMetadata } from "../shared/metadata-locator.ts";
 import type { EnvironmentMetadata } from "../shared/metadata-locator.ts";
 import { librarySignature, parseCommonVariables, parseLibraryDirectory, searchAttributes, searchDataTables, searchLibraries } from "../shared/ai-lookups.ts";
+import { isProcessSelected, isSameProcess, PROCESS_NOT_SELECTED_FOR_AI } from "../shared/selected-processes.ts";
+import type { EnvironmentService } from "./environment-service.ts";
+import { findMetadataPaths } from "./metadata-files.ts";
 import { validateForAgent } from "./commands/validate.ts";
 import type { ServerActionDeps } from "./commands/validate.ts";
 
@@ -22,6 +25,7 @@ interface ToolInput {
   filePath?: string;
   level?: string;
   kind?: string;
+  process?: string;
 }
 
 interface ToolApi {
@@ -53,27 +57,35 @@ function targetFile(input: ToolInput): string | undefined {
   return active !== undefined && active.uri.scheme === "file" ? active.uri.fsPath : undefined;
 }
 
-/** The environment for the file, or the only environment in the workspace; otherwise a message saying what to pass. */
-async function environmentFor(input: ToolInput): Promise<{ env: EnvironmentMetadata; file: string | undefined } | string> {
-  const files = await vscode.workspace.findFiles(METADATA_GLOB, "**/node_modules/**", 2000);
-  const paths = files.map((uri) => uri.fsPath);
-  const file = targetFile(input);
-  const scoped = file === undefined ? [] : groupMetadata(paths, file);
+const requestedProcess = (input: ToolInput): string | undefined => (typeof input.process === "string" && input.process.trim() !== "" ? input.process.trim() : undefined);
+
+/**
+ * The environment for the file, or the only environment in the workspace; otherwise a message saying what to pass.
+ * `file` decides the process, so the active editor is not returned when the agent named a process itself.
+ */
+async function environmentFor(service: EnvironmentService, input: ToolInput): Promise<{ env: EnvironmentMetadata; file: string | undefined } | string> {
+  const near = targetFile(input);
+  const isNamed = typeof input.filePath === "string" && input.filePath.trim() !== "";
+  const file = isNamed || requestedProcess(input) === undefined ? near : undefined;
+  if (file !== undefined && service.isUnselected(file)) return PROCESS_NOT_SELECTED_FOR_AI;
+  const paths = await findMetadataPaths(service);
+  const selectedNames = (folder: string): string[] => service.selectedProcessNames(folder);
+  const scoped = near === undefined ? [] : groupMetadata(paths, near, selectedNames);
   if (scoped.length === 1) return { env: scoped[0], file };
-  const all = scoped.length > 1 ? scoped : groupMetadata(paths);
+  const all = scoped.length > 1 ? scoped : groupMetadata(paths, undefined, selectedNames);
   if (all.length === 1) return { env: all[0], file };
   if (all.length === 0) return "No metadata found. Ask the user to run BML: Download Environment Code, then BML: Analyze Code.";
   return `Several environments have metadata. Pass filePath (the .bml script you are working on) to pick one: ${all.map((e) => e.environment).join(", ")}`;
 }
 
-async function attributeTool(input: ToolInput): Promise<string> {
+async function attributeTool(service: EnvironmentService, input: ToolInput): Promise<string> {
   const query = String(input.query ?? "").trim();
   if (query === "") return "Pass query: a business term (\"fixture string\") or an exact variable name.";
-  const found = await environmentFor(input);
+  const found = await environmentFor(service, input);
   if (typeof found === "string") return found;
-  const processes = Object.keys(found.env.processes);
-  const process = (found.file !== undefined ? processOfScript(found.file) : undefined) ?? (processes.length === 1 ? processes[0] : undefined);
-  if (process === undefined) return `Pass filePath (a script under processDefinition/<process>/) to choose the process: ${processes.join(", ") || "none found"}.`;
+  const chosen = chooseProcess(Object.keys(found.env.processes), found.file, requestedProcess(input));
+  if ("message" in chosen) return chosen.message;
+  const { process } = chosen;
   const files = found.env.processes[process];
   const attributes = parseProcessAttributesJson((await readText(files?.attributes)) ?? "");
   if (attributes === null) return `No attributes.json for process ${process}. Ask the user to run BML: Fetch Commerce Attributes.`;
@@ -92,16 +104,26 @@ async function attributeTool(input: ToolInput): Promise<string> {
   });
 }
 
-async function librariesTool(input: ToolInput): Promise<string> {
+async function librariesTool(service: EnvironmentService, input: ToolInput): Promise<string> {
   const query = String(input.query ?? "").trim();
   if (query === "") return "Pass query: what the library should do (\"split string\") or a library name.";
-  const found = await environmentFor(input);
+  const found = await environmentFor(service, input);
   if (typeof found === "string") return found;
   const directory = found.env.libraryDirectory;
   const markdown = await readText(directory);
   if (directory === undefined || markdown === null) return "No library-directory.md. Ask the user to run BML: Analyze Code.";
   const kind = input.kind === "util" || input.kind === "commerce" ? input.kind : undefined;
-  const rows = searchLibraries(parseLibraryDirectory(markdown), query, kind);
+  // A Commerce library can be called only inside its own process, so with a known process the others are left out.
+  const selected = service.selectedProcesses(directory);
+  const listed = parseLibraryDirectory(markdown).filter((row) => row.process === undefined || isProcessSelected(row.process, selected));
+  const processes = [...new Set([...Object.keys(found.env.processes), ...listed.flatMap((row) => (row.process === undefined ? [] : [row.process]))])];
+  const chosen = processes.length === 0 ? undefined : chooseProcess(processes, found.file, requestedProcess(input));
+  const process = chosen !== undefined && "process" in chosen ? chosen.process : undefined;
+  const question = chosen !== undefined && "message" in chosen ? chosen.message : undefined;
+  if (question !== undefined && (kind === "commerce" || requestedProcess(input) !== undefined)) return question;
+  // Without a known process only the Util libraries are safe to offer; the note asks for the process.
+  const usable = listed.filter((row) => row.process === undefined || (process !== undefined && isSameProcess(row.process, process)));
+  const rows = searchLibraries(usable, query, kind);
   const metadataDir = dirname(directory);
   const matches = await Promise.all(
     rows.map(async (row) => {
@@ -119,14 +141,15 @@ async function librariesTool(input: ToolInput): Promise<string> {
   return json({
     query,
     matches,
-    note: matches.length === 0 ? "No existing library matches. Write the logic inline or create a new library; never call one that is not listed." : "Call only libraries listed here, with exactly these parameters.",
+    ...(question !== undefined && kind === undefined ? { commerceLibraries: `Not searched. ${question}` } : {}),
+    note: matches.length === 0 ? "No existing library matches. Write the logic inline or create a new library; never call one that is not listed." : "Call only libraries listed here, with exactly these parameters. A commerce library can be called only from a script of the same process.",
   });
 }
 
-async function dataTableTool(input: ToolInput): Promise<string> {
+async function dataTableTool(service: EnvironmentService, input: ToolInput): Promise<string> {
   const query = String(input.query ?? "").trim();
   if (query === "") return "Pass query: a data table name or words describing it.";
-  const found = await environmentFor(input);
+  const found = await environmentFor(service, input);
   if (typeof found === "string") return found;
   const file = parseDataTablesJson((await readText(found.env.dataTables)) ?? "");
   if (file === null) return "No dataTables.json. Ask the user to run BML: Fetch Data Tables.";
@@ -191,9 +214,9 @@ export function registerAiTools(context: vscode.ExtensionContext, deps: ServerAc
   };
 
   context.subscriptions.push(
-    lm.registerTool("argano_bml_find_attribute", { invoke: safe(attributeTool) }),
-    lm.registerTool("argano_bml_find_library", { invoke: safe(librariesTool) }),
-    lm.registerTool("argano_bml_find_data_table", { invoke: safe(dataTableTool) }),
+    lm.registerTool("argano_bml_find_attribute", { invoke: safe((input) => attributeTool(deps.service, input)) }),
+    lm.registerTool("argano_bml_find_library", { invoke: safe((input) => librariesTool(deps.service, input)) }),
+    lm.registerTool("argano_bml_find_data_table", { invoke: safe((input) => dataTableTool(deps.service, input)) }),
     lm.registerTool("argano_bml_get_diagnostics", { invoke: safe(diagnosticsTool) }),
     lm.registerTool("argano_bml_validate", {
       prepareInvocation: ({ input }) => ({
@@ -215,9 +238,9 @@ export function registerAiTools(context: vscode.ExtensionContext, deps: ServerAc
 /** The same tools for the MCP bridge (Claude Code and other MCP clients). Keys are the tool names in package.json. */
 export function agentToolHandlers(deps: ServerActionDeps): Record<string, (input: Record<string, unknown>) => Promise<string>> {
   return {
-    argano_bml_find_attribute: (input) => attributeTool(input as ToolInput),
-    argano_bml_find_library: (input) => librariesTool(input as ToolInput),
-    argano_bml_find_data_table: (input) => dataTableTool(input as ToolInput),
+    argano_bml_find_attribute: (input) => attributeTool(deps.service, input as ToolInput),
+    argano_bml_find_library: (input) => librariesTool(deps.service, input as ToolInput),
+    argano_bml_find_data_table: (input) => dataTableTool(deps.service, input as ToolInput),
     argano_bml_get_diagnostics: (input) => diagnosticsTool(input as ToolInput),
     argano_bml_validate: async (input) => {
       const file = targetFile(input as ToolInput);

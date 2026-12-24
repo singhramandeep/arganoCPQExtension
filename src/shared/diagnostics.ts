@@ -7,6 +7,7 @@ export const DIAGNOSTIC_CODES: readonly string[] = [
   "invalid-metadata",
   "missing-metadata",
   "not-library-script",
+  "process-not-selected",
   "unknown-function",
   "wrong-arg-count",
   "deprecated-function",

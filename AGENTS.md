@@ -10,6 +10,7 @@ Run these steps in order before every commit:
 4. **Code review**: run the `/code-review` skill with fixed point `origin/main`. Spec source: the change's `CHANGELOG.md` entry plus the user's request. Done when both the Standards and Spec reports are shown to the user.
 5. **Findings**: ask the user which findings to fix, fix those, and repeat steps 3–4 for the fixes. Commit once the user accepts the remaining findings.
 6. **Package & Deploy to VS Code**: for every new feature or bug fix, move the previous `.vsix` files from the project root into `releases/` (git-ignored), run `npm run package` to build `argano-oracle-cpq-bml-<version>.vsix` and deploy it to VS Code with `code --install-extension argano-oracle-cpq-bml-<version>.vsix --force`.
+7. **GitHub release** (only when the user asks to push or publish): push `main`, then `gh release create v<version>` with the `.vsix`, marked latest. Start the release notes with the sentence from `upgradeInstruction()` in `src/shared/environment-setup.ts`, then the `CHANGELOG.md` entry.
 
 ## Review status (read before changing validate, AI summaries, environments or packaging)
 
@@ -42,6 +43,8 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 - Attribute lists (0.1.90): `src/shared/attribute-lists.ts` alone decides the `-meta.json` list and the BML name of an attribute. System means "in `metadata/system-attributes.json`" or `_system_*`, never `usageType` (ADR 0010). Header names that start with `_` get the main document prefix. Return strings keep the `attributes.json` spelling. Keep `bml.instructions.md` and `03-meta-json.md` in agreement (a test checks).
 
 - Manage Customer Environments (0.1.91): the panel (`src/client/commands/environments.ts`) owns the page state and draws the page again after a message; the page script posts messages and handles small display changes only. Step order, numbers and which step comes next are decided only in `src/shared/environment-setup.ts` (the page hides the whole section until a password and the processes are saved): use `setupStepTitle()` in code, never a typed "Step N". Rows and process lists from the page are checked in `src/shared/commerce-process-options.ts`; the settings parser in `src/shared/environments.ts` only skips incomplete and repeated rows.
+
+- Selected commerce processes (0.1.92, ADR 0011): `src/shared/selected-processes.ts` alone decides whether a process's code or metadata may be used. Every new directory walk, `findFiles` or tool that reads scripts or `metadata/<process>/` must filter with it (`service.isUnselected(path)` in the client, `index.isUnselected(path)` in the server). Never combine attributes or usage counts of two processes, and never delete a process folder without the warning in `src/client/process-cleanup.ts`.
 
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 

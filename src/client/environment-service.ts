@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { ENV_MARKER, detectEnvironment, environmentKey, parseCustomers, parseMarker } from "../shared/environments.ts";
 import type { Customer, DetectedEnvironment, Environment } from "../shared/environments.ts";
+import { isInUnselectedProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
+import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { log } from "./files.ts";
 
 const SETTING = "customers";
@@ -70,6 +72,21 @@ export class EnvironmentService {
     if (fromMarker !== null) return fromMarker;
     const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
     return detectEnvironment(path, folders, customers);
+  }
+
+  /** The selected commerce processes of the environment a path is in; null means every process is used. */
+  selectedProcesses(path: string): SelectedProcesses {
+    return selectedProcessesOf(this.detect(path)?.environment);
+  }
+
+  /** Names of the saved selected processes of an environment folder; empty when none were saved. */
+  selectedProcessNames(environmentFolder: string): string[] {
+    return (this.detect(join(environmentFolder, "metadata", "dataTables.json"))?.environment.commerceProcesses ?? []).map((p) => p.processVarName);
+  }
+
+  /** True for the code and metadata of a commerce process that is not selected in its environment. */
+  isUnselected(path: string): boolean {
+    return isInUnselectedProcess(path, this.selectedProcesses(path));
   }
 
   private detectFromMarker(path: string, customers: readonly Customer[]): DetectedEnvironment | null {

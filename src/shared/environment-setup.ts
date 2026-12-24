@@ -110,3 +110,8 @@ export function lastUpdatedAt(customer: string, environment: string, runs: StepR
   if (saved !== undefined) times.push(saved);
   return times.length === 0 ? undefined : Math.max(...times);
 }
+
+/** Shown after every upgrade and at the top of every release's notes, because a new version can expect new or changed metadata files. */
+export function upgradeInstruction(): string {
+  return `After every upgrade, open BML: Manage Customer Environments and run ${setupStepTitle(SETUP_STEP_ACTIONS[0])} to ${setupStepTitle(SETUP_STEP_ACTIONS[SETUP_STEP_ACTIONS.length - 1])} again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.`;
+}

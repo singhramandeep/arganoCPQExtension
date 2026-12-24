@@ -7,7 +7,9 @@ import type { ScriptMeta } from "../shared/meta.ts";
 import { addMetaEntry, applyFormFields, buildMetaPanelModel, isMetadataFormMessage, removeMetaEntry, usedNames } from "../shared/meta-panel-model.ts";
 import type { EditResult, MetadataFormMessage } from "../shared/meta-panel-model.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
+import { PROCESS_NOT_SELECTED_MESSAGE } from "../shared/selected-processes.ts";
 import { COMMANDS } from "../shared/quick-fixes.ts";
+import type { EnvironmentService } from "./environment-service.ts";
 import { fileExists, log, metaPathOf, replaceTextFile } from "./files.ts";
 import { readAiSummaryForTarget } from "./library-directory.ts";
 import { loadKnownCommerceAttributes, loadLibraries } from "./meta-context.ts";
@@ -20,9 +22,10 @@ async function currentSource(codePath: string): Promise<string> {
   return (await fileExists(uri)) ? (await vscode.workspace.openTextDocument(uri)).getText() : "";
 }
 
-export async function buildMetadataView(target: ScriptTarget, webview: vscode.Webview, output: vscode.OutputChannel): Promise<MetadataView> {
+export async function buildMetadataView(target: ScriptTarget, webview: vscode.Webview, output: vscode.OutputChannel, service: EnvironmentService): Promise<MetadataView> {
   const nonce = randomBytes(16).toString("hex");
   const cspSource = webview.cspSource;
+  if (service.isUnselected(target.codePath)) return { html: metadataErrorHtml({ errors: [PROCESS_NOT_SELECTED_MESSAGE], nonce, cspSource }) };
   const metaUri = vscode.Uri.file(metaPathOf(target.codePath));
   if (!(await fileExists(metaUri))) return { html: metadataMissingHtml({ variableName: target.varName, nonce, cspSource }) };
   const { meta, errors } = parseMeta((await vscode.workspace.openTextDocument(metaUri)).getText());
@@ -75,11 +78,12 @@ async function applyMessage(target: ScriptTarget, message: MetadataFormMessage, 
   }
 }
 
-export async function handleMetadataFormMessage(target: ScriptTarget, message: unknown, webview: vscode.Webview, output: vscode.OutputChannel): Promise<void> {
+export async function handleMetadataFormMessage(target: ScriptTarget, message: unknown, webview: vscode.Webview, output: vscode.OutputChannel, service: EnvironmentService): Promise<void> {
   if (!isMetadataFormMessage(message)) {
     log(output, `Metadata form sent an unexpected message for ${target.codePath}: ${JSON.stringify(message)}`);
     return;
   }
+  if (message.type !== "openText" && service.isUnselected(target.codePath)) return void (await webview.postMessage({ type: "error", message: PROCESS_NOT_SELECTED_MESSAGE }));
   try {
     await applyMessage(target, message, webview, output);
   } catch (error) {

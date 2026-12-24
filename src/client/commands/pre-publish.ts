@@ -9,6 +9,7 @@ import { parse } from "../../shared/parser.ts";
 import { auditScriptForPublish } from "../../shared/pre-publish.ts";
 import type { PrePublishIssue } from "../../shared/pre-publish.ts";
 import { walk } from "../../shared/analysis.ts";
+import type { EnvironmentService } from "../environment-service.ts";
 import { log, readTextFile } from "../files.ts";
 import { loadRuleSettingsFor } from "../rule-settings.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
@@ -34,13 +35,13 @@ async function readLiveOrDisk(filePath: string): Promise<string | null> {
   return readTextFile(filePath);
 }
 
-export async function prePublishCheckCommand(output: vscode.OutputChannel, tracker: ValidationTracker): Promise<void> {
-  const dirty = await tracker.trackedDirtyFiles();
+export async function prePublishCheckCommand(service: EnvironmentService, output: vscode.OutputChannel, tracker: ValidationTracker): Promise<void> {
+  const dirty = (await tracker.trackedDirtyFiles()).filter((d) => !service.isUnselected(d.bmlPath));
   const active = vscode.window.activeTextEditor?.document.uri.fsPath;
   const targets =
     dirty.length > 0
       ? dirty.map((d) => d.bmlPath)
-      : active !== undefined && isBmlPath(active)
+      : active !== undefined && isBmlPath(active) && !service.isUnselected(active)
         ? [active]
         : [];
 

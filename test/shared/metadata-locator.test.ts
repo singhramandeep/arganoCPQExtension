@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { metadataReport, processOfScript } from "../../src/shared/metadata-locator.ts";
+import { chooseProcess, metadataReport, processOfScript } from "../../src/shared/metadata-locator.ts";
 import { composeAiRules } from "../../src/shared/ai-knowledge.ts";
 
 const env = "c:\\ws\\Acme\\DEV";
@@ -71,4 +71,18 @@ test("a path outside every environment lists all environments instead of saying 
   assert.equal(report.environments.length, 2);
   assert.match(report.notes[0], /not inside any downloaded environment/);
   assert.doesNotMatch(report.notes.join(" "), /Analyze Code/);
+});
+
+test("a script's report holds only its own process, and several processes come with a warning not to combine them", () => {
+  const two = [...paths, `${env}\\metadata\\otherproc\\common-variables.md`];
+  assert.deepEqual(Object.keys(JSON.parse(metadataReport(two, script)).environments[0].processes), ["widgetproc"]);
+  assert.match(JSON.parse(metadataReport(two, env)).notes.join(" "), /several commerce processes \(widgetproc, otherproc\).*never combine/);
+});
+
+test("a lookup reads one process: the script's own, the one asked for, or the only one", () => {
+  const both = ["widgetproc", "otherproc"];
+  assert.deepEqual(chooseProcess(both, script, undefined), { process: "widgetproc" });
+  assert.deepEqual(chooseProcess(both, undefined, "OtherProc"), { process: "otherproc" });
+  assert.deepEqual(chooseProcess(["widgetproc"], undefined, undefined), { process: "widgetproc" });
+  for (const result of [chooseProcess(both, undefined, undefined), chooseProcess(both, script, "otherproc"), chooseProcess(both, undefined, "nope")]) assert.ok("message" in result);
 });

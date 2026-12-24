@@ -152,6 +152,7 @@ function processSection(input: EnvironmentsPageInput, key: string): string {
   return `<h2>Commerce processes</h2>
 <div class="row"><details class="multi" id="process-choices"><summary></summary>${processChoices(input, key, rows)}</details>
 <button type="button" data-action="applyProcesses">Apply</button><button type="button" class="secondary" data-action="refreshProcesses">Refresh list</button></div>
+<p class="hint">Only the ticked processes are used. Their code and metadata never mix. After a download you are asked whether to delete the folders of the others.</p>
 ${status}${notice === undefined ? "" : `<p class="error">${escapeHtml(notice)}</p>`}
 ${rows.map((row) => processRow(row, draft !== null, isMissing(row))).join("")}
 ${buttons}`;

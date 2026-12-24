@@ -15,6 +15,7 @@ import type { ValidationTracker } from "../validation-tracker.ts";
 import { pickEnvironment, resolvePassword } from "./download.ts";
 import type { SelectedEnvironment } from "./download.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
+import { isInUnselectedProcess, PROCESS_NOT_SELECTED_MESSAGE, selectedProcessesOf } from "../../shared/selected-processes.ts";
 
 export const SHOW_VALIDATION_OUTPUT_CMD = "argano.bml.showValidationOutput";
 const PASS_BADGE_TIMEOUT_MS = 10_000;
@@ -146,7 +147,10 @@ export function resolveTargetUri(arg?: vscode.Uri): vscode.Uri | null {
 export async function resolveEnvironment(service: EnvironmentService, bmlPath: string): Promise<SelectedEnvironment | null> {
   const detected = service.detect(bmlPath);
   if (detected !== null) return { customer: detected.customer.name, environment: detected.environment };
-  return pickEnvironment(service, "This file is not inside a known environment folder. Choose the CPQ environment to send it to");
+  const picked = await pickEnvironment(service, "This file is not inside a known environment folder. Choose the CPQ environment to send it to");
+  if (picked === null || !isInUnselectedProcess(bmlPath, selectedProcessesOf(picked.environment))) return picked;
+  void vscode.window.showErrorMessage(PROCESS_NOT_SELECTED_MESSAGE);
+  return null;
 }
 
 /** Picks the .bml file, the customer environment and the password. Returns null (after telling the user why) if any is missing. */
@@ -158,6 +162,10 @@ export async function resolveServerTarget(service: EnvironmentService, targetArg
   }
   if (cpqRelativePath(uri.fsPath) === null) {
     void vscode.window.showErrorMessage(OUTSIDE_LAYOUT_MESSAGE);
+    return null;
+  }
+  if (service.isUnselected(uri.fsPath)) {
+    void vscode.window.showErrorMessage(PROCESS_NOT_SELECTED_MESSAGE);
     return null;
   }
   const selected = await resolveEnvironment(service, uri.fsPath);
@@ -382,6 +390,7 @@ export async function whilePublishing<T>(filePath: string, run: () => Promise<T>
  */
 export async function autoValidateBmlFile(deps: ServerActionDeps, uri: vscode.Uri): Promise<void> {
   if (publishingPaths.has(uri.fsPath)) return; // Save/Deploy saved the file itself and records the result.
+  if (deps.service.isUnselected(uri.fsPath)) return;
   const detected = deps.service.detect(uri.fsPath);
   const password = detected === null ? undefined : await deps.service.getPassword(detected.customer.name, detected.environment.name);
   const decision = autoValidateDecision({
@@ -402,6 +411,7 @@ export async function autoValidateBmlFile(deps: ServerActionDeps, uri: vscode.Ur
  */
 export async function validateForAgent(deps: ServerActionDeps, uri: vscode.Uri): Promise<string> {
   if (cpqRelativePath(uri.fsPath) === null) return `Not validated: ${uri.fsPath} is not a .bml script inside a downloaded CPQ environment folder.`;
+  if (deps.service.isUnselected(uri.fsPath)) return `Not validated: ${PROCESS_NOT_SELECTED_MESSAGE}`;
   const detected = deps.service.detect(uri.fsPath);
   if (detected === null) return "Not validated: this file is not inside a known environment folder. Ask the user to run BML: Validate on Server from the editor.";
   if (detected.environment.type === "prod") return "Not validated: the AI tool never sends code to a production environment. Ask the user to validate it themselves.";
@@ -421,7 +431,7 @@ export async function validateForAgent(deps: ServerActionDeps, uri: vscode.Uri):
 }
 
 export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<void> {
-  const dirty = await deps.tracker.trackedDirtyFiles();
+  const dirty = (await deps.tracker.trackedDirtyFiles()).filter((d) => !deps.service.isUnselected(d.bmlPath));
   if (dirty.length === 0) {
     void vscode.window.showInformationMessage("No modified or failed BML files to validate.");
     return;

@@ -12,6 +12,7 @@ import { metadataRule, syntaxRule } from "./rules/syntax.ts";
 import { returnStringRule } from "./rules/return-strings.ts";
 import { undefinedVariableRule, unusedVariableRule } from "./rules/variables.ts";
 import { duplicateDeclarationRule } from "./rules/duplicate-declaration.ts";
+import { PROCESS_NOT_SELECTED_MESSAGE } from "./selected-processes.ts";
 import { createScriptContext } from "./script-context.ts";
 import { applySuppressions } from "./suppressions.ts";
 import type { ScriptContext, ScriptContextInput } from "./script-context.ts";
@@ -40,6 +41,8 @@ const RULES: readonly Rule[] = [
 ];
 
 export function diagnose(input: ScriptContextInput): Diagnostic[] {
+  // The only message for such a script; rule settings cannot turn it off, because no other check runs.
+  if (input.index.isUnselected(input.path)) return [{ code: "process-not-selected", severity: "warning", message: PROCESS_NOT_SELECTED_MESSAGE, start: 0, end: Math.min(1, input.index.text(input.path)?.length ?? 0) }];
   const ctx = createScriptContext(input);
   if (ctx === undefined) return [];
   const raw = RULES.flatMap((rule) => rule(ctx));

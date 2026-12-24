@@ -142,6 +142,8 @@ test("from a new customer to the setup steps, and back to the first step after a
   assert.equal(steps(), 2, "cancelling changes nothing");
   await send({ type: "saveProcesses", ...about, processes: [ROW] });
   assert.equal(steps(), 2, "saving without a change keeps the steps");
+  await send({ type: "saveEnvironment", customer: "Acme", name: "DEV", environment: CONNECTION, password: "new-secret" });
+  assert.equal(steps(), 2, "a new password alone keeps the steps");
   await send({ type: "saveProcesses", ...about, processes: [{ ...ROW, transactionVarName: "quote" }] });
   assert.equal(steps(), 1, "a change starts the steps again");
   assert.match(markup(), /Never/);

@@ -3,6 +3,17 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
+**After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
+
+## 0.1.92 (2026-12-24)
+
+- **Only the selected commerce processes are used**: CPQ's download holds the code of every process, but **Download code** now saves only the ones ticked in **BML: Manage Customer Environments**. If folders of other processes are already on disk (code or `metadata/<process>/`), it names them and asks before moving them to the Recycle Bin. The Explorer, Analyze Code, the library directory, data table usage, **New Library**, **Move to CPQ Library**, search, completion, checks, the **Metadata panel**, metadata updates on save, **Regenerate Code**, Validate, Save, Deploy, Script review and the AI tools ignore them. Environments whose processes were never saved use every process, as before.
+- **Commerce processes are never combined**: `metadata/<process>/common-variables.md` counts only that process's own scripts. Run **Analyze code** once to correct existing files.
+- **Explorer**: a new **BML** folder holds **Util Libraries** and **Commerce**, with one folder per commerce process. **Commerce Attributes** always shows the process name, also when there is only one. **New Library** on a process does not ask for it.
+- **AI assistants use the right process**: attribute and library lookups answer from one process. When an environment has several and the script is not in one yet, the assistant asks which one instead of guessing. A process it names itself wins over the file open in the editor.
+- **Changing only the password keeps the finished setup steps**: they no longer start again from Step 1.
+- **Upgrade reminder**: the **What's New** page and the release notes now say to run all setup steps again after every upgrade.
+
 ## 0.1.91 (2026-12-24)
 
 - **Commerce processes are loaded from CPQ**: in **BML: Manage Customer Environments**, saving a connection loads the site's commerce processes (`GET /migrationResources`, category `COMMERCE`) into a multi-select list with `oraclecpqo` ticked. **Apply** adds one row per ticked process, with the main document and sub-document names read from CPQ; you can change them before you save. At least one process must stay ticked. If the list cannot be loaded, you can still type a process by hand.

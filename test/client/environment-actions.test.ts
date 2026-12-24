@@ -24,13 +24,13 @@ test("the environments panel runs actions through commands instead of calling th
 
 test("the registered commands accept a preselected environment and resolve it against configured environments", () => {
   const extension = read("src/client/extension.ts");
-  assert.match(extension, /"argano\.bml\.downloadEnvironment",\s*\(preselected\?: unknown\) => downloadEnvironmentCode\(environments, output, preselected, validationTracker\)/);
+  assert.match(extension, /"argano\.bml\.downloadEnvironment",\s*async \(preselected\?: unknown\) => \{\s*const ok = await downloadEnvironmentCode\(environments, output, preselected, validationTracker\)/);
   assert.match(extension, /"argano\.bml\.fetchCommerceAttributes",\s*(?:async\s+)?\(preselected\?: unknown\) =>/);
   assert.match(extension, /"argano\.bml\.fetchAttributeDetails",\s*(?:async\s+)?\(preselected\?: unknown\) =>/);
   assert.match(extension, /"argano\.bml\.fetchDataTables",\s*(?:async\s+)?\(preselected\?: unknown\) =>/);
   assert.match(extension, /"argano\.bml\.analyzeCode",\s*(?:async\s+)?\(preselected\?: unknown\) =>/);
   // Wrappers must return the command boolean so Manage Environments can record last-run only on success.
-  for (const name of ["fetchSystemAttributes", "fetchCommerceAttributes", "fetchAttributeDetails", "fetchDataTables", "analyzeCode"]) {
+  for (const name of ["downloadEnvironment", "fetchSystemAttributes", "fetchCommerceAttributes", "fetchAttributeDetails", "fetchDataTables", "analyzeCode"]) {
     assert.match(
       extension,
       new RegExp(`"argano\\.bml\\.${name}"[\\s\\S]*?const ok = await[\\s\\S]*?return ok;`),

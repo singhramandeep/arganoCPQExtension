@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.91",
+  "version": "0.1.92",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -130,7 +130,7 @@
         "toolReferenceName": "bmlAttribute",
         "canBeReferencedInPrompt": true,
         "userDescription": "Find the exact commerce attribute (variable name, type, menu values, usage) for a business term.",
-        "modelDescription": "Finds Oracle CPQ commerce attributes in the environment's attributes.json, system-attributes.json and common-variables.md for a business term (for example 'fixture string', 'net price') or an exact variable name. Returns variableName (the exact name to write in BML, including the _transaction prefix of header attributes), metaList (the -meta.json list to put it in), level (header, line or system), label, type, usageType, description, user description, usage count and menu values, best match first. Call it for every _t/_l/_c attribute you read or write; never guess or invent attribute names.",
+        "modelDescription": "Finds Oracle CPQ commerce attributes in the environment's attributes.json, system-attributes.json and common-variables.md for a business term (for example 'fixture string', 'net price') or an exact variable name. Returns variableName (the exact name to write in BML, including the _transaction prefix of header attributes), metaList (the -meta.json list to put it in), level (header, line or system), label, type, usageType, description, user description, usage count and menu values, best match first. Call it for every _t/_l/_c attribute you read or write; never guess or invent attribute names. The result is always from one commerce process: that of filePath, or the one in process. Never combine attributes of several processes.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -145,6 +145,10 @@
                 "line"
               ],
               "description": "Optional: only header (transaction) or only line attributes."
+            },
+            "process": {
+              "type": "string",
+              "description": "Commerce process variable name (for example oraclecpqo). Needed only when filePath is not inside a process folder and the environment has several processes."
             },
             "filePath": {
               "type": "string",
@@ -162,7 +166,7 @@
         "toolReferenceName": "bmlLibraries",
         "canBeReferencedInPrompt": true,
         "userDescription": "Find existing util and commerce libraries by name or purpose, with their call signatures.",
-        "modelDescription": "Searches the environment's library-directory.md for existing util and commerce libraries by name or by what they do (for example 'split string', 'get auth header'). Returns the exact call signature from each library's -meta.json, its summary and its path. Call it before writing helper logic or calling util.*/commerce.*; never call a library that it does not return.",
+        "modelDescription": "Searches the environment's library-directory.md for existing util and commerce libraries by name or by what they do (for example 'split string', 'get auth header'). Returns the exact call signature from each library's -meta.json, its summary and its path. Call it before writing helper logic or calling util.*/commerce.*; never call a library that it does not return. A commerce library can be called only from a script of its own process.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -177,6 +181,10 @@
                 "commerce"
               ],
               "description": "Optional: only util or only commerce libraries."
+            },
+            "process": {
+              "type": "string",
+              "description": "Commerce process variable name (for example oraclecpqo). Needed only when filePath is not inside a process folder and the environment has several processes."
             },
             "filePath": {
               "type": "string",
@@ -639,7 +647,7 @@
         },
         {
           "command": "argano.bml.newLibrary",
-          "when": "view == argano.bml.explorer && (viewItem == utilLibrariesGroup || viewItem == commerceLibrariesGroup)",
+          "when": "view == argano.bml.explorer && (viewItem == utilLibrariesGroup || viewItem == commerceLibrariesGroup || viewItem == commerceProcessGroup)",
           "group": "navigation"
         }
       ],

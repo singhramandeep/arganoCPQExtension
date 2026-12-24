@@ -12,6 +12,7 @@ import { scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { generateLibraryDirectory } from "../library-directory.ts";
 import { resolveSelectedEnvironment } from "./download.ts";
 import { collectScripts } from "../script-files.ts";
+import { isSameProcess, selectedProcessesOf } from "../../shared/selected-processes.ts";
 import { requireSystemAttributes, writeSystemAttributesMarkdown } from "./fetch-system-attributes.ts";
 
 export async function analyzeCodeCommand(
@@ -37,8 +38,9 @@ export async function analyzeCodeCommand(
   try {
     const systemAttributes = await requireSystemAttributes(envRoot, label, selected);
     if (systemAttributes === null) return false;
-    const scripts = collectScripts(envRoot);
-    await writeSystemAttributesMarkdown(envRoot, systemAttributes, scripts);
+    const selectedProcesses = selectedProcessesOf(selected.environment);
+    const scripts = collectScripts(envRoot, selectedProcesses);
+    await writeSystemAttributesMarkdown(envRoot, systemAttributes, scripts, selectedProcesses);
     const processes = commerceProcessesOf(selected.environment);
     const summaries: string[] = [];
 
@@ -52,13 +54,15 @@ export async function analyzeCodeCommand(
       const processAttrs = JSON.parse(readFileSync(attrsPath, "utf8")) as ProcessAttributesFile;
       const mdPath = join(metaDir, "common-variables.md");
       const existing = existsSync(mdPath) ? readFileSync(mdPath, "utf8") : null;
-      const result = analyzeEnvironmentVariables(scripts, processAttrs, existing, systemAttributes);
+      // Only this process's own scripts: attributes of the same name in another process are different attributes.
+      const processScripts = scripts.filter((s) => s.process !== undefined && isSameProcess(s.process, proc.processVarName));
+      const result = analyzeEnvironmentVariables(processScripts, processAttrs, existing, systemAttributes);
       await writeTextFile(mdPath, renderCommonVariablesMarkdown(result));
       summaries.push(`${proc.processVarName} (${result.header.length} header, ${result.line.length} line)`);
     }
 
-    const libCount = await generateLibraryDirectory(envRoot, label, output);
-    const usageReport = await scanAndSaveDataTableUsage(envRoot, output, false);
+    const libCount = await generateLibraryDirectory(envRoot, label, output, selectedProcesses);
+    const usageReport = await scanAndSaveDataTableUsage(envRoot, output, false, selectedProcesses);
     const tableCount = Object.keys(usageReport.tables).length;
     if (summaries.length === 0 && libCount === 0 && tableCount === 0) {
       void vscode.window.showWarningMessage(`No attributes.json found for ${label}. Run 'BML: Fetch Commerce Attributes' first.`);

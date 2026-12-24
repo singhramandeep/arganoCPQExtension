@@ -18,6 +18,7 @@ import type { StoredReview } from "../shared/script-review-store.ts";
 import { reviewConsentText } from "../shared/script-review-view.ts";
 import { loadCatalog } from "./ai-setup.ts";
 import { readLiveOrDiskText, resolveTargetUri } from "./commands/validate.ts";
+import { PROCESS_NOT_SELECTED_MESSAGE } from "../shared/selected-processes.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log, metaPathOf } from "./files.ts";
 import { chooseModel } from "./lm-models.ts";
@@ -78,6 +79,7 @@ export class ScriptReviewer implements vscode.Disposable {
   async review(targetArg?: vscode.Uri): Promise<void> {
     const uri = resolveTargetUri(targetArg);
     if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to review.");
+    if (this.deps.service.isUnselected(uri.fsPath)) return void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
     if (this.busy.has(uri.fsPath)) return void vscode.window.showInformationMessage("This script is already being reviewed.");
     this.cancelRewrite(uri.fsPath);
     this.busy.add(uri.fsPath);

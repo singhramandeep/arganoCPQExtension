@@ -1,4 +1,5 @@
-// Explorer Sidebar Tree View ("Argano CPQ"): Customers -> Environments -> Util / Commerce / Data Tables.
+// Explorer Sidebar Tree View ("Argano CPQ"): Customers -> Environments -> BML (Util Libraries, Commerce -> process) /
+// Data Tables / Commerce Attributes (-> process). Only selected commerce processes are shown.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,6 +25,8 @@ import {
 import type { DataTableTreeSeverity } from "../shared/data-tables-explorer.ts";
 import { loadDataTableUsage } from "./data-table-usage-store.ts";
 import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
+import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
+import { processFolders } from "./commands/pick-process.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
@@ -68,7 +71,7 @@ interface BmlTreeNode {
   customerName?: string;
   environmentName?: string;
   envPath?: string;
-  groupKind?: "util" | "commerce" | "dataTables" | "commerceAttributes";
+  groupKind?: "bml" | "util" | "commerce" | "commerceProcess" | "dataTables" | "commerceAttributes";
   tableName?: string;
   dataTableSeverity?: DataTableTreeSeverity;
   processVarName?: string;
@@ -89,18 +92,9 @@ function listBmlScripts(dir: string): { label: string; path: string }[] {
   return results.sort((a, b) => a.label.localeCompare(b.label));
 }
 
-function listCommerceScripts(envRoot: string): { label: string; description: string; path: string }[] {
-  const procBase = join(envRoot, "commerceAndDocuments", "processDefinition");
-  if (!existsSync(procBase)) return [];
-  const results: { label: string; description: string; path: string }[] = [];
-  for (const proc of readdirSync(procBase, { withFileTypes: true })) {
-    if (!proc.isDirectory()) continue;
-    const libDir = join(procBase, proc.name, "transaction", "libraries");
-    for (const s of listBmlScripts(libDir)) {
-      results.push({ label: s.label, description: proc.name, path: s.path });
-    }
-  }
-  return results.sort((a, b) => a.label.localeCompare(b.label));
+/** The library scripts of one commerce process. */
+function listProcessScripts(envRoot: string, process: string): { label: string; path: string }[] {
+  return listBmlScripts(join(envRoot, "commerceAndDocuments", "processDefinition", environmentFolderName(process), "transaction", "libraries"));
 }
 
 function loadDataTablesStatus(envPath: string, output: vscode.OutputChannel) {
@@ -185,8 +179,10 @@ function attributeProcessChildren(
 
 /** Icon and context value of each group under an environment. The context values drive the group's right-click menu in package.json. */
 const GROUP_DECORATION: Readonly<Record<NonNullable<BmlTreeNode["groupKind"]>, { icon: string; contextValue: string }>> = {
+  bml: { icon: "file-code", contextValue: "bmlGroup" },
   util: { icon: "folder-library", contextValue: "utilLibrariesGroup" },
   commerce: { icon: "folder-library", contextValue: "commerceLibrariesGroup" },
+  commerceProcess: { icon: "symbol-namespace", contextValue: "commerceProcessGroup" },
   dataTables: { icon: "table", contextValue: "dataTablesGroup" },
   commerceAttributes: { icon: "symbol-property", contextValue: "commerceAttributesGroup" },
 };
@@ -332,19 +328,11 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       return [
         {
           kind: "group",
-          label: "Util Libraries",
+          label: "BML",
           envPath: element.envPath,
           customerName: element.customerName,
           environmentName: element.environmentName,
-          groupKind: "util",
-        },
-        {
-          kind: "group",
-          label: "Commerce Libraries",
-          envPath: element.envPath,
-          customerName: element.customerName,
-          environmentName: element.environmentName,
-          groupKind: "commerce",
+          groupKind: "bml",
         },
         {
           kind: "group",
@@ -366,23 +354,33 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       ];
     }
     if (element.kind === "group" && element.envPath !== undefined) {
-      if (element.groupKind === "util") {
-        return listBmlScripts(join(element.envPath, "developerTools", "bmlLibrary")).map((s) => ({
-          kind: "script",
-          label: s.label,
-          path: s.path,
-        }));
+      const { envPath, customerName, environmentName } = element;
+      if (element.groupKind === "bml") {
+        const group = { kind: "group" as const, envPath, customerName, environmentName };
+        return [
+          { ...group, label: "Util Libraries", groupKind: "util" },
+          { ...group, label: "Commerce", groupKind: "commerce" },
+        ];
       }
       if (element.groupKind === "commerce") {
-        return listCommerceScripts(element.envPath).map((s) => ({
-          kind: "script",
-          label: s.label,
-          description: s.description,
-          path: s.path,
+        return this.libraryProcesses(element).map((process) => ({
+          kind: "group",
+          label: process.name,
+          description: process.label,
+          processVarName: process.name,
+          envPath,
+          customerName,
+          environmentName,
+          groupKind: "commerceProcess",
         }));
       }
+      if (element.groupKind === "util" || element.groupKind === "commerceProcess") {
+        const scripts =
+          element.processVarName === undefined ? listBmlScripts(join(envPath, "developerTools", "bmlLibrary")) : listProcessScripts(envPath, element.processVarName);
+        return scripts.map((s) => ({ kind: "script", label: s.label, path: s.path }));
+      }
       if (element.groupKind === "dataTables") {
-        const usage = loadDataTableUsage(element.envPath, this.output);
+        const usage = loadDataTableUsage(element.envPath, this.output, this.service.selectedProcesses(join(element.envPath, "metadata", "dataTables.json")));
         const children = dataTablesExplorerChildren(loadDataTablesStatus(element.envPath, this.output), usage);
         return children.map((child) => {
           if (child.kind === "not-fetched") {
@@ -464,6 +462,16 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     return [];
   }
 
+  /** The selected processes. Until a selection is saved: the default process and every process folder on disk. */
+  private libraryProcesses(element: BmlTreeNode): { name: string; label?: string }[] {
+    if (element.envPath === undefined || element.customerName === undefined || element.environmentName === undefined) return [];
+    const environment = this.service.findEnvironment(element.customerName, element.environmentName)?.environment;
+    const saved = environment === undefined ? [] : commerceProcessesOf(environment).map((p) => ({ name: p.processVarName, label: p.label }));
+    if (selectedProcessesOf(environment) !== null) return saved;
+    const onDisk = processFolders(element.envPath).filter((name) => !saved.some((p) => isSameProcess(p.name, name)));
+    return [...saved, ...onDisk.map((name) => ({ name }))];
+  }
+
   private commerceAttributesChildren(element: BmlTreeNode): BmlTreeNode[] {
     if (element.envPath === undefined || element.customerName === undefined || element.environmentName === undefined) return [];
     const selected = this.service.findEnvironment(element.customerName, element.environmentName);
@@ -473,12 +481,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     const { envPath } = element;
     const statuses = processes.map((proc) => loadAttributesStatus(envPath, proc.processVarName, this.output));
     const systemNode = systemAttributesNode(system, statuses.flatMap((s) => (s.status === "ok" ? [s.file] : [])), element);
-    if (processes.length === 1) {
-      return [systemNode, ...attributeProcessChildren(statuses[0], element.customerName, element.environmentName, element.envPath, system)];
-    }
     return [systemNode, ...processes.map((proc) => ({
       kind: "attributeProcess" as const,
       label: proc.processVarName,
+      description: proc.label,
       processVarName: proc.processVarName,
       customerName: element.customerName,
       environmentName: element.environmentName,

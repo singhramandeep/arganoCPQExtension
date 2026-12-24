@@ -7,6 +7,7 @@ import { parseCodeReply } from "../shared/script-review.ts";
 import { buildFixPrompt } from "../shared/script-review-prompt.ts";
 import type { CompileOutcome } from "../shared/script-review-store.ts";
 import type { ValidationResult } from "../shared/validate.ts";
+import { PROCESS_NOT_SELECTED_MESSAGE } from "../shared/selected-processes.ts";
 import { cpqRelativePath } from "../shared/validate.ts";
 import { validateScriptText } from "./commands/validate.ts";
 import type { EnvironmentService } from "./environment-service.ts";
@@ -29,6 +30,7 @@ export type TargetLookup = { target: CompileTarget } | { reason: string };
 export async function compileTargetFor(service: EnvironmentService, filePath: string): Promise<TargetLookup> {
   const relBml = cpqRelativePath(filePath);
   if (relBml === null) return { reason: "the script is not inside a CPQ environment folder" };
+  if (service.isUnselected(filePath)) return { reason: PROCESS_NOT_SELECTED_MESSAGE };
   const detected = service.detect(filePath);
   if (detected === null) return { reason: "the script is not inside a known environment folder" };
   if (detected.environment.type === "prod") return { reason: "production environments are never checked automatically" };

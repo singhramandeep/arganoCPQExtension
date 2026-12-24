@@ -81,3 +81,17 @@ test("an invalid .bmlrules.json is reported and its rules are ignored", () => {
     assert.match(errors[0], /not a valid \.bmlrules\.json/);
   });
 });
+
+test("a folder opened inside an environment uses the selection of the marker above it", () => {
+  withWorkspace((root) => {
+    write(root, "copy/.bmlenv.json", JSON.stringify({ customer: "Acme", environment: "DEV" }));
+    const script = (process: string): string => write(root, `copy/commerceAndDocuments/processDefinition/${process}/transaction/libraries/x_c/x_c.bml`, "return 1;");
+    const [alpha, beta] = [script("alpha"), script("beta")];
+    const index = new WorkspaceIndex();
+    const loader = new WorkspaceLoader(index);
+    loader.scan([join(root, "copy", "commerceAndDocuments")]);
+    const commerceProcesses = [{ processVarName: "alpha", transactionVarName: "transaction", transactionLineVarName: "transactionLine" }];
+    loader.setCustomers([{ name: "Acme", environments: [{ name: "DEV", type: "non-prod", url: "https://dev.example.com", username: "u", commerceProcesses }] }]);
+    assert.deepEqual([index.isUnselected(alpha), index.isUnselected(beta)], [false, true]);
+  });
+});

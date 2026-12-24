@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import * as vscode from "vscode";
 import { isScriptFileOf, scriptTargetOf } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
+import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { buildMetadataView, handleMetadataFormMessage } from "./metadata-form.ts";
 import { MetadataFormPresenter } from "./webviews/metadata-presenter.ts";
@@ -19,9 +20,11 @@ function targetOf(document: vscode.TextDocument): ScriptTarget {
 
 class MetadataEditorProvider implements vscode.CustomTextEditorProvider {
   private readonly output: vscode.OutputChannel;
+  private readonly service: EnvironmentService;
 
-  constructor(output: vscode.OutputChannel) {
+  constructor(output: vscode.OutputChannel, service: EnvironmentService) {
     this.output = output;
+    this.service = service;
   }
 
   resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): void {
@@ -30,7 +33,7 @@ class MetadataEditorProvider implements vscode.CustomTextEditorProvider {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const render = async (): Promise<void> => {
       try {
-        await presenter.present(panel.webview, target.codePath, await buildMetadataView(target, panel.webview, this.output));
+        await presenter.present(panel.webview, target.codePath, await buildMetadataView(target, panel.webview, this.output, this.service));
       } catch (error) {
         log(this.output, `Could not show the metadata form for ${document.uri.fsPath}`, error);
       }
@@ -46,13 +49,13 @@ class MetadataEditorProvider implements vscode.CustomTextEditorProvider {
       clearTimeout(timer);
       changes.dispose();
     });
-    panel.webview.onDidReceiveMessage((message: unknown) => handleMetadataFormMessage(target, message, panel.webview, this.output));
+    panel.webview.onDidReceiveMessage((message: unknown) => handleMetadataFormMessage(target, message, panel.webview, this.output, this.service));
   }
 }
 
-export function registerMetadataEditor(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
+export function registerMetadataEditor(context: vscode.ExtensionContext, output: vscode.OutputChannel, service: EnvironmentService): void {
   context.subscriptions.push(
-    vscode.window.registerCustomEditorProvider(METADATA_EDITOR_VIEW_TYPE, new MetadataEditorProvider(output), {
+    vscode.window.registerCustomEditorProvider(METADATA_EDITOR_VIEW_TYPE, new MetadataEditorProvider(output, service), {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.commands.registerCommand("argano.bml.openMetadataUi", async (uri?: vscode.Uri) => {

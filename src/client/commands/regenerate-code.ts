@@ -6,6 +6,8 @@ import * as vscode from "vscode";
 import { countLines, librarySummaryMode } from "../../shared/library-directory.ts";
 import { parse } from "../../shared/parser.ts";
 import { buildRegeneratePrompt, extractRegeneratedCode, regenerateConsentText } from "../../shared/regenerate-code.ts";
+import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
+import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf } from "../files.ts";
 import { chooseModel, completeWithModel } from "../lm-models.ts";
 import type { LmChatModel } from "../lm-models.ts";
@@ -126,12 +128,13 @@ async function previewAndApply(
 
 async function runRegenerate(
   provider: RegenerateDiffProvider,
-  deps: { state: vscode.Memento; output: vscode.OutputChannel },
+  deps: { state: vscode.Memento; output: vscode.OutputChannel; service: EnvironmentService },
   uri?: vscode.Uri,
 ): Promise<void> {
   const editor = await openBmlEditor(uri);
   if (editor === undefined) return;
   const doc = editor.document;
+  if (deps.service.isUnselected(doc.uri.fsPath)) return void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
   const code = doc.getText();
   const fileName = basename(doc.uri.fsPath || doc.fileName);
 
@@ -154,11 +157,11 @@ async function runRegenerate(
   if (result !== null) await previewAndApply(provider, doc, fileName, result, deps.output);
 }
 
-export function registerRegenerateCode(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
+export function registerRegenerateCode(context: vscode.ExtensionContext, output: vscode.OutputChannel, service: EnvironmentService): void {
   const provider = new RegenerateDiffProvider();
   context.subscriptions.push(
     provider,
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, provider),
-    vscode.commands.registerCommand("argano.bml.regenerateCode", (uri?: vscode.Uri) => runRegenerate(provider, { state: context.globalState, output }, uri)),
+    vscode.commands.registerCommand("argano.bml.regenerateCode", (uri?: vscode.Uri) => runRegenerate(provider, { state: context.globalState, output, service }, uri)),
   );
 }
