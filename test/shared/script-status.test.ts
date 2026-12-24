@@ -9,7 +9,7 @@ const V2 = scriptHashes("return 2;", "{}");
 const V3 = scriptHashes("return 3;", "{}");
 
 const ran = (record: ScriptRecord | undefined, action: ServerAction, hashes: string[], reason?: string): ScriptRecord =>
-  afterResult(record, { action, hash: hashes[0], at: AT, envName: "DEV", ...(reason === undefined ? { passed: true } : { passed: false, reason }) });
+  afterResult(record, { action, hashes, at: AT, envName: "DEV", ...(reason === undefined ? { passed: true } : { passed: false, reason }) });
 const show = (record: ScriptRecord | undefined, hashes: string[], downloaded = true): string => {
   const { mark, words, color } = presentStatus(scriptStatus(record, hashes, downloaded), record);
   return `${mark} ${color} ${words}`;
@@ -68,6 +68,23 @@ test("a script that is still what CPQ has never counts as modified", () => {
   assert.equal(show(ran(downloaded, "validate", V1, "line 1"), V1), "! red Validation failed");
   assert.equal(show(ran(downloaded, "save", V1), V1), "✓ green Same as CPQ");
   assert.equal(show(ran(ran(undefined, "deploy", V1), "save", V1), V1), "✓ green Deployed");
+});
+
+test("a failure is remembered for its text while other text is tested, also after undoing", () => {
+  const failed = ran(afterDownload(V1[0], AT, "DEV"), "validate", V1, "line 1");
+  for (const other of [ran(failed, "validate", V2), ran(failed, "validate", V2, "line 2")]) {
+    const status = scriptStatus(other, V1, true);
+    assert.equal(show(other, V1), "! red Validation failed");
+    assert.match(presentStatus(status, other).tooltip, /line 1/);
+    assert.equal(validationStatusOf(status, other), "failed");
+  }
+  assert.equal(show(ran(ran(failed, "validate", V2), "validate", V1), V1), "✓ green Same as CPQ");
+});
+
+test("saving unchanged text with Windows line endings leaves a record of 0.1.95 the same as CPQ", () => {
+  const windows = scriptHashes("a;\r\nb;", "{}");
+  const old = migrateRecord({ hash: windows[1], verifiedAt: AT, envName: "DEV", source: "downloaded", lastResult: "passed" });
+  assert.equal(show(ran(old, "save", windows), windows), "✓ green Same as CPQ");
 });
 
 test("in an environment never downloaded here, a result shows without saying new or modified, and an edit makes it unknown again", () => {

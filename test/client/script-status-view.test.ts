@@ -6,6 +6,7 @@ import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { normalizePath } from "../../src/shared/pathing.ts";
 
 const NAMES = ["window", "workspace", "commands", "languages", "Uri", "EventEmitter", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "Range", "StatusBarAlignment", "ConfigurationTarget"];
 registerHooks({
@@ -169,6 +170,15 @@ test("a script that CPQ no longer has is not green after the next download, and 
 
 test("a script is new after downloading an environment without scripts, also after a restart", async () => {
   await downloadAll({});
+  tracker = newTracker();
+  assert.equal(await look(write(util("fresh"), "return 1;")), "N charts.orange");
+});
+
+test("an environment downloaded with 0.1.95 is still known after its scripts were deployed and VS Code restarted", async () => {
+  const path = write(util("old"), "return 1;");
+  stored = { "argano.bml.validationRecords": { [normalizePath(path)]: { hash: "x", verifiedAt: "2026-12-01T00:00:00.000Z", envName: "DEV", source: "downloaded", lastResult: "passed" } } };
+  tracker = newTracker();
+  await send("deploy", path, "return 1;");
   tracker = newTracker();
   assert.equal(await look(write(util("fresh"), "return 1;")), "N charts.orange");
 });

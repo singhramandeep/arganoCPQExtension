@@ -35,7 +35,7 @@ export interface ShownStatus extends StatusPresentation {
 }
 
 /** What a server action answered for the exact text that was sent. */
-export interface SentResult extends Omit<ActionResult, "hash" | "at"> {
+export interface SentResult extends Omit<ActionResult, "hashes" | "at"> {
   bmlPath: string;
   bmlText: string;
   metaText: string | null;
@@ -110,7 +110,6 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
       this.setRecord(normalizePath(bmlPath), afterDownload(scriptHashes(bmlText, meta)[0], at, envName));
     }
     this.downloadedRoots.add(root);
-    await this.state.update(DOWNLOADED_KEY, [...this.downloadedRoots]);
     await this.store();
     // All files: a download also changes what a script without a record means.
     this.notifyAllChanged();
@@ -119,7 +118,7 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   async recordResult(sent: SentResult): Promise<void> {
     const { bmlPath, bmlText, metaText, ...result } = sent;
     const key = normalizePath(bmlPath);
-    this.setRecord(key, afterResult(this.records.get(key), { ...result, hash: scriptHashes(bmlText, metaText)[0], at: new Date().toISOString() }));
+    this.setRecord(key, afterResult(this.records.get(key), { ...result, hashes: scriptHashes(bmlText, metaText), at: new Date().toISOString() }));
     await this.store();
     this.notifyFileChanged(bmlPath);
   }
@@ -224,6 +223,7 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   }
 
   private async store(): Promise<void> {
+    await this.state.update(DOWNLOADED_KEY, [...this.downloadedRoots]);
     await this.state.update(STORAGE_KEY, Object.fromEntries(this.records));
   }
 

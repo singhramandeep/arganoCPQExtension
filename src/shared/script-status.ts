@@ -20,8 +20,16 @@ export interface ScriptRecord {
   /** Saved to CPQ after `server` and not deployed yet. */
   saved?: Confirmed;
   validated?: Confirmed;
-  failed?: Confirmed & { action: ServerAction; reason: string };
+  /** The texts CPQ refused, newest first, so going back to one of them shows it again. */
+  failures?: Failure[];
 }
+
+interface Failure extends Confirmed {
+  action: ServerAction;
+  reason: string;
+}
+
+const MAX_FAILURES = 20;
 
 export type ScriptStage = "unknown" | "notValidated" | "failed" | "validated" | "saved" | "downloaded" | "deployed";
 
@@ -33,11 +41,14 @@ export interface ScriptStatus {
   origin: ScriptOrigin;
   /** CPQ holds exactly this text, saved or deployed. */
   onServer: boolean;
+  /** Set when the stage is "failed". */
+  failure?: Failure;
 }
 
 export interface ActionResult {
   action: ServerAction;
-  hash: string;
+  /** From `scriptHashes`, for the text that was sent. */
+  hashes: readonly string[];
   at: string;
   envName: string;
   passed: boolean;
@@ -66,19 +77,20 @@ export function afterDownload(hash: string, at: string, envName: string): Script
 /** For a script that the newest download of its environment does not have. One that was only saved keeps its status. */
 export function afterMissingFromDownload(record: ScriptRecord): ScriptRecord {
   if (record.server === undefined) return record;
-  const { envName, validated, failed } = record;
-  return { version: 2, envName, ...(validated && { validated }), ...(failed && { failed }) };
+  const { envName, validated, failures } = record;
+  return { version: 2, envName, ...(validated && { validated }), ...(failures && { failures }) };
 }
 
 export function afterResult(record: ScriptRecord | undefined, result: ActionResult): ScriptRecord {
-  const { action, hash, at, envName, passed } = result;
-  const next: ScriptRecord = { ...record, version: 2, envName };
-  if (!passed) return { ...next, failed: { hash, at, action, reason: result.reason ?? "" } };
-  delete next.failed;
+  const { action, hashes, at, envName, passed } = result;
+  const hash = hashes[0];
+  const others = (record?.failures ?? []).filter((f) => !hashes.includes(f.hash));
+  const next: ScriptRecord = { ...record, version: 2, envName, failures: others };
+  if (!passed) return { ...next, failures: [{ hash, at, action, reason: result.reason ?? "" }, ...others].slice(0, MAX_FAILURES) };
   next.validated = { hash, at };
   if (action === "save") {
     // Saving what is already deployed leaves nothing to deploy.
-    if (hash === record?.server?.hash) delete next.saved;
+    if (record?.server !== undefined && hashes.includes(record.server.hash)) delete next.saved;
     else next.saved = { hash, at };
   }
   if (action === "deploy") {
@@ -91,19 +103,20 @@ export function afterResult(record: ScriptRecord | undefined, result: ActionResu
 /** `environmentDownloaded`: the environment's code was downloaded on this computer, so a script without a record was created here. */
 export function scriptStatus(record: ScriptRecord | undefined, hashes: readonly string[], environmentDownloaded: boolean): ScriptStatus {
   const is = (part: Confirmed | undefined): boolean => part !== undefined && hashes.includes(part.hash);
-  const { server, saved, validated, failed } = record ?? {};
+  const { server, saved, validated, failures = [] } = record ?? {};
   const onServer = is(saved ?? server);
   let origin: ScriptOrigin = onServer && saved === undefined ? "unchanged" : "modified";
   if (server === undefined) origin = environmentDownloaded ? "new" : "unknown";
+  const failure = failures.find(is);
   const stage = (): ScriptStage => {
-    if (is(failed)) return "failed";
+    if (failure !== undefined) return "failed";
     if (is(saved)) return "saved";
     if (origin === "unchanged") return server?.from === "deploy" ? "deployed" : "downloaded";
     // Undone after a save of other text: this text is known to be valid but has to be saved again.
     if (is(validated) || is(server)) return "validated";
     return origin === "unknown" ? "unknown" : "notValidated";
   };
-  return { stage: stage(), origin, onServer };
+  return { stage: stage(), origin, onServer, ...(failure && { failure }) };
 }
 
 export type StatusColor = "orange" | "red" | "blue" | "purple" | "green" | "grey";
@@ -151,10 +164,9 @@ export function isLostByDownload(status: ScriptStatus, record: ScriptRecord): bo
 }
 
 export function presentStatus(status: ScriptStatus, record: ScriptRecord | undefined): StatusPresentation {
-  const { stage, origin } = status;
+  const { stage, origin, failure } = status;
   const { suffix, color } = STAGES[stage];
-  const failed = stage === "failed" ? record?.failed : undefined;
-  const words = failed === undefined ? STAGES[stage].words : FAILED_WORDS[failed.action];
+  const words = failure === undefined ? STAGES[stage].words : FAILED_WORDS[failure.action];
   return { mark: `${ORIGINS[origin].mark}${suffix}`, color, words, tooltip: tooltipOf(status, words, record) };
 }
 
@@ -163,8 +175,9 @@ function tooltipOf(status: ScriptStatus, words: string, record: ScriptRecord | u
   const lines = [`${ORIGINS[status.origin].words}${words}`];
   if (record === undefined) return lines[0];
   const on = (part: Confirmed): string => `${record.envName} on ${formatTimestamp(part.at)}`;
-  const { failed, saved, server, validated } = record;
-  if (status.stage === "failed" && failed !== undefined) lines.push(`Tried on ${on(failed)}${failed.reason === "" ? "" : `: ${failed.reason}`}`);
+  const { saved, server, validated } = record;
+  const { failure } = status;
+  if (failure !== undefined) lines.push(`Tried on ${on(failure)}${failure.reason === "" ? "" : `: ${failure.reason}`}`);
   if (status.stage === "validated" && validated !== undefined) lines.push(`Last validated on ${on(validated)}`);
   if (saved !== undefined) lines.push(`Last saved to ${on(saved)}`);
   if (server !== undefined && server.hash !== "") lines.push(server.from === "deploy" ? `Last deployed to ${on(server)}` : `Downloaded from ${on(server)}`);
@@ -205,5 +218,5 @@ export function migrateRecord(value: unknown): ScriptRecord | undefined {
   const part = { hash: old.hash, at: old.verifiedAt };
   if (old.source === "downloaded") return afterDownload(old.hash, old.verifiedAt, old.envName);
   const base: ScriptRecord = { version: 2, envName: old.envName, server: { hash: "", at: old.verifiedAt, from: "download" } };
-  return old.lastResult === "failed" ? { ...base, failed: { ...part, action: "validate", reason: "" } } : { ...base, validated: part };
+  return old.lastResult === "failed" ? { ...base, failures: [{ ...part, action: "validate", reason: "" }] } : { ...base, validated: part };
 }
