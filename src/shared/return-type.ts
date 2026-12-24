@@ -14,12 +14,14 @@ export const FUNCTION_RETURN_TYPES: ReadonlyMap<string, string> = new Map([
   ...["startswith", "endswith", "containskey", "isnull", "isnumber"].map((name) => [name, "Boolean"] as const),
   ...["getdate", "strtojavadate", "adddays", "minusdays", "addmonths"].map((name) => [name, "Date"] as const),
   ["json", "Json"],
-  ["jsonarray", "JsonArray"],
+  ...["jsonarray", "jsonarraycopy", "jsonpathgetmultiple"].map((name) => [name, "JsonArray"] as const),
   ["split", "String[]"],
 ]);
 
 /** Casts the parser reads as calls of a type name. */
 const CASTS: ReadonlyMap<string, string> = new Map([["integer", "Integer"], ["float", "Float"], ["boolean", "Boolean"]]);
+/** Functions whose third argument names the type of the value they return. */
+const TYPED_READS = new Set(["jsonget", "jsonarrayget", "jsonpathgetsingle"]);
 const DICTIONARY_TYPES = new Set(["string", "integer", "float", "boolean", "date", "anytype"]);
 const BOOLEAN_OPERATORS = new Set(["or", "and", "==", "<>", "<", ">", "<=", ">="]);
 
@@ -114,8 +116,18 @@ class TypeReader {
       const [value] = args;
       return value?.kind === "String" && DICTIONARY_TYPES.has(value.value.toLowerCase()) ? `${capitalized(value.value)} Dictionary` : null;
     }
+    if (TYPED_READS.has(name)) {
+      const type = args[2];
+      return type?.kind === "String" && type.value.toLowerCase() === "jsonarray" ? "JsonArray" : null;
+    }
     return CASTS.get(name) ?? FUNCTION_RETURN_TYPES.get(name) ?? null;
   }
+}
+
+/** Reads the type of any expression of the script, spelled as in `-meta.json`; null when it is not certain. */
+export function expressionTypes(program: Program, parameters: readonly MetaParameter[]): (node: Expression) => string | null {
+  const reader = new TypeReader(program, parameters);
+  return (node) => reader.typeOf(node);
 }
 
 /** The type every `return` of the script gives, spelled as in `-meta.json`; null when it is not certain. */

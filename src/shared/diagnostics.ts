@@ -23,6 +23,8 @@ export const DIAGNOSTIC_CODES: readonly string[] = [
   "missing-return",
   "unreachable-code",
   "print-statement",
+  "debug-text-collected",
+  "json-array-loop",
   "string-concat-in-loop",
   "string-concat-append",
   "high-complexity",

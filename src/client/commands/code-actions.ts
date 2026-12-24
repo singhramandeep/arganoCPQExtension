@@ -12,6 +12,7 @@ import {
   convertStringConcatAt,
   hasConvertibleStringConcats,
 } from "../../shared/code-transforms.ts";
+import { convertJsonArrayLoop } from "../../shared/json-array-loops.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { hasVerifyTagOnLine, removeVerifyTagOnLine } from "../../shared/verify-tag.ts";
 import { log, replaceTextFile } from "../files.ts";
@@ -203,6 +204,9 @@ export function registerCodeActionCommands(context: vscode.ExtensionContext, out
     ),
     vscode.commands.registerCommand(COMMANDS.convertToStringBuilder, (path: string, start: string, end: string) =>
       applyTransformToFile(path, (src) => convertAssignToStringBuilder(src, Number(start), Number(end)) ?? convertStringConcatAt(src, Number(start)), output),
+    ),
+    vscode.commands.registerCommand(COMMANDS.convertJsonArrayLoop, (path: string, start: string, itemType: string) =>
+      applyTransformToFile(path, (src) => convertJsonArrayLoop(src, Number(start), itemType), output),
     ),
     vscode.commands.registerCommand(COMMANDS.convertSelectionToStringBuilder, () => convertSelectionToStringBuilderCommand(output)),
     vscode.commands.registerCommand(COMMANDS.convertAllStringConcats, (uri?: vscode.Uri) => convertAllStringConcatsCommand(output, uri)),

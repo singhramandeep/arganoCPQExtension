@@ -96,15 +96,72 @@ test("the setting is on by default, reaches the settings tool, and a change rewr
   for (const file of ["src/client/ai-setup.ts", "src/client/claude-code.ts"]) assert.match(read(file), /argano\.bml\.ai\.debugPrints/);
 });
 
-test("the editor reports nothing for the full example in the debugging guide", () => {
-  const code = /```bml\r?\n(DEBUG_PRINT = false;[\s\S]*?)```/.exec(read("resources/topics/31-debug-performance.md"))?.[1] ?? "";
-  const path = "/ws/acme/dev/commerceAndDocuments/processDefinition/proc/transaction/libraries/sample_c/sample_c.bml";
+const SAMPLE = "/ws/acme/dev/commerceAndDocuments/processDefinition/proc/transaction/libraries/sample_c/sample_c.bml";
+const catalog = createCatalog(JSON.parse(read("resources/catalog.json")), JSON.parse(read("resources/arity-observed.json")));
+const problems = (code: string) => {
   const index = new WorkspaceIndex();
-  index.upsertFile(path, code);
+  index.upsertFile(SAMPLE, code);
   const meta = { name: "sample_c", variableName: "sample_c", description: "", libraryFunctions: [], returnType: "String", parameters: [], mainDocAttributes: [], subDocAttributes: ["_document_number", "_part_number"], systemAttributes: ["_system_buyside_id"] };
-  index.upsertFile(path.replace(/\.bml$/, "-meta.json"), JSON.stringify(meta));
-  const catalog = createCatalog(JSON.parse(read("resources/catalog.json")), JSON.parse(read("resources/arity-observed.json")));
-  assert.deepEqual(diagnose({ path, index, catalog, options: DEFAULT_OPTIONS }).map((d) => d.message), []);
+  index.upsertFile(SAMPLE.replace(/\.bml$/, "-meta.json"), JSON.stringify(meta));
+  return diagnose({ path: SAMPLE, index, catalog, options: DEFAULT_OPTIONS });
+};
+const collected = (code: string) => problems(code).filter((d) => d.code === "debug-text-collected");
+
+test("the editor reports nothing for the full examples in the debugging guide", () => {
+  const examples = [...read("resources/topics/31-debug-performance.md").matchAll(/```bml\r?\n(DEBUG_PRINT = false;[\s\S]*?)```/g)].map((m) => m[1]);
+  assert.equal(examples.length, 2);
+  for (const code of examples) assert.deepEqual(problems(code).map((d) => d.message), []);
+  assert.match(examples[1], /print\([^\n]*requestText[\s\S]*urldata\(/);
+  assert.match(examples[1], /print\([^\n]*\n\t*\}\n\t*throwerror\(/);
+});
+
+test("debug text collected in a string builder and printed later is a warning", () => {
+  const trace = 'DEBUG_PRINT = false;\ntrace = stringbuilder();\nfor line in transactionLine {\n\tsbappend(trace, "line=", line._document_number);\n}\n';
+  const [found, ...rest] = collected(`${trace}if (DEBUG_PRINT) {\n\tprint(sbtostring(trace));\n}\nreturn "";\n`);
+  assert.equal(rest.length, 0);
+  assert.equal(found.severity, "warning");
+  assert.match(found.message, /'trace'.*throwerror/);
+  assert.equal(collected(`${trace}traceText = sbtostring(trace);\nif (DEBUG_PRINT) {\n\tprint(traceText);\n}\nreturn "";\n`).length, 1);
+});
+
+test("a string builder with another use, or one made inside a debug block, is not reported", () => {
+  const head = 'DEBUG_PRINT = false;\nresult = stringbuilder();\nsbappend(result, "a", "b");\n';
+  assert.deepEqual(collected(`${head}if (DEBUG_PRINT) {\n\tprint(sbtostring(result));\n}\nreturn sbtostring(result);\n`), []);
+  assert.deepEqual(collected(`${head}text = sbtostring(result);\nif (DEBUG_PRINT) {\n\tprint(text);\n}\nreturn text;\n`), []);
+  assert.deepEqual(collected(`${head}return "";\n`), []);
+  assert.deepEqual(collected(`${head}filter = sbtostring(result);\nif (DEBUG_PRINT) {\n\tprint(filter);\n}\nrows = bmql("SELECT A FROM T WHERE B = $filter");\nreturn "";\n`), []);
+  assert.deepEqual(collected('DEBUG_PRINT = false;\nif (DEBUG_PRINT) {\n\tnames = stringbuilder();\n\tsbappend(names, "a");\n\tprint(sbtostring(names));\n}\nreturn "";\n'), []);
+});
+
+test("guarding the collecting does not help, and a check on the text is not another use", () => {
+  const guarded = 'DEBUG_PRINT = false;\nif (DEBUG_PRINT) {\n\ttrace = stringbuilder();\n}\nif (DEBUG_PRINT) {\n\tsbappend(trace, "a", "b");\n}\nif (DEBUG_PRINT) {\n\tprint(sbtostring(trace));\n}\nreturn "";\n';
+  assert.equal(collected(guarded).length, 1);
+  const checked = 'DEBUG_PRINT = false;\ntrace = stringbuilder();\nsbappend(trace, "a", "b");\ntext = sbtostring(trace);\nif (DEBUG_PRINT and text <> "") {\n\tprint(text);\n}\nreturn "";\n';
+  assert.equal(collected(checked).length, 1);
+  assert.equal(collected(checked.replace('text <> ""', "len(sbtostring(trace)) > 0")).length, 1);
+});
+
+test("a script that prints its output without a debug switch is not told it collects debug text", () => {
+  const out = 'out = stringbuilder();\nsbappend(out, "a", "b");\nprint(sbtostring(out));\nreturn "";\n';
+  assert.deepEqual(collected(out), []);
+  assert.equal(collected(out.replaceAll("out", "debugTrace")).length, 1);
+});
+
+test("with the setting off, no rule asks for prints without a condition", () => {
+  const off = composeAiRules(rules, "", false, 3, true, "", 7, false);
+  assert.match(off, /No debug prints in new scripts/);
+  assert.match(off, /Print directly, where it happens:\*\* when you write debug prints/);
+});
+
+test("no bundled example collects debug text", () => {
+  const { examples } = JSON.parse(read("resources/examples.json")) as { examples: { code: string }[] };
+  for (const e of examples) assert.deepEqual(collected(e.code), [], e.code.slice(0, 200));
+});
+
+test("the rules ask for direct prints, the request before a call, and a print before throwerror", () => {
+  assert.match(rules, /Debug prints in new scripts:[^\n]*`throwerror`[^\n]*`urldata`[^\n]*`Error-Message`/);
+  assert.match(rules, /Print directly[^\n]*string builder[^\n]*debug-text-collected/);
+  assert.match(rules, /never `\+` \(except inside `print`; debug messages are printed directly/);
 });
 
 test("Regenerate Code keeps the prints of a script and adds none", () => {

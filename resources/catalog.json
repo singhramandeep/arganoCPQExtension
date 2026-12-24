@@ -3241,9 +3241,13 @@
       "returnType": "JsonArray",
       "remarks": [],
       "examples": [
+        "items = jsonarray(\"[{\\\"sku\\\":\\\"P1\\\"},{\\\"sku\\\":\\\"P2\\\"}]\");\nfor i in range(jsonarraysize(items)) {\n\titem = jsonarrayget(items, i, \"json\");\n\tprint(jsonget(item, \"sku\")); // P1, P2\n}",
         "str = \"[1,\\\"val1\\\",{\\\"key1\\\":10,\\\"key2\\\":\\\"val2\\\"}]\";\njsonArrObj1 = jsonarray(str);\nprint jsonArrObj1;\n//Output: [1,\"val1\",{\"key1\":10,\"key2\":\"val2\"}]\n\njsonArrobj2 = jsonarray();\nprint jsonArrObj2;\n//Output: []"
       ],
-      "hasImageExamples": false
+      "hasImageExamples": false,
+      "rules": [
+        "A JSON array cannot be looped over directly: use for i in range(jsonarraysize(items)) and read each item with jsonarrayget(items, i, \"json\")."
+      ]
     },
     {
       "name": "jsonarrayappend",
@@ -3329,10 +3333,12 @@
       ],
       "examples": [
         "parts = jsonarray();\njsonarrayappend(parts, \"P1\");\njsonarrayappend(parts, 25);\nprint(jsonarrayget(parts, 0)); // P1\nprint(jsonarrayget(parts, 1, \"integer\")); // 25",
+        "items = jsonarray(\"[{\\\"sku\\\":\\\"P1\\\"},{\\\"sku\\\":\\\"P2\\\"}]\");\nfor i in range(jsonarraysize(items)) {\n\titem = jsonarrayget(items, i, \"json\");\n\tprint(jsonget(item, \"sku\")); // P1, P2\n}",
         "str = \"[\\\"mystring\\\",10,2.9,[\\\"v1\\\",\\\"v2\\\"],true,{\\\"key7\\\":\\\"val7\\\",\\\"key8\\\":\\\"val8\\\"}]\";\njsonArrObj = jsonarray(str);\n\n/* Get string (two parameters) */\nvalStr1 = jsonarrayget(jsonArrObj,0);\nprint valStr1;\n//Output: mystring\n\n/* Get string (three parameters) */\nvalStr2 = jsonarrayget(jsonArrObj,0,\"string\");\nprint valStr2;\n//Output: mystring\n\n/* Get integer */\nvalInt = jsonarrayget(jsonArrObj,1,\"integer\");\nprint valInt;\n//Output: 10\n\n/* Get float */\nvalFloat = jsonarrayget(jsonArrObj,2,\"float\");\nprint valfloat;\n//Output: 2.9\n\n/* Get boolean */\nvalBool = jsonarrayget(jsonArrObj,4,\"boolean\");\nprint valBool;\n//Output: true\n\n/* Get jsonarray */\nvalJsonArr = jsonarrayget(jsonArrObj,3,\"jsonarray\");\nprint valJsonArr;\n//Output: [\"v1\",\"v2\"]\n\n/* Get json */\nvalJson = jsonarrayget(jsonArrObj,5,\"json\");\nprint valJson;\n//Output: {\"key7\":\"val7\",\"key8\":\"val8\"}"
       ],
       "hasImageExamples": false,
       "rules": [
+        "A JSON array cannot be looped over directly: use for i in range(jsonarraysize(items)) and read each item with jsonarrayget(items, i, \"json\").",
         "The default value type is String.",
         "An index that does not exist throws an error."
       ]
@@ -3415,9 +3421,13 @@
       "returnType": "Integer",
       "remarks": [],
       "examples": [
+        "items = jsonarray(\"[{\\\"sku\\\":\\\"P1\\\"},{\\\"sku\\\":\\\"P2\\\"}]\");\nfor i in range(jsonarraysize(items)) {\n\titem = jsonarrayget(items, i, \"json\");\n\tprint(jsonget(item, \"sku\")); // P1, P2\n}",
         "jsonArrObj1 = jsonarray();\n\narraySize1 = jsonarraysize(jsonArrObj1);\nprint arraySize1;\n//Output: 0\n\nstr = \"[1,\\\"2\\\",{\\\"key1\\\":10,\\\"key2\\\":\\\"val\\\"}]\";\njsonArrObj2 = jsonarray(str);\n\narraySize2 = jsonarraysize(jsonArrObj2);\nprint arraySize2;\n//Output: 3"
       ],
-      "hasImageExamples": false
+      "hasImageExamples": false,
+      "rules": [
+        "A JSON array cannot be looped over directly: use for i in range(jsonarraysize(items)) and read each item with jsonarrayget(items, i, \"json\")."
+      ]
     },
     {
       "name": "jsonarraytostr",

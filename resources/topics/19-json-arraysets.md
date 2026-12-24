@@ -12,6 +12,9 @@ for i in range(jsonarraysize(items)) {
 }
 arr = jsonarray(arrayText);                               // parse array text
 ```
+- **Loop by index only.** `for item in items` does not work on a JSON array (error `json-array-loop`). An empty array is safe: `range(0)` runs the loop zero times.
+- Array of plain values: the same loop, with the type of the values: `tag = jsonarrayget(tags, i, "string");`.
+- Do not call `jsonarrayremove` on the array you are looping over: later items move up, so the loop skips one and then fails at the end. Append the items to keep to a new `jsonarray()`.
 - Signatures: `jsonget(obj, key [, valueType [, default]])`, `jsonarrayget(arr, index [, valueType])`, `jsonpathgetsingle(obj, path [, valueType [, default]])`, `jsonpathgetmultiple(obj, path [, asPath])`, `jsonpathcheck(obj, path)` (true when the path exists).
 - Value types: `"string"`, `"integer"`, `"float"`, `"boolean"`, `"json"`, `"jsonarray"`. Pass a default when the key may be missing.
 - Parse a JSON attribute **once**, outside loops; check it is not blank first.

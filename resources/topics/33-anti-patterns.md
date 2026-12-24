@@ -25,6 +25,8 @@ Existing site code often works but carries habits that make it slow or fragile. 
 | hard-coded endpoints and passwords | Integration Center or settings table (`12-special-tables-integration-center-parts.md`) |
 | `find()` to test membership in a delimited list | split + `findinarray` (`21-strings-split-join.md`) |
 | `integer(x)` used as rounding, `float()`/`floor()` calls | `integer(round(x, 0))`; see `22-math-numbers-currency.md` |
+| `for item in items` over a JSON array | `for i in range(jsonarraysize(items))` with `jsonarrayget` (`19-json-arraysets.md`) |
+| debug messages collected in a string builder and printed at the end | a `print` inside `if (DEBUG_PRINT) { }` at each place (`31-debug-performance.md`) |
 | meta lists out of step with the code | `03-meta-json.md` |
 
 ## Before and after: duplicate declarations

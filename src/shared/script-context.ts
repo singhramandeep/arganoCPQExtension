@@ -3,7 +3,7 @@
 import type { Program } from "./ast.ts";
 import type { Catalog } from "./catalog.ts";
 import { metaFromHeader } from "./meta.ts";
-import type { ScriptMeta } from "./meta.ts";
+import type { MetaParameter, ScriptMeta } from "./meta.ts";
 import type { DiagnosticOptions } from "./options.ts";
 import type { ParseResult } from "./parser.ts";
 import type { ScriptKind } from "./pathing.ts";
@@ -21,6 +21,8 @@ export interface ScriptContext {
   entry: ScriptEntry | undefined;
   kind: ScriptKind | null;
   meta: ScriptMeta | null;
+  /** Declared parameters (meta file, else the generated header); null when neither is available. */
+  parameters: MetaParameter[] | null;
   /** Declared parameter names (meta file, else the generated header); null when neither is available. */
   parameterNames: string[] | null;
 }
@@ -32,10 +34,10 @@ export interface ScriptContextInput {
   options: DiagnosticOptions;
 }
 
-function declaredParameters(meta: ScriptMeta | null, source: string): string[] | null {
-  if (meta !== null) return meta.parameters.map((p) => p.name);
+function declaredParameters(meta: ScriptMeta | null, source: string): MetaParameter[] | null {
+  if (meta !== null) return meta.parameters;
   const header = metaFromHeader(source);
-  return header.variableName === undefined ? null : (header.parameters ?? []).map((p) => p.name);
+  return header.variableName === undefined ? null : (header.parameters ?? []);
 }
 
 export function createScriptContext(input: ScriptContextInput): ScriptContext | undefined {
@@ -44,6 +46,7 @@ export function createScriptContext(input: ScriptContextInput): ScriptContext | 
   if (parsed === undefined || source === undefined) return undefined;
   const entry = input.index.entry(input.path);
   const meta = entry?.meta ?? null;
+  const parameters = declaredParameters(meta, source);
   return {
     ...input,
     source,
@@ -52,6 +55,7 @@ export function createScriptContext(input: ScriptContextInput): ScriptContext | 
     entry,
     kind: entry?.location.kind ?? null,
     meta,
-    parameterNames: declaredParameters(meta, source),
+    parameters,
+    parameterNames: parameters?.map((p) => p.name) ?? null,
   };
 }

@@ -76,6 +76,8 @@ return sbtostring(result);
 12. Generated or edited files record the user's prompt in the header (`bml-prompt-comment.instructions.md`).
 13. No duplicate declaration: a variable is not given a new `dict()`, `json()`, `jsonarray()` or `stringbuilder()` before the first object is used; keep one of them.
 14. BMQL SELECT matches `get()`: every `get()`/`getfloat()`/`getint()`/`getdate()`/`getcurrency()` in a `for record in rcrd` loop reads a column present in the `SELECT` clause, no column is fetched twice on the same flow or duplicated in `SELECT`, and every selected column is fetched.
+15. No loop directly over a JSON array: `for i in range(jsonarraysize(items))` with `jsonarrayget`.
+16. Debug messages are printed where they happen, not collected in a string builder and printed at the end.
 
 ## Before and after
 ```bml

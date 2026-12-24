@@ -5,6 +5,13 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.98 (2026-12-24)
+
+- **Direct loops over a JSON array are an error**: BML cannot run `for item in items` on a JSON array, and AI assistants sometimes wrote it. The editor now reports it (`json-array-loop`) when the code shows that the value is a JSON array. The Quick Fix rewrites the loop with `range(jsonarraysize(items))` and `jsonarrayget`; when the code does not show what the items are, you choose JSON objects or text. The AI rules, the loops and JSON guides and the pages of `jsonarray`, `jsonarrayget` and `jsonarraysize` show the correct loop.
+- **Debug prints happen where they belong**: AI assistants print each message directly instead of collecting them in a string builder and printing once at the end, where a `throwerror` lost all of them. The editor warns about collected debug text (`debug-text-collected`).
+- **More debug prints in AI-written scripts**: the request body just before each `urldata` call, the status code just after it (with `Error-Message` when the call failed), and the reason before each `throwerror`. Request bodies can hold customer data, so they are printed only while `DEBUG_PRINT` is `true`. The AI is told never to print headers, passwords or tokens.
+- **Return type JsonArray is recognised**: when a library clearly returns a JSON array, for example `return jsonget(body, "lines", "jsonarray");`, saving it now updates the return type in its metadata to `JsonArray`.
+
 ## 0.1.97 (2026-12-24)
 
 - **Debug prints in AI-written scripts**: AI assistants write `print` lines in every new script for the entry, each exit, each branch, each loop iteration and each `bmql` record, all behind `DEBUG_PRINT = false;` at the top. Set it to `true` to see them in CPQ's Function Editor. Turn this off with `argano.bml.ai.debugPrints`.

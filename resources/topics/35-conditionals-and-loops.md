@@ -1,5 +1,5 @@
 # Conditionals and loops
-tags: conditional if else elif else if for loop break continue boolean null blank control flow iterate iteration range range() index for-in while
+tags: json array jsonarray conditional if else elif else if for loop break continue boolean null blank control flow iterate iteration range range() index for-in while
 
 Source: Oracle CPQ BML Reference (`Conditional.htm`).
 
@@ -32,7 +32,15 @@ if (tier == 100) {
 ```
 
 ## Loops: `for ... in`, `break`, `continue`
-BML has no `while` loop; iterate with `for <var> in <collection>` (or `for i in range(MAX)` with `break`).
+BML has no `while` loop; iterate with `for <var> in <array>` (or `for i in range(MAX)` with `break`). It works on arrays, `bmql` results and `transactionLine`.
+
+**Never loop directly over a JSON array:** `for item in items` is an error (`json-array-loop`). Loop by index (more in `19-json-arraysets.md`):
+```bml
+for i in range(jsonarraysize(items)) {
+	item = jsonarrayget(items, i, "json");                      // "string", "integer", ... for plain values
+	sku = jsonget(item, "sku", "string", "");
+}
+```
 
 ```bml
 // 1-D array

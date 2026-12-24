@@ -15,6 +15,7 @@ export const COMMANDS = {
   addParameterToMeta: "argano.bml.addParameterToMeta",
   commentPrintStatement: "argano.bml.commentPrintStatement",
   convertToStringBuilder: "argano.bml.convertToStringBuilder",
+  convertJsonArrayLoop: "argano.bml.convertJsonArrayLoop",
   convertSelectionToStringBuilder: "argano.bml.convertSelectionToStringBuilder",
   convertAllStringConcats: "argano.bml.convertAllStringConcats",
   markVariableVerified: "argano.bml.markVariableVerified",
@@ -25,6 +26,13 @@ function undefinedVariableFixes(path: string, data: Record<string, string>): Qui
   if (data.layout === "outside") return [];
   if (data.metadata === "missing") return [{ title: "Generate metadata file", command: COMMANDS.generateMetadata, args: [path] }];
   return [{ title: `Add '${data.name}' as a parameter`, command: COMMANDS.addParameterToMeta, args: [path, data.name] }];
+}
+
+/** One fix when the code shows what the items are, else a choice. */
+function jsonArrayLoopFixes(path: string, data: Record<string, string>): QuickFix[] {
+  if (data.start === undefined) return [];
+  const fix = (type: string, note: string): QuickFix => ({ title: `Loop by index with jsonarrayget()${note}`, command: COMMANDS.convertJsonArrayLoop, args: [path, data.start, type] });
+  return data.itemType !== undefined ? [fix(data.itemType, "")] : [fix("json", " (items are JSON objects)"), fix("string", " (items are text)")];
 }
 
 export function quickFixesFor(diagnostic: Diagnostic, path: string): QuickFix[] {
@@ -60,6 +68,8 @@ export function quickFixesFor(diagnostic: Diagnostic, path: string): QuickFix[] 
       return data.start !== undefined && data.end !== undefined
         ? [{ title: `Convert '${data.target ?? "string"}' concatenation to stringbuilder()`, command: COMMANDS.convertToStringBuilder, args: [path, data.start, data.end] }]
         : [];
+    case "json-array-loop":
+      return jsonArrayLoopFixes(path, data);
     case "verify-variable":
       return data.start !== undefined ? [{ title: "Mark variable as verified", command: COMMANDS.markVariableVerified, args: [path, data.start] }] : [];
     default:

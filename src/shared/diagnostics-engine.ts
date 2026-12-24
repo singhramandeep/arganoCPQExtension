@@ -6,7 +6,8 @@ import { bmqlSchemaRule } from "./rules/bmql.ts";
 import { bmqlResultsetRule } from "./rules/bmql-resultset.ts";
 import { functionRule } from "./rules/functions.ts";
 import { libraryRule, missingReturnRule } from "./rules/libraries.ts";
-import { complexityRule, printStatementRule, stringConcatAppendRule, stringConcatInLoopRule, unreachableCodeRule } from "./rules/standards.ts";
+import { collectedDebugTextRule, complexityRule, printStatementRule, stringConcatAppendRule, stringConcatInLoopRule, unreachableCodeRule } from "./rules/standards.ts";
+import { jsonArrayLoopRule } from "./rules/json-array-loops.ts";
 import { libraryLayoutRule } from "./rules/layout.ts";
 import { metadataRule, syntaxRule } from "./rules/syntax.ts";
 import { returnStringRule } from "./rules/return-strings.ts";
@@ -33,6 +34,8 @@ const RULES: readonly Rule[] = [
   missingReturnRule,
   unreachableCodeRule,
   printStatementRule,
+  collectedDebugTextRule,
+  jsonArrayLoopRule,
   stringConcatInLoopRule,
   stringConcatAppendRule,
   complexityRule,

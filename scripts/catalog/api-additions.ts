@@ -22,6 +22,8 @@ const LOOPBACK = "Only for calls to the same site. True (the default) keeps the 
 const TIMEOUT = "Time limit in milliseconds. Overrides the site option 'BML URL Function Timeout'.";
 const HEADERS = "HTTP headers as a String dictionary.";
 const PRICING = 'When the new lines are priced: "beforeInsert", "afterInsert" or "none". Left out or empty: before and after.';
+const JSON_LOOP = "A JSON array cannot be looped over directly: use for i in range(jsonarraysize(items)) and read each item with jsonarrayget(items, i, \"json\").";
+const JSON_LOOP_EXAMPLE = 'items = jsonarray("[{\\"sku\\":\\"P1\\"},{\\"sku\\":\\"P2\\"}]");\nfor i in range(jsonarraysize(items)) {\n\titem = jsonarrayget(items, i, "json");\n\tprint(jsonget(item, "sku")); // P1, P2\n}';
 const SYSTEM_DEBUG = "To debug it in Configuration, set the context parameters to a real transaction and root line, for example bsId=123456,documentNumber=2.";
 
 function arrayRules(type: string): string[] {
@@ -252,7 +254,9 @@ export const ADDITIONS: Readonly<Record<string, Addition>> = {
 
   // JSON
   jsonget: { rules: ["The default value type is String.", "A missing key gives defaultValue, or null for String, JSON and JSON array.", "A missing Integer, Float or Boolean without a default throws an error."], examples: ['order = json();\njsonput(order, "qty", 10);\nprint(jsonget(order, "qty", "integer")); // 10\nprint(jsonget(order, "discount", "float", 0.0)); // 0.0'] },
-  jsonarrayget: { rules: ["The default value type is String.", "An index that does not exist throws an error."], examples: ['parts = jsonarray();\njsonarrayappend(parts, "P1");\njsonarrayappend(parts, 25);\nprint(jsonarrayget(parts, 0)); // P1\nprint(jsonarrayget(parts, 1, "integer")); // 25'] },
+  jsonarrayget: { rules: [JSON_LOOP, "The default value type is String.", "An index that does not exist throws an error."], examples: ['parts = jsonarray();\njsonarrayappend(parts, "P1");\njsonarrayappend(parts, 25);\nprint(jsonarrayget(parts, 0)); // P1\nprint(jsonarrayget(parts, 1, "integer")); // 25', JSON_LOOP_EXAMPLE] },
+  jsonarray: { rules: [JSON_LOOP], examples: [JSON_LOOP_EXAMPLE] },
+  jsonarraysize: { rules: [JSON_LOOP], examples: [JSON_LOOP_EXAMPLE] },
   jsonpathgetsingle: { rules: ["Throws an error when the path matches more than one value.", "A missing path gives defaultValue, or null for String, JSON and JSON array.", "A missing Integer, Float or Boolean without a default throws an error."], examples: ['order = json();\ncustomer = json();\njsonput(customer, "city", "Paris");\njsonput(order, "customer", customer);\nprint(jsonpathgetsingle(order, "$.customer.city")); // Paris\nprint(jsonpathgetsingle(order, "$.customer.zip", "string", "none")); // none'] },
   jsonpathset: { rules: ["Changes every match and returns their paths.", "No match returns an empty array."], examples: ['order = json();\njsonput(order, "status", "NEW");\nchanged = jsonpathset(order, "$.status", "SENT");\nprint(sizeofarray(changed)); // 1\nprint(jsonget(order, "status")); // SENT'] },
   jsonpathremove: { rules: ["Removes every match.", "An invalid path throws an error."] },

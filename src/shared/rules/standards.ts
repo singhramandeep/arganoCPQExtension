@@ -1,4 +1,4 @@
-import { activePrints } from "../debug-prints.ts";
+import { activePrints, collectedDebugText } from "../debug-prints.ts";
 import { walk } from "../analysis.ts";
 import { findAppendsOutsideLoops, findLoopStringConcats } from "../code-transforms.ts";
 import { calculateComplexity, MAX_CYCLOMATIC_COMPLEXITY, MAX_LINE_COUNT, MAX_NESTING_DEPTH } from "../complexity.ts";
@@ -33,6 +33,16 @@ export function printStatementRule(ctx: ScriptContext): Diagnostic[] {
     start,
     end,
     data: { start: String(start), end: String(end) },
+  }));
+}
+
+export function collectedDebugTextRule(ctx: ScriptContext): Diagnostic[] {
+  return collectedDebugText(ctx.program).map(({ target }) => ({
+    code: "debug-text-collected",
+    severity: "warning",
+    message: `'${ctx.source.slice(target.start, target.end)}' collects debug text that is printed later; a throwerror before that loses it. Print each message where it happens, inside if (DEBUG_PRINT) { }`,
+    start: target.start,
+    end: target.end,
   }));
 }
 
