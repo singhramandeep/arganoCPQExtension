@@ -268,7 +268,7 @@ test("Move to CPQ Library compares the code with one process at a time and ignor
 test("the Metadata panel shows only the message for a script of an unselected process", async () => {
   await fullEnvironment();
   const target = { codePath: join(env, script("beta", "four_c")), kind: "commerce" as const, process: "beta", varName: "four_c" };
-  const view = await buildMetadataView(target, { cspSource: "" } as never, output, service);
+  const view = await buildMetadataView(target, { cspSource: "" } as never, output, { service } as never);
   assert.match(view.html, /not selected in Manage Customer Environments/);
   assert.doesNotMatch(view.html, /betaPrice_t/);
 });

@@ -139,6 +139,7 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     "argano.bml.deployToServer",
     "argano.bml.markVariableVerified",
     "argano.bml.moveToLibrary",
+    "argano.bml.openOnServer",
     "argano.bml.prePublishCheck",
     "argano.bml.regenerateCode",
     "argano.bml.regenerateMetadata",

@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.98",
+  "version": "0.1.99",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -436,6 +436,12 @@
         "icon": "$(rocket)"
       },
       {
+        "command": "argano.bml.openOnServer",
+        "title": "Open on CPQ Server",
+        "category": "BML",
+        "icon": "$(link-external)"
+      },
+      {
         "command": "argano.bml.selectOccurrences",
         "title": "Select All Occurrences of Variable",
         "category": "BML"
@@ -654,6 +660,11 @@
           "command": "argano.bml.newLibrary",
           "when": "view == argano.bml.explorer && (viewItem == utilLibrariesGroup || viewItem == commerceLibrariesGroup || viewItem == commerceProcessGroup)",
           "group": "navigation"
+        },
+        {
+          "command": "argano.bml.openOnServer",
+          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "group": "navigation"
         }
       ],
       "explorer/context": [
@@ -695,6 +706,11 @@
           "command": "argano.bml.reviewScript",
           "when": "resourceExtname == .bml || editorLangId == bml",
           "group": "1_server@5"
+        },
+        {
+          "command": "argano.bml.openOnServer",
+          "when": "resourceExtname == .bml || editorLangId == bml",
+          "group": "1_server@6"
         },
         {
           "command": "argano.bml.moveToLibrary",
@@ -775,6 +791,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "argano.bml.openOnServer",
+          "when": "editorLangId == bml"
+        },
         {
           "command": "argano.bml.editMetadata",
           "when": "editorLangId == bml"

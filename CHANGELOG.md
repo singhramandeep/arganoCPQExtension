@@ -5,6 +5,11 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.99 (2026-12-24)
+
+- **Open on CPQ Server**: opens a library's own page on the CPQ server in your browser. Right-click a script in the Argano CPQ Explorer, the File Explorer or the editor, or use the link at the top of the Metadata panel, which also has a **Copy link** button. The link names the environment, and says so when it is production.
+- It is only a link: the extension does not call CPQ for it. It is there for scripts that were downloaded from CPQ, or saved or deployed to it, from this computer; other scripts show why there is no link. The commerce link uses the main document name from **Manage Customer Environments**.
+
 ## 0.1.98 (2026-12-24)
 
 - **Direct loops over a JSON array are an error**: BML cannot run `for item in items` on a JSON array, and AI assistants sometimes wrote it. The editor now reports it (`json-array-loop`) when the code shows that the value is a JSON array. The Quick Fix rewrites the loop with `range(jsonarraysize(items))` and `jsonarrayget`; when the code does not show what the items are, you choose JSON objects or text. The AI rules, the loops and JSON guides and the pages of `jsonarray`, `jsonarrayget` and `jsonarraysize` show the correct loop.

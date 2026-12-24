@@ -10,6 +10,7 @@ import { checkBmlAssociations } from "./association-check.ts";
 import { registerBmlTasks } from "./bml-tasks.ts";
 import { BmlTreeDataProvider } from "./bml-tree-view.ts";
 import { registerMetadataEditor } from "./metadata-editor.ts";
+import { openOnServerCommand } from "./server-link.ts";
 import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
@@ -94,8 +95,9 @@ export function activate(context: vscode.ExtensionContext): void {
   registerAiTools(context, serverDeps);
   registerOpenCreatedBml(context, output);
   registerClaudeCode(context, { ...knowledgeToolHandlers(context.asAbsolutePath("resources"), environments), ...agentToolHandlers(serverDeps) }, output);
-  registerMetadataEditor(context, output, environments);
-  registerMetadataPanel(context, output, environments);
+  const linkDeps = { service: environments, tracker: validationTracker };
+  registerMetadataEditor(context, output, linkDeps);
+  registerMetadataPanel(context, output, linkDeps);
   registerOnboarding(context, environments, output);
   registerLibrarySummaryHover(context, output);
   registerBmlTasks(context, output);
@@ -210,6 +212,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),
     vscode.commands.registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", serverDeps, uri)),
     vscode.commands.registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", serverDeps, uri)),
+    vscode.commands.registerCommand("argano.bml.openOnServer", (source?: vscode.Uri | { path?: string }) => openOnServerCommand(linkDeps, source)),
     vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
     vscode.commands.registerCommand("argano.bml.prePublishCheck", () => prePublishCheckCommand(environments, output, validationTracker)),
     vscode.commands.registerCommand("argano.bml.commentAllPrints", (uri?: vscode.Uri) => commentAllPrintsCommand(environments, output, uri)),

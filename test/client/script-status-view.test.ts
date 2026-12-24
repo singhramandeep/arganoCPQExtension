@@ -8,7 +8,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizePath } from "../../src/shared/pathing.ts";
 
-const NAMES = ["window", "workspace", "commands", "languages", "Uri", "EventEmitter", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "Range", "StatusBarAlignment", "ConfigurationTarget"];
+const messages: string[] = [];
+const opened: string[] = [];
+const NAMES = ["env", "window", "workspace", "commands", "languages", "Uri", "EventEmitter", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "Range", "StatusBarAlignment", "ConfigurationTarget"];
 registerHooks({
   resolve: (specifier, context, next) => (specifier === "vscode" ? { url: "stub:vscode", shortCircuit: true } : next(specifier, context)),
   load: (url, context, next) =>
@@ -29,7 +31,8 @@ class ThemeColor {
 }
 
 (globalThis as Record<string, unknown>).vscodeStub = {
-  window: {},
+  window: { showInformationMessage: (text: string) => void messages.push(text), showWarningMessage: (text: string) => void messages.push(text) },
+  env: { openExternal: async (target: string) => void opened.push(target) },
   workspace: {
     workspaceFolders: [{ uri: uri(root) }],
     get textDocuments() {
@@ -39,7 +42,7 @@ class ThemeColor {
   },
   commands: {},
   languages: { getDiagnostics: () => [] },
-  Uri: { file: uri },
+  Uri: { file: uri, parse: (text: string) => text },
   EventEmitter: class {
     event = (): void => undefined;
     fire = (): void => undefined;
@@ -78,6 +81,7 @@ class ThemeColor {
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { ValidationTracker } = await import("../../src/client/validation-tracker.ts");
+const { openOnServerCommand, serverLinkOf } = await import("../../src/client/server-link.ts");
 const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
 
 const output = { appendLine: () => undefined, error: () => undefined, info: () => undefined } as never;
@@ -117,6 +121,29 @@ beforeEach(() => {
   tracker = newTracker();
 });
 process.on("exit", () => rmSync(root, { recursive: true, force: true }));
+
+test("Open on CPQ Server opens the page of a script that CPQ has, and otherwise says why not", async () => {
+  const deps = { service, tracker };
+  const old = commerce("alpha", "tax_c");
+  await download(old, "return 1;");
+  await openOnServerCommand(deps, uri(old) as never);
+  assert.match(opened.pop() ?? "", /^https:\/\/dev\.example\.com\/cpq\/redwood\/vp\/.*\?document=transaction&mode=edit&name=tax_c&process=alpha&type=commerce$/);
+  await openOnServerCommand(deps, { path: old });
+  assert.equal(opened.splice(0).length, 1, "a row of the Argano CPQ Explorer");
+  const fresh = write(util("fresh"), 'return "";');
+  await openOnServerCommand(deps, uri(fresh) as never);
+  assert.match(messages.pop() ?? "", /Not on CPQ yet/);
+  await send("save", fresh, 'return "";');
+  await openOnServerCommand(deps, uri(fresh) as never);
+  assert.match(opened.pop() ?? "", /\?mode=edit&name=fresh$/);
+  await openOnServerCommand(deps, uri(commerce("beta", "other_c")) as never);
+  await openOnServerCommand(deps, uri(join(root, "loose.bml")) as never);
+  assert.equal(opened.length, 0);
+  assert.match(messages.pop() ?? "", /library script/);
+  assert.match(messages.pop() ?? "", /not selected/);
+  const loose = join(root, "Acme", "DEV", "loose", "loose.bml");
+  assert.equal(serverLinkOf({ kind: "util", process: null, varName: "loose", codePath: loose } as never, deps), null, "no note about a download that cannot help");
+});
 
 test("a new script goes from N to a green check mark, one server action at a time", async () => {
   await download(util("old"), "return 1;");

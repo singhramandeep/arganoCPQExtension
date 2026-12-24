@@ -50,6 +50,8 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - JSON array loops (0.1.98): `src/shared/json-array-loops.ts` finds `for item in <JsonArray>` and rewrites it. It reports only a type that `expressionTypes` (`src/shared/return-type.ts`) is certain of. The user confirmed that CPQ rejects the direct loop.
 
+- Link to the CPQ server (0.1.99): `src/shared/server-link.ts` alone builds the address, from the settings and the script's folder, and never calls CPQ (user decision, 2026-12-24). Whether CPQ has a script comes from `serverPresence` in `src/shared/script-status.ts`.
+
 - Script status (0.1.96): `src/shared/script-status.ts` alone decides the status, mark, colour and words of a script; `src/client/validation-tracker.ts` stores and shows it. It never calls CPQ. Record a result only for the exact text that was sent (`recordResult`). The `**/{*.bml,*-meta.json}` watcher in `extension.ts` only repaints; it must never validate (B1).
 
 - Built-in functions (0.1.93): `resources/catalog.json` is generated, never edited by hand. `scripts/catalog/build.ts` merges Oracle's help pages with the CPQ function API (`api-syntax.json`, `api-additions.ts`): the API wins on syntax and types, our longer texts stay unless they contradict the API (`wrongTexts`, listed in `docs/catalog-corrections.md`), and examples are written by us, never copied from the API, except a short one that looks wrong (user decision, 2026-12-24): keep that with a `cautions` entry that says why and list it in `docs/catalog-corrections.md`. The Explorer folders are in `src/shared/function-library.ts`; `scripts/catalog/folders.ts` puts each function in one. The 0.1.92 data is in `backups/built-in-functions-0.1.92/`.

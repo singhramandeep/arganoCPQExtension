@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { escapeHtml, page } from "../../src/client/webviews/html.ts";
-import { metadataErrorHtml, metadataFormHtml, metadataListsHtml, metadataMissingHtml } from "../../src/client/webviews/metadata-html.ts";
+import { metadataErrorHtml, metadataFormHtml, metadataListsHtml, metadataMissingHtml, serverLinkHtml } from "../../src/client/webviews/metadata-html.ts";
 import { environmentsHtml } from "../../src/client/webviews/environments-html.ts";
 import type { EnvironmentsPageInput, EnvironmentsView } from "../../src/client/webviews/environments-html.ts";
 import { DEFAULT_COMMERCE_PROCESS } from "../../src/shared/environments.ts";
@@ -24,7 +24,7 @@ test("page sets a strict content security policy with the nonce", () => {
 
 function formHtml(meta: ScriptMeta, kind: "util" | "commerce", source = "", knownAttributes?: KnownCommerceAttributes): string {
   const model = buildMetaPanelModel({ meta, kind, source, knownAttributes, libraries: ["util.helper", "util.rates", "commerce.taxes"] });
-  return metadataFormHtml({ meta, kind, model, nonce: "n", cspSource: "c" });
+  return metadataFormHtml({ meta, kind, model, link: null, nonce: "n", cspSource: "c" });
 }
 
 test("the metadata form shows the editable fields, escapes values and saves on change (no Save button)", () => {
@@ -43,13 +43,27 @@ test("the metadata form shows the editable fields, escapes values and saves on c
 test("the lists sit in their own container that the page swaps on an update message", () => {
   const meta = { ...createMetaTemplate("commerce", "step", "Step"), mainDocAttributes: ["orderType_t"] };
   const model = buildMetaPanelModel({ meta, kind: "commerce", source: "", libraries: [] });
-  const html = metadataFormHtml({ meta, kind: "commerce", model, nonce: "n", cspSource: "c" });
+  const html = metadataFormHtml({ meta, kind: "commerce", model, link: null, nonce: "n", cspSource: "c" });
   assert.ok(html.includes(`<div id="lists">${metadataListsHtml({ kind: "commerce", model })}</div>`));
   assert.match(html, /type === 'update'/);
   assert.match(html, /document\.hasFocus\(\) && node\.contains\(document\.activeElement\)/, "a field counts as being edited only while the page has focus");
   assert.doesNotMatch(html, /fields: fields\(\)/, "a save sends only the field that changed, never every field");
   const script = /<script nonce="n">([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
   assert.doesNotThrow(() => new Function(script), "the form's inline script must be valid JavaScript");
+});
+
+test("the link to the CPQ server sits above the fields, with the full address on hover and a copy button", () => {
+  const url = "https://dev.example.com/bml-edit?mode=edit&name=calc";
+  const html = serverLinkHtml({ url, label: "Open on CPQ Server (DEV)" });
+  assert.match(html, /<a href="https:\/\/dev\.example\.com\/bml-edit\?mode=edit&amp;name=calc" title="https:[^"]*">Open on CPQ Server \(DEV\)<\/a>/);
+  assert.match(html, /data-action="copy-link" data-url="https:/);
+  assert.equal(serverLinkHtml(null), "");
+  assert.match(serverLinkHtml({ reason: "Not on <CPQ> yet." }), /^<p class="hint">Not on &lt;CPQ&gt; yet\.<\/p>$/);
+  const link = { url, label: "Open on CPQ Server (DEV)" };
+  assert.match(metadataMissingHtml({ variableName: "calc", link, nonce: "n", cspSource: "c" }), /Open on CPQ Server/);
+  assert.match(metadataErrorHtml({ errors: ["x"], link, nonce: "n", cspSource: "c" }), /Open on CPQ Server/);
+  const form = formHtml(createMetaTemplate("util", "calc", "Calc"), "util");
+  assert.ok(form.indexOf('id="server-link"') < form.indexOf('id="name"'));
 });
 
 test("a used entry cannot be removed and an unused one can", () => {

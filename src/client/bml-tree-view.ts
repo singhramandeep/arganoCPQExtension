@@ -316,6 +316,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.iconPath = new vscode.ThemeIcon(decoration?.icon ?? "folder-library");
       if (decoration !== undefined) item.contextValue = decoration.contextValue;
     } else if (node.kind === "script" && node.path !== undefined) {
+      item.contextValue = "bmlScript";
       item.iconPath = new vscode.ThemeIcon("file-code");
       item.resourceUri = vscode.Uri.file(node.path);
       item.description = withProblemBadge(node.description, problemBadgeCount(diagnosticsOf(node.path)));

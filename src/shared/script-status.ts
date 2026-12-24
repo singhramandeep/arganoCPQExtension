@@ -100,6 +100,16 @@ export function afterResult(record: ScriptRecord | undefined, result: ActionResu
   return next;
 }
 
+/** Whether CPQ has a script, in any version. */
+export type ServerPresence = "present" | "absent" | "unknown";
+
+export function serverPresence(record: ScriptRecord | undefined, environmentDownloaded: boolean): ServerPresence {
+  if (record?.saved !== undefined) return "present";
+  // A record of 0.1.95 or earlier that was only validated has an empty hash: that is no proof either way.
+  if (record?.server !== undefined) return record.server.hash === "" ? "unknown" : "present";
+  return environmentDownloaded ? "absent" : "unknown";
+}
+
 /** `environmentDownloaded`: the environment's code was downloaded on this computer, so a script without a record was created here. */
 export function scriptStatus(record: ScriptRecord | undefined, hashes: readonly string[], environmentDownloaded: boolean): ScriptStatus {
   const is = (part: Confirmed | undefined): boolean => part !== undefined && hashes.includes(part.hash);

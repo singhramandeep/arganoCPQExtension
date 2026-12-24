@@ -4,9 +4,9 @@ import * as vscode from "vscode";
 import { isScriptFileOf, normalizePath, scriptTargetOf } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
 import { latchClosedByUserAfterDispose } from "../shared/metadata-panel-policy.ts";
-import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { buildMetadataView, handleMetadataFormMessage } from "./metadata-form.ts";
+import type { ServerLinkDeps } from "./server-link.ts";
 import { MetadataFormPresenter } from "./webviews/metadata-presenter.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 
@@ -19,7 +19,7 @@ function isDiffTab(): boolean {
 
 class MetadataPanel implements vscode.Disposable {
   private readonly output: vscode.OutputChannel;
-  private readonly service: EnvironmentService;
+  private readonly deps: ServerLinkDeps;
   private panel: vscode.WebviewPanel | undefined;
   private presenter = new MetadataFormPresenter();
   private target: ScriptTarget | undefined;
@@ -30,9 +30,9 @@ class MetadataPanel implements vscode.Disposable {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private renders = 0;
 
-  constructor(output: vscode.OutputChannel, service: EnvironmentService) {
+  constructor(output: vscode.OutputChannel, deps: ServerLinkDeps) {
     this.output = output;
-    this.service = service;
+    this.deps = deps;
   }
 
   open(target: ScriptTarget): void {
@@ -100,7 +100,7 @@ class MetadataPanel implements vscode.Disposable {
       this.closedByUser = latchClosedByUserAfterDispose({ programmatic: this.programmaticClose });
     });
     panel.webview.onDidReceiveMessage((message: unknown) => {
-      if (this.target !== undefined) void handleMetadataFormMessage(this.target, message, panel.webview, this.output, this.service);
+      if (this.target !== undefined) void handleMetadataFormMessage(this.target, message, panel.webview, this.output, this.deps.service);
     });
     return panel;
   }
@@ -110,7 +110,7 @@ class MetadataPanel implements vscode.Disposable {
     if (panel === undefined || target === undefined) return;
     const render = ++this.renders;
     try {
-      const view = await buildMetadataView(target, panel.webview, this.output, this.service);
+      const view = await buildMetadataView(target, panel.webview, this.output, this.deps);
       if (render === this.renders && this.panel === panel) await this.presenter.present(panel.webview, target.codePath, view);
     } catch (error) {
       log(this.output, `Could not show the metadata of ${target.codePath}`, error);
@@ -132,14 +132,16 @@ export async function openExplorerScript(uri: vscode.Uri): Promise<void> {
   if (target !== null) showMetadataPanel(target);
 }
 
-export function registerMetadataPanel(context: vscode.ExtensionContext, output: vscode.OutputChannel, service: EnvironmentService): void {
-  const panel = new MetadataPanel(output, service);
+export function registerMetadataPanel(context: vscode.ExtensionContext, output: vscode.OutputChannel, deps: ServerLinkDeps): void {
+  const panel = new MetadataPanel(output, deps);
   instance = panel;
   const watcher = vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,attributes.json,system-attributes.json}");
   const refresh = (): void => panel.scheduleRender();
   context.subscriptions.push(
     panel,
     watcher,
+    // A download, Save or Deploy can give the script its link to the CPQ server.
+    deps.tracker.onDidChangeFileDecorations(refresh),
     watcher.onDidCreate(refresh),
     watcher.onDidDelete(refresh),
     watcher.onDidChange(refresh),

@@ -4,8 +4,8 @@ import { readFile, stat } from "node:fs/promises";
 import * as vscode from "vscode";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 import { normalizePath } from "../shared/pathing.ts";
-import { afterDownload, afterMissingFromDownload, afterResult, isLostByDownload, isUndeployed, migrateRecord, presentStatus, scriptHashes, scriptStatus, validationStatusOf } from "../shared/script-status.ts";
-import type { ActionResult, FileValidationStatus, ScriptRecord, ScriptStatus, StatusColor, StatusPresentation } from "../shared/script-status.ts";
+import { afterDownload, afterMissingFromDownload, afterResult, isLostByDownload, isUndeployed, migrateRecord, presentStatus, scriptHashes, scriptStatus, serverPresence, validationStatusOf } from "../shared/script-status.ts";
+import type { ActionResult, FileValidationStatus, ScriptRecord, ScriptStatus, ServerPresence, StatusColor, StatusPresentation } from "../shared/script-status.ts";
 import { processOfPath } from "../shared/selected-processes.ts";
 import { cpqRelativePath, environmentRootOf } from "../shared/validate.ts";
 import type { EnvironmentService } from "./environment-service.ts";
@@ -142,6 +142,11 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     return status === null ? "unknown" : validationStatusOf(status, record);
   }
 
+  /** Whether CPQ has this script, from what this computer downloaded and sent. */
+  serverPresenceOf(bmlPath: string): ServerPresence {
+    return serverPresence(this.records.get(normalizePath(bmlPath)), this.isDownloaded(bmlPath));
+  }
+
   /** The status to show for a script, or null for a file that has none: outside an environment, or of a process that is not selected. */
   async shownStatus(bmlPath: string): Promise<ShownStatus | null> {
     if (!isBmlPath(bmlPath) || cpqRelativePath(bmlPath) === null || this.folderOf(bmlPath).unselected) return null;
@@ -231,8 +236,12 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   private async statusOf(bmlPath: string, record: ScriptRecord | undefined): Promise<ScriptStatus | null> {
     const hashes = await this.currentHashes(bmlPath);
     if (hashes === null) return null;
+    return scriptStatus(record, hashes, this.isDownloaded(bmlPath));
+  }
+
+  private isDownloaded(bmlPath: string): boolean {
     const root = environmentRootOf(bmlPath);
-    return scriptStatus(record, hashes, root !== null && this.downloadedRoots.has(root));
+    return root !== null && this.downloadedRoots.has(root);
   }
 
   /** The hashes of the script as it is now, unsaved typing included. */

@@ -4,9 +4,9 @@ import { basename } from "node:path";
 import * as vscode from "vscode";
 import { isScriptFileOf, scriptTargetOf } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
-import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { buildMetadataView, handleMetadataFormMessage } from "./metadata-form.ts";
+import type { ServerLinkDeps } from "./server-link.ts";
 import { MetadataFormPresenter } from "./webviews/metadata-presenter.ts";
 import { isMetaPath } from "../shared/file-kinds.ts";
 
@@ -20,11 +20,11 @@ function targetOf(document: vscode.TextDocument): ScriptTarget {
 
 class MetadataEditorProvider implements vscode.CustomTextEditorProvider {
   private readonly output: vscode.OutputChannel;
-  private readonly service: EnvironmentService;
+  private readonly deps: ServerLinkDeps;
 
-  constructor(output: vscode.OutputChannel, service: EnvironmentService) {
+  constructor(output: vscode.OutputChannel, deps: ServerLinkDeps) {
     this.output = output;
-    this.service = service;
+    this.deps = deps;
   }
 
   resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): void {
@@ -33,29 +33,34 @@ class MetadataEditorProvider implements vscode.CustomTextEditorProvider {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const render = async (): Promise<void> => {
       try {
-        await presenter.present(panel.webview, target.codePath, await buildMetadataView(target, panel.webview, this.output, this.service));
+        await presenter.present(panel.webview, target.codePath, await buildMetadataView(target, panel.webview, this.output, this.deps));
       } catch (error) {
         log(this.output, `Could not show the metadata form for ${document.uri.fsPath}`, error);
       }
     };
     panel.webview.options = { enableScripts: true };
     void render();
-    const changes = vscode.workspace.onDidChangeTextDocument((event) => {
-      if (!isScriptFileOf(target, event.document.uri.fsPath)) return;
+    const scheduleRender = (): void => {
       clearTimeout(timer);
       timer = setTimeout(() => void render(), 250);
+    };
+    const changes = vscode.workspace.onDidChangeTextDocument((event) => {
+      if (isScriptFileOf(target, event.document.uri.fsPath)) scheduleRender();
     });
+    // A download, Save or Deploy can give the script its link to the CPQ server.
+    const statusChanges = this.deps.tracker.onDidChangeFileDecorations(scheduleRender);
     panel.onDidDispose(() => {
       clearTimeout(timer);
       changes.dispose();
+      statusChanges.dispose();
     });
-    panel.webview.onDidReceiveMessage((message: unknown) => handleMetadataFormMessage(target, message, panel.webview, this.output, this.service));
+    panel.webview.onDidReceiveMessage((message: unknown) => handleMetadataFormMessage(target, message, panel.webview, this.output, this.deps.service));
   }
 }
 
-export function registerMetadataEditor(context: vscode.ExtensionContext, output: vscode.OutputChannel, service: EnvironmentService): void {
+export function registerMetadataEditor(context: vscode.ExtensionContext, output: vscode.OutputChannel, deps: ServerLinkDeps): void {
   context.subscriptions.push(
-    vscode.window.registerCustomEditorProvider(METADATA_EDITOR_VIEW_TYPE, new MetadataEditorProvider(output, service), {
+    vscode.window.registerCustomEditorProvider(METADATA_EDITOR_VIEW_TYPE, new MetadataEditorProvider(output, deps), {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.commands.registerCommand("argano.bml.openMetadataUi", async (uri?: vscode.Uri) => {
