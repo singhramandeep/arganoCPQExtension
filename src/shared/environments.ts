@@ -40,6 +40,13 @@ export interface Environment {
   commerceProcesses?: CommerceProcessConfig[];
 }
 
+/** Which environment something belongs to, as shown on a page. */
+export interface EnvironmentPlace {
+  customer: string;
+  environment: string;
+  type: EnvironmentType;
+}
+
 export function environmentPlatform(env: { platform?: CpqPlatform }): CpqPlatform {
   return env.platform === "fusion" ? "fusion" : "standalone";
 }

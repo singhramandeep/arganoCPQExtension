@@ -15,32 +15,34 @@ test("model text is escaped, so a title or code with markup cannot change the pa
   assert.ok(html.includes("&lt;b&gt;bold&lt;/b&gt;"));
 });
 
-test("the sections come in the fixed order", () => {
+test("the issues come first, then the rewrite, and what is good last", () => {
   const html = render(storedReview());
-  const order = ["Summary", "Positives", "Negatives", "Rewritten script", "Why it is better", "Readability improvements", "Code size", "Compile check"];
+  const order = ["Issues", "Rewritten script", "Why it is better", "Readability improvements", "What is good"];
   let at = -1;
   for (const title of order) {
     const next = html.indexOf(`<h2>${title}</h2>`);
     assert.ok(next > at, `${title} should come after the previous section`);
     at = next;
   }
+  assert.ok(html.indexOf('data-action="apply"') < html.indexOf("<h2>Issues</h2>"), "Apply is at the top");
+  assert.ok(html.indexOf("Compile check:") < html.indexOf("<h2>Issues</h2>"));
 });
 
 test("each negative shows its severity, category, impact, fix and a link to its line", () => {
   const html = render(storedReview());
-  assert.match(html, /sev-high[^>]*>High</);
-  assert.match(html, /sev-low[^>]*>Low</);
+  assert.match(html, /class="severity high">High</);
+  assert.match(html, /class="severity low">Low</);
   assert.match(html, /Risk/);
-  assert.match(html, /Impact:<\/strong> Fails for some quotes\./);
+  assert.match(html, /<p class="soft">Fails for some quotes\.<\/p>/);
   assert.match(html, /Fix:<\/strong> Initialise above the if\./);
   assert.match(html, /data-line="3"/);
-  assert.ok(html.indexOf("sev-high") < html.indexOf("sev-low"));
+  assert.ok(html.indexOf("severity high") < html.indexOf("severity low"));
 });
 
 test("a current review offers Show diff and an enabled Apply", () => {
   const html = render(storedReview());
   assert.match(html, /data-action="diff"/);
-  assert.match(html, /<button data-action="apply"(?![^>]*disabled)[^>]*>Apply/);
+  assert.match(html, /<button type="button" class="primary" data-action="apply">Apply/);
   assert.match(html, /data-action="copy"/);
   assert.match(html, /data-action="again"/);
   assert.match(html, />Current</);
@@ -49,7 +51,7 @@ test("a current review offers Show diff and an enabled Apply", () => {
 test("a changed script shows the banner, the Review again button, and a disabled Apply with the reason", () => {
   const html = render(storedReview(), "changed");
   assert.match(html, /Script changed since this review/);
-  assert.match(html, /<button data-action="apply"[^>]*disabled[^>]*title="The script changed since this review/);
+  assert.match(html, /<button type="button" data-action="apply" disabled[^>]*title="The script changed since this review/);
   assert.match(html, /data-action="again"/);
 });
 
@@ -81,13 +83,13 @@ test("local warnings and syntax errors from the rewrite are listed", () => {
 
 test("the code size section shows before, after and the saving, worked out from the texts", () => {
   const html = render(storedReview());
-  assert.match(html, /Lines:<\/strong> 5 → 1 \(80% smaller\)/);
+  assert.match(html, /<dt>Lines<\/dt><dd>5 → 1 \(80% smaller\)/);
 });
 
 test("a clean review has no rewrite, no Apply and no diff, only the verdict and Review again", () => {
   const html = render(cleanReview());
   assert.match(html, /No changes recommended/);
-  assert.doesNotMatch(html, /data-action="apply"|data-action="diff"|Rewritten script|Code size/);
+  assert.doesNotMatch(html, /data-action="apply"|data-action="diff"|Rewritten script|<dt>Lines/);
   assert.match(html, /data-action="again"/);
   assert.match(html, /None/);
 });

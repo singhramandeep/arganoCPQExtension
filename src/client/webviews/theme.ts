@@ -1,0 +1,108 @@
+// The look of every extension page. The only file with CSS or colours: see docs/UI-GUIDE.md.
+// Colours come from the user's VS Code theme. The two fixed ones are the band: blue, and red for production.
+
+export const THEME = `
+:root {
+  --band: #0467bd; --band-prod: #a1260d; --band-text: #ffffff;
+  --text: var(--vscode-foreground); --soft: var(--vscode-descriptionForeground, var(--vscode-foreground));
+  --back: var(--vscode-editor-background); --raised: var(--vscode-textCodeBlock-background);
+  --line: var(--vscode-contrastBorder, var(--vscode-input-border, var(--vscode-panel-border)));
+  --link: var(--vscode-textLink-foreground); --focus: var(--vscode-focusBorder);
+  --error: var(--vscode-list-errorForeground, var(--vscode-errorForeground));
+  --warning: var(--vscode-list-warningForeground, var(--vscode-editorWarning-foreground, var(--vscode-foreground)));
+  --ok: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-charts-green));
+  --radius: 4px;
+}
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 0; color: var(--text); background: var(--back); line-height: 1.5; font-family: var(--vscode-font-family); font-size: var(--vscode-font-size, 13px); }
+body[inert] { opacity: 0.6; }
+button, input, select, textarea { font: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+main { max-width: 920px; padding: 24px; }
+h1 { font-size: 20px; line-height: 1.3; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+h2 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+p { margin: 0 0 8px; max-width: 72ch; }
+ul, ol { margin: 0 0 8px; padding-left: 20px; } li { margin: 4px 0; max-width: 80ch; }
+a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+code, pre { font-family: var(--vscode-editor-font-family); color: inherit; background: none; padding: 0; }
+pre { background: var(--raised); border: 1px solid var(--vscode-contrastBorder, transparent); border-radius: var(--radius); padding: 12px; margin: 0 0 12px; overflow-x: auto; }
+summary { cursor: pointer; }
+.soft { color: var(--soft); } .error { color: var(--error); } .warning { color: var(--warning); }
+
+/* Buttons: plain by default, one .primary in a section, .danger only to delete. */
+button { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent)); border-radius: var(--radius); padding: 4px 12px; min-height: 28px; cursor: pointer; }
+button:hover:enabled { background: var(--vscode-button-secondaryHoverBackground); }
+button.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+button.primary:hover:enabled { background: var(--vscode-button-hoverBackground); }
+button.danger { color: var(--error); background: none; border-color: var(--error); }
+button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: default; }
+
+/* Fields */
+input, select, textarea { width: 100%; min-height: 28px; padding: 4px 8px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--line); border-radius: var(--radius); }
+select { color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); }
+textarea { min-height: 64px; resize: vertical; }
+input::placeholder { color: var(--vscode-input-placeholderForeground); }
+input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; margin: 0; accent-color: var(--vscode-button-background); }
+input[readonly] { background: none; }
+.field { display: grid; gap: 4px; align-content: start; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.fields.group { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.choices { display: grid; gap: 6px; max-height: 240px; overflow-y: auto; padding: 8px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.choice { display: flex; gap: 8px; align-items: center; }
+.add { display: flex; gap: 8px; max-width: 420px; margin-bottom: 12px; } .add button { flex: none; }
+.param { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 8px; margin-bottom: 8px; }
+
+/* Layout */
+.part { padding: 24px 0; border-top: 1px solid var(--line); }
+main > .part:first-child, main > div:first-child > .part:first-child, .lead + .part { border-top: 0; padding-top: 0; }
+p + .part, .facts + .part, ul + .part { margin-top: 16px; }
+.head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.head h2, .head p { margin: 0; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 24px; margin: 0; }
+.facts dt { color: var(--soft); } .facts dd { margin: 0; overflow-wrap: anywhere; }
+.tag { display: inline-block; padding: 0 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); border: 1px solid var(--vscode-contrastBorder, transparent); }
+.note { background: var(--raised); border: 1px solid var(--vscode-contrastBorder, transparent); border-radius: var(--radius); padding: 12px; margin: 0 0 16px; }
+.note > :last-child { margin-bottom: 0; }
+.note.ok strong { color: var(--ok); } .note.warning { color: inherit; } .note.warning strong { color: var(--warning); } .note.error { color: inherit; } .note.error strong { color: var(--error); }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--soft); }
+.rows { list-style: none; margin: 0 0 12px; padding: 0; }
+.rows > li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; min-height: 36px; margin: 0; padding: 4px 0; max-width: none; border-bottom: 1px solid var(--line); }
+tbody tr:last-child td, .rows > li:last-child { border-bottom: 0; }
+.rows details { flex-basis: 100%; } .rows details pre { margin: 8px 0; white-space: pre-wrap; }
+
+/* The band at the top of every page: where you are. */
+.band { color: var(--band-text); background: var(--band); padding: 16px 24px; }
+.band.prod { background: var(--band-prod); }
+.band > div { max-width: 872px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+.band p { margin: 2px 0 0; } .band :focus-visible { outline-color: var(--band-text); }
+.band select { width: auto; max-width: 100%; }
+.vscode-high-contrast .band, .vscode-high-contrast-light .band { color: var(--text); background: var(--back); border-bottom: 2px solid var(--vscode-contrastBorder); }
+.vscode-high-contrast .band.prod, .vscode-high-contrast-light .band.prod { border-bottom: 6px double var(--error); }
+.vscode-high-contrast .band :focus-visible, .vscode-high-contrast-light .band :focus-visible { outline-color: var(--focus); }
+
+/* Setup steps, drawn as a track because their order matters. */
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 0 12px; align-items: start; margin: 0; padding-bottom: 20px; max-width: none; position: relative; }
+.steps li:not(:last-child)::before { content: ""; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px; background: var(--line); }
+.steps .done:not(:last-child)::before { background: var(--ok); }
+.steps strong { display: block; line-height: 24px; }
+.dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; border: 2px solid var(--line); }
+.done .dot { color: var(--back); background: var(--ok); border-color: var(--ok); } .now .dot { border-color: var(--focus); }
+
+/* Review findings */
+.finds { list-style: none; margin: 0; padding: 0; }
+.finds li { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 4px 16px; margin: 0; padding: 14px 0; max-width: none; border-top: 1px solid var(--line); }
+.finds p { margin: 2px 0 0; }
+.severity { font-weight: 600; color: var(--soft); } .severity.high { color: var(--error); } .severity.medium { color: var(--warning); }
+
+@media (max-width: 600px) {
+  main, .band { padding-left: 16px; padding-right: 16px; }
+  .facts { grid-template-columns: 1fr; gap: 0; } .facts dd { margin-bottom: 8px; }
+  .finds li { grid-template-columns: minmax(0, 1fr) auto; } .severity { grid-column: 1 / -1; }
+}
+`;

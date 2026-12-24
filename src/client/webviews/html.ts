@@ -1,11 +1,27 @@
-// Shared pieces for the extension's webview pages.
+// Shared pieces for the extension's webview pages. Build pages from these; the look is in theme.ts (see docs/UI-GUIDE.md).
+
+import type { EnvironmentPlace } from "../../shared/environments.ts";
+import { THEME } from "./theme.ts";
 
 export function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-export interface PageInput {
+/** The band at the top of every page. It is red for a production environment. */
+export interface Band {
+  /** Plain text. */
   title: string;
+  place?: EnvironmentPlace | null;
+  /** Plain text under the title, used instead of the text made from `place`. */
+  note?: string;
+  /** HTML on the right, for example a picker. */
+  controls?: string;
+}
+
+export interface PageInput {
+  /** The page title; the band's title when left out. */
+  title?: string;
+  band: Band;
   body: string;
   script: string;
   nonce: string;
@@ -14,33 +30,48 @@ export interface PageInput {
   inert?: boolean;
 }
 
-const STYLE = `
-body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 12px 20px; }
-h1 { font-size: 1.4em; } h2 { font-size: 1.1em; margin-top: 1.6em; }
-label { display: block; margin: 8px 0 2px; font-weight: 600; }
-input, select, textarea { width: 100%; box-sizing: border-box; padding: 4px 6px; color: var(--vscode-input-foreground);
-  background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
-input[readonly], input:disabled, select:disabled { opacity: 0.7; }
-input[type="checkbox"], input[type="radio"] { width: auto; }
-button:disabled { opacity: 0.5; cursor: default; }
-.multi { border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); background: var(--vscode-input-background); padding: 4px 6px; max-height: 240px; overflow-y: auto; }
-.choice { font-weight: normal; }
-body[inert] { opacity: 0.6; }
-textarea { min-height: 70px; font-family: var(--vscode-editor-font-family); }
-button { margin: 8px 6px 0 0; padding: 4px 12px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: none; cursor: pointer; }
-button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
-button.danger { background: var(--vscode-errorForeground); }
-.row { display: flex; gap: 8px; align-items: center; } .row > * { flex: 1; } .row > button { flex: 0 0 auto; }
-.env { border: 1px solid var(--vscode-panel-border); padding: 8px 12px; margin: 10px 0; border-left-width: 5px; }
-.env.prod { border-left-color: var(--vscode-errorForeground); }
-.env.non-prod { border-left-color: var(--vscode-charts-green); }
-.badge { font-size: 0.8em; padding: 1px 6px; border-radius: 8px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
-.badge.prod { background: var(--vscode-errorForeground); color: #fff; }
-.hint { opacity: 0.75; font-size: 0.9em; } .error { color: var(--vscode-errorForeground); }
-.step { display: inline-block; margin: 8px 10px 0 0; vertical-align: top; }
-.step button { margin: 0; }
-.step-run { display: block; margin-top: 2px; opacity: 0.75; font-size: 0.8em; max-width: 220px; }
-`;
+/** What kind of environment it is, as a sentence start. */
+export const PLACE_KIND: Record<EnvironmentPlace["type"], string> = { prod: "Production, the live site", "non-prod": "Test environment" };
+
+function placeNote(place: EnvironmentPlace | null | undefined): string {
+  if (place === null || place === undefined) return "";
+  return `${place.customer} / ${place.environment}, ${PLACE_KIND[place.type].toLowerCase()}`;
+}
+
+function bandHtml({ title, place, note = placeNote(place), controls = "" }: Band): string {
+  return `<header class="band${place?.type === "prod" ? " prod" : ""}"><div><div><h1>${escapeHtml(title)}</h1>${note === "" ? "" : `<p>${escapeHtml(note)}</p>`}</div>${controls === "" ? "" : `<div class="bar">${controls}</div>`}</div></header>`;
+}
+
+/** A section with a heading, and its buttons on the right. All HTML except the title. */
+export function part(title: string, body: string, actions = ""): string {
+  const heading = `<h2>${escapeHtml(title)}</h2>`;
+  return `<section class="part">${actions === "" ? heading : `<div class="head">${heading}<div class="bar">${actions}</div></div>`}${body}</section>`;
+}
+
+/** The first line of a page: what it is about on the left, its main buttons on the right. All HTML. */
+export function lead(text: string, actions = ""): string {
+  return `<div class="head lead"><div>${text}</div><div class="bar">${actions}</div></div>`;
+}
+
+/** A message that needs attention; put what matters in `<strong>`. HTML. */
+export function note(body: string, kind: "ok" | "warning" | "error" | "" = ""): string {
+  return `<div class="note${kind === "" ? "" : ` ${kind}`}">${body}</div>`;
+}
+
+/** Label and value pairs; rows without a value are left out. Labels are text, values HTML. */
+export function facts(rows: readonly (readonly [label: string, value: string])[]): string {
+  return `<dl class="facts">${rows.filter(([, value]) => value !== "").map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join("")}</dl>`;
+}
+
+/** Column titles are text, rows are `<tr>` HTML. */
+export function table(columns: readonly string[], rows: readonly string[]): string {
+  return `<div class="scroll"><table><thead><tr>${columns.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+}
+
+/** Plain text items. */
+export function bullets(items: readonly string[]): string {
+  return `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
+}
 
 export function page(input: PageInput): string {
   const csp = `default-src 'none'; style-src 'unsafe-inline' ${input.cspSource}; script-src 'nonce-${input.nonce}';`;
@@ -48,7 +79,8 @@ export function page(input: PageInput): string {
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${escapeHtml(input.title)}</title><style>${STYLE}</style></head>
-<body${input.inert === true ? " inert" : ""}>${input.body}
+<title>${escapeHtml(input.title ?? input.band.title)}</title><style>${THEME}</style></head>
+<body${input.inert === true ? " inert" : ""}>${bandHtml(input.band)}
+<main>${input.body}</main>
 <script nonce="${input.nonce}">${input.script}</script></body></html>`;
 }

@@ -152,13 +152,17 @@ export async function openDataTableCommand(
 
   const render = (usageFile = loadDataTableUsage(args.envPath, output, service.selectedProcesses(join(args.envPath, "metadata", "dataTables.json")))) => {
     const model = dataTableDetailViewModel(table, usageFile);
+    const type = service.findEnvironment(args.customer, args.environmentName)?.environment.type;
     panel.webview.html = dataTableHtml({
       model,
+      place: type === undefined ? null : { customer: args.customer, environment: args.environmentName, type },
       nonce: randomBytes(16).toString("hex"),
       cspSource: panel.webview.cspSource,
     });
   };
   render();
+  const settingChanges = vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argano.bml.customers") && render());
+  panel.onDidDispose(() => settingChanges.dispose());
 
   panel.webview.onDidReceiveMessage(async (message: DataTableWebviewMessage) => {
     if (message.type === "openScript" && typeof message.relativePath === "string") {

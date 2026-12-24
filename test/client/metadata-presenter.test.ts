@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MetadataFormPresenter } from "../../src/client/webviews/metadata-presenter.ts";
+import { MetadataFormPresenter, messageTarget } from "../../src/client/webviews/metadata-presenter.ts";
 import type { MetadataFormUpdate } from "../../src/client/webviews/metadata-presenter.ts";
 
 function fakeWebview(): { html: string; posted: unknown[]; postMessage(message: unknown): Promise<boolean> } {
@@ -36,4 +36,20 @@ test("the page is replaced for another script, and after a page that is not the 
   await presenter.present(webview, "b.bml", { html: "<form b2>", update: update("b2") });
   assert.equal(webview.html, "<form b2>");
   assert.deepEqual(webview.posted, []);
+});
+
+test("the page is replaced when its environment becomes production, so the band turns red", async () => {
+  const webview = fakeWebview();
+  const presenter = new MetadataFormPresenter();
+  const view = (type: "prod" | "non-prod") => ({ html: `<form ${type}>`, update: update("a"), place: { customer: "Acme", environment: "E", type } });
+  await presenter.present(webview, "a.bml", view("non-prod"));
+  await presenter.present(webview, "a.bml", view("prod"));
+  assert.equal(webview.html, "<form prod>");
+});
+
+test("a late save goes to the script it was typed for, not to the one shown now", () => {
+  const shown = new Map([["a", "script A"], ["b", "script B"]]);
+  assert.equal(messageTarget({ type: "setFields", script: "a" }, shown, "script B"), "script A");
+  assert.equal(messageTarget({ type: "generate" }, shown, "script B"), "script B");
+  assert.equal(messageTarget({ type: "setFields", script: "never shown" }, shown, "script B"), "script B");
 });

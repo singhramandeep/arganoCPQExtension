@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { basename } from "node:path";
 import * as vscode from "vscode";
+import type { EnvironmentPlace } from "../shared/environments.ts";
 import { markApplied, reviewState } from "../shared/script-review-store.ts";
 import type { StoredReview } from "../shared/script-review-store.ts";
 import { applyDecision, reviewToMarkdown } from "../shared/script-review-view.ts";
@@ -48,6 +49,7 @@ export interface ReviewPanelCallbacks {
   reviewAgain: (uri: vscode.Uri) => void;
   retryRewrite: (uri: vscode.Uri, entry: StoredReview) => void;
   cancelRewrite: (uri: vscode.Uri) => void;
+  placeOf: (uri: vscode.Uri) => EnvironmentPlace | null;
 }
 
 export class ReviewPanels implements vscode.Disposable {
@@ -105,6 +107,7 @@ export class ReviewPanels implements vscode.Disposable {
     const text = (await readLiveOrDiskText(held.uri.fsPath)) ?? "";
     held.panel.webview.html = renderReviewPage({
       scriptName: basename(held.uri.fsPath),
+      place: this.callbacks.placeOf(held.uri),
       entry: held.entry,
       state: reviewState(held.entry, text),
       saveNote: held.saveNote,

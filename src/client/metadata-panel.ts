@@ -7,7 +7,7 @@ import { latchClosedByUserAfterDispose } from "../shared/metadata-panel-policy.t
 import { log } from "./files.ts";
 import { buildMetadataView, handleMetadataFormMessage } from "./metadata-form.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
-import { MetadataFormPresenter } from "./webviews/metadata-presenter.ts";
+import { MetadataFormPresenter, messageTarget } from "./webviews/metadata-presenter.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 
 const VIEW_TYPE = "argano.bml.metadataPanel";
@@ -23,6 +23,8 @@ class MetadataPanel implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private presenter = new MetadataFormPresenter();
   private target: ScriptTarget | undefined;
+  /** Every script shown in this panel, by code path. */
+  private readonly shown = new Map<string, ScriptTarget>();
   /** Set when the user closes the panel: it stops following until opened again by command / Explorer. */
   private closedByUser = false;
   /** True while we dispose the panel because its .bml tab closed (must not set closedByUser). */
@@ -79,6 +81,7 @@ class MetadataPanel implements vscode.Disposable {
   /** Never takes focus; moves beside the editor when the script is opened in the panel's own group. */
   private show(target: ScriptTarget, editorColumn: vscode.ViewColumn | undefined): void {
     this.target = target;
+    this.shown.set(target.codePath, target);
     if (this.panel === undefined) this.panel = this.createPanel();
     else if (this.panel.viewColumn === editorColumn) this.panel.reveal(vscode.ViewColumn.Beside, true);
     else if (!this.panel.visible) this.panel.reveal(undefined, true);
@@ -100,7 +103,8 @@ class MetadataPanel implements vscode.Disposable {
       this.closedByUser = latchClosedByUserAfterDispose({ programmatic: this.programmaticClose });
     });
     panel.webview.onDidReceiveMessage((message: unknown) => {
-      if (this.target !== undefined) void handleMetadataFormMessage(this.target, message, panel.webview, this.output, this.deps.service);
+      const target = messageTarget(message, this.shown, this.target);
+      if (target !== undefined) void handleMetadataFormMessage(target, message, panel.webview, this.output, this.deps.service);
     });
     return panel;
   }

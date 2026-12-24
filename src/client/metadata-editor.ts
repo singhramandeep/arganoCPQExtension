@@ -49,10 +49,12 @@ class MetadataEditorProvider implements vscode.CustomTextEditorProvider {
     });
     // A download, Save or Deploy can give the script its link to the CPQ server.
     const statusChanges = this.deps.tracker.onDidChangeFileDecorations(scheduleRender);
+    const settingChanges = vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argano.bml.customers") && scheduleRender());
     panel.onDidDispose(() => {
       clearTimeout(timer);
       changes.dispose();
       statusChanges.dispose();
+      settingChanges.dispose();
     });
     panel.webview.onDidReceiveMessage((message: unknown) => handleMetadataFormMessage(target, message, panel.webview, this.output, this.deps.service));
   }

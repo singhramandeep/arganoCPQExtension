@@ -1,3 +1,4 @@
+import { stepRunKey } from "../../src/shared/step-run.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { escapeHtml, page } from "../../src/client/webviews/html.ts";
@@ -15,7 +16,7 @@ test("escapeHtml neutralizes markup and quotes", () => {
 });
 
 test("page sets a strict content security policy with the nonce", () => {
-  const html = page({ title: "T", body: "<p>x</p>", script: "1+1", nonce: "abc123", cspSource: "vscode-webview:" });
+  const html = page({ band: { title: "T" }, body: "<p>x</p>", script: "1+1", nonce: "abc123", cspSource: "vscode-webview:" });
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /default-src 'none'/);
   assert.match(html, /script-src 'nonce-abc123'/);
@@ -24,7 +25,7 @@ test("page sets a strict content security policy with the nonce", () => {
 
 function formHtml(meta: ScriptMeta, kind: "util" | "commerce", source = "", knownAttributes?: KnownCommerceAttributes): string {
   const model = buildMetaPanelModel({ meta, kind, source, knownAttributes, libraries: ["util.helper", "util.rates", "commerce.taxes"] });
-  return metadataFormHtml({ meta, kind, model, link: null, nonce: "n", cspSource: "c" });
+  return metadataFormHtml({ meta, kind, codePath: "C:/w/a.b", model, link: null, place: null, nonce: "n", cspSource: "c" });
 }
 
 test("the metadata form shows the editable fields, escapes values and saves on change (no Save button)", () => {
@@ -36,6 +37,8 @@ test("the metadata form shows the editable fields, escapes values and saves on c
   assert.match(html, /id="returnType"/);
   assert.doesNotMatch(html, /type="submit"/);
   assert.match(html, /type: 'setFields'/);
+  assert.doesNotMatch(html, /data-action="save"|Save \/ Update/);
+  assert.match(html, /addEventListener\('blur'/, "a field still being typed in is saved when the panel loses focus");
   assert.match(html, /_company_name/);
   assert.doesNotMatch(html, /commerce\.taxes/, "a util script is not offered commerce libraries");
 });
@@ -43,8 +46,8 @@ test("the metadata form shows the editable fields, escapes values and saves on c
 test("the lists sit in their own container that the page swaps on an update message", () => {
   const meta = { ...createMetaTemplate("commerce", "step", "Step"), mainDocAttributes: ["orderType_t"] };
   const model = buildMetaPanelModel({ meta, kind: "commerce", source: "", libraries: [] });
-  const html = metadataFormHtml({ meta, kind: "commerce", model, link: null, nonce: "n", cspSource: "c" });
-  assert.ok(html.includes(`<div id="lists">${metadataListsHtml({ kind: "commerce", model })}</div>`));
+  const html = metadataFormHtml({ meta, kind: "commerce", codePath: "C:/w/a.b", model, link: null, place: null, nonce: "n", cspSource: "c" });
+  assert.ok(html.includes(`<div id="lists" data-script="C:/w/a.b">${metadataListsHtml({ kind: "commerce", model })}</div>`));
   assert.match(html, /type === 'update'/);
   assert.match(html, /document\.hasFocus\(\) && node\.contains\(document\.activeElement\)/, "a field counts as being edited only while the page has focus");
   assert.doesNotMatch(html, /fields: fields\(\)/, "a save sends only the field that changed, never every field");
@@ -58,7 +61,7 @@ test("the link to the CPQ server sits above the fields, with the full address on
   assert.match(html, /<a href="https:\/\/dev\.example\.com\/bml-edit\?mode=edit&amp;name=calc" title="https:[^"]*">Open on CPQ Server \(DEV\)<\/a>/);
   assert.match(html, /data-action="copy-link" data-url="https:/);
   assert.equal(serverLinkHtml(null), "");
-  assert.match(serverLinkHtml({ reason: "Not on <CPQ> yet." }), /^<p class="hint">Not on &lt;CPQ&gt; yet\.<\/p>$/);
+  assert.match(serverLinkHtml({ reason: "Not on <CPQ> yet." }), /^<span class="soft">Not on &lt;CPQ&gt; yet\.<\/span>$/);
   const link = { url, label: "Open on CPQ Server (DEV)" };
   assert.match(metadataMissingHtml({ variableName: "calc", link, nonce: "n", cspSource: "c" }), /Open on CPQ Server/);
   assert.match(metadataErrorHtml({ errors: ["x"], link, nonce: "n", cspSource: "c" }), /Open on CPQ Server/);
@@ -69,9 +72,9 @@ test("the link to the CPQ server sits above the fields, with the full address on
 test("a used entry cannot be removed and an unused one can", () => {
   const meta = { ...createMetaTemplate("commerce", "step", "Step"), mainDocAttributes: ["orderType_t", "stale_t"] };
   const html = formHtml(meta, "commerce", "return orderType_t;");
-  assert.match(html, /data-name="orderType_t"[^>]*disabled/);
-  assert.doesNotMatch(html, /data-name="stale_t"[^>]*disabled/);
-  assert.match(html, /used in code/);
+  assert.match(html, /<code>orderType_t<\/code><span class="soft">Used in code<\/span><\/li>/);
+  assert.match(html, /data-action="remove" data-list="mainDocAttributes" data-name="stale_t">Remove/);
+  assert.doesNotMatch(html, /data-name="orderType_t"/);
 });
 
 test("system attributes have an add box, and an unused one can be removed", () => {
@@ -136,7 +139,7 @@ function environmentsPage(change: Partial<EnvironmentsPageInput> = {}, view: Par
     passwordsSet: new Set(["Acme <Corp>/DEV"]),
     view: { selected: { customer: "Acme <Corp>", environment: "DEV" }, addingTo: null, editingConnection: false, draft: null, ...view },
     savedProcesses: [DEFAULT_COMMERCE_PROCESS],
-    visibleSteps: ["downloadEnvironment"],
+    visibleSteps: [{ action: "downloadEnvironment", finished: false }],
     stepRuns: {},
     setupRecords: {},
     nonce: "n",
@@ -151,22 +154,22 @@ const field = (html: string, name: string): string => new RegExp(`<input data-(?
 test("the environments page lists every environment in the dropdown but shows only the selected one", () => {
   const html = environmentsPage({ setupRecords: { "Acme <Corp>/PROD": { updatedAt: Date.now() - 2 * 86_400_000 } } });
   assert.ok(!html.includes("Acme <Corp>"), "customer name must be escaped");
-  assert.match(markup(html), /DEV · non-prod · not updated yet/);
-  assert.match(markup(html), /PROD · prod · updated 2d ago/);
-  assert.match(markup(html), /class="env non-prod"/);
-  assert.doesNotMatch(markup(html), /class="env prod"/);
-  assert.match(markup(environmentsPage({}, { selected: { customer: "Acme <Corp>", environment: "PROD" } })), /class="env prod"/);
+  assert.match(markup(html), /DEV, non-prod, not updated yet/);
+  assert.match(markup(html), /PROD, prod, updated 2d ago/);
+  assert.match(markup(html), /class="band"/);
+  assert.match(markup(environmentsPage({}, { selected: { customer: "Acme <Corp>", environment: "PROD" } })), /class="band prod".*Production, the live site/);
 });
 
 test("passwords are never rendered, and without one there are no processes or steps", () => {
+  const editing = environmentsPage({}, { editingConnection: true });
+  assert.match(markup(editing), /type="password"/);
+  assert.doesNotMatch(markup(editing), /type="password"[^>]*value=/);
   const html = environmentsPage();
-  assert.match(markup(html), /type="password"/);
-  assert.doesNotMatch(markup(html), /type="password"[^>]*value=/);
-  assert.match(markup(html), /Password stored/);
+  assert.match(markup(html), /<dt>Password<\/dt><dd>Stored on this computer/);
   assert.match(markup(html), /data-action="downloadEnvironment"/);
   const without = environmentsPage({ passwordsSet: new Set() });
   assert.match(markup(without), /No password stored/);
-  assert.doesNotMatch(markup(without), /data-process-row>|data-action="applyProcesses"|data-action="downloadEnvironment"/);
+  assert.doesNotMatch(markup(without), /data-saved-process|data-action="applyProcesses"|data-action="downloadEnvironment"/);
 });
 
 test("steps show only when the processes are saved and nothing is being edited", () => {
@@ -174,17 +177,40 @@ test("steps show only when the processes are saved and nothing is being edited",
   assert.doesNotMatch(markup(environmentsPage({ savedProcesses: [] })), steps);
   assert.doesNotMatch(markup(environmentsPage({}, { draft: [DEFAULT_COMMERCE_PROCESS] })), steps);
   assert.doesNotMatch(markup(environmentsPage({}, { editingConnection: true })), steps);
-  assert.match(markup(environmentsPage({ visibleSteps: ["downloadEnvironment", "fetchSystemAttributes"] })), /Step 2: Fetch system attributes/);
+  assert.match(markup(environmentsPage({ visibleSteps: [{ action: "downloadEnvironment", finished: true }, { action: "fetchSystemAttributes", finished: false }] })), /Step 2: Fetch system attributes/);
   assert.doesNotMatch(markup(environmentsPage()), /Step 2/);
 });
 
-test("saved fields are read-only until they are edited; the process name always is", () => {
+test("a finished step can run again and only the next one is the main button", () => {
+  const html = markup(environmentsPage({ visibleSteps: [{ action: "downloadEnvironment", finished: true }, { action: "fetchSystemAttributes", finished: false }] }));
+  assert.match(html, /<li class="done">.*<button type="button" data-action="downloadEnvironment"[^>]*>Run again/);
+  assert.match(html, /<li class="now">.*<button type="button" class="primary" data-action="fetchSystemAttributes">Run step 2/);
+  assert.match(html, /1 of 6 done/);
+});
+
+test("a step that ran before but has no files here shows its last run", () => {
+  const run = { startedAt: 0, endedAt: Date.now() - 60_000, durationMs: 1000 };
+  const html = markup(environmentsPage({ stepRuns: { [stepRunKey("Acme <Corp>", "DEV", "downloadEnvironment")]: run } }));
+  assert.match(html, /<li class="now">.*Last: /);
+});
+
+test("a saved author name is text, with the field behind Change; what is locked says why", () => {
+  assert.match(markup(environmentsPage({ authorName: "R <1>" })), /<p>R &lt;1&gt;<\/p><details><summary>Change<\/summary>/);
+  assert.doesNotMatch(markup(environmentsPage()), /<summary>Change/);
+  const html = markup(environmentsPage({}, { draft: [DEFAULT_COMMERCE_PROCESS] }));
+  assert.match(html, /Save or cancel your changes to switch environment/);
+  assert.match(html, /To edit the connection, save or cancel the commerce processes first/);
+});
+
+test("saved settings are plain text until they are edited; the process name always stays", () => {
   const saved = environmentsPage();
-  assert.match(field(saved, "url"), /disabled/);
-  assert.match(field(saved, "transactionVarName"), /disabled/);
-  assert.doesNotMatch(field(environmentsPage({}, { editingConnection: true }), "url"), /disabled/);
+  assert.equal(field(saved, "url"), "");
+  assert.equal(field(saved, "transactionVarName"), "");
+  assert.match(markup(saved), /<dd>https:\/\/dev\.example\.com<\/dd>/);
+  assert.match(markup(saved), /<tr data-saved-process><td><code>oraclecpqo<\/code>/);
+  assert.match(field(environmentsPage({}, { editingConnection: true }), "url"), /value="https:/);
   const draft = environmentsPage({}, { draft: [DEFAULT_COMMERCE_PROCESS] });
-  assert.doesNotMatch(field(draft, "transactionVarName"), /disabled/);
+  assert.match(field(draft, "transactionVarName"), /value="transaction"/);
   assert.match(field(draft, "processVarName"), /readonly/);
 });
 
@@ -195,21 +221,26 @@ test("the process list ticks oraclecpqo for a new environment and marks saved pr
   assert.deepEqual(ticked(fresh), ["oraclecpqo"]);
   assert.match(fresh, /value="other"/);
   assert.ok(!fresh.includes("<b>"), "process names must be escaped");
-  assert.doesNotMatch(fresh, /<div class="row" data-process-row>/);
-  const gone = environmentsPage({ savedProcesses: [{ ...DEFAULT_COMMERCE_PROCESS, processVarName: "old_c" }], setupRecords: loaded });
+  assert.doesNotMatch(markup(fresh), /data-process-row|data-saved-process/);
+  const old = [{ ...DEFAULT_COMMERCE_PROCESS, processVarName: "old_c" }];
+  assert.match(environmentsPage({ savedProcesses: old, setupRecords: loaded }), /not found on this site/);
+  const gone = environmentsPage({ savedProcesses: old, setupRecords: loaded }, { draft: old });
   assert.deepEqual(ticked(gone), ["old_c"]);
   assert.match(gone, /not found on this site/);
 });
 
-test("typing a process by hand is offered only when the list cannot be loaded", () => {
+test("typing a process by hand is offered only while editing, when the list cannot be loaded", () => {
   assert.doesNotMatch(markup(environmentsPage()), /data-action="addProcess"/);
-  const failed = environmentsPage({ listError: "HTTP 403 <x>" });
+  // Adding a process sends the rows on the page, so it must not be offered while the saved ones are only text.
+  assert.doesNotMatch(markup(environmentsPage({ listError: "x" })), /data-action="addProcess"|data-action="applyProcesses"/);
+  assert.match(markup(environmentsPage({ listError: "x" })), /Could not load the commerce processes/);
+  const failed = environmentsPage({ listError: "HTTP 403 <x>" }, { draft: [DEFAULT_COMMERCE_PROCESS] });
   assert.match(markup(failed), /data-action="addProcess"/);
   assert.match(markup(failed), /HTTP 403 &lt;x&gt;/);
 });
 
 test("the page offers to add a first customer, and a new environment starts with only the connection", () => {
-  assert.match(markup(environmentsPage({ customers: [] }, { selected: null })), /<details open><summary>Add customer/);
+  assert.match(markup(environmentsPage({ customers: [] }, { selected: null })), /class="primary" data-action="addCustomer"/);
   const html = environmentsPage({}, { addingTo: "Acme <Corp>" });
   assert.match(markup(html), /New environment/);
   assert.doesNotMatch(markup(html), /data-action="applyProcesses"|data-action="downloadEnvironment"/);

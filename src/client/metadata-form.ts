@@ -28,12 +28,13 @@ export async function buildMetadataView(target: ScriptTarget, webview: vscode.We
   const { service } = deps;
   const nonce = randomBytes(16).toString("hex");
   const cspSource = webview.cspSource;
-  if (service.isUnselected(target.codePath)) return { html: metadataErrorHtml({ errors: [PROCESS_NOT_SELECTED_MESSAGE], nonce, cspSource }) };
+  const place = service.placeOf(target.codePath);
+  if (service.isUnselected(target.codePath)) return { html: metadataErrorHtml({ errors: [PROCESS_NOT_SELECTED_MESSAGE], place, nonce, cspSource }) };
   const link = serverLinkOf(target, deps);
   const metaUri = vscode.Uri.file(metaPathOf(target.codePath));
-  if (!(await fileExists(metaUri))) return { html: metadataMissingHtml({ variableName: target.varName, link, nonce, cspSource }) };
+  if (!(await fileExists(metaUri))) return { html: metadataMissingHtml({ variableName: target.varName, link, place, nonce, cspSource }) };
   const { meta, errors } = parseMeta((await vscode.workspace.openTextDocument(metaUri)).getText());
-  if (meta === null) return { html: metadataErrorHtml({ errors, link, nonce, cspSource }) };
+  if (meta === null) return { html: metadataErrorHtml({ errors, link, place, nonce, cspSource }) };
   const [source, knownAttributes, systemNames, libraries] = await Promise.all([
     currentSource(target.codePath),
     loadKnownCommerceAttributes(target.codePath, target.process, output),
@@ -44,7 +45,8 @@ export async function buildMetadataView(target: ScriptTarget, webview: vscode.We
   const aiSummary = readAiSummaryForTarget(target);
   const fields = { name: meta.name, description: meta.description, returnType: meta.returnType, parameters: meta.parameters };
   return {
-    html: metadataFormHtml({ meta, kind: target.kind, model, aiSummary, link, nonce, cspSource }),
+    html: metadataFormHtml({ meta, kind: target.kind, codePath: target.codePath, model, aiSummary, link, place, nonce, cspSource }),
+    place,
     update: { type: "update", lists: metadataListsHtml({ kind: target.kind, model }), link: serverLinkHtml(link), fields },
   };
 }

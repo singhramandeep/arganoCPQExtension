@@ -5,6 +5,17 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.100 (2026-12-24)
+
+- **New look for all six pages**: Manage Customer Environments, Metadata, Script review, Data table, Inbuilt Functions and Welcome / What's New share one design. It follows your VS Code theme, including light and high contrast themes.
+- **Where you are**: a band at the top of every page names the script, table or environment. It is blue for a test environment and red for production, the live site.
+- **Manage Customer Environments**: the environment dropdown is in the band. Saved settings are shown as text, with fields only while you edit. The setup steps are a track with ticks and last run times, and the next step has the main button. Delete buttons are at the bottom.
+- **Metadata**: the **Save / Update** button is gone, because every change is saved as you make it. Text you are still typing is now saved too when you leave the panel. **Edit Raw JSON** is now **Open as JSON**, and "Saved." is no longer shown in red.
+- **Script review**: the issues, the compile check and **Apply rewrite** come first. "Positives" and "Negatives" are now **What is good** and **Issues**, also in **Copy as Markdown**.
+- **Data table**: missing indexes come first, and you open the queries of a script with a click or the keyboard instead of hovering. **Scan scripts** looks for uses again.
+- **Inbuilt Functions**: search all functions, or the functions of a folder.
+- **What's New**: the newest version is open and older ones open on a click.
+
 ## 0.1.99 (2026-12-24)
 
 - **Open on CPQ Server**: opens a library's own page on the CPQ server in your browser. Right-click a script in the Argano CPQ Explorer, the File Explorer or the editor, or use the link at the top of the Metadata panel, which also has a **Copy link** button. The link names the environment, and says so when it is production.

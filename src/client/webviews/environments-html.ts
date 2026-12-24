@@ -3,11 +3,12 @@
 
 import { DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
-import { lastUpdatedAt, setupStepTitle } from "../../shared/environment-setup.ts";
-import type { SetupRecordMap, SetupStepAction } from "../../shared/environment-setup.ts";
+import { lastUpdatedAt, SETUP_STEP_ACTIONS, setupStepNumber, setupStepPurpose, setupStepTitle } from "../../shared/environment-setup.ts";
+import type { SetupRecordMap, VisibleSetupStep } from "../../shared/environment-setup.ts";
 import { formatLastRunHint, formatRelativeAgo, stepRunKey } from "../../shared/step-run.ts";
-import type { StepRunMap } from "../../shared/step-run.ts";
-import { escapeHtml, page } from "./html.ts";
+import type { StepRun, StepRunMap } from "../../shared/step-run.ts";
+import { escapeHtml, facts, note, page, part, PLACE_KIND, table } from "./html.ts";
+import type { Band } from "./html.ts";
 
 export interface EnvironmentsView {
   /** The environment whose settings are shown; null when there is none. */
@@ -31,7 +32,7 @@ export interface EnvironmentsPageInput {
   /** Commerce processes saved for the selected environment; empty until they are saved once. */
   savedProcesses: readonly CommerceProcessConfig[];
   /** Steps to show for the selected environment, in order. */
-  visibleSteps: readonly SetupStepAction[];
+  visibleSteps: readonly VisibleSetupStep[];
   /** Why the process list could not be loaded; then a process can also be typed by hand. */
   listError?: string;
   /** A request is running, so the page takes no input. */
@@ -49,73 +50,86 @@ function options(values: readonly (readonly [string, string])[], selected: strin
   return values.map(([value, label]) => `<option value="${escapeHtml(value)}"${flag(value === selected, "selected")}>${escapeHtml(label)}</option>`).join("");
 }
 
-function environmentPicker(input: EnvironmentsPageInput): string {
-  const { selected, addingTo, editingConnection, draft } = input.view;
+/** Leaving would drop what is being edited, so that is settled first with Save or Cancel. */
+function lockOf({ addingTo, editingConnection, draft }: EnvironmentsView): string {
+  return addingTo !== null || editingConnection || draft !== null ? " disabled" : "";
+}
+
+function picker(input: EnvironmentsPageInput): string {
+  const { selected, addingTo } = input.view;
   const now = Date.now();
-  // Leaving would drop what is being edited, so that is settled first with Save or Cancel.
-  const locked = addingTo !== null || editingConnection || draft !== null;
-  const lock = locked ? ' disabled title="Save or cancel your changes first"' : "";
+  const lock = lockOf(input.view);
   const shown = addingTo === null ? selected : null;
-  const groups = input.customers.map((customer) => {
-    const entries = customer.environments.map((env) => {
+  const entries = input.customers.flatMap((customer) =>
+    customer.environments.map((env) => {
       const updated = lastUpdatedAt(customer.name, env.name, input.stepRuns, input.setupRecords);
       const when = updated === undefined ? "not updated yet" : `updated ${formatRelativeAgo(updated, now)}`;
       const isShown = shown?.customer === customer.name && shown.environment === env.name;
-      return `<option data-customer="${escapeHtml(customer.name)}" data-environment="${escapeHtml(env.name)}"${flag(isShown, "selected")}>${escapeHtml(`${customer.name} / ${env.name} · ${env.type} · ${when}`)}</option>`;
-    });
-    return `<optgroup label="${escapeHtml(customer.name)}">${entries.join("")}</optgroup>`;
-  });
-  const hasEnvironments = input.customers.some((c) => c.environments.length > 0);
-  const placeholder = shown === null ? `<option selected disabled>${hasEnvironments ? "Select an environment" : "No environments yet"}</option>` : "";
-  const noCustomers = input.customers.length === 0;
-  return `<label for="environment">Environment</label>
-<div class="row"><select id="environment" data-change="selectEnvironment"${lock}>${placeholder}${groups.join("")}</select>
-<button type="button" class="secondary" data-action="startAdd"${noCustomers ? " disabled" : lock}>+ Add environment</button></div>
-<details${flag(noCustomers, "open")}><summary>Add customer</summary>
-<div class="row"><input id="new-customer" placeholder="Customer name"${lock}><button type="button" data-action="addCustomer"${lock}>Add customer</button></div></details>`;
+      return `<option data-customer="${escapeHtml(customer.name)}" data-environment="${escapeHtml(env.name)}"${flag(isShown, "selected")}>${escapeHtml(`${customer.name} / ${env.name}, ${env.type}, ${when}`)}</option>`;
+    }),
+  );
+  const placeholder = shown === null ? `<option selected disabled>${entries.length > 0 ? "Select an environment" : "No environments yet"}</option>` : "";
+  return `<select id="environment" aria-label="Environment" data-change="selectEnvironment"${lock}>${placeholder}${entries.join("")}</select>
+<button type="button" data-action="startAdd"${input.customers.length === 0 ? " disabled" : lock}>Add environment</button>`;
 }
 
-function connectionFields(env: Environment | null, editing: boolean): string {
+function connectionForm(env: Environment | null): string {
   const e: Partial<Environment> = env ?? {};
   const platform = environmentPlatform(e);
   const isFusion = platform === "fusion";
-  const off = flag(!editing, "disabled");
-  const secretHint = env !== null && editing ? "leave empty to keep" : "";
   const field = (name: Exclude<keyof Environment, "commerceProcesses">, label: string, placeholder = "", extra = ""): string =>
-    `<div><label>${label}</label><input data-field="${name}" value="${escapeHtml(e[name] ?? "")}" placeholder="${escapeHtml(placeholder)}"${off}${extra}></div>`;
+    `<label class="field">${label}<input data-field="${name}" value="${escapeHtml(e[name] ?? "")}" placeholder="${escapeHtml(placeholder)}"${extra}></label>`;
   const secret = (name: string, label: string): string =>
-    `<div><label>${label}</label><input data-field="${name}" type="password" autocomplete="off" placeholder="${secretHint}"${off}></div>`;
-  return `<div class="row">
+    `<label class="field">${label}<input data-field="${name}" type="password" autocomplete="off" placeholder="${env === null ? "" : "Leave empty to keep it"}"></label>`;
+  return `<div class="fields">
 ${field("name", "Name", "DEV, TEST1, PROD", flag(env !== null, "readonly"))}
-<div><label>Type</label><select data-field="type"${off}>${options([["non-prod", "non-prod"], ["prod", "prod"]], e.type ?? "non-prod")}</select></div>
-<div><label>Platform</label><select data-field="platform" data-change="platform"${off}>${options([["standalone", "Standalone CPQ"], ["fusion", "Fusion CPQ"]], platform)}</select></div></div>
-${field("url", "URL", isFusion ? "https://pod.fa.ocs.oraclecloud.com" : "https://yourcompany.bigmachines.com")}
-<div class="row" data-platform-fields="standalone"${flag(isFusion, 'style="display:none"')}>${field("username", "User name")}
+<label class="field">Type<select data-field="type">${options([["non-prod", "non-prod"], ["prod", "prod"]], e.type ?? "non-prod")}</select></label>
+<label class="field">Platform<select data-field="platform" data-change="platform">${options([["standalone", "Standalone CPQ"], ["fusion", "Fusion CPQ"]], platform)}</select></label></div>
+<div class="fields">${field("url", "URL", isFusion ? "https://pod.fa.ocs.oraclecloud.com" : "https://yourcompany.bigmachines.com")}</div>
+<div class="fields" data-platform-fields="standalone"${flag(isFusion, "hidden")}>${field("username", "User name")}
 ${secret("password", "Password")}</div>
-<div data-platform-fields="fusion"${flag(!isFusion, 'style="display:none"')}>
-${field("oauthTokenUrl", "OAuth Token URL", "https://idcs-....identity.oraclecloud.com:443/oauth2/v1/token")}
-<div class="row">${field("oauthClientId", "OAuth Client ID")}
-${secret("oauthClientSecret", "OAuth Client Secret")}</div>
-${field("oauthScope", "OAuth Scope", "urn:opc:resource:fusion:pod-dev1:cpq/")}</div>`;
+<div data-platform-fields="fusion"${flag(!isFusion, "hidden")}>
+<div class="fields">${field("oauthTokenUrl", "OAuth token URL", "https://idcs-....identity.oraclecloud.com:443/oauth2/v1/token")}</div>
+<div class="fields">${field("oauthClientId", "OAuth client ID")}
+${secret("oauthClientSecret", "OAuth client secret")}</div>
+<div class="fields">${field("oauthScope", "OAuth scope", "urn:opc:resource:fusion:pod-dev1:cpq/")}</div></div>
+<div class="bar"><button type="button" class="primary" data-action="saveEnvironment">Save connection</button><button type="button" data-action="cancelEdit">Cancel</button></div>`;
 }
 
-function passwordNote(env: Environment, hasPassword: boolean): string {
-  const secret = environmentPlatform(env) === "fusion" ? "Client secret" : "Password";
-  return hasPassword
-    ? `<span class="hint">${secret} stored</span>`
-    : `<span class="error">No ${secret.toLowerCase()} stored. Enter it in the connection and save to continue.</span>`;
+function connectionSection(input: EnvironmentsPageInput, env: Environment, hasPassword: boolean): string {
+  if (input.view.editingConnection) return part("Connection", connectionForm(env));
+  const isFusion = environmentPlatform(env) === "fusion";
+  const secret = isFusion ? "Client secret" : "Password";
+  const locked = input.view.draft !== null;
+  const text = (value: string | undefined): string => escapeHtml(value ?? "");
+  const login: [string, string][] = isFusion
+    ? [["OAuth token URL", text(env.oauthTokenUrl)], ["OAuth client ID", text(env.oauthClientId)], ["OAuth scope", text(env.oauthScope)]]
+    : [["User name", text(env.username)]];
+  const stored = hasPassword ? "Stored on this computer" : `<span class="error">No ${secret.toLowerCase()} stored. Select Edit, enter it and save to continue.</span>`;
+  const body = facts([["URL", text(env.url)], ["Type", env.type], ["Platform", isFusion ? "Fusion CPQ" : "Standalone CPQ"], ...login, [secret, stored]]) + (locked ? `<p class="soft">To edit the connection, save or cancel the commerce processes first.</p>` : "");
+  return part(
+    "Connection",
+    body,
+    `<button type="button" data-action="createFolder">Create workspace folder</button><button type="button"${hasPassword ? "" : ' class="primary"'} data-action="editConnection"${flag(locked, "disabled")}>Edit</button>`,
+  );
 }
 
-function processRow(row: CommerceProcessConfig, editing: boolean, missing: boolean): string {
-  const off = flag(!editing, "disabled");
-  const field = (name: string, label: string, value: string, extra: string): string =>
-    `<div><label>${label}</label><input data-proc="${name}" value="${escapeHtml(value)}"${extra}></div>`;
-  return `<div class="row" data-process-row>
-${field("processVarName", missing ? 'Commerce process <span class="error">not found on this site</span>' : "Commerce process", row.processVarName, " readonly")}
-${field("label", "Tag / Name", row.label ?? "", off)}
-${field("transactionVarName", "Main document", row.transactionVarName, off)}
-${field("transactionLineVarName", "Sub-document", row.transactionLineVarName, off)}
-<div style="flex:0 0 auto"><label>Default${!editing && row.isDefault === true ? " ✓" : ""}</label><input type="radio" data-proc="isDefault" name="default-process"${flag(row.isDefault === true, "checked")}${off}></div></div>`;
+const missingTag = ' <span class="error">not found on this site</span>';
+
+function processFields(row: CommerceProcessConfig, missing: boolean): string {
+  const field = (name: string, label: string, value: string, extra = ""): string =>
+    `<label class="field"><span>${label}</span><input data-proc="${name}" value="${escapeHtml(value)}"${extra}></label>`;
+  return `<div class="fields group" data-process-row>
+${field("processVarName", `Commerce process${missing ? missingTag : ""}`, row.processVarName, " readonly")}
+${field("label", "Tag", row.label ?? "")}
+${field("transactionVarName", "Main document", row.transactionVarName)}
+${field("transactionLineVarName", "Sub-document", row.transactionLineVarName)}
+<label class="choice"><input type="radio" data-proc="isDefault" name="default-process"${flag(row.isDefault === true, "checked")}> Default</label></div>`;
+}
+
+function savedProcessRow(row: CommerceProcessConfig, missing: boolean): string {
+  const code = (value: string): string => `<code>${escapeHtml(value)}</code>`;
+  return `<tr data-saved-process><td>${code(row.processVarName)}${row.isDefault === true ? ' <span class="tag">Default</span>' : ""}${missing ? missingTag : ""}</td><td>${escapeHtml(row.label ?? "")}</td><td>${code(row.transactionVarName)}</td><td>${code(row.transactionLineVarName)}</td></tr>`;
 }
 
 function processChoices(input: EnvironmentsPageInput, key: string, rows: readonly CommerceProcessConfig[]): string {
@@ -127,81 +141,107 @@ function processChoices(input: EnvironmentsPageInput, key: string, rows: readonl
   const ticked = new Set(input.view.ticked ?? applied);
   return [...names]
     .map(([name, label]) => {
-      const tag = label === "" || label === name ? "" : ` <span class="hint">${escapeHtml(label)}</span>`;
+      const tag = label === "" || label === name ? "" : ` <span class="soft">${escapeHtml(label)}</span>`;
       return `<label class="choice"><input type="checkbox" data-process-choice value="${escapeHtml(name)}"${flag(ticked.has(name), "checked")}> ${escapeHtml(name)}${tag}</label>`;
     })
     .join("");
 }
 
+/** Saved processes are plain text; ticking, typing one by hand and the fields are there only while editing, so `readRows` always sees every row. */
 function processSection(input: EnvironmentsPageInput, key: string): string {
   const { draft, notice } = input.view;
-  const { listError } = input;
+  const { listError, savedProcesses } = input;
   const loaded = input.setupRecords[key]?.processes;
-  const rows = draft ?? input.savedProcesses;
+  const isEditing = draft !== null || savedProcesses.length === 0;
+  const isMissing = (row: CommerceProcessConfig): boolean => loaded !== undefined && !loaded.some((option) => option.variableName === row.processVarName);
   let status = "";
   if (listError !== undefined) {
-    status = `<p class="error">Could not load the commerce processes: ${escapeHtml(listError)}</p>
-<div class="row"><input id="manual-process" placeholder="Commerce process variable name"><button type="button" class="secondary" data-action="addProcess">+ Add commerce process</button></div>`;
+    const manual = isEditing
+      ? `<div class="add"><input id="manual-process" aria-label="Commerce process" placeholder="Commerce process variable name"><button type="button" data-action="addProcess">Add commerce process</button></div>`
+      : "<p>To type one by hand, select Edit.</p>";
+    status = note(`<p><strong>Could not load the commerce processes:</strong> ${escapeHtml(listError)}</p>${manual}`, "error");
   } else if (loaded === undefined) {
-    status = `<p class="hint">The other commerce processes of this site are not loaded yet. Click <strong>Refresh list</strong>.</p>`;
+    status = `<p class="soft">The other commerce processes of this site are not loaded yet. Select <strong>Refresh list</strong>.</p>`;
   }
-  let buttons = "";
-  if (draft !== null) buttons = `<button type="button" data-action="saveProcesses">Save</button><button type="button" class="secondary" data-action="cancelEdit">Cancel</button>`;
-  else if (rows.length > 0) buttons = `<button type="button" class="secondary" data-action="editProcesses">Edit</button>`;
-  const isMissing = (row: CommerceProcessConfig): boolean => loaded !== undefined && !loaded.some((option) => option.variableName === row.processVarName);
-  return `<h2>Commerce processes</h2>
-<div class="row"><details class="multi" id="process-choices"><summary></summary>${processChoices(input, key, rows)}</details>
-<button type="button" data-action="applyProcesses">Apply</button><button type="button" class="secondary" data-action="refreshProcesses">Refresh list</button></div>
-<p class="hint">Only the ticked processes are used. Their code and metadata never mix. After a download you are asked whether to delete the folders of the others.</p>
-${status}${notice === undefined ? "" : `<p class="error">${escapeHtml(notice)}</p>`}
-${rows.map((row) => processRow(row, draft !== null, isMissing(row))).join("")}
-${buttons}`;
+  const refresh = `<button type="button" data-action="refreshProcesses">Refresh list</button>`;
+  if (!isEditing) {
+    const rows = savedProcesses.map((row) => savedProcessRow(row, isMissing(row)));
+    return part("Commerce processes", `${status}${table(["Process", "Tag", "Main document", "Sub-document"], rows)}`, `${refresh}<button type="button" data-action="editProcesses">Edit</button>`);
+  }
+  const rows = draft ?? [];
+  const save = draft === null ? "" : `<div class="bar"><button type="button" class="primary" data-action="saveProcesses">Save processes</button><button type="button" data-action="cancelEdit">Cancel</button><span id="apply-first" class="soft" role="status" hidden>Select Apply first: the ticked processes have changed.</span></div>`;
+  const body = `<p class="soft">Only the ticked processes are used. Their code and metadata never mix. After a download you are asked whether to delete the folders of the others.</p>
+${status}<div class="choices" id="process-choices">${processChoices(input, key, rows)}</div>
+<p><button type="button"${draft === null ? ' class="primary"' : ""} data-action="applyProcesses">Apply</button></p>
+${notice === undefined ? "" : note(`<strong>Check the documents.</strong> ${escapeHtml(notice)}`, "warning")}
+${rows.map((row) => processFields(row, isMissing(row))).join("")}
+${save}`;
+  return part("Commerce processes", body, refresh);
+}
+
+function stepItem({ action, finished }: VisibleSetupStep, run: StepRun | undefined, now: number): string {
+  const number = setupStepNumber(action);
+  const title = escapeHtml(setupStepTitle(action));
+  const lastRun = run === undefined ? "" : formatLastRunHint(run, now);
+  // A step can have run while its files are missing here, for example in another workspace folder.
+  const about = finished ? lastRun || "Done earlier" : `${setupStepPurpose(action)} ${lastRun}`.trim();
+  const button = finished
+    ? `<button type="button" data-action="${action}" aria-label="Run step ${number} again">Run again</button>`
+    : `<button type="button" class="primary" data-action="${action}">Run step ${number}</button>`;
+  return `<li class="${finished ? "done" : "now"}"><span class="dot" aria-hidden="true">${finished ? "✓" : number}</span><div><strong>${title}</strong><span class="soft">${escapeHtml(about)}</span></div>${button}</li>`;
 }
 
 function stepSection(input: EnvironmentsPageInput, customer: string, environment: string): string {
   const now = Date.now();
-  const steps = input.visibleSteps.map((action) => {
-    const hint = formatLastRunHint(input.stepRuns[stepRunKey(customer, environment, action)], now);
-    return `<span class="step"><button type="button" data-action="${action}">${escapeHtml(setupStepTitle(action))}</button><span class="step-run">${escapeHtml(hint)}</span></span>`;
-  });
-  return `<h2>Setup steps</h2><p class="hint">The next step appears when the one before it has finished.</p><div>${steps.join("")}</div>`;
+  const steps = input.visibleSteps;
+  const done = steps.filter((step) => step.finished).length;
+  const items = steps.map((step) => stepItem(step, input.stepRuns[stepRunKey(customer, environment, step.action)], now));
+  const more = steps.length < SETUP_STEP_ACTIONS.length ? `<p class="soft">The next step appears when this one has finished.</p>` : "";
+  return part("Setup steps", `<ol class="steps">${items.join("")}</ol>${more}`, `<span class="soft">${done} of ${SETUP_STEP_ACTIONS.length} done</span>`);
 }
 
 function environmentSection(input: EnvironmentsPageInput, customer: string, env: Environment): string {
   const { editingConnection, draft } = input.view;
   const key = environmentKey(customer, env.name);
   const hasPassword = input.passwordsSet.has(key);
-  const badge = env.type === "prod" ? `<span class="badge prod">PROD</span>` : `<span class="badge">non-prod</span>`;
-  const connectionButtons = editingConnection
-    ? `<button type="button" data-action="saveEnvironment">Save</button><button type="button" class="secondary" data-action="cancelEdit">Cancel</button>`
-    : `<button type="button" class="secondary" data-action="editConnection"${draft === null ? "" : ' disabled title="Save or cancel the commerce processes first"'}>Edit connection</button>`;
   const ready = hasPassword && !editingConnection;
-  return `<div class="env ${env.type}" data-customer="${escapeHtml(customer)}" data-environment="${escapeHtml(env.name)}">
-<strong>${escapeHtml(`${customer} / ${env.name}`)}</strong> ${badge}
-<h2>Connection</h2>
-${connectionFields(env, editingConnection)}
-${passwordNote(env, hasPassword)}
-<div>${connectionButtons}</div>
+  return `<div id="settings" data-customer="${escapeHtml(customer)}" data-environment="${escapeHtml(env.name)}">
+${connectionSection(input, env, hasPassword)}
 ${ready ? processSection(input, key) : ""}
-${ready && draft === null && input.savedProcesses.length > 0 ? stepSection(input, customer, env.name) : ""}
-<div style="margin-top:16px">
-<button type="button" class="secondary" data-action="createFolder">Create workspace folder</button>
-<button type="button" class="danger" data-action="deleteEnvironment">Delete environment</button>
-<button type="button" class="danger" data-action="deleteCustomer">Delete customer</button></div></div>`;
+${ready && draft === null && input.savedProcesses.length > 0 ? stepSection(input, customer, env.name) : ""}</div>`;
 }
 
 function addSection(customers: readonly Customer[], customer: string): string {
-  return `<div class="env non-prod">
-<strong>New environment</strong>
-<label>Customer</label><select data-field="customer">${options(customers.map((c) => [c.name, c.name] as const), customer)}</select>
-${connectionFields(null, true)}
-<div><button type="button" data-action="saveEnvironment">Save</button><button type="button" class="secondary" data-action="cancelEdit">Cancel</button>
-<button type="button" class="danger" data-action="deleteCustomer">Delete customer</button></div></div>`;
+  const choice = `<div class="fields"><label class="field">Customer<select data-field="customer">${options(customers.map((c) => [c.name, c.name] as const), customer)}</select></label></div>`;
+  return `<div id="settings">${part("New environment", `${choice}${connectionForm(null)}`)}</div>`;
+}
+
+function customerSection(input: EnvironmentsPageInput): string {
+  const isFirst = input.customers.length === 0;
+  const lock = lockOf(input.view);
+  return part(
+    "Add customer",
+    `${isFirst ? "<p>Add your first customer, then its CPQ environments.</p>" : ""}<div class="add"><input id="new-customer" aria-label="Customer name" placeholder="Customer name"${lock}><button type="button"${isFirst ? ' class="primary"' : ""} data-action="addCustomer"${lock}>Add customer</button></div>${lock === "" ? "" : `<p class="soft">Save or cancel your changes first.</p>`}`,
+  );
+}
+
+function authorSection(name: string): string {
+  const field = `<div class="add"><input id="author-name" aria-label="Author name" placeholder="Your name" value="${escapeHtml(name)}"><button type="button" data-action="saveAuthor">Save author</button></div>`;
+  const saved = `<p>${escapeHtml(name)}</p><details><summary>Change</summary>${field}</details>`;
+  return part(
+    "Author name",
+    `<p class="soft">Copied into the header comment of generated BML scripts and printed on Data Tables reports (saved in user setting <code>argano.bml.authorName</code>).</p>${name === "" ? field : saved}`,
+  );
+}
+
+function removeSection(hasEnvironment: boolean): string {
+  const environment = hasEnvironment ? `<button type="button" class="danger" data-action="deleteEnvironment">Delete environment</button>` : "";
+  return part("Remove", `<p class="soft">Deletes the saved settings and password. Downloaded files stay.</p>`, `${environment}<button type="button" class="danger" data-action="deleteCustomer">Delete customer</button>`);
 }
 
 const SCRIPT = `
 const vscode = acquireVsCodeApi();
-const block = document.querySelector('.env');
+const block = document.getElementById('settings');
 const value = (field) => { const el = block && block.querySelector('[data-field="' + field + '"]'); return el ? el.value : ''; };
 const textOf = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
 const selectedProcesses = () => Array.from(document.querySelectorAll('[data-process-choice]')).filter((c) => c.checked).map((c) => c.value);
@@ -229,16 +269,14 @@ function readConnection() {
   };
 }
 function showSelection() {
-  const summary = document.querySelector('#process-choices > summary');
-  if (!summary) return;
+  if (!document.getElementById('process-choices')) return;
   const names = selectedProcesses();
-  summary.textContent = names.length === 0 ? 'Select at least one commerce process' : names.join(', ');
   document.querySelector('[data-action="applyProcesses"]').disabled = names.length === 0;
   const save = document.querySelector('[data-action="saveProcesses"]');
   if (!save) return;
   const rows = readRows().map((row) => row.processVarName);
   save.disabled = rows.length !== names.length || rows.some((name) => !names.includes(name));
-  save.title = save.disabled ? 'Select Apply first: the ticked processes have changed' : '';
+  document.getElementById('apply-first').hidden = !save.disabled;
 }
 showSelection();
 window.addEventListener('message', (e) => {
@@ -254,7 +292,7 @@ document.addEventListener('change', (e) => {
     const option = target.selectedOptions[0];
     vscode.postMessage({ type: 'selectEnvironment', customer: option.dataset.customer, name: option.dataset.environment });
   } else if (target.dataset.change === 'platform') {
-    for (const part of block.querySelectorAll('[data-platform-fields]')) part.style.display = part.dataset.platformFields === target.value ? '' : 'none';
+    for (const part of block.querySelectorAll('[data-platform-fields]')) part.hidden = part.dataset.platformFields !== target.value;
   }
 });
 document.addEventListener('click', (e) => {
@@ -277,18 +315,26 @@ document.addEventListener('click', (e) => {
 });
 `;
 
+function bandOf(input: EnvironmentsPageInput, env: Environment | undefined): Band {
+  const { selected, addingTo } = input.view;
+  const controls = picker(input);
+  if (addingTo !== null) return { title: "New environment", note: "Save the connection, then pick its commerce processes.", controls };
+  if (selected === null || env === undefined) return { title: "Customer environments", note: "The CPQ sites you work with.", controls };
+  const place = { customer: selected.customer, environment: env.name, type: env.type };
+  const locked = lockOf(input.view) === "" ? "" : ". Save or cancel your changes to switch environment.";
+  return { title: `${selected.customer} / ${env.name}`, place, note: `${PLACE_KIND[env.type]}${locked}`, controls };
+}
+
 export function environmentsHtml(input: EnvironmentsPageInput): string {
   const { selected, addingTo } = input.view;
   const env = input.customers.find((c) => c.name === selected?.customer)?.environments.find((e) => e.name === selected?.environment);
   let settings = "";
   if (addingTo !== null) settings = addSection(input.customers, addingTo);
   else if (selected !== null && env !== undefined) settings = environmentSection(input, selected.customer, env);
-  const body = `<h1>Customer environments</h1>
-<p class="hint">URLs, user names and commerce processes are saved in your user settings (argano.bml.customers). Passwords are kept in the operating system's secure storage and are never written to settings or files.</p>
-${environmentPicker(input)}
-${settings}
-<div class="card"><h2>Author name</h2>
-<p class="hint">Copied into the header comment of generated BML scripts and printed on Data Tables reports (saved in user setting <code>argano.bml.authorName</code>).</p>
-<div class="row"><input id="author-name" placeholder="Your name" value="${escapeHtml(input.authorName ?? "")}"><button type="button" data-action="saveAuthor">Save author</button></div></div>`;
-  return page({ title: "Customer environments", body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource, inert: input.busy });
+  const body = `${settings}
+${customerSection(input)}
+${authorSection(input.authorName ?? "")}
+${settings === "" ? "" : removeSection(addingTo === null)}
+<p class="soft">URLs, user names and commerce processes are saved in your user settings (<code>argano.bml.customers</code>). Passwords are kept in the operating system's secure storage and are never written to settings or files.</p>`;
+  return page({ title: "Customer environments", band: bandOf(input, env), body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource, inert: input.busy });
 }

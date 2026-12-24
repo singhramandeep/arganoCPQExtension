@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { ENV_MARKER, detectEnvironment, environmentKey, parseCustomers, parseMarker } from "../shared/environments.ts";
-import type { Customer, DetectedEnvironment, Environment } from "../shared/environments.ts";
+import type { Customer, DetectedEnvironment, Environment, EnvironmentPlace } from "../shared/environments.ts";
 import { isInUnselectedProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { log } from "./files.ts";
@@ -72,6 +72,12 @@ export class EnvironmentService {
     if (fromMarker !== null) return fromMarker;
     const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
     return detectEnvironment(path, folders, customers);
+  }
+
+  /** The environment a path is in, for the band of a page. */
+  placeOf(path: string): EnvironmentPlace | null {
+    const found = this.detect(path);
+    return found === null ? null : { customer: found.customer.name, environment: found.environment.name, type: found.environment.type };
   }
 
   /** The selected commerce processes of the environment a path is in; null means every process is used. */

@@ -7,7 +7,7 @@ import * as vscode from "vscode";
 import { applyProcessSelection, validateProcessRows } from "../../shared/commerce-process-options.ts";
 import type { ProcessDocuments } from "../../shared/commerce-process-options.ts";
 import { parseSetupRecords, SETUP_RECORD_STATE_KEY, visibleSetupSteps, withoutStepRuns } from "../../shared/environment-setup.ts";
-import type { EnvironmentSetupProgress, SetupRecord, SetupRecordMap, SetupStepAction } from "../../shared/environment-setup.ts";
+import type { EnvironmentSetupProgress, SetupRecord, SetupRecordMap, SetupStepAction, VisibleSetupStep } from "../../shared/environment-setup.ts";
 import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, environmentPlatform, markerFor, validateEnvironment } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
 import { parseStepRunMap, recordStepRun, STEP_RUN_STATE_KEY, stepRunKey } from "../../shared/step-run.ts";
@@ -206,7 +206,7 @@ class EnvironmentsPanel {
     const setupRecords = this.setupRecords();
     const passwordsSet = await this.service.passwordKeys();
     let savedProcesses: CommerceProcessConfig[] = [];
-    let visibleSteps: SetupStepAction[] = [];
+    let visibleSteps: VisibleSetupStep[] = [];
     if (current !== null) {
       const progress = await this.setupProgress(current.customer, current.env);
       savedProcesses = await this.savedProcesses(current.customer, current.env);

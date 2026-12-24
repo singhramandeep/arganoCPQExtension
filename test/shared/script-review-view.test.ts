@@ -39,7 +39,7 @@ test("a rewrite the server could not check can be applied, but only after the us
 
 test("the Markdown copy has the fixed sections, all as bullets, with severity and impact on each negative", () => {
   const md = reviewToMarkdown("calc_t", storedReview(), "UTC");
-  const order = ["# Script review: calc_t", "## Summary", "## Positives", "## Negatives", "## Rewritten script", "## Why it is better", "## Readability improvements", "## Code size", "## Compile check"];
+  const order = ["# Script review: calc_t", "## Summary", "## What is good", "## Issues", "## Rewritten script", "## Why it is better", "## Readability improvements", "## Code size", "## Compile check"];
   let at = -1;
   for (const heading of order) {
     const next = md.indexOf(heading);
@@ -58,7 +58,7 @@ test("the Markdown copy has the fixed sections, all as bullets, with severity an
 
 test("a clean review says no changes are recommended and has no rewrite sections", () => {
   const md = reviewToMarkdown("calc_t", cleanReview(), "UTC");
-  assert.match(md, /## Negatives\n- None/);
+  assert.match(md, /## Issues\n- None/);
   assert.match(md, /No changes recommended/);
   assert.doesNotMatch(md, /## Rewritten script|## Code size|## Compile check/);
 });

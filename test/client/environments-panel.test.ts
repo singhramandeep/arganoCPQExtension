@@ -125,7 +125,7 @@ test("from a new customer to the setup steps, and back to the first step after a
 
   await send({ type: "saveProcesses", ...about, processes: [ROW] });
   assert.deepEqual(processesSaved().map((p) => p.processVarName), ["oraclecpqo"]);
-  assert.match(markup(), /data-proc="transactionVarName" value="transaction" disabled/);
+  assert.match(markup(), /<tr data-saved-process>.*<code>transaction<\/code>/);
   assert.equal(steps(), 1);
 
   runCommand = async () => {
@@ -146,7 +146,7 @@ test("from a new customer to the setup steps, and back to the first step after a
   assert.equal(steps(), 2, "a new password alone keeps the steps");
   await send({ type: "saveProcesses", ...about, processes: [{ ...ROW, transactionVarName: "quote" }] });
   assert.equal(steps(), 1, "a change starts the steps again");
-  assert.match(markup(), /Never/);
+  assert.match(markup(), /<li class="now">/);
 
   await send({ type: "saveEnvironment", customer: "Acme", name: "DEV", environment: { ...CONNECTION, url: "https://dev2.example.com" }, password: "" });
   assert.deepEqual(processesSaved().map((p) => p.transactionVarName), ["quote"], "saving the connection keeps the processes");
@@ -203,7 +203,7 @@ test("a folder left on disk does not count as saved processes", async () => {
   downloaded();
   await savedEnvironment();
   assert.equal(steps(), 0);
-  assert.doesNotMatch(markup(), /data-process-row/);
+  assert.doesNotMatch(markup(), /data-process-row|data-saved-process/);
   await send({ type: "saveProcesses", ...about, processes: [ROW] });
   await send({ type: "deleteEnvironment", ...about });
   await send({ type: "startAdd" });
@@ -235,13 +235,16 @@ test("a step counts after a save that changed nothing, but not after a change", 
   assert.equal(steps(), 1);
 });
 
-test("ticks that are not applied survive a step that ends", async () => {
+test("ticks that are not applied survive loading the list again, but not Cancel", async () => {
   await savedEnvironment();
   await send({ type: "saveProcesses", ...about, processes: [ROW] });
-  const finish = startDownload();
+  await send({ type: "editProcesses", ...about });
   await send({ type: "tickProcesses", selected: ["oraclecpqo", "clone"] });
-  await finish();
+  await send({ type: "refreshProcesses", ...about, processes: [ROW] });
   assert.match(markup(), /value="clone" checked/);
+  await send({ type: "cancelEdit", ...about });
+  await send({ type: "editProcesses", ...about });
+  assert.doesNotMatch(markup(), /value="clone" checked/, "cancelling drops them");
 });
 
 test("while rows are edited, nothing that would drop them can be used", async () => {
@@ -262,7 +265,7 @@ test("an empty workspace folder is not a download", async () => {
   writeFileSync(join(root, "Acme", "DEV", ".bmlenv.json"), "{}");
   await send({ type: "selectEnvironment", ...about });
   assert.match(markup(), /Commerce processes<\/h2>/);
-  assert.doesNotMatch(markup(), /data-process-row/);
+  assert.doesNotMatch(markup(), /data-process-row|data-saved-process/);
   assert.equal(steps(), 0);
 });
 
@@ -270,7 +273,7 @@ test("an environment downloaded earlier keeps its process when the connection ch
   await openOldEnvironment();
   downloaded();
   await send({ type: "selectEnvironment", ...about });
-  assert.match(markup(), /data-process-row/);
+  assert.match(markup(), /data-saved-process/);
   await send({ type: "editConnection", ...about });
   await send({ type: "saveEnvironment", customer: "Acme", environment: { ...CONNECTION, username: "other" }, password: "secret" });
   assert.deepEqual(processesSaved().map((p) => p.processVarName), ["oraclecpqo"]);
@@ -297,9 +300,8 @@ test("a page drawn while a request runs is blocked until it ends", async () => {
   assert.match(markup(), /value="quote"/);
 });
 
-test("ticks and the load error stay after editing the connection is cancelled", async () => {
+test("ticks and the load error stay after editing the connection is cancelled, before processes are saved", async () => {
   await savedEnvironment();
-  await send({ type: "saveProcesses", ...about, processes: [ROW] });
   await send({ type: "tickProcesses", selected: ["oraclecpqo", "clone"] });
   await send({ type: "editConnection", ...about });
   await send({ type: "cancelEdit" });

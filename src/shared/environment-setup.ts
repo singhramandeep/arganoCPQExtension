@@ -6,14 +6,14 @@ import { environmentKey } from "./environments.ts";
 import { stepRunKey } from "./step-run.ts";
 import type { StepRunMap } from "./step-run.ts";
 
-/** The steps in the order they must run the first time. The position is the step number shown everywhere. */
+/** Action, name and purpose of each step, in the order they must run the first time. The position is the step number shown everywhere. */
 const SETUP_STEPS = [
-  ["downloadEnvironment", "Download code"],
-  ["fetchSystemAttributes", "Fetch system attributes"],
-  ["fetchAttributes", "Fetch attributes"],
-  ["fetchAttributeDetails", "Fetch attribute details"],
-  ["fetchDataTables", "Fetch data tables"],
-  ["analyzeCode", "Analyze code"],
+  ["downloadEnvironment", "Download code", "Gets the Util and Commerce libraries from CPQ and lists them in the library directory."],
+  ["fetchSystemAttributes", "Fetch system attributes", "Puts each attribute in the right metadata list. The next steps need it."],
+  ["fetchAttributes", "Fetch attributes", "Gives completion, hover help and checks for the commerce attributes your scripts use."],
+  ["fetchAttributeDetails", "Fetch attribute details", "Adds the menu values of Menu attributes."],
+  ["fetchDataTables", "Fetch data tables", "Gives completion and checks for the tables and columns in your queries."],
+  ["analyzeCode", "Analyze code", "Counts which attributes, libraries and data tables your scripts use."],
 ] as const;
 
 export type SetupStepAction = (typeof SETUP_STEPS)[number][0];
@@ -21,9 +21,13 @@ export const SETUP_STEP_ACTIONS: readonly SetupStepAction[] = SETUP_STEPS.map(([
 
 /** For example `Step 2: Fetch system attributes`. */
 export function setupStepTitle(action: SetupStepAction): string {
-  const index = SETUP_STEP_ACTIONS.indexOf(action);
-  return `Step ${index + 1}: ${SETUP_STEPS[index][1]}`;
+  return `Step ${setupStepNumber(action)}: ${SETUP_STEPS[SETUP_STEP_ACTIONS.indexOf(action)][1]}`;
 }
+
+export const setupStepNumber = (action: SetupStepAction): number => SETUP_STEP_ACTIONS.indexOf(action) + 1;
+
+/** One sentence on what the step is for. */
+export const setupStepPurpose = (action: SetupStepAction): string => SETUP_STEPS[SETUP_STEP_ACTIONS.indexOf(action)][2];
 
 /** What the environment's folder shows about earlier runs. */
 export interface EnvironmentSetupProgress {
@@ -66,6 +70,11 @@ export function parseSetupRecords(raw: unknown): SetupRecordMap {
   return records;
 }
 
+export interface VisibleSetupStep {
+  action: SetupStepAction;
+  finished: boolean;
+}
+
 /** Steps to show: every finished one up to the first that is not finished, which is the next to run. */
 export function visibleSetupSteps(
   customer: string,
@@ -73,7 +82,7 @@ export function visibleSetupSteps(
   progress: EnvironmentSetupProgress,
   runs: StepRunMap,
   record: SetupRecord | undefined,
-): SetupStepAction[] {
+): VisibleSetupStep[] {
   const files: Partial<Record<SetupStepAction, boolean>> = {
     downloadEnvironment: progress.hasDownload,
     fetchSystemAttributes: progress.hasSystemAttributes,
@@ -90,7 +99,7 @@ export function visibleSetupSteps(
   const details = SETUP_STEP_ACTIONS.indexOf("fetchAttributeDetails");
   if (!reset && finished.slice(details + 1).some(Boolean)) finished[details] = true;
   const next = finished.indexOf(false);
-  return SETUP_STEP_ACTIONS.slice(0, next === -1 ? undefined : next + 1);
+  return SETUP_STEP_ACTIONS.slice(0, next === -1 ? undefined : next + 1).map((action, i) => ({ action, finished: finished[i] }));
 }
 
 function runKeys(customer: string, environment: string): string[] {

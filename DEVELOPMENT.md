@@ -29,7 +29,7 @@ To try changes quickly, press `F5` in VS Code (the **Run BML extension (F5)** la
 
 - `src/shared` - parser, diagnostics, features, metadata logic and offline AI knowledge helpers (`ai-knowledge.ts`). No VS Code imports, fully unit-tested.
 - `src/server` - the language server (LSP).
-- `src/client` - the VS Code side: commands, status bar, webviews, and automatic AI setup (`ai-setup.ts`).
+- `src/client` - the VS Code side: commands, status bar, webviews, and automatic AI setup (`ai-setup.ts`). The look of the webviews is described in `docs/UI-GUIDE.md`.
 - `resources` - bundled catalog, examples, grammar, snippets, master topic guides (`topics/`), offline AI rules/index (`ai/`), and the user guide (`guide/`, with `images/`).
 - `scripts` - build, packaging checks, catalog extraction, e2e and screenshots.
 - `samples/` and `scan-report/` - customer data. Git-ignored, never committed, never packaged.

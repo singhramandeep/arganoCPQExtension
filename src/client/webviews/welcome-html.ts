@@ -1,8 +1,8 @@
 // Welcome (fresh install) and What's New (update) webview page.
 
-import { setupStepTitle, upgradeInstruction } from "../../shared/environment-setup.ts";
+import { SETUP_STEP_ACTIONS, setupStepPurpose, setupStepTitle, upgradeInstruction } from "../../shared/environment-setup.ts";
 import type { ReleaseSection } from "../../shared/onboarding-release.ts";
-import { escapeHtml, page } from "./html.ts";
+import { escapeHtml, lead, note, page, part, table } from "./html.ts";
 
 export interface WelcomePageInput {
   mode: "install" | "update";
@@ -31,37 +31,40 @@ function renderBulletBody(body: string): string {
   return `<ul>${items}</ul>`;
 }
 
-function installBody(repoUrl: string): string {
-  return `<h1>Welcome to Argano Oracle CPQ BML</h1>
-<p>Follow the guided setup in <strong>Manage Customer Environments</strong> to connect your CPQ site, download BML code, fetch commerce attributes and data tables, and generate AI metadata.</p>
-<p><button type="button" data-action="manageEnvironments">Open Manage Customer Environments</button> <button type="button" class="secondary" data-action="openRepo">Open GitHub Repository</button></p>
-<h2>Quick Setup Order</h2>
-<ol>
-<li><strong>Save the connection</strong> — Add your customer and the CPQ environment URL, username and password, then select <strong>Save</strong>.</li>
-<li><strong>Choose the commerce processes</strong> — Tick them in the list loaded from CPQ, select <strong>Apply</strong>, check the document names and select <strong>Save</strong>.</li>
-<li><strong>${setupStepTitle("downloadEnvironment")}</strong> — Pull Util and Commerce libraries into your workspace and build the Library Directory.</li>
-<li><strong>${setupStepTitle("fetchSystemAttributes")}</strong> — Download the system attributes, so each attribute goes in the right <code>-meta.json</code> list. The next steps need it.</li>
-<li><strong>${setupStepTitle("fetchAttributes")}</strong> — Download commerce attributes for hover, completion, and metadata checks.</li>
-<li><strong>${setupStepTitle("fetchAttributeDetails")}</strong> — Download menu item values for Menu attributes.</li>
-<li><strong>${setupStepTitle("fetchDataTables")}</strong> — Cache data table schemas for <code>bmql()</code> validation and hover.</li>
-<li><strong>${setupStepTitle("analyzeCode")}</strong> — Generate <code>common-variables.md</code>, update the usage counts in <code>system-attributes.md</code> and refresh <code>library-directory.md</code>.</li>
-</ol>
-<h2>Shortcuts</h2>
-<p><code>Ctrl+Alt+V</code> Validate &nbsp;|&nbsp; <code>Ctrl+Alt+S</code> Save to CPQ &nbsp;|&nbsp; <code>Ctrl+Alt+D</code> Deploy to CPQ &nbsp;|&nbsp; <code>Ctrl+Alt+R</code> Review script (use <code>Cmd</code> on macOS).</p>
-<p class="hint">Repository &amp; documentation: <code>${escapeHtml(repoUrl)}</code></p>`;
+const ACTIONS = `<button type="button" class="primary" data-action="manageEnvironments">Open Manage Customer Environments</button><button type="button" data-action="openRepo">Open on GitHub</button>`;
+
+const FIRST_STEPS: readonly (readonly [title: string, purpose: string])[] = [
+  ["Save the connection", "Add your customer, then the CPQ address, user name and password."],
+  ["Choose the commerce processes", "Tick them in the list loaded from CPQ, select Apply, check the document names and save."],
+];
+
+const SHORTCUTS: readonly (readonly [keys: string, does: string])[] = [
+  ["Ctrl+Alt+V", "Validate"],
+  ["Ctrl+Alt+S", "Save to CPQ"],
+  ["Ctrl+Alt+D", "Deploy to CPQ"],
+  ["Ctrl+Alt+R", "Review script"],
+];
+
+function installBody(): string {
+  const steps = [...FIRST_STEPS, ...SETUP_STEP_ACTIONS.map((action) => [setupStepTitle(action), setupStepPurpose(action)] as const)];
+  const items = steps.map(([title, purpose]) => `<li><span class="dot" aria-hidden="true"></span><div><strong>${escapeHtml(title)}</strong><span class="soft">${escapeHtml(purpose)}</span></div></li>`);
+  const keys = SHORTCUTS.map(([combination, does]) => `<tr><td><code>${combination}</code></td><td>${does}</td></tr>`);
+  return `${lead("<p>Connect your CPQ site and download its code. The page guides you through the steps below.</p>", ACTIONS)}
+${part("Set up an environment", `<ol class="steps">${items.join("")}</ol>`)}
+${part("Shortcuts", `${table(["Keys", "What it does"], keys)}<p class="soft">On macOS, use Cmd instead of Ctrl.</p>`)}`;
 }
 
-function updateBody(currentVersion: string, sections: readonly ReleaseSection[], repoUrl: string): string {
-  const rendered = sections.length > 0
-    ? sections
-        .map((s) => `<h2>v${escapeHtml(s.version)}${s.date ? ` <span class="hint">(${escapeHtml(s.date)})</span>` : ""}</h2>${renderBulletBody(s.body)}`)
-        .join("")
-    : `<p>Updated to version <strong>${escapeHtml(currentVersion)}</strong>. See the full release notes on GitHub.</p>`;
-  return `<h1>What's New in Argano Oracle CPQ BML v${escapeHtml(currentVersion)}</h1>
-<p><strong>${escapeHtml(upgradeInstruction())}</strong></p>
-<p><button type="button" data-action="manageEnvironments">Open Manage Customer Environments</button> <button type="button" class="secondary" data-action="openRepo">View on GitHub</button></p>
-${rendered}
-<p class="hint">Repository: <code>${escapeHtml(repoUrl)}</code></p>`;
+/** The newest release is open; the older ones open on a click. */
+function releaseHtml(release: ReleaseSection, index: number): string {
+  const date = release.date === "" ? "" : ` <span class="soft">${escapeHtml(release.date)}</span>`;
+  return `<details class="part"${index === 0 ? " open" : ""}><summary><strong>${escapeHtml(release.version)}</strong>${date}</summary>${renderBulletBody(release.body)}</details>`;
+}
+
+function updateBody(sections: readonly ReleaseSection[]): string {
+  const releases = sections.length > 0 ? sections.map(releaseHtml).join("") : "<p>See the release notes on GitHub.</p>";
+  return `${lead("<p>What changed since the version you had.</p>", ACTIONS)}
+${note(`<strong>Do this first.</strong> ${escapeHtml(upgradeInstruction())}`, "warning")}
+${releases}`;
 }
 
 const SCRIPT = `
@@ -73,11 +76,9 @@ document.addEventListener('click', (e) => {
 `;
 
 export function welcomePageHtml(input: WelcomePageInput): string {
-  const title = input.mode === "install"
-    ? "Welcome to Argano Oracle CPQ BML"
-    : `What's New in Argano Oracle CPQ BML v${input.currentVersion}`;
-  const body = input.mode === "install"
-    ? installBody(input.repoUrl)
-    : updateBody(input.currentVersion, input.sections, input.repoUrl);
-  return page({ title, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
+  const isInstall = input.mode === "install";
+  const title = isInstall ? "Welcome to Argano Oracle CPQ BML" : `What's New in Argano Oracle CPQ BML v${input.currentVersion}`;
+  const body = `${isInstall ? installBody() : updateBody(input.sections)}
+<p class="soft">Documentation and source: <code>${escapeHtml(input.repoUrl)}</code></p>`;
+  return page({ band: { title }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
 }

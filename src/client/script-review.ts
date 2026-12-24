@@ -61,6 +61,7 @@ export class ScriptReviewer implements vscode.Disposable {
       reviewAgain: (uri) => void this.review(uri),
       retryRewrite: (uri, entry) => void this.retryRewrite(uri, entry),
       cancelRewrite: (uri) => this.cancelRewrite(uri.fsPath),
+      placeOf: (uri) => deps.service.placeOf(uri.fsPath),
     });
   }
 

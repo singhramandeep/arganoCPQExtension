@@ -50,6 +50,8 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - JSON array loops (0.1.98): `src/shared/json-array-loops.ts` finds `for item in <JsonArray>` and rewrites it. It reports only a type that `expressionTypes` (`src/shared/return-type.ts`) is certain of. The user confirmed that CPQ rejects the direct loop.
 
+- Look of the pages (0.1.100): before adding or changing a webview page, read `docs/UI-GUIDE.md`. CSS and colours live only in `src/client/webviews/theme.ts`, and every page is built with `page()` and the pieces in `html.ts`. `test/client/webview-theme.test.ts` checks it; never loosen that test to make a page pass. The blue band and the red one for production are the only fixed colours (user decision, 2026-12-24).
+
 - Link to the CPQ server (0.1.99): `src/shared/server-link.ts` alone builds the address, from the settings and the script's folder, and never calls CPQ (user decision, 2026-12-24). Whether CPQ has a script comes from `serverPresence` in `src/shared/script-status.ts`.
 
 - Script status (0.1.96): `src/shared/script-status.ts` alone decides the status, mark, colour and words of a script; `src/client/validation-tracker.ts` stores and shows it. It never calls CPQ. Record a result only for the exact text that was sent (`recordResult`). The `**/{*.bml,*-meta.json}` watcher in `extension.ts` only repaints; it must never validate (B1).

@@ -42,6 +42,16 @@ test("a folder page links to every function in it and back to the top page", () 
   assert.ok(html.includes('data-page="{}"'));
 });
 
+test("the top page can search every function, and a folder its own", () => {
+  assert.equal(render({}).html.match(/<tr data-search=/g)?.length, raw.functions.length);
+  assert.match(render({}).html, /<div id="results" hidden>/);
+  const { html } = render({ folder: "Date" });
+  assert.match(html, /<tr data-search="adddays /);
+  assert.doesNotMatch(html, /<tr data-search="strtofloat /);
+  const script = /<script nonce="n">([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+  assert.doesNotThrow(() => new Function(script));
+});
+
 test("a function page shows syntax, examples, warnings and links back", () => {
   const { title, html } = render({ fn: "globaldictset" });
   assert.equal(title, "globaldictset");
