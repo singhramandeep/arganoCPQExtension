@@ -1,6 +1,6 @@
 // Loops written directly over a JsonArray (`for item in items`), which BML does not allow: finding them and rewriting them. Pure.
 
-import { walk } from "./analysis.ts";
+import { freeName, walk } from "./analysis.ts";
 import type { AstNode } from "./analysis.ts";
 import type { Expression, ForStatement, Program } from "./ast.ts";
 import type { MetaParameter } from "./meta.ts";
@@ -30,16 +30,6 @@ export function itemTypeOf(loop: ForStatement): string | null {
     else if (name.startsWith("json")) types.add("json");
   });
   return types.size === 1 ? [...types][0] : null;
-}
-
-function freeName(program: Program, wanted: string): string {
-  const taken = new Set<string>();
-  walk(program, (node) => {
-    if (node.kind === "Identifier") taken.add(node.name);
-  });
-  let name = wanted;
-  for (let n = 2; taken.has(name); n++) name = `${wanted}${n}`;
-  return name;
 }
 
 /**
