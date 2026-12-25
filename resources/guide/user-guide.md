@@ -247,14 +247,15 @@ Type part of a name from `attributes.json` in a commerce script and the completi
 
 The hover also shows, when known:
 
-- **Required**, only when the attribute is required. Attributes fetched before version 0.1.104 do not have this yet: run **Fetch Commerce Attributes** again, and then **Fetch Commerce Attribute Details**.
+- **Required**, only when the attribute is required. Attributes fetched before version 0.1.105 do not have this yet: run **Fetch Commerce Attributes** again, and then **Fetch Commerce Attribute Details**.
 - **Last Modified**.
 - **Menu options**, the value first and then the label. It lists 10 at most; **and N more** opens the saved `attributes.json` at that attribute. When the options were never fetched, a link runs **Fetch Commerce Attribute Details** for the script's environment.
 - The matching line attribute (`_l`) of a header attribute (`_t`), or the other way round, when both are in the same process.
+- **Marked as wrong in the Attributes panel**, for the attribute itself or for the matching one.
 
 ![Hover on netPrice_t with an Add to mainDocAttributes link](images/attribute-hover.png)
 
-Hovering a name that is not found says so instead of calling it a local variable:
+Hovering a name that is not found, also as `line.<name>`, says so instead of calling it a local variable:
 
 - In a commerce library: check the spelling, or fetch the attributes again with the link, which uses the script's own environment. When the attributes were never fetched, it says that instead.
 - In a Util library: the name is not a parameter, and a Util library cannot read quote attributes.

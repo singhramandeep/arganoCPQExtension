@@ -7,13 +7,17 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 ## 0.1.105 (2026-12-26)
 
-- **Attribute hover shows more** (#15): Required, Last Modified, the menu options (10 at most, with a link to the rest) and the matching `_t` or `_l` attribute, in code and in return strings. Completion shows Required and Last Modified. Run **Fetch Commerce Attributes** again to get Required, and after that **Fetch Commerce Attribute Details**, because fetching the attributes replaces the file and its menu options.
-- **Names that are not found** (#15): the hover now says so instead of calling the name a local variable. In a commerce library it says to check the spelling or fetch the attributes again, with a link that uses the script's own environment. In a Util library it says that the name is not a parameter and that quote attributes cannot be read. When the attributes were never fetched, it says that instead.
+- **Attribute hover shows more** (#15): Required, Last Modified, the menu options (10 at most, with a link to the rest) and the matching `_t` or `_l` attribute, in code and in return strings. It also says when an attribute, or the matching one, is marked as `WRONG` in the Attributes panel. Completion shows Required and Last Modified. Run **Fetch Commerce Attributes** again to get Required, and after that **Fetch Commerce Attribute Details**, because fetching the attributes replaces the file and its menu options.
+- **Names that are not found** (#15): the hover now says so instead of calling the name a local variable. In a commerce library it says to check the spelling or fetch the attributes again, with a link that uses the script's own environment. In a Util library it says that the name is not a parameter and that quote attributes cannot be read. When the attributes were never fetched, it says that instead. This also works for `line.<name>`.
 - **Local variables and parameters** (#15): the hover on a local variable shows its type when it is certain, its first value, a link to the line and the number of assignments. Loop variables and parameters are explained too.
 - **BML: Show Skipped Checks** (#22): one page with the ignored warnings and unverified variables of an environment. A click opens the script at that line, and `//bml-ignore` comments that are no longer needed are marked.
 - **Leave Out of Checks** (#23): right-click a `.bml` file or folder to see only its syntax errors, and **Include in Checks** to bring the warnings back. The extension keeps the list under `leftOut` in `.bmlrules.json`, with your other settings, and you can also edit it by hand. The Pre-Publish Check skips left-out files and says how many, and the AI diagnostics tool says that a file is left out.
 - **Quick fix for a duplicate declaration** (#24): the light bulb removes the first one when that cannot change what the script does. The warning now also suggests a name for the second object.
 - A name repeated on one line now shows once in the `//VERIFY_VARIABLE` message, and a data table page says so when a script was moved or deleted.
+- The link in a data table hover that fetches old tables again uses the script's own environment and no longer asks which one.
+- **Parameters named like an attribute**: when a script assigns a value to such a parameter, saving or **Generate / Update Metadata** no longer adds it to the attribute lists, and it gets no attribute warning. An entry that is already in the lists stays: remove it in the Metadata panel.
+- The hover on `_document_number` or `_parent_doc_number` outside a line shows the error instead of saying that CPQ provides the name.
+- The Attributes panel also finds the environment when its own folder is the one that is open in VS Code.
 
 ## 0.1.104 (2026-12-26)
 
