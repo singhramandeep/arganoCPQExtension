@@ -33,7 +33,8 @@ function loadTable(envPath: string, tableName: string, output: vscode.OutputChan
   }
   const status = dataTablesMetadataStatus(text);
   if (status.status !== "ok") return null;
-  return status.file.tables.find((t) => t.name === tableName) ?? null;
+  const table = status.file.tables.find((t) => t.name === tableName);
+  return table === undefined ? null : { ...table, columnsAt: table.columnsAt ?? status.file.fetchedAt };
 }
 
 async function openScriptAtLine(envPath: string, relativePath: string, line: number, output: vscode.OutputChannel): Promise<void> {

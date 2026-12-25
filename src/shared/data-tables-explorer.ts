@@ -4,7 +4,7 @@ import { parseDataTablesJson } from "./data-tables.ts";
 import type { DataTablesFile, ParsedDataTable } from "./data-tables.ts";
 import { computeMissingIndexes, lookupDataTableUsage } from "./data-table-usage.ts";
 import type { DataTableScriptUsage, DataTableUsageFile, MissingIndexFinding } from "./data-table-usage.ts";
-import { isLargeTable } from "./index-rules.ts";
+import { isLargeTable, LARGE_TABLE_RECORDS } from "./index-rules.ts";
 import { INDEX_STATES, missingIndexAdvice, needsAttentionFirst, tableIndexes } from "./index-states.ts";
 import type { IndexState, TableIndex } from "./index-states.ts";
 
@@ -24,6 +24,8 @@ export const TABLE_LOOKS: Readonly<Record<DataTableTreeSeverity, { icon: "warnin
 };
 
 export const LARGE_TABLE_ICON = "database";
+/** For the legend. */
+export const LARGE_TABLE_MEANING = `Large table: more than ${LARGE_TABLE_RECORDS.toLocaleString("en-US")} records. Always filter on an index. The colours are the same as above.`;
 
 /** One Index or missing index below a table. */
 export interface DataTableIndexNode {
@@ -76,6 +78,8 @@ export interface DataTableDetailViewModel {
   columnCount: number;
   rowCount?: number;
   rowCountAt?: string;
+  /** When the columns and indexes were read from CPQ. */
+  columnsAt?: string;
   deployedDate: string | null;
   dateModified: string | null;
   dateCreated: string | null;
@@ -102,6 +106,11 @@ export function recordCountText(table: Pick<ParsedDataTable, "rowCount" | "rowCo
   if (table.rowCount === undefined) return "not known";
   const date = table.rowCountAt === undefined ? "" : ` (counted on ${table.rowCountAt.slice(0, 10)})`;
   return `${table.rowCount.toLocaleString("en-US")}${date}`;
+}
+
+/** `2026-12-21 08:15 UTC` */
+export function analyzedText(iso: string): string {
+  return `${iso.slice(0, 16).replace("T", " ")} UTC`;
 }
 
 function indexNode(index: TableIndex, table: ParsedDataTable): DataTableIndexNode {
@@ -142,6 +151,7 @@ function tableNode(table: ParsedDataTable, usageFile: DataTableUsageFile | null)
   } else if (scripts > 0) {
     tips.push(`Used in ${plural(scripts, "script")}`);
   }
+  if (usageFile !== null) tips.push(`Last analyzed: ${analyzedText(usageFile.analyzedAt)}`);
   return {
     name: table.name,
     severity: undeployed ? "error" : missing.length > 0 ? "warning" : unused ? "muted" : "none",
@@ -209,6 +219,7 @@ export function dataTableDetailViewModel(
     deployLabel: deployLabel(table),
     columnCount: table.columns.length,
     ...(table.rowCount === undefined ? {} : { rowCount: table.rowCount, rowCountAt: table.rowCountAt }),
+    ...(table.columnsAt === undefined ? {} : { columnsAt: table.columnsAt }),
     deployedDate: table.deployedDate ?? null,
     dateModified: table.dateModified ?? null,
     dateCreated: table.dateCreated ?? null,

@@ -554,7 +554,7 @@ Use this checklist to explore or verify every feature in the extension after ins
   - Open the **Argano CPQ** icon on the activity bar and expand **Explorer** to browse `Customers → Environments`. **BML** holds **Util Libraries**, **Commerce** (one folder per commerce process, with its libraries) and **Inbuilt Functions** (16 folders by function type; click the top folder, a folder or a function to read its documentation). **Data Tables** (in their CPQ folders), **Commerce Attributes** (System, then one folder per commerce process) and **Metadata Files** sit beside it. Click any script to open it, or a data table for schema stats. With no customers configured, the view shows **Manage Customer Environments**.
   - Click the information button in the title bar. **Expect:** the legend. Click it again. **Expect:** the same tab.
   - Right-click a script and choose **Copy Variable Name**. **Expect:** the bare name on the clipboard.
-  - Open a data table and select **Reanalyze table**. **Expect:** a new date at **Last analyzed**, and the same colours in the Explorer.
+  - Open a data table and select **Reanalyze table**. **Expect:** new dates at **Columns and indexes read** and **Scripts last analyzed**, and the same colours in the Explorer.
 - **Get Started Walkthrough**:
   - Run **`Welcome: Open Walkthrough...`** → **Get Started with Oracle CPQ BML** for the interactive 3-step setup guide.
 

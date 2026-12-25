@@ -119,7 +119,7 @@ describe("dataTablesExplorerChildren", () => {
     });
 
     it("are not certain when a query builds its WHERE clause while it runs, unless another query uses them", () => {
-      for (const sql of ["SELECT code FROM T WHERE $where", "SELECT code FROM T WHERE <dynamic>", "SELECT code FROM T WHERE code = 'x' <dynamic>", "SELECT code FROM T <dynamic>", "DELETE FROM T WHERE $where"]) {
+      for (const sql of ["SELECT code FROM T WHERE $where", "SELECT code FROM T WHERE $where AND region = $v", "SELECT code FROM T WHERE <dynamic>", "SELECT code FROM T WHERE code = 'x' <dynamic>", "SELECT code FROM T <dynamic>", "DELETE FROM T WHERE $where"]) {
         const [index] = row(table("T"), usageOf({ T: [query([], sql)] })).indexes;
         assert.equal(index.state, "uncertain", sql);
         assert.match(index.tooltip, /builds its WHERE clause while it runs/);
@@ -136,7 +136,6 @@ describe("dataTablesExplorerChildren", () => {
         "SELECT code FROM T WHERE code IN $list ORDER BY <dynamic>",
         "SELECT code FROM T WHERE code IN (<dynamic>, $b)",
         "SELECT code FROM T WHERE code NOT LIKE $pattern",
-        "SELECT code FROM T WHERE $useCode AND code = $v",
         "UPDATE T SET $set WHERE code = $v",
         "INSERT INTO T (code) VALUES ($v)",
       ]) assert.equal(row(table("T"), usageOf({ T: [query([], sql)] })).indexes[0].state, "unused", sql);

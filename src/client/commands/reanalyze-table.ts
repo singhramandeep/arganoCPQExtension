@@ -3,12 +3,13 @@
 
 import { join } from "node:path";
 import type * as vscode from "vscode";
-import { parseDataTablesJson, withColumns, withRowCount } from "../../shared/data-tables.ts";
+import { parseDataTablesJson, withColumns } from "../../shared/data-tables.ts";
 import type { DataTablesFile, ParsedDataTable } from "../../shared/data-tables.ts";
 import type { SelectedProcesses } from "../../shared/selected-processes.ts";
-import { fetchDataTableFields, fetchDataTableRowCount } from "../cpq-api.ts";
+import { fetchDataTableFields } from "../cpq-api.ts";
 import { scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { log, readTextFile, writeTextFile } from "../files.ts";
+import { readRecordCount } from "../record-counts.ts";
 import type { SelectedEnvironment } from "./download.ts";
 import type { OpenDataTableArgs } from "./open-data-table.ts";
 
@@ -42,10 +43,7 @@ function cpqParts(tableName: string): CpqPart[] {
     {
       name: "Number of records",
       dateOf: (_file, table) => table.rowCountAt,
-      read: async (environment, password) => {
-        const count = await fetchDataTableRowCount(environment, password, tableName);
-        return (file) => withRowCount(file, tableName, count, new Date().toISOString());
-      },
+      read: (environment, password) => readRecordCount(environment, password, tableName),
     },
   ];
 }

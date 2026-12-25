@@ -225,6 +225,8 @@ export function activate(context: vscode.ExtensionContext): void {
         ? { customer: node.customerName, environmentName: node.environmentName }
         : undefined;
       await generateDataTablesReportCommand(environments, output, preselected);
+      // The report can save new record counts and a new scan.
+      treeProvider.refresh();
     }),
     vscode.commands.registerCommand("argano.bml.moveToLibrary", (uri?: vscode.Uri) => moveToCpqLibraryCommand(environments, output, uri)),
     vscode.commands.registerCommand("argano.bml.analyzeCode", async (preselected?: unknown) => {

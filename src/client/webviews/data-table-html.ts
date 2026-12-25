@@ -1,6 +1,6 @@
 // Data table page: main actions and missing indexes first, then facts, columns and the scripts with their queries.
 
-import { recordCountText } from "../../shared/data-tables-explorer.ts";
+import { analyzedText, recordCountText } from "../../shared/data-tables-explorer.ts";
 import type { DataTableDetailViewModel } from "../../shared/data-tables-explorer.ts";
 import type { DataTableScriptUsage } from "../../shared/data-table-usage.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
@@ -97,7 +97,8 @@ ${oldPartsNote(input.old)}
 ${missingIndexNote(model)}
 ${facts([
     ["Records", escapeHtml(recordCountText(model))],
-    ["Last analyzed", model.analyzedAt === null ? "Never" : `${escapeHtml(model.analyzedAt.slice(0, 16).replace("T", " "))} UTC`],
+    ["Columns and indexes read", model.columnsAt === undefined ? "" : escapeHtml(analyzedText(model.columnsAt))],
+    ["Scripts last analyzed", model.analyzedAt === null ? "Never" : escapeHtml(analyzedText(model.analyzedAt))],
     ["State", `${escapeHtml(model.state)}${deployed === "" ? "" : `, ${deployed}`}`],
     ["Deployed", text(model.deployedDate)],
     ["Last modified", text(model.dateModified)],

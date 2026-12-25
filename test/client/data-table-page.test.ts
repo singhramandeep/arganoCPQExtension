@@ -27,8 +27,9 @@ test("opening the page does not ask CPQ for anything", () => {
 
 test("the page shows the saved number of records and when the table was last analyzed", () => {
   assert.match(page(), /<dt>Records<\/dt><dd>9,000 \(counted on 2026-12-20\)<\/dd>/);
-  assert.match(page(), /<dt>Last analyzed<\/dt><dd>2026-12-21 08:15 UTC<\/dd>/);
-  assert.match(page([], null), /<dt>Last analyzed<\/dt><dd>Never<\/dd>/);
+  assert.match(page(), /<dt>Scripts last analyzed<\/dt><dd>2026-12-21 08:15 UTC<\/dd>/);
+  assert.match(page([], USAGE, { ...TABLE, columnsAt: "2026-11-30T09:00:00Z" }), /<dt>Columns and indexes read<\/dt><dd>2026-11-30 09:00 UTC<\/dd>/);
+  assert.match(page([], null), /<dt>Scripts last analyzed<\/dt><dd>Never<\/dd>/);
   assert.match(page([], USAGE, { ...TABLE, rowCount: undefined }), /<dt>Records<\/dt><dd>not known<\/dd>/);
 });
 

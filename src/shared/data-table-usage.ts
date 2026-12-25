@@ -1,5 +1,6 @@
 // Pure BMQL data-table usage analysis: static + dynamic queries, all verbs, JOINs, and missing indexes.
 
+import { hasRuntimeWhere } from "./bmql-where.ts";
 import { walk } from "./analysis.ts";
 import type { Expression, Program, Statement } from "./ast.ts";
 import type { ParsedDataTable } from "./data-tables.ts";
@@ -176,7 +177,7 @@ const variesIf = (varies: boolean): { varies?: true } => (varies ? { varies: tru
 interface TraceState {
   strings: Map<string, ResolvedValue>;
   builders: Map<string, ResolvedValue>;
-  dicts: Map<string, Map<string, string>>;
+  dicts: Map<string, Map<string, ResolvedValue>>;
 }
 
 function evalExpr(expr: Expression, state: TraceState): ResolvedValue | null {
@@ -202,13 +203,17 @@ function applyFieldMap(sql: string, fieldMapExpr: Expression | undefined, state:
   const map = state.dicts.get(fieldMapExpr.name);
   if (map === undefined || map.size === 0) return { text: sql, dynamic: false };
   let replaced = false;
-  const next = sql.replace(/\$([A-Za-z0-9_]+)/g, (match, key: string) => {
-    const val = map.get(key);
-    if (val === undefined) return match;
-    replaced = true;
-    return val;
-  });
-  return { text: next, dynamic: replaced };
+  const fill = (skip: (value: ResolvedValue) => boolean): string =>
+    sql.replace(/\$([A-Za-z0-9_]+)/g, (match, key: string) => {
+      const value = map.get(key);
+      if (value === undefined || skip(value)) return match;
+      replaced = true;
+      return value.text;
+    });
+  const text = fill(() => false);
+  // A changing value after `col =` leaves the columns as they are; a changing condition does not.
+  const varies = [...map.values()].some((v) => v.varies === true) && hasRuntimeWhere(fill((v) => v.varies === true));
+  return { text, dynamic: replaced, ...variesIf(varies) };
 }
 
 function lineOfOffset(source: string, offset: number): number {
@@ -246,11 +251,10 @@ function updateStateFromStatement(stmt: Statement, state: TraceState): void {
       state.builders.set(args[0].name, { text, dynamic: true, ...variesIf(varies) });
     } else if (fn === "put" && args[0]?.kind === "Identifier" && args[1]?.kind === "String" && args[2] !== undefined) {
       const val = evalExpr(args[2], state);
-      if (val !== null) {
-        const map = state.dicts.get(args[0].name) ?? new Map<string, string>();
-        map.set(args[1].value, val.text);
-        state.dicts.set(args[0].name, map);
-      }
+      const map = state.dicts.get(args[0].name) ?? new Map<string, ResolvedValue>();
+      if (val !== null) map.set(args[1].value, val);
+      else map.delete(args[1].value);
+      state.dicts.set(args[0].name, map);
     }
   }
 }
@@ -264,16 +268,25 @@ function collectBmqlInExpr(expr: Expression | Statement, source: string, state: 
     if (resolved === null) return;
     const withMap = applyFieldMap(resolved.text, node.args[2], state);
     const isStaticLiteral = first.kind === "String" && !resolved.dynamic && !withMap.dynamic;
-    out.push({ line: lineOfOffset(source, node.start), sql: withMap.text, dynamic: !isStaticLiteral, ...variesIf(resolved.varies === true) });
+    out.push({ line: lineOfOffset(source, node.start), sql: withMap.text, dynamic: !isStaticLiteral, ...variesIf(resolved.varies === true || withMap.varies === true) });
   });
 }
 
 /** Traces a body that may not run. A text it changes can have either value afterwards. */
 function collectBmqlInBranch(statements: readonly Statement[], source: string, state: TraceState, out: ExtractedBmqlQuery[]): void {
-  const before = new Map(state.strings);
+  const strings = new Map(state.strings);
+  const builders = new Map(state.builders);
+  const dicts = new Map([...state.dicts].map(([name, map]) => [name, new Map(map)]));
   collectBmqlInStatements(statements, source, state, out);
-  for (const [name, value] of state.strings) {
-    if (before.get(name)?.text !== value.text) state.strings.set(name, { ...value, varies: true });
+  markChanged(strings, state.strings);
+  markChanged(builders, state.builders);
+  for (const [name, map] of state.dicts) markChanged(dicts.get(name) ?? new Map(), map);
+}
+
+function markChanged(before: ReadonlyMap<string, ResolvedValue>, after: Map<string, ResolvedValue>): void {
+  for (const [name, value] of after) {
+    const earlier = before.get(name);
+    if (earlier?.text !== value.text || earlier.varies === true) after.set(name, { ...value, varies: true });
   }
 }
 

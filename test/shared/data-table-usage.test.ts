@@ -182,4 +182,17 @@ test("a query text that an if or a loop changes is marked, because another run c
   assert.deepEqual(varies(`clause = "LeftEnd = 1";\nif (x) {\n\tclause = "BrdStr = 1";\n}\n${query}`), [true]);
   assert.deepEqual(varies(`clause = "LeftEnd = 1";\nfor i in range(3) {\n\tclause = clause + " OR IntConfig = 1";\n}\n${query}`), [true]);
   assert.deepEqual(varies(`clause = "LeftEnd = 1";\nif (x) {\n\tclause = "BrdStr = 1";\n\t${query}\n}`), [false], "inside the branch the text is known");
+  assert.deepEqual(varies(`clause = "LeftEnd = 1";\nif (x) {\n\tclause = "BrdStr = 1";\n} elif (y) {\n\tclause = "BrdStr = 1";\n}\n${query}`), [true], "neither branch may run");
+
+  const built = `if (x) {\n\tsb = stringbuilder("SELECT LeftEnd FROM BoardConfig WHERE LeftEnd = 1");\n} else {\n\tsb = stringbuilder("SELECT LeftEnd FROM BoardConfig WHERE BrdStr = 1");\n}\nrows = bmql(sbtostring(sb));`;
+  assert.deepEqual(varies(built), [true], "a string builder");
+
+  const mapped = (where: string, first: string, second: string) => `m = dict("string");\nif (x) {\n\tput(m, "w", ${first});\n} else {\n\tput(m, "w", ${second});\n}\nrows = bmql("SELECT LeftEnd FROM BoardConfig WHERE ${where}", ctx, m);`;
+  assert.deepEqual(varies(mapped("$w", '"LeftEnd = 1"', '"BrdStr = 1"')), [true], "a condition from a field map");
+  assert.deepEqual(varies(mapped("LeftEnd = $w", '"1"', '"2"')), [false], "only a value changes, so the columns are known");
+});
+
+test("a field map value that is replaced by an unknown one is not used any more", () => {
+  const code = `m = dict("string");\nput(m, "w", "BrdStr = 1");\nput(m, "w", util.condition());\nrows = bmql("SELECT LeftEnd FROM BoardConfig WHERE $w", ctx, m);`;
+  assert.equal(extractBmqlQueries(parse(code).program, code)[0].sql, "SELECT LeftEnd FROM BoardConfig WHERE $w");
 });

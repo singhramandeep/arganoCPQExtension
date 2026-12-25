@@ -1,4 +1,4 @@
-// Which Indexes of a Data table are used, unused, not certain or missing. The Explorer, table page and report show the same answer.
+// Which Indexes of a Data table are used, unused, not certain or missing. The Explorer, the report and the legend use it.
 
 import { hasRuntimeWhere } from "./bmql-where.ts";
 import type { ParsedDataTable } from "./data-tables.ts";

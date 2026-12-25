@@ -40,6 +40,7 @@ test("the letters N, M, V and S and the other marks are explained", () => {
 test("the four index colours, the marks of a table and the large table icon are explained", () => {
   for (const { word, meaning } of Object.values(INDEX_STATES)) assert.ok(row("swatch", word, meaning), word);
   assert.ok(row("Has undeployed changes", "swatch"));
+  assert.match(body, /how many problems/);
   assert.match(row("Large table") ?? "", /more than 5,000 records/);
 });
 

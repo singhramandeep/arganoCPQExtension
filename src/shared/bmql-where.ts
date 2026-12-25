@@ -34,8 +34,7 @@ export function hasRuntimeWhere(sql: string): boolean {
     if (isValue(tokens, i)) continue;
     const inSet = changesRows && (whereAt === -1 || i < whereAt);
     if (inSet && isKw(tokens[i - 1], "set")) continue;
-    // `$useFilter AND col = $v` switches one condition on or off; its columns are in the text.
-    if (token.kind === "bind" && i > whereAt && whereAt !== -1 && isKw(tokens[i + 1], "and")) continue;
+    // Also for `$x AND col = $v`: `$x` can be a switch or a whole condition, and the text does not show which.
     return true;
   }
   return false;

@@ -9,6 +9,13 @@ export const CONCURRENT_REQUESTS = 5;
 
 type CpqEnv = Parameters<typeof fetchDataTableRowCount>[0];
 
+/** Reads one count and returns the change to make to the saved file. */
+export async function readRecordCount(env: CpqEnv, password: string, tableName: string, signal?: AbortSignal): Promise<(file: DataTablesFile) => DataTablesFile> {
+  const count = await fetchDataTableRowCount(env, password, tableName, signal);
+  const at = new Date().toISOString();
+  return (file) => withRowCount(file, tableName, count, at);
+}
+
 export interface CountHooks {
   signal?: AbortSignal;
   onProgress?: (done: number, tableName: string) => void;
@@ -26,8 +33,8 @@ export async function updateRecordCounts(env: CpqEnv, password: string, file: Da
     while (next < tableNames.length && !cancelled()) {
       const name = tableNames[next++];
       try {
-        const count = await fetchDataTableRowCount(env, password, name, hooks.signal);
-        updated = withRowCount(updated, name, count, new Date().toISOString());
+        const change = await readRecordCount(env, password, name, hooks.signal);
+        updated = change(updated);
       } catch (error) {
         if (cancelled()) return;
         failed++;
