@@ -131,6 +131,21 @@ _Avoid_: big table, heavy table
 **CPQ server**:
 The customer's CPQ site, reached through its REST API. Only commands that the user runs, and features the user opts into, call it.
 
+**REST version**:
+The version of the CPQ REST API, such as v19, that the extension uses for one **Environment**. It is not the CPQ release, such as 26B.
+_Avoid_: CPQ version
+
+**CPQ task**:
+A job that runs on the **CPQ server**, such as a data table export, a migration or a **Process deployment**. It has a number, a status and sometimes files.
+_Avoid_: task alone, where it could mean a VS Code task
+
+**Commerce operation**:
+An action on a whole **Commerce process** on the **CPQ server**: a **Process deployment** or a repopulation of its column data. Each one is started alone.
+
+**Process deployment**:
+The deployment of a whole **Commerce process**, with every change saved in it on the **CPQ server**, also those of other people. Deploying one **Script** is not a **Process deployment**.
+_Avoid_: deploy commerce
+
 **Live feature**:
 A feature that calls the **CPQ server** automatically, such as a lookup while typing. Live features are off unless the **Environment** opts in.
 

@@ -176,6 +176,8 @@ All of these go in `src/server/server.ts` plus `src/shared/features/`.
 - **Where:** `capabilities.untrustedWorkspaces` in `package.json` (`supported: "limited"`), plus a `vscode.workspace.isTrusted` check in the server commands.
 - **Effort:** S.
 
+- **Correction, 2026-12-26:** VS Code already turns the whole extension off in an untrusted folder, because `package.json` declares nothing. This item would only turn the language features on there. Parked as #29 in `TODO.md`.
+
 #### E2. URI handler (deep links)
 - **What it is:** a `vscode://argano.argano-oracle-cpq-bml/...` link that opens VS Code and runs an action.
 - **For BML:** links in tickets or docs such as `…/open?customer=Acme&env=DEV&path=…/setModelPrice.bml`. They open the right script, or start a download if it isn't there yet.
