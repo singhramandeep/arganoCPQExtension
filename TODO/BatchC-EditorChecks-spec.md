@@ -165,5 +165,6 @@ By hand at the end: the look of a hover with all facts, the page in a light, dar
 
 - Batch A (0.1.103) changed the hover, the Explorer and the menus, and is on `main`. The missing-index text in the table hover comes from the shared index rule: leave it as it is.
 - An older version of the extension ignores a rules file that has only `leftOut`, and reports it as invalid in its log. This does no harm.
+- Tickets: `.scratch/batch-c-editor-checks/issues/`, 01 to 07.
 - Release as one version, with batch mode from `AGENTS.md`. Update the hover, ignoring and Pre-Publish parts of the user guide, `README.md` where needed, and add the shared "left out" rule to `AGENTS.md`.
 - The repository is public: use made-up names in tests, tickets and commit messages.
