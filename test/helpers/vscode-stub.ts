@@ -25,6 +25,7 @@ const uri = (fsPath: string) => ({ fsPath, scheme: "file" });
 /** What the user saw and did. `reset()` empties it. */
 export const seen = { messages: [] as string[], logs: [] as string[], clipboard: "", commands: [] as unknown[][], cancel: undefined as (() => void) | undefined };
 
+const registered = new Map<string, (...args: unknown[]) => unknown>();
 let settings: Record<string, unknown> = {};
 
 export function reset(): void {
@@ -67,6 +68,7 @@ function filesBelow(dir: string): string[] {
   workspace: {
     workspaceFolders: [{ uri: uri(root) }],
     textDocuments: [],
+    onDidSaveTextDocument: () => ({ dispose: () => undefined }),
     getConfiguration: () => ({ get: (key: string, fallback?: unknown) => settings[key] ?? fallback, inspect: () => ({ globalValue: "never" }) }),
     getWorkspaceFolder: () => ({ uri: uri(root) }),
     findFiles: async () => filesBelow(root).filter((p) => /[\\/]metadata[\\/]/.test(p)).map(uri),
@@ -86,7 +88,16 @@ function filesBelow(dir: string): string[] {
       delete: async (u: { fsPath: string }) => rmSync(u.fsPath, { recursive: true }),
     },
   },
-  commands: { executeCommand: async (...args: unknown[]) => void seen.commands.push(args) },
+  commands: {
+    registerCommand: (id: string, run: (...args: unknown[]) => unknown) => {
+      registered.set(id, run);
+      return { dispose: () => registered.delete(id) };
+    },
+    executeCommand: async (id: string, ...args: unknown[]) => {
+      seen.commands.push([id, ...args]);
+      return registered.get(id)?.(...args);
+    },
+  },
   languages: { getDiagnostics: () => [] },
   env: { clipboard: { writeText: async (text: string) => void (seen.clipboard = text) } },
   Uri: { file: uri, joinPath: (u: { fsPath: string }, ...parts: string[]) => uri(join(u.fsPath, ...parts)) },

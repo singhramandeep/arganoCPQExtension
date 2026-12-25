@@ -12,6 +12,7 @@ import { COMMANDS } from "../shared/quick-fixes.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { fileExists, log, metaPathOf, replaceTextFile } from "./files.ts";
 import { readAiSummaryForTarget } from "./library-directory.ts";
+import { trackMetadataSync } from "./metadata-sync.ts";
 import { loadKnownCommerceAttributes, loadLibraries, loadSystemNames } from "./meta-context.ts";
 import { metadataErrorHtml, metadataFormHtml, metadataListsHtml, metadataMissingHtml, serverLinkHtml } from "./webviews/metadata-html.ts";
 import { serverLinkOf } from "./server-link.ts";
@@ -51,8 +52,12 @@ export async function buildMetadataView(target: ScriptTarget, webview: vscode.We
   };
 }
 
-/** Applies `change` to the saved metadata; a refusal is shown on the page instead of saving. */
-async function editMeta(target: ScriptTarget, webview: vscode.Webview, change: (meta: ScriptMeta) => Promise<EditResult>): Promise<void> {
+/** Applies `change` to the saved metadata; a refusal is shown on the page instead of saving. Changes run one after another, also with Generate / Update Metadata. */
+function editMeta(target: ScriptTarget, webview: vscode.Webview, change: (meta: ScriptMeta) => Promise<EditResult>): Promise<void> {
+  return trackMetadataSync(target.codePath, () => changeMeta(target, webview, change));
+}
+
+async function changeMeta(target: ScriptTarget, webview: vscode.Webview, change: (meta: ScriptMeta) => Promise<EditResult>): Promise<void> {
   const metaPath = metaPathOf(target.codePath);
   const { meta, errors } = parseMeta((await vscode.workspace.openTextDocument(vscode.Uri.file(metaPath))).getText());
   const result: EditResult = meta === null ? { error: errors[0] ?? "The metadata file is not valid." } : await change(meta);

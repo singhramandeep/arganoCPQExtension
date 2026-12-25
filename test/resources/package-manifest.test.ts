@@ -118,6 +118,7 @@ test("every command hidden from the palette still has another entry point", () =
     "argano.bml.openTopic": "BML Topics sidebar view",
     "argano.bml.openFunctionDoc": "Explorer tree Inbuilt Functions and hover link",
     "argano.bml.generateMetadata": "missing-metadata quick fix",
+    "argano.bml.regenerateMetadata": "shortcuts made before Generate / Update Metadata replaced it",
   };
   const hidden = menus.commandPalette.filter((m: { when?: string }) => m.when === "false").map((m: { command: string }) => m.command);
   for (const command of hidden) {
@@ -135,6 +136,7 @@ function rowsWith(command: string): string[] {
 test("the copy, reveal and environment entries show only on the right rows of the Explorer", () => {
   assert.deepEqual(rowsWith("copyVariableName"), ["bmlScript", "bmlAttribute"]);
   assert.deepEqual(rowsWith("copyName"), ["bmlDataTable", "bmlDataTableIndex"]);
+  assert.deepEqual(rowsWith("generateOrUpdateMetadata"), ["bmlScript"]);
   assert.deepEqual(rowsWith("revealScript"), ["bmlScript"]);
   assert.deepEqual(rowsWith("manageEnvironments"), ["bmlEnvironment"]);
 });
@@ -169,18 +171,18 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     "argano.bml.convertSelectionToStringBuilder",
     "argano.bml.createDeveloperDocument",
     "argano.bml.deployToServer",
+    "argano.bml.generateOrUpdateMetadata",
     "argano.bml.markVariableVerified",
     "argano.bml.moveToLibrary",
     "argano.bml.openOnServer",
     "argano.bml.prePublishCheck",
     "argano.bml.regenerateCode",
-    "argano.bml.regenerateMetadata",
     "argano.bml.reviewScript",
     "argano.bml.saveToServer",
     "argano.bml.selectOccurrences",
     "argano.bml.validateOnServer",
   ]);
-  for (const command of ["argano.bml.commentAllPrints", "argano.bml.commentUnusedVariables", "argano.bml.convertAllStringConcats", "argano.bml.regenerateCode"]) {
+  for (const command of ["argano.bml.commentAllPrints", "argano.bml.commentUnusedVariables", "argano.bml.convertAllStringConcats", "argano.bml.regenerateCode", "argano.bml.generateOrUpdateMetadata"]) {
     const entry = menus["argano.bml.contextMenu"].find((m: { command: string }) => m.command === command);
     assert.ok(entry?.when?.includes("resourceExtname == .bml"), `${command} must appear in explorer right-click for .bml files`);
   }

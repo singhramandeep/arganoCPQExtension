@@ -357,6 +357,11 @@
         "icon": "$(preview)"
       },
       {
+        "command": "argano.bml.generateOrUpdateMetadata",
+        "title": "Generate / Update Metadata",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.generateMetadata",
         "title": "Generate Metadata File",
         "category": "BML"
@@ -727,6 +732,11 @@
           "command": "argano.bml.revealScript",
           "when": "view == argano.bml.explorer && viewItem == bmlScript",
           "group": "5_copy@2"
+        },
+        {
+          "command": "argano.bml.generateOrUpdateMetadata",
+          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "group": "navigation"
         }
       ],
       "explorer/context": [
@@ -780,7 +790,7 @@
           "group": "2_files@1"
         },
         {
-          "command": "argano.bml.regenerateMetadata",
+          "command": "argano.bml.generateOrUpdateMetadata",
           "when": "resourceExtname == .bml || editorLangId == bml",
           "group": "2_files@2"
         },
@@ -858,6 +868,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "argano.bml.generateOrUpdateMetadata",
+          "when": "editorLangId == bml"
+        },
         {
           "command": "argano.bml.openOnServer",
           "when": "editorLangId == bml"
