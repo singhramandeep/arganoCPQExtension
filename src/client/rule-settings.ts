@@ -13,7 +13,8 @@ export interface ScriptRules {
   isLeftOut: boolean;
 }
 
-function foldersFromRoot(filePath: string, workspaceRoot: string): string[] {
+/** The folders above a file or folder, from the workspace folder down. */
+export function foldersFromRoot(filePath: string, workspaceRoot: string): string[] {
   const folders: string[] = [];
   let dir = dirname(filePath);
   while (!relative(workspaceRoot, dir).startsWith("..")) {

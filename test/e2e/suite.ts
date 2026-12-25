@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { webviewPages } from "./webview-text.ts";
 
-const COMMANDS = ["newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews"].map((c) => `argano.bml.${c}`);
+const COMMANDS = ["newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews", "leaveOutOfChecks", "includeInChecks"].map((c) => `argano.bml.${c}`);
 
 async function until<T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs = 20000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -331,6 +331,24 @@ export async function run(): Promise<void> {
       rmSync(rules, { force: true });
     }
     await until("the warnings to come back", () => (reportsWarnings() ? true : undefined));
+  });
+
+  await check("Leave Out of Checks hides the warnings of an open file, and Include in Checks brings them back", async () => {
+    const rules = join(root, "acme/dev/.bmlrules.json");
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(caller));
+    const reportsWarnings = (): boolean => vscode.languages.getDiagnostics(caller).some((d) => d.code === "unresolved-library");
+    await until("the warnings of the open file", () => (reportsWarnings() ? true : undefined));
+    try {
+      // From the File Explorer, then from the Command Palette for the active script.
+      await vscode.commands.executeCommand("argano.bml.leaveOutOfChecks", caller);
+      assert.deepEqual(JSON.parse(readFileSync(rules, "utf8")), { leftOut: ["developerTools/bmlLibrary/caller/caller.bml"] });
+      await until("the warnings to go", () => (reportsWarnings() ? undefined : true));
+      await vscode.commands.executeCommand("argano.bml.includeInChecks");
+      assert.deepEqual(JSON.parse(readFileSync(rules, "utf8")), { rules: {} });
+      await until("the warnings to come back", () => (reportsWarnings() ? true : undefined));
+    } finally {
+      rmSync(rules, { force: true });
+    }
   });
 
   await check("opening a second BML with preview disabled keeps the first file's markers", async () => {

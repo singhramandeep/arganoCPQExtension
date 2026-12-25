@@ -36,6 +36,8 @@ import { registerFunctionDocs } from "./commands/open-function-doc.ts";
 import { openSavedAttributeCommand } from "./commands/open-saved-attribute.ts";
 import { openScriptLineCommand } from "./commands/open-script-line.ts";
 import { openUserGuide } from "./commands/guide.ts";
+import { includeInChecksCommand, leaveOutOfChecksCommand } from "./commands/left-out.ts";
+import type { LeftOutSource } from "./commands/left-out.ts";
 import { registerLegend } from "./commands/legend.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
 import { newLibrary } from "./commands/new-library.ts";
@@ -245,6 +247,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.openOnServer", (source?: vscode.Uri | { path?: string }) => openOnServerCommand(linkDeps, source)),
     vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
     vscode.commands.registerCommand("argano.bml.prePublishCheck", () => prePublishCheckCommand(environments, output, validationTracker)),
+    vscode.commands.registerCommand("argano.bml.leaveOutOfChecks", (source?: LeftOutSource) => leaveOutOfChecksCommand(environments, output, source)),
+    vscode.commands.registerCommand("argano.bml.includeInChecks", (source?: LeftOutSource) => includeInChecksCommand(output, source)),
     vscode.commands.registerCommand("argano.bml.commentAllPrints", (uri?: vscode.Uri) => commentAllPrintsCommand(environments, output, uri)),
     vscode.commands.registerCommand("argano.bml.commentUnusedVariables", (uri?: vscode.Uri) => commentUnusedVariablesCommand(output, uri)),
     vscode.commands.registerCommand("argano.bml.insertExample", () => insertExample(resources, output)),

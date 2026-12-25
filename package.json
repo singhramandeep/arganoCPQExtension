@@ -500,6 +500,16 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.leaveOutOfChecks",
+        "title": "Leave Out of Checks",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.includeInChecks",
+        "title": "Include in Checks",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.commentAllPrints",
         "title": "Comment All print Statements",
         "category": "BML"
@@ -734,6 +744,16 @@
           "group": "5_copy@2"
         },
         {
+          "command": "argano.bml.leaveOutOfChecks",
+          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "group": "6_checks@1"
+        },
+        {
+          "command": "argano.bml.includeInChecks",
+          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "group": "6_checks@2"
+        },
+        {
           "command": "argano.bml.generateOrUpdateMetadata",
           "when": "view == argano.bml.explorer && viewItem == bmlScript",
           "group": "navigation"
@@ -742,7 +762,7 @@
       "explorer/context": [
         {
           "submenu": "argano.bml.contextMenu",
-          "when": "resourceExtname == .bml",
+          "when": "resourceExtname == .bml || explorerResourceIsFolder",
           "group": "navigation"
         }
       ],
@@ -798,6 +818,16 @@
           "command": "argano.bml.createDeveloperDocument",
           "when": "resourceExtname == .bml || editorLangId == bml",
           "group": "2_files@3"
+        },
+        {
+          "command": "argano.bml.leaveOutOfChecks",
+          "when": "resourceExtname == .bml || editorLangId == bml || explorerResourceIsFolder",
+          "group": "2_files@4"
+        },
+        {
+          "command": "argano.bml.includeInChecks",
+          "when": "resourceExtname == .bml || editorLangId == bml || explorerResourceIsFolder",
+          "group": "2_files@5"
         },
         {
           "command": "argano.bml.convertSelectionToStringBuilder",
@@ -868,6 +898,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "argano.bml.leaveOutOfChecks",
+          "when": "editorLangId == bml"
+        },
+        {
+          "command": "argano.bml.includeInChecks",
+          "when": "editorLangId == bml"
+        },
         {
           "command": "argano.bml.generateOrUpdateMetadata",
           "when": "editorLangId == bml"
