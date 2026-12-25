@@ -270,7 +270,7 @@ function systemAttributesNode(system: readonly SystemAttribute[] | null, files: 
   if (system === null) {
     return { kind: "attributeSystem", label: "System", description: `${attributes.length}, incomplete`, attributes, incomplete: true, customerName, environmentName, envPath };
   }
-  return { kind: "attributeSystem", label: "System", description: String(attributes.length), attributes };
+  return { kind: "attributeSystem", label: "System", description: String(attributes.length), attributes, customerName, environmentName, envPath };
 }
 
 export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode> {

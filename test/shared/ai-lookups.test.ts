@@ -8,6 +8,7 @@ import {
   searchAttributes,
   searchDataTables,
   searchLibraries,
+  wrongAttributeNamed,
   wordsOf,
 } from "../../src/shared/ai-lookups.ts";
 import { importAttributeNotes, markAttribute, moveAttribute, processAttributeLists } from "../../src/shared/attribute-notes.ts";
@@ -82,6 +83,8 @@ test("equal matches keep the order of the Attributes panel, and a Wrong attribut
   const [, line] = processAttributeLists(attributes, null);
   assert.deepEqual(found(moveAttribute(notes, line, "gadgetPattern_l", "top")), ["gadgetPattern_l", "gadgetString_l"]);
   const marked = markAttribute(notes, "line", "gadgetString_l", true);
+  assert.equal(wrongAttributeNamed(attributes, marked, "GadgetString_l", null), "gadgetString_l");
+  assert.equal(wrongAttributeNamed(attributes, marked, "gadgetPattern_l", null), undefined);
   assert.deepEqual(found(marked), ["gadgetPattern_l"]);
   assert.deepEqual(searchAttributes(attributes, marked, "gadgetString_l", "line").map((m) => m.variableName), ["gadgetPattern_l"]);
 });

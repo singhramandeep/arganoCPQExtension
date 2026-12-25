@@ -31,6 +31,8 @@ export interface OpenPage {
   send: (message: unknown) => Promise<void>;
   isOpen: boolean;
   shown: number;
+  /** Another tab in front (`false`), this tab in front again, or only a change of focus (the same value again). */
+  view: (visible: boolean) => Promise<void>;
 }
 
 export const setting = (key: string): unknown => settings[key];
@@ -85,6 +87,7 @@ function filesBelow(dir: string): string[] {
     createWebviewPanel: (viewType: string, title: string) => {
       let listener: (message: unknown) => unknown = () => undefined;
       const closed: (() => void)[] = [];
+      const viewed: (() => unknown)[] = [];
       const page: OpenPage = {
         viewType,
         title,
@@ -93,6 +96,10 @@ function filesBelow(dir: string): string[] {
         send: async (message) => void (await listener(message)),
         isOpen: true,
         shown: 1,
+        view: async (visible) => {
+          panel.visible = visible;
+          for (const run of viewed) await run();
+        },
       };
       const panel = {
         title,
@@ -107,7 +114,7 @@ function filesBelow(dir: string): string[] {
         },
         onDidDispose: (run: () => void) => void closed.push(run),
         visible: true,
-        onDidChangeViewState: () => ({ dispose: () => undefined }),
+        onDidChangeViewState: (run: () => unknown) => void viewed.push(run),
         reveal: () => void page.shown++,
         dispose: () => {
           page.isOpen = false;

@@ -4,7 +4,7 @@ import type { AttributeLevel, AttributeRow } from "../../shared/attribute-notes.
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { counted } from "../../shared/counted.ts";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
-import { escapeHtml, note, page, part, table } from "./html.ts";
+import { escapeHtml, lead, note, page, part, table } from "./html.ts";
 
 export const SYSTEM_LIST = "";
 
@@ -53,7 +53,7 @@ export function attributeRowsHtml({ level, rows, counted: isCounted }: Attribute
 function section(input: AttributeSection): string {
   const { level, rows } = input;
   const fixed = rows.filter((r) => r.fixed).length;
-  const text = `<p class="soft">${counted(rows.length, "attribute")}, ${fixed} in the fixed group at the top. <span data-shown role="status"></span></p>`;
+  const text = `<p class="soft">${counted(rows.length, "attribute")}, ${fixed} in the fixed group at the top. Down works only in that group, To top and Up on every row but its first. <span data-shown role="status"></span></p>`;
   return `<div data-level="${level}">${part(TITLES[level], `${text}${table(COLUMNS, [attributeRowsHtml(input)])}`)}</div>`;
 }
 
@@ -139,8 +139,8 @@ export function attributesHtml(input: AttributesPageInput): string {
   } else {
     const hasUnused = list !== SYSTEM_LIST && sections.every((s) => s.counted);
     const uncounted = sections.some((s) => !s.counted) ? note(`Nothing is known about use yet, so every attribute is shown. Run ${escapeHtml(setupStepTitle("analyzeCode"))} in Manage Customer Environments.`) : "";
-    body = `<div class="head lead" data-key="${escapeHtml(input.key)}"><p class="soft">Changes are saved as you make them. A Wrong attribute is no longer offered while you write code or to AI assistants; scripts that use it get a warning.</p>${input.canCopy ? `<div class="bar"><button type="button" data-action="copy">Copy from another environment</button></div>` : ""}</div>
-${uncounted}<div class="fields"><label class="field">Search<input id="search" type="search" placeholder="Name, label or description"></label></div>
+    body = `${lead(`<p class="soft">Changes are saved as you make them. A Wrong attribute is no longer offered while you write code or to AI assistants; scripts that use it get a warning.</p>`, input.canCopy ? `<button type="button" data-action="copy">Copy from another environment</button>` : "")}
+${uncounted}<div class="fields" data-key="${escapeHtml(input.key)}"><label class="field">Search<input id="search" type="search" placeholder="Name, label or description"></label></div>
 ${hasUnused ? `<p><label class="choice"><input id="unused" type="checkbox"> Show attributes that no script uses</label></p>` : ""}
 ${sections.map(section).join("\n")}`;
   }

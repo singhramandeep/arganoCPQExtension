@@ -37,7 +37,7 @@ import { openUserGuide } from "./commands/guide.ts";
 import { registerLegend } from "./commands/legend.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
 import { AiDescriptions } from "./ai-description.ts";
-import { openAttributesPanel, openForReading } from "./commands/attributes-panel.ts";
+import { openAttributesPanel, openForReading, refreshAttributesPanel } from "./commands/attributes-panel.ts";
 import { newLibrary } from "./commands/new-library.ts";
 import { selectOccurrences } from "./commands/select-occurrences.ts";
 import { prePublishCheckCommand } from "./commands/pre-publish.ts";
@@ -239,6 +239,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.analyzeCode", async (preselected?: unknown) => {
       const ok = await analyzeCodeCommand(environments, output, preselected);
       treeProvider.refresh();
+      await refreshAttributesPanel();
       return ok;
     }),
     vscode.commands.registerCommand("argano.bml.syncAiRules", () => syncAiRulesCommand(context, output)),

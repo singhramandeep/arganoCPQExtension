@@ -111,6 +111,12 @@ export function searchAttributes(
     .map((c) => c.match);
 }
 
+/** The attribute with exactly this name that the user marked as wrong, so the answer can say why it is not offered. */
+export function wrongAttributeNamed(attributes: ProcessAttributesFile, notes: AttributeNotes, query: string, system: readonly SystemAttribute[] | null): string | undefined {
+  const lists = [...processAttributeLists(attributes, system), ...systemAttributeLists(system, [attributes])];
+  return lists.flatMap((list) => attributeRows(list, notes)).find((row) => row.wrong && [row.name, row.entry.dataName].some((name) => name?.toLowerCase() === query.toLowerCase()))?.name;
+}
+
 // ---------- libraries ----------
 
 export interface LibraryRow {

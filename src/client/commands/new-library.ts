@@ -11,7 +11,7 @@ import type { NewLibraryForm, NewLibraryPreset, NewLibraryProblem } from "../../
 import type { AiDescriptions } from "../ai-description.ts";
 import { authorName } from "../author.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { fileExists, log, writeTextFile } from "../files.ts";
+import { fileExists, log, onShownAgain, writeTextFile } from "../files.ts";
 import { newLibraryHtml } from "../webviews/new-library-html.ts";
 import { processOptions } from "./pick-process.ts";
 
@@ -53,6 +53,7 @@ class NewLibraryPage {
     this.deps = deps;
     this.form = { kind: "util", environment: "", process: "", name: "", description: "", aiDescription: false, varName: "", ownVarName: false, author: authorName() };
     panel.webview.onDidReceiveMessage((message: unknown) => this.handle(message));
+    onShownAgain(panel, () => this.render(null, "name"));
     this.start(preset);
   }
 

@@ -13,7 +13,7 @@ import { parseMeta } from "../shared/meta.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { chooseProcess, groupMetadata } from "../shared/metadata-locator.ts";
 import type { EnvironmentMetadata } from "../shared/metadata-locator.ts";
-import { librarySignature, parseLibraryDirectory, searchAttributes, searchDataTables, searchLibraries } from "../shared/ai-lookups.ts";
+import { librarySignature, parseLibraryDirectory, searchAttributes, searchDataTables, searchLibraries, wrongAttributeNamed } from "../shared/ai-lookups.ts";
 import { isProcessSelected, isSameProcess, PROCESS_NOT_SELECTED_FOR_AI } from "../shared/selected-processes.ts";
 import { loadAttributeNotes } from "./attribute-notes-store.ts";
 import type { EnvironmentService } from "./environment-service.ts";
@@ -97,11 +97,14 @@ async function attributeTool(service: EnvironmentService, input: ToolInput): Pro
   const ownSystem = await loadAttributeNotes({ envRoot, process: null, selected });
   const system = parseSystemAttributesJson(await readText(found.env.systemAttributesJson));
   const level = input.level === "header" || input.level === "line" ? input.level : undefined;
-  const matches = searchAttributes(attributes, { ...own?.notes, ...ownSystem?.notes }, query, level, system);
+  const notes = { ...own?.notes, ...ownSystem?.notes };
+  const matches = searchAttributes(attributes, notes, query, level, system);
+  const wrong = wrongAttributeNamed(attributes, notes, query, system);
   return json({
     process,
     query,
     matches,
+    ...(wrong === undefined ? {} : { markedWrong: `${wrong} is marked as wrong in the Attributes panel. Do not use it, also when attributes.json lists it: ask the user which attribute to use.` }),
     note:
       matches.length === 0
         ? "No attribute matches. Never invent a name: ask the user for the exact variable name."

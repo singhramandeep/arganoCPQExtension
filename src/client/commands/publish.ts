@@ -96,6 +96,8 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
     if (gate === "confirm" && !(await confirmPublish(target, label, verb))) return;
     // Before the status check, because a new description changes the script.
     await deps.aiDescriptions.beforePublish(target.uri.fsPath);
+    // The user can type while the AI model answers, and CPQ gets the text of the editor: save again, so both stay the same.
+    if (!(await saveBeforePublish(target, verb))) return;
     if (!(await passDirtyCheck(target, label, deps))) return;
     await runServerAction(adminAction, copy, target, deps);
   });

@@ -13,7 +13,7 @@ import { isSameProcess, selectedProcessesOf } from "../../shared/selected-proces
 import { loadAttributeNotes, updateAttributeNotes } from "../attribute-notes-store.ts";
 import type { LoadedNotes, NotesScope } from "../attribute-notes-store.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { log } from "../files.ts";
+import { log, onShownAgain } from "../files.ts";
 import { attributeRowsHtml, attributesHtml, SYSTEM_LIST } from "../webviews/attributes-html.ts";
 import type { AttributeSection } from "../webviews/attributes-html.ts";
 import { resolveSelectedEnvironment } from "./download.ts";
@@ -70,8 +70,7 @@ class AttributesPanel {
     this.output = output;
     this.target = target;
     panel.webview.onDidReceiveMessage((message: Message) => this.handle(message));
-    // VS Code loads the page again when its tab is shown, so it needs what was saved in the meantime.
-    panel.onDidChangeViewState(() => (panel.visible ? this.render() : undefined));
+    onShownAgain(panel, () => this.render());
   }
 
   async show(target: Target): Promise<void> {
@@ -79,7 +78,7 @@ class AttributesPanel {
     await this.render();
   }
 
-  private async render(): Promise<void> {
+  async render(): Promise<void> {
     const { target } = this;
     let sections: AttributeSection[] | null = null;
     let error: string | null = null;
@@ -107,7 +106,10 @@ class AttributesPanel {
 
   private async handle(message: Message): Promise<void> {
     const { type, level, name, move } = message;
-    if (type === "list" && typeof message.list === "string") return this.show({ ...this.target, list: message.list });
+    if (type === "list") {
+      const list = [SYSTEM_LIST, ...commerceProcessesOf(this.target.environment).map((p) => p.processVarName)].find((name) => name === message.list);
+      return list === undefined ? undefined : this.show({ ...this.target, list });
+    }
     if (type === "setup") return vscode.commands.executeCommand("argano.bml.manageEnvironments", { customerName: this.target.customer, environmentName: this.target.environment.name });
     if (type === "copy") return this.copy();
     const target = this.shown.get(String(message.key));
@@ -189,6 +191,11 @@ export async function openAttributesPanel(service: EnvironmentService, output: v
     open = new AttributesPanel(panel, service, output, { ...selected, list });
   } else open.panel.reveal();
   await open.show({ ...selected, list });
+}
+
+/** Shows new use counts after Analyze Code. */
+export async function refreshAttributesPanel(): Promise<void> {
+  await open?.render();
 }
 
 /** Opens a file that the attribute notes write again after every change, so typing in it would be lost. */

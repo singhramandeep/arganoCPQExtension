@@ -6,10 +6,12 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { env, output, read, reset, root, script, seen, setting, write } from "../helpers/vscode-stub.ts";
 import type { OpenPage } from "../helpers/vscode-stub.ts";
+import type { BmlTreeNode } from "../../src/client/bml-tree-view.ts";
 import { serializeSystemAttributes } from "../../src/shared/system-attributes.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
-const { openAttributesPanel } = await import("../../src/client/commands/attributes-panel.ts");
+const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
+const { openAttributesPanel, refreshAttributesPanel } = await import("../../src/client/commands/attributes-panel.ts");
 const { analyzeCodeCommand } = await import("../../src/client/commands/analyze-code.ts");
 
 const service = new EnvironmentService({ get: async () => undefined } as never, output);
@@ -29,6 +31,8 @@ const open = async (from: object = { ...node, processVarName: "alpha" }): Promis
   page = seen.pages[0] ?? page;
 };
 const names = (html: string): string[] => [...html.matchAll(/<tr data-name="(\w+)"/g)].map((m) => m[1]);
+/** The page is drawn after the files are read. */
+const loaded = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 100));
 const key = (list: string): string => JSON.stringify(["Acme", "DEV", list]);
 const send = (type: string, more: object): Promise<void> => page.send({ type, key: key("alpha"), level: "header", ...more });
 
@@ -70,6 +74,35 @@ describe("Attributes panel", () => {
     await open({ ...node, kind: "attributeSystem" });
     await send("describe", { name: "alfa_t", text: "Late" });
     assert.match(read(NOTES), /Late/);
+  });
+
+  it("is drawn again when its tab comes back, not when only the focus changes", async () => {
+    await open();
+    const before = page.html();
+    await send("describe", { name: "alfa_t", text: "Mine" });
+    await page.view(true);
+    assert.equal(page.html(), before, "a new page would lose the focus and the place in the list");
+    await page.view(false);
+    await page.view(true);
+    await loaded();
+    assert.match(page.html(), />Mine</);
+  });
+
+  it("the System row of the Explorer opens the System list of its own environment", async () => {
+    const tree = new BmlTreeDataProvider(service, output, "resources", { shownStatus: async () => null } as never);
+    const child = (parent: BmlTreeNode | undefined, label: string) => tree.getChildren(parent).find((n) => n.label === label)!;
+    const system = child(child(child(child(undefined, "Acme"), "DEV"), "Commerce Attributes"), "System");
+    await open(system);
+    assert.deepEqual(names(page.html()), ["_system_buyside_id"]);
+    assert.match(page.html(), /Acme \/ DEV/);
+  });
+
+  it("shows the new use counts after Analyze Code", async () => {
+    await open();
+    write(script("alpha", "a_c"), "x = beta_t;\nreturn x;\n");
+    await analyzeCodeCommand(service, output, preselected);
+    await refreshAttributesPanel();
+    assert.deepEqual(names(page.html()), ["bs_id", "beta_t", "alfa_t", "qty_l"]);
   });
 
   it("two quick changes are both kept", async () => {

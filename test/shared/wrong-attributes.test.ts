@@ -46,6 +46,7 @@ test("completion leaves out Wrong attributes and uses the panel's order, also in
 test("a script that uses a Wrong attribute gets a warning at each use", () => {
   assert.deepEqual(warnings("x = bad_t + good_t + bad_t;"), ["bad_t", "bad_t"]);
   assert.deepEqual(warnings("for line in transactionLine { y = line.bad_l; z = line.bad_t; }"), ["bad_l"]);
+  assert.deepEqual(warnings('r = bmql("SELECT a FROM T WHERE b = $bad_t AND c = $good_t");'), ["bad_t"]);
   assert.deepEqual(warnings("if (_flag) { x = 1; }"), ["_flag"]);
   assert.deepEqual(warnings('return "1~bad_t~1|" + "1~_ship_city~x|" + "1~good_t~1|";'), ["bad_t", "_ship_city"]);
   const [found] = diagnose(context("x = bad_t;")).filter((d) => d.code === "wrong-attribute");

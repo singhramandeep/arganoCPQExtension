@@ -38,6 +38,16 @@ export async function replaceTextFile(path: string, text: string): Promise<void>
   await document.save();
 }
 
+/** VS Code loads a page again, as it was last drawn, when its hidden tab is shown. Runs `draw` then, but not when only the focus changes. */
+export function onShownAgain(panel: vscode.WebviewPanel, draw: () => unknown): void {
+  let wasVisible = panel.visible;
+  panel.onDidChangeViewState(() => {
+    const isShown = panel.visible && !wasVisible;
+    wasVisible = panel.visible;
+    if (isShown) draw();
+  });
+}
+
 export function metaPathOf(codePath: string): string {
   return codePath.replace(/\.bml$/i, "-meta.json");
 }

@@ -10,7 +10,7 @@ Each fact lives in one topic; topics point to each other instead of repeating.
 ## Workspace commerce attributes (do this first — before opening other `.bml`)
 When writing or editing commerce BML, **do not open other workspace `.bml` files** to guess `_t` / `_l` names or to hunt for “similar” naming. Attribute identity comes from Analyze Code metadata, not from nearby scripts.
 
-1. Open `<customer>/<environment>/metadata/<process>/common-variables.md` (produced by **BML: Analyze Code**). It lists attributes with label, description, user description, and **usage count** (most-used first), plus which scripts use them. Use the folder of the script's own process only: names of two processes are never combined.
+1. Open `<customer>/<environment>/metadata/<process>/common-variables.md` (produced by **BML: Analyze Code**). It lists attributes with label, description, user description, and **usage count** (the user's own order first, then the most used), plus which scripts use them. Use the folder of the script's own process only: names of two processes are never combined.
 2. If that file is missing, run **BML: Analyze Code**, or fall back to `<customer>/<environment>/metadata/<process>/attributes.json` from **BML: Fetch Commerce Attributes**.
 3. System attributes (`_system_*` and process flags) are in `<customer>/<environment>/metadata/system-attributes.md`. Only names in that file go in `systemAttributes`.
 4. Match the user's business term to `variableName` / Label / User Description in those files. Only if it is still not found, ask the user — never invent a name and never copy an unverified name from another script.

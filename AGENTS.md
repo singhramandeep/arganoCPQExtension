@@ -47,7 +47,7 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - AI must never read existing workspace `.bml`/`-meta.json` for names or patterns (0.1.59). For Claude Code a `PreToolUse` hook enforces it (0.1.60): policy in `src/shared/claude-hook-policy.ts` (pure, tested), program `src/mcp/claude-hook.ts` → `dist/claude-hook.cjs`. The hook must fail open. A test fails if any shipped AI text allows it again.
 
-- Library header (0.1.104): `src/shared/library-header.ts` alone writes the header and its `Log:` lines. The text in `bml.instructions.md` and `34-oracle-bml-style.md` must stay the same as what it writes. Never add the header to an existing script.
+- Library header (0.1.104): `src/shared/library-header.ts` alone writes the header and its `Log:` lines. The text in `bml.instructions.md` and `34-oracle-bml-style.md` must stay the same as what it writes. Never add the header to an existing script; **Move to CPQ Library** is the only exception, for a script without a header comment.
 
 - AI description (0.1.104): `src/client/ai-description.ts` runs before the status check in `publish.ts`, uses `chooseModel` with the Script review setting, and must never stop a Save or Deploy.
 

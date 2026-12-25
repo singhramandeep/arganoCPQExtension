@@ -85,13 +85,14 @@ export interface LoadedNotes {
   notes: AttributeNotes;
 }
 
-/** Null when the attributes are not fetched. Throws when the notes file cannot be read. */
+let queue: Promise<unknown> = Promise.resolve();
+
+/** Null when the attributes are not fetched. Throws when the notes file cannot be read. Waits for changes that are still being saved. */
 export async function loadAttributeNotes(scope: NotesScope): Promise<LoadedNotes | null> {
+  await queue;
   const attributes = await loadAttributes(scope);
   return attributes === null ? null : { lists: attributes.lists, notes: await readNotes(scope, attributes.lists) };
 }
-
-let queue: Promise<unknown> = Promise.resolve();
 
 /** Applies a change to the notes as they are on disk now, one change at a time, and writes both files. */
 export function updateAttributeNotes(scope: NotesScope, change: (loaded: LoadedNotes) => AttributeNotes): Promise<LoadedNotes | null> {

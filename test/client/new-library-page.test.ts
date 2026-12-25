@@ -105,6 +105,15 @@ describe("New Library page", () => {
     assert.match(page.html(), /value="calcLineTotal_c"/);
   });
 
+  it("still has the typed text after another tab was in front", async () => {
+    const page = open();
+    await page.send({ type: "input", form: typed });
+    await page.view(false);
+    await page.view(true);
+    assert.match(page.html(), /value="Calc Line Total"/);
+    assert.match(page.html(), />Adds up the lines\.</);
+  });
+
   it("puts the library in the workspace folder when no environment has a folder, and says so", async () => {
     rmSync(env, { recursive: true, force: true });
     const page = open();
