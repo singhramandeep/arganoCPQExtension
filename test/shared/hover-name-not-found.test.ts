@@ -163,14 +163,54 @@ test("a line-only name read at header level shows the editor's error, whether or
   assert.doesNotMatch(hover("for line in transactionLine {\n  x = line._document_number;\n}\n", "_document_number"), /line-only/);
 });
 
+const onLine = (name: string, setup: Setup = {}): string => hover(`for line in transactionLine {\n  x = line.${name};\n}\n`, name, setup);
+
+test("a mistyped line attribute is not found, with the same advice as a name at header level", () => {
+  const md = onLine("netPrise_l");
+  assert.match(md, /\(not found\) netPrise_l/);
+  assert.match(md, /not in the saved attributes of process `proc`\. Check the spelling/);
+  assert.doesNotMatch(md, /never gets a value|parameter/, "that is about variables");
+  assert.deepEqual(links(md), [FETCH_LINK]);
+});
+
+test("a line attribute whose attributes were never fetched, or whose process is not selected, is not called wrong", () => {
+  const unfetched = onLine("netPrice_l", { fetched: false });
+  assert.match(unfetched, /never fetched/);
+  assert.deepEqual(links(unfetched), [FETCH_LINK]);
+  const unselected = onLine("netPrice_l", { selected: ["other"] });
+  assert.match(unselected, /process `proc` is not selected/);
+  for (const md of [unfetched, unselected]) assert.doesNotMatch(md, /not found|spelling/);
+});
+
+test("a line attribute that only the Meta file knows is an attribute", () => {
+  const md = onLine("region_l", { meta: { subDocAttributes: ["region_l"] } });
+  assert.match(md, /\(attribute\) region_l/);
+  assert.match(md, /Declared in `subDocAttributes`/);
+});
+
+test("a header attribute that is read on a line is not called not found", () => {
+  assert.equal(onLine("netPrice_t"), "");
+});
+
+test("a line attribute in a Util library or a Loose script says why it cannot be read there", () => {
+  for (const name of ["netPrise_l", "netPrice_l"]) assert.match(onLine(name, { path: UTIL }), /Util library cannot read quote attributes/);
+  assert.match(onLine("netPrise_l", { path: LOOSE }), /outside a library folder, so it cannot read attributes/);
+  for (const path of [UTIL, LOOSE]) assert.deepEqual(links(onLine("netPrise_l", { path })), []);
+});
+
+test("a name after a dot that does not look like an attribute has no hover", () => {
+  for (const path of [COMMERCE, UTIL, LOOSE]) assert.equal(onLine("prise", { path }), "");
+});
+
 test("the hover and the warning agree on every name", () => {
-  const code = 'x = prise;\ny = late;\nlate = 1;\nprice = price;\nz = netPrice_t;\nr = region_t;\nu = _system_user_login;\nfor line in transactionLine {\n  y = line.netPrice_l;\n}\nn = BM_REASON_STATUS_PENDING;\nc = _customer_id;\nmargin_t = 1;\n';
-  const lists = { mainDocAttributes: ["region_t"], subDocAttributes: ["netPrice_l"], systemAttributes: [] };
+  const code = 'x = prise;\ny = late;\nlate = 1;\nprice = price;\nz = netPrice_t;\nr = region_t;\nu = _system_user_login;\nfor line in transactionLine {\n  y = line.netPrice_l;\n  y = line.netPrise_l;\n  y = line.region_l;\n}\nn = BM_REASON_STATUS_PENDING;\nc = _customer_id;\nmargin_t = 1;\n';
+  const lists = { mainDocAttributes: ["region_t"], subDocAttributes: ["netPrice_l", "region_l"], systemAttributes: [] };
   const setups: Setup[] = [COMMERCE, UTIL, LOOSE].flatMap((path) =>
     [true, false].flatMap((fetched) => [{ parameters: [{ name: "price", type: "Float" }], ...(path === COMMERCE ? lists : {}) }, null].map((meta) => ({ path, fetched, meta }))),
   );
-  const reads = ["prise", "late", "netPrice_t", "region_t", "_system_user_login", "transactionLine", "BM_REASON_STATUS_PENDING"];
+  const reads = ["prise", "late", "netPrice_t", "region_t", "_system_user_login", "transactionLine", "BM_REASON_STATUS_PENDING", "netPrice_l", "netPrise_l", "region_l"];
   let checked = 0;
+  let lines = 0;
   let prefixes = 0;
   let typos = 0;
   for (const setup of setups) {
@@ -198,10 +238,11 @@ test("the hover and the warning agree on every name", () => {
       else {
         assert.doesNotMatch(md, /local variable|provided by CPQ|Declared in/, where);
         assert.match(md, /not found|never fetched|move this file into a library folder/, where);
+        if (read === "netPrise_l") lines++;
         checked++;
       }
     }
   }
   assert.ok(checked > 10, "expected names that the editor reports");
-  assert.deepEqual([prefixes, typos], [2, 2], "expected both warnings, each in two setups");
+  assert.deepEqual([prefixes, typos, lines], [2, 2, 2], "expected each of these warnings in two setups");
 });

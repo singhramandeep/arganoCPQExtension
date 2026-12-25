@@ -66,8 +66,13 @@ function undefinedDiagnostic(id: Identifier, scope: CheckScope, ctx: ScriptConte
   return { code: scope.code, severity: scope.severity, message, start: id.start, end: id.end, data };
 }
 
+/** Names that look like a header or line attribute. */
+export function hasAttributeEnding(name: string): boolean {
+  return name.endsWith("_t") || name.endsWith("_l");
+}
+
 function isCommerceAttrCandidate(ctx: ScriptContext, name: string): boolean {
-  return name.endsWith("_t") || name.endsWith("_l") || ctx.index.lookupCommerceAttribute(ctx.path, name) !== undefined;
+  return hasAttributeEnding(name) || ctx.index.lookupCommerceAttribute(ctx.path, name) !== undefined;
 }
 
 /** Writes, except to a parameter (that changes only the local value), and `line.<attr>`. */

@@ -18,7 +18,7 @@ import { attributeMarkdown } from "./attribute-docs.ts";
 import { dataTableColumnMarkdown, dataTableMarkdown, unknownColumnMarkdown } from "./data-table-docs.ts";
 import { examplesMarkdown, functionMarkdown, libraryMarkdown, openDocLink } from "./docs.ts";
 import { codeBlock, escapeMarkdown } from "./markdown.ts";
-import { LOOSE_SCRIPT_ADVICE, notFoundMarkdown } from "./not-found-docs.ts";
+import { lineNameNotFoundMarkdown, LOOSE_SCRIPT_ADVICE, notFoundMarkdown } from "./not-found-docs.ts";
 import { localVariableMarkdown, parameterMarkdown } from "./variable-docs.ts";
 
 export interface Hover {
@@ -109,14 +109,15 @@ function variableMarkdown(ctx: ScriptContext, name: string, offset: number): str
   return notFoundMarkdown(ctx, name);
 }
 
+/** `line.<name>`. Nothing is said about a header attribute there: it exists, but not on the line. */
 function memberMarkdown(ctx: ScriptContext, name: string): string | null {
+  const isSystemStyle = name.startsWith("_");
+  if (ctx.kind === "util" && !isSystemStyle) return lineNameNotFoundMarkdown(ctx, name);
   const lineAttr = ctx.index.lookupCommerceAttribute(ctx.path, name, "subDocAttributes");
   const attribute = lineAttr ?? ctx.index.lookupCommerceAttribute(ctx.path, name, "systemAttributes");
   if (attribute !== undefined) return attributeHoverMarkdown(ctx, attribute);
-  if (name.startsWith("_") && ctx.index.commerceAttributes(ctx.path).length === 0) {
-    return `${codeBlock("bml", `(line attribute) ${name}`)}\n\nSystem or quote line attribute provided by CPQ.`;
-  }
-  return null;
+  if (isSystemStyle) return ctx.index.commerceAttributes(ctx.path).length > 0 ? null : `${codeBlock("bml", `(line attribute) ${name}`)}\n\nSystem or quote line attribute provided by CPQ.`;
+  return ctx.index.lookupCommerceAttribute(ctx.path, name) === undefined ? lineNameNotFoundMarkdown(ctx, name) : null;
 }
 
 function unindexedWhereColumns(ctx: ScriptContext, table: ParsedDataTable, query: ParsedBmqlQuery): string[] {
