@@ -71,6 +71,8 @@ test("the link to the CPQ server sits above the fields, with the full address on
 
 test("the form has one button for the checks, and says so when the script is left out", () => {
   assert.match(formHtml(createMetaTemplate("util", "calc", "Calc"), "util"), /id="checks"><button type="button" data-action="leave-out">Leave Out of Checks<\/button><\/span>/);
+  const notice = { variableName: "calc", errors: ["x"], isLeftOut: false, nonce: "n", cspSource: "c" };
+  for (const html of [metadataMissingHtml(notice), metadataErrorHtml(notice)]) assert.match(html, /data-action="leave-out">Leave Out of Checks</, "also without a readable Meta file");
   assert.match(checksButtonHtml(true), /data-action="include">Include in Checks<\/button>.*Not checked: a rules file leaves this script out/);
 });
 

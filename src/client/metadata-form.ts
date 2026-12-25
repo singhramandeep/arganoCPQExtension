@@ -33,10 +33,11 @@ export async function buildMetadataView(target: ScriptTarget, webview: vscode.We
   const place = service.placeOf(target.codePath);
   if (service.isUnselected(target.codePath)) return { html: metadataErrorHtml({ errors: [PROCESS_NOT_SELECTED_MESSAGE], place, nonce, cspSource }) };
   const link = serverLinkOf(target, deps);
+  const { isLeftOut } = scriptRules(target.codePath, output);
   const metaUri = vscode.Uri.file(metaPathOf(target.codePath));
-  if (!(await fileExists(metaUri))) return { html: metadataMissingHtml({ variableName: target.varName, link, place, nonce, cspSource }) };
+  if (!(await fileExists(metaUri))) return { html: metadataMissingHtml({ variableName: target.varName, link, isLeftOut, place, nonce, cspSource }) };
   const { meta, errors } = parseMeta((await vscode.workspace.openTextDocument(metaUri)).getText());
-  if (meta === null) return { html: metadataErrorHtml({ errors, link, place, nonce, cspSource }) };
+  if (meta === null) return { html: metadataErrorHtml({ errors, link, isLeftOut, place, nonce, cspSource }) };
   const [source, knownAttributes, systemNames, attributeRows, libraries] = await Promise.all([
     currentSource(target.codePath),
     loadKnownCommerceAttributes(target.codePath, target.process, output),
@@ -45,7 +46,6 @@ export async function buildMetadataView(target: ScriptTarget, webview: vscode.We
     loadLibraries(target),
   ]);
   const model = buildMetaPanelModel({ meta, kind: target.kind, source, knownAttributes, systemNames, attributeRows, libraries });
-  const { isLeftOut } = scriptRules(target.codePath, output);
   const aiSummary = readAiSummaryForTarget(target);
   const fields = { name: meta.name, description: meta.description, returnType: meta.returnType, parameters: meta.parameters };
   return {
@@ -79,9 +79,9 @@ async function applyMessage(target: ScriptTarget, message: MetadataFormMessage, 
     case "openText":
       return void (await vscode.commands.executeCommand("vscode.openWith", metaUri, "default"));
     case "leaveOut":
-      return void (await vscode.commands.executeCommand("argano.bml.leaveOutOfChecks", vscode.Uri.file(target.codePath)));
+      return void (await vscode.commands.executeCommand(COMMANDS.leaveOutOfChecks, vscode.Uri.file(target.codePath)));
     case "include":
-      return void (await vscode.commands.executeCommand("argano.bml.includeInChecks", vscode.Uri.file(target.codePath)));
+      return void (await vscode.commands.executeCommand(COMMANDS.includeInChecks, vscode.Uri.file(target.codePath)));
     case "setFields":
       return editMeta(target, webview, async (meta) => applyFormFields(meta, message.fields));
     case "add":

@@ -26,12 +26,19 @@ export interface RenameSecondParams extends Pick<RenameSecondArg, "uri" | "name"
   newName: string;
 }
 
+/** Also true for an attribute that only the Meta file lists, because its environment's attributes can be not fetched. */
+function isAttribute({ index, path, meta }: ScriptContext, name: string): boolean {
+  const listed = [meta?.mainDocAttributes, meta?.subDocAttributes, meta?.systemAttributes, meta?.attributes];
+  return listed.some((list) => list?.includes(name)) || index.commerceAttributes(path).some((e) => e.attribute.variableName === name);
+}
+
 /** The edits, or a message that says why the name cannot be used. */
 export function renameSecondEdits(ctx: ScriptContext, { name, start, judgedText, newName }: Omit<RenameSecondParams, "uri">): FixEdit[] | string {
   if (!isJudgedText(ctx.source, judgedText)) return "The script has changed. Choose the quick fix again.";
   const problem = newName === name ? `Type another name than '${name}'.` : newNameProblem(ctx, newName);
   if (problem !== null) return problem;
-  if (ctx.index.commerceAttributes(ctx.path).some((e) => e.attribute.variableName === newName)) return `'${newName}' is the name of an attribute.`;
+  if (newName.startsWith("_")) return "Names that start with '_' belong to CPQ.";
+  if (isAttribute(ctx, newName)) return `'${newName}' is the name of an attribute.`;
   return variableOccurrences(ctx.program, name)
     .filter((span) => span.start >= start)
     .map((span) => ({ ...span, newText: newName }));

@@ -60,8 +60,9 @@ class AttributesPanel {
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
   private target: Target;
-  /** The attribute to search for when the page is drawn next. After that the page keeps its own search. */
-  private find: string | undefined;
+  /** The attribute to search for. The page does that once for each `id`, however often it is drawn, and then keeps its own search. */
+  private find: { name: string; id: number } | undefined;
+  private finds = 0;
   /** Every list shown so far: a change typed just before the user opened another list still belongs to the old one. */
   private readonly shown = new Map<string, Target>();
 
@@ -76,7 +77,7 @@ class AttributesPanel {
 
   async show(target: Target, find?: string): Promise<void> {
     this.target = target;
-    this.find = find;
+    if (find !== undefined) this.find = { name: find, id: ++this.finds };
     await this.render();
   }
 
@@ -106,7 +107,6 @@ class AttributesPanel {
       nonce: randomBytes(16).toString("hex"),
       cspSource: this.panel.webview.cspSource,
     });
-    this.find = undefined;
   }
 
   private async load(target: Target): Promise<LoadedNotes | null> {

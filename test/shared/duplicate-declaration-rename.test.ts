@@ -58,6 +58,19 @@ test("a name that cannot be used is refused with the reason", () => {
   assert.match(renamed(code, "for")!, /reserved word/);
 });
 
+test("a name that a query reads from its text, or that only the Meta file lists as an attribute, is refused", () => {
+  assert.match(renamed('h = dict("string");\nh = dict("string");\nr = bmql("select a from b where c = $lines");\nreturn get(h, "a");\n')!, /already used in this script/);
+  const code = "h = dict();\nh = dict();\nreturn h;\n";
+  const index = buildIndex([{ path, code, meta: JSON.stringify({ ...JSON.parse(metaJson("calc")), attributes: ["total_t"] }) }]);
+  const ctx = createScriptContext({ path, index, catalog, options: DEFAULT_OPTIONS })!;
+  const data = diagnose({ path, index, catalog, options: DEFAULT_OPTIONS }).find((d) => d.code === "duplicate-declaration")!.data!;
+  const edits = (newName: string) => renameSecondEdits(ctx, { name: "h", start: Number(data.renameStart), judgedText: data.judgedText, newName });
+  assert.match(String(edits("total_t")), /name of an attribute/);
+  assert.match(String(edits("_system_x")), /belong to CPQ/);
+  assert.match(String(edits("util")), /reserved word/);
+  assert.ok(Array.isArray(edits("total")));
+});
+
 test("nothing is renamed in a text that the rule did not judge", () => {
   const ctx = createScriptContext(inputOf("h = dict();\nh = dict();\nreturn h;\n"))!;
   assert.match(String(renameSecondEdits(ctx, { name: "h", start: 12, judgedText: "other", newName: "x" })), /has changed/);

@@ -6,6 +6,7 @@ import { allFindings } from "./diagnostics-engine.ts";
 import { DIAGNOSTIC_CODES } from "./diagnostics.ts";
 import { linesNotJudged, TABLE_RULES } from "./lines-not-judged.ts";
 import { buildLineStarts, lineOf } from "./lines.ts";
+import { coveringEntries, entriesInside } from "./left-out-files.ts";
 import type { DiagnosticOptions } from "./options.ts";
 import { normalizePath } from "./pathing.ts";
 import { checkScope } from "./rules/variables.ts";
@@ -137,13 +138,12 @@ function turnedOffIn(folder: string, index: WorkspaceIndex): TurnedOff[] {
     .sort((a, b) => a.folder.localeCompare(b.folder));
   return files.flatMap(({ folder: at, rules, leftOut }) => {
     const path = `${isAtOrBelow(at, folder) ? at.slice(folder.length + 1) : "../".repeat(folder.slice(at.length + 1).split("/").length).slice(0, -1)}/${RULES_FILE}`.replace(/^\//, "");
-    const concernsFolder = (entry: string): boolean => {
-      const target = `${at}/${entry.replace(/\/$/, "")}`;
-      return isAtOrBelow(target, folder) || (entry.endsWith("/") && isAtOrBelow(folder, target));
-    };
+    const environment = { path: folder, isFolder: true };
+    const lists = [{ folder: at, leftOut }];
+    const entries = [...coveringEntries(environment, lists), ...entriesInside(environment, lists)].filter(({ entry }) => !index.isUnselected(`${at}/${entry}`));
     return [
       ...Object.keys(rules).filter((rule) => rules[rule] === "off").sort().map((what): TurnedOff => ({ path, kind: "rule", what })),
-      ...leftOut.filter(concernsFolder).map((what): TurnedOff => ({ path, kind: "leftOut", what })),
+      ...entries.map(({ entry }): TurnedOff => ({ path, kind: "leftOut", what: entry })),
     ];
   });
 }

@@ -1,9 +1,9 @@
 // Go to definition, find references, highlights and rename of local variables and parameters.
 
-import { assignedNames } from "../analysis.ts";
+import { assignedNames, usedVariableNames } from "../analysis.ts";
 import { isReserved } from "../keywords.ts";
 import type { ScriptContext } from "../script-context.ts";
-import { symbolAt, variableOccurrences } from "../symbols.ts";
+import { libraryPrefix, symbolAt, variableOccurrences } from "../symbols.ts";
 import type { Symbol } from "../symbols.ts";
 import { walk } from "../analysis.ts";
 
@@ -89,7 +89,8 @@ export function highlightsAt(ctx: ScriptContext, offset: number): { start: numbe
 }
 
 function usedNames(ctx: ScriptContext): Set<string> {
-  const names = new Set(ctx.parameterNames ?? []);
+  // A query reads a variable by its name in the text.
+  const names = new Set([...(ctx.parameterNames ?? []), ...usedVariableNames(ctx.program)]);
   walk(ctx.program, (node) => {
     if (node.kind === "Identifier") names.add(node.name);
   });
@@ -99,7 +100,7 @@ function usedNames(ctx: ScriptContext): Set<string> {
 /** Why a variable of this script cannot get this name; null when it can. */
 export function newNameProblem(ctx: ScriptContext, newName: string): string | null {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(newName)) return `'${newName}' is not a valid variable name.`;
-  if (isReserved(newName)) return `'${newName}' is a reserved word.`;
+  if (isReserved(newName) || libraryPrefix(newName) !== null) return `'${newName}' is a reserved word.`;
   return usedNames(ctx).has(newName) ? `'${newName}' is already used in this script.` : null;
 }
 

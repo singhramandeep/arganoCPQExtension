@@ -60,9 +60,12 @@ describe("Attributes panel", () => {
     const scriptPath = join(env, script("alpha", "one_c"));
     await open({ scriptPath, processVarName: "alpha", scope: "mainDocAttributes", name: "beta_t" });
     assert.match(page.html(), /<option value="alpha" selected>/);
-    assert.match(page.html(), /id="search" type="search" data-find="beta_t"/);
+    const id = /id="search" type="search" data-find="beta_t" data-find-id="(\d+)"/.exec(page.html())?.[1];
+    assert.ok(id);
     await page.send({ type: "refresh" });
-    assert.doesNotMatch(page.html(), /data-find="/, "typing in the search is not overwritten later");
+    assert.match(page.html(), new RegExp(`data-find-id="${id}"`), "drawn again, the page knows that it searched already");
+    await open({ scriptPath, processVarName: "alpha", scope: "mainDocAttributes", name: "beta_t" });
+    assert.doesNotMatch(page.html(), new RegExp(`data-find-id="${id}"`), "a second click on the link searches again");
     await open({ scriptPath, processVarName: "alpha", scope: "systemAttributes", name: "_system_buyside_id" });
     assert.match(page.html(), /<option value="" selected>System/);
   });

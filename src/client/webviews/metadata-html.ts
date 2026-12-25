@@ -95,7 +95,9 @@ export function checksButtonHtml(isLeftOut: boolean): string {
 }
 
 /** For the pages without the form, which has its own handler. */
-const COPY_LINK_SCRIPT = `
+const NOTICE_SCRIPT = `
+document.querySelector('[data-action="leave-out"]')?.addEventListener('click', () => vscode.postMessage({ type: 'leaveOut' }));
+document.querySelector('[data-action="include"]')?.addEventListener('click', () => vscode.postMessage({ type: 'include' }));
 document.querySelector('[data-action="copy-link"]')?.addEventListener('click', (event) => navigator.clipboard.writeText(event.target.dataset.url));`;
 
 const FETCH_HINT = `<p class="soft">This process has no attributes.json yet, so the Header and Line lists offer nothing. Run <b>Fetch Commerce Attributes</b> from <b>BML: Manage Customer Environments</b>, or type a name.</p>`;
@@ -196,24 +198,28 @@ ${fieldsHtml(meta, aiSummary)}
 
 interface MetadataNoticeInput {
   link?: ServerLink | null;
+  /** Without it there is no button for the checks. */
+  isLeftOut?: boolean;
   place?: EnvironmentPlace | null;
   nonce: string;
   cspSource: string;
 }
 
+const noticeChecks = ({ isLeftOut }: MetadataNoticeInput): string => (isLeftOut === undefined ? "" : `<span class="bar">${checksButtonHtml(isLeftOut)}</span>`);
+
 /** Shown instead of the form when the file is not valid metadata, with a way back to the JSON text. */
 export function metadataErrorHtml(input: MetadataNoticeInput & { errors: readonly string[] }): string {
-  const body = `${topBar("", input.link, `<button type="button" class="primary" id="open-text">Open as JSON</button>`)}
+  const body = `${topBar("", input.link, `<button type="button" class="primary" id="open-text">Open as JSON</button>${noticeChecks(input)}`)}
 ${note(bullets(input.errors), "error")}`;
   const script = `const vscode = acquireVsCodeApi();
-document.getElementById('open-text').addEventListener('click', () => vscode.postMessage({ type: 'openText' }));${COPY_LINK_SCRIPT}`;
+document.getElementById('open-text').addEventListener('click', () => vscode.postMessage({ type: 'openText' }));${NOTICE_SCRIPT}`;
   return page({ title: "Metadata", band: { title: "This metadata file cannot be shown as a form", place: input.place }, body, script, nonce: input.nonce, cspSource: input.cspSource });
 }
 
 /** Shown in the Metadata panel when the active script has no `-meta.json` yet. */
 export function metadataMissingHtml(input: MetadataNoticeInput & { variableName: string }): string {
-  const body = topBar("<p>This script has no metadata file yet.</p>", input.link, `<button type="button" class="primary" id="generate">Generate metadata file</button>`);
+  const body = topBar("<p>This script has no metadata file yet.</p>", input.link, `<button type="button" class="primary" id="generate">Generate metadata file</button>${noticeChecks(input)}`);
   const script = `const vscode = acquireVsCodeApi();
-document.getElementById('generate').addEventListener('click', () => vscode.postMessage({ type: 'generate' }));${COPY_LINK_SCRIPT}`;
+document.getElementById('generate').addEventListener('click', () => vscode.postMessage({ type: 'generate' }));${NOTICE_SCRIPT}`;
   return page({ title: `Metadata: ${input.variableName}`, band: { title: input.variableName, place: input.place }, body, script, nonce: input.nonce, cspSource: input.cspSource });
 }

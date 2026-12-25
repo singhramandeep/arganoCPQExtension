@@ -25,8 +25,8 @@ export interface AttributesPageInput {
   sections: readonly AttributeSection[] | null;
   /** Comes back with every change, so a late one still reaches the list it was made in. */
   key: string;
-  /** The attribute to search for first. */
-  find?: string;
+  /** The attribute to search for, once for each `id`. */
+  find?: { name: string; id: number };
   /** Why the notes cannot be shown. */
   error: string | null;
   canCopy: boolean;
@@ -69,7 +69,7 @@ const typing = new Map();
 function filter() {
   const words = el('search').value.toLowerCase().split(' ').filter(Boolean);
   const unused = el('unused') ? el('unused').checked : true;
-  vscode.setState({ search: el('search').value, unused });
+  vscode.setState({ search: el('search').value, unused, found: el('search').dataset.findId });
   for (const block of document.querySelectorAll('[data-level]')) {
     let shown = 0, more = 0;
     for (const row of block.querySelectorAll('tbody tr')) {
@@ -124,7 +124,8 @@ window.addEventListener('message', (e) => {
 });
 if (el('search')) {
   const state = vscode.getState() || {};
-  const { find } = el('search').dataset;
+  const { findId } = el('search').dataset;
+  const find = findId === state.found ? undefined : el('search').dataset.find;
   el('search').value = find || state.search || '';
   // The attribute to find must show, also when no script uses it.
   const isUnused = [...document.querySelectorAll('tr[data-unused]')].some((r) => r.dataset.name === find);
@@ -146,7 +147,7 @@ export function attributesHtml(input: AttributesPageInput): string {
     const hasUnused = list !== SYSTEM_LIST && sections.every((s) => s.counted);
     const uncounted = sections.some((s) => !s.counted) ? note(`Nothing is known about use yet, so every attribute is shown. Run ${escapeHtml(setupStepTitle("analyzeCode"))} in Manage Customer Environments.`) : "";
     body = `${lead(`<p class="soft">Changes are saved as you make them. A Wrong attribute is no longer offered while you write code or to AI assistants; scripts that use it get a warning.</p>`, input.canCopy ? `<button type="button" data-action="copy">Copy from another environment</button>` : "")}
-${uncounted}<div class="fields" data-key="${escapeHtml(input.key)}"><label class="field">Search<input id="search" type="search"${input.find === undefined ? "" : ` data-find="${escapeHtml(input.find)}"`} placeholder="Name, label or description"></label></div>
+${uncounted}<div class="fields" data-key="${escapeHtml(input.key)}"><label class="field">Search<input id="search" type="search"${input.find === undefined ? "" : ` data-find="${escapeHtml(input.find.name)}" data-find-id="${input.find.id}"`} placeholder="Name, label or description"></label></div>
 ${hasUnused ? `<p><label class="choice"><input id="unused" type="checkbox"> Show attributes that no script uses</label></p>` : ""}
 ${sections.map(section).join("\n")}`;
   }

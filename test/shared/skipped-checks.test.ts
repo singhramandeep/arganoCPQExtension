@@ -304,3 +304,11 @@ test("every rule is either always judged, for a reason, or known to be silent wh
   }
   for (const rule of [...Object.keys(ALWAYS_JUDGED), ...Object.keys(CANNOT_JUDGE)]) assert.ok(DIAGNOSTIC_CODES.includes(rule), `'${rule}' is no longer a rule`);
 });
+
+test("a left-out script of a process that is not selected is not listed", () => {
+  const index = buildIndex([util("calc", "return 1;\n")]);
+  const entry = (process: string): string => `commerceAndDocuments/processDefinition/${process}/`;
+  index.upsertFile(`${ROOT}/.bmlrules.json`, JSON.stringify({ leftOut: [entry("alpha"), entry("beta")] }));
+  index.setSelections(new Map([[ROOT.toLowerCase(), new Set(["alpha"])]]));
+  assert.deepEqual(listOf(index).turnedOff.map((t) => t.what), [entry("alpha")]);
+});

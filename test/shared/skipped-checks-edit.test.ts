@@ -2,15 +2,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { removeIgnoredRule, removeVerifyComment } from "../../src/shared/skipped-checks-edit.ts";
-import type { CommentEdit } from "../../src/shared/skipped-checks-edit.ts";
+import type { TextEdit } from "../../src/shared/features/navigation.ts";
 
-const apply = (source: string, edit: CommentEdit | null): string | null => (edit === null ? null : source.slice(0, edit.start) + edit.newText + source.slice(edit.end));
+const apply = (source: string, edit: TextEdit | null): string | null => (edit === null ? null : source.slice(0, edit.start) + edit.newText + source.slice(edit.end));
 
 test("the comment goes when it names only that rule, and other rules stay in it", () => {
   const one = 'a = 1;\r\nprint a; //bml-ignore print-statement\r\nreturn "";\r\n';
   assert.equal(apply(one, removeIgnoredRule(one, 2, "print-statement")), 'a = 1;\r\nprint a;\r\nreturn "";\r\n');
   const three = "print a; //bml-ignore print-statement, unused-variable old-rule\n";
   assert.equal(apply(three, removeIgnoredRule(three, 1, "unused-variable")), "print a; //bml-ignore print-statement, old-rule\n");
+  assert.equal(apply(three, removeIgnoredRule(three, 1, "old-rule")), "print a; //bml-ignore print-statement, unused-variable\n");
+  const reason = "print a; // bml-ignore print-statement - agreed with Jo\n";
+  assert.equal(apply(reason, removeIgnoredRule(reason, 1, "print-statement")), "print a; // bml-ignore - agreed with Jo\n");
 });
 
 test("a line without the rule, or with the text in a string, is not changed", () => {

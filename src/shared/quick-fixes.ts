@@ -19,6 +19,8 @@ export const COMMANDS = {
   convertSelectionToStringBuilder: "argano.bml.convertSelectionToStringBuilder",
   convertAllStringConcats: "argano.bml.convertAllStringConcats",
   markVariableVerified: "argano.bml.markVariableVerified",
+  leaveOutOfChecks: "argano.bml.leaveOutOfChecks",
+  includeInChecks: "argano.bml.includeInChecks",
 } as const;
 
 /** Without a meta file there is nothing to add a parameter to; generating one picks the undefined names up as parameters. */

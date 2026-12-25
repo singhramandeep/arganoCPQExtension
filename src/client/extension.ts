@@ -16,6 +16,7 @@ import { openOnServerCommand } from "./server-link.ts";
 import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
+import { COMMANDS } from "../shared/quick-fixes.ts";
 import { HOVER_COMMANDS, OPEN_SAVED_ATTRIBUTE_COMMAND, OPEN_SCRIPT_LINE_COMMAND } from "../shared/features/hover-commands.ts";
 import type { SavedAttributeArg, ScriptLineArg } from "../shared/features/hover-commands.ts";
 import { registerTopicsBrowser } from "./topics-tree-view.ts";
@@ -265,8 +266,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.openOnServer", (source?: vscode.Uri | { path?: string }) => openOnServerCommand(linkDeps, source)),
     vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
     vscode.commands.registerCommand("argano.bml.prePublishCheck", () => prePublishCheckCommand(environments, output, validationTracker)),
-    vscode.commands.registerCommand("argano.bml.leaveOutOfChecks", (source?: LeftOutSource) => leaveOutOfChecksCommand(environments, output, source)),
-    vscode.commands.registerCommand("argano.bml.includeInChecks", (source?: LeftOutSource) => includeInChecksCommand(output, source)),
+    vscode.commands.registerCommand(COMMANDS.leaveOutOfChecks, (source?: LeftOutSource) => leaveOutOfChecksCommand(environments, output, source)),
+    vscode.commands.registerCommand(COMMANDS.includeInChecks, (source?: LeftOutSource) => includeInChecksCommand(output, source)),
     vscode.commands.registerCommand("argano.bml.commentAllPrints", (uri?: vscode.Uri) => commentAllPrintsCommand(environments, output, uri)),
     vscode.commands.registerCommand("argano.bml.commentUnusedVariables", (uri?: vscode.Uri) => commentUnusedVariablesCommand(output, uri)),
     vscode.commands.registerCommand("argano.bml.insertExample", () => insertExample(resources, output)),

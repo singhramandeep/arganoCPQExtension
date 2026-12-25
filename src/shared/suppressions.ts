@@ -55,6 +55,8 @@ export function mergeRuleSettings(list: readonly RuleSettings[]): RuleSettings {
 export interface LineDirectives {
   /** The rule codes of each `//bml-ignore`, unknown ones included. */
   ignored: Map<number, Set<string>>;
+  /** The `//bml-ignore` comments themselves. */
+  ignoreComments: Map<number, Comment>;
   verify: Map<number, Comment>;
   unknown: Diagnostic[];
 }
@@ -67,7 +69,7 @@ export function ignoredCodesOf(commentText: string): string[] | null {
 
 /** The only code that reads `//bml-ignore` and `//VERIFY_VARIABLE`, so the same text inside a string never counts. */
 export function readDirectives(comments: readonly Comment[], lineStarts: readonly number[]): LineDirectives {
-  const directives: LineDirectives = { ignored: new Map(), verify: new Map(), unknown: [] };
+  const directives: LineDirectives = { ignored: new Map(), ignoreComments: new Map(), verify: new Map(), unknown: [] };
   for (const comment of comments) {
     if (comment.block) continue;
     const line = lineOf(lineStarts, comment.start);
@@ -75,6 +77,7 @@ export function readDirectives(comments: readonly Comment[], lineStarts: readonl
     const codes = ignoredCodesOf(comment.text);
     if (codes === null) continue;
     directives.ignored.set(line, new Set(codes));
+    directives.ignoreComments.set(line, comment);
     for (const code of codes.filter((c) => !DIAGNOSTIC_CODES.includes(c))) {
       directives.unknown.push({ code: "unknown-ignore-rule", severity: "warning", message: `Unknown rule '${code}' in //bml-ignore`, start: comment.start, end: comment.end });
     }
