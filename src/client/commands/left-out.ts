@@ -1,10 +1,9 @@
 // "BML: Leave Out of Checks" and "BML: Include in Checks": change the `leftOut` lists of the rules files.
 // The language server watches these files and checks the open scripts again.
 
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { ENV_MARKER } from "../../shared/environments.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
 import { planInclude, planLeaveOut } from "../../shared/left-out-edit.ts";
 import type { LeftOutPlan, RulesFileText } from "../../shared/left-out-edit.ts";
@@ -46,12 +45,12 @@ function placeOf(source: LeftOutSource | undefined): Place | null {
 
 /** The environment's folder, or the workspace folder for a target that is not inside an environment. */
 function rulesFolderOf({ target, above }: Place, service: EnvironmentService): string {
-  const environments = above.filter((folder) => existsSync(join(folder, ENV_MARKER)));
-  // Without a marker, the first folder that is known as an environment by its place: <customer>/<environment>.
-  if (environments.length === 0) environments.push(...above.filter((folder) => service.detect(folder) !== null).slice(0, 1));
-  const markers = new Set(environments);
-  const root = isInsideEnvironment(target.path, markers) ? environmentRoot(target.path, markers) : null;
-  return above.find((folder) => normalizePath(folder) === root) ?? above[0];
+  const isAt = (path: string | null) => (folder: string): boolean => path !== null && normalizePath(folder).toLowerCase() === normalizePath(path).toLowerCase();
+  const known = above.find(isAt(service.anyFolderOf(target.path)));
+  if (known !== undefined) return known;
+  // An environment without a marker that is not in the settings is known only by the CPQ folders in it.
+  const none: ReadonlySet<string> = new Set();
+  return above.find(isAt(isInsideEnvironment(target.path, none) ? environmentRoot(target.path, none) : null)) ?? above[0];
 }
 
 async function rulesFilesIn(folders: readonly string[], output: vscode.OutputChannel): Promise<RulesFileText[]> {

@@ -13,6 +13,21 @@ import { log } from "./files.ts";
 const SETTING = "customers";
 const SECTION = "argano.bml";
 
+function openFolders(): string[] {
+  return (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+}
+
+/** The nearest folder above a path that has a marker file. */
+function markedFolderOf(path: string): string | null {
+  for (let dir = dirname(path); dirname(dir) !== dir; dir = dirname(dir)) if (existsSync(join(dir, ENV_MARKER))) return dir;
+  return null;
+}
+
+/** Where Download Code puts an environment. */
+function conventionalFolder(openFolder: string, customer: string, environment: string): string {
+  return join(openFolder, environmentFolderName(customer), environmentFolderName(environment));
+}
+
 export class EnvironmentService {
   private readonly secrets: vscode.SecretStorage;
   private readonly output: vscode.OutputChannel;
@@ -71,18 +86,37 @@ export class EnvironmentService {
     const customers = this.customers();
     const fromMarker = this.detectFromMarker(path, customers);
     if (fromMarker !== null) return fromMarker;
-    const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
-    return detectEnvironment(path, folders, customers);
+    return detectEnvironment(path, openFolders(), customers);
   }
 
-  /** The folder of the environment a path is in, found the same way as `detect`; null outside a configured environment. */
+  /** The folder of the configured environment a path is in, found the same way as `detect`; null outside one. */
   folderOf(path: string): string | null {
-    const found = this.detect(path);
-    if (found === null) return null;
-    for (let dir = dirname(path); dirname(dir) !== dir; dir = dirname(dir)) if (existsSync(join(dir, ENV_MARKER))) return dir;
+    return this.detect(path) === null ? null : this.anyFolderOf(path);
+  }
+
+  /** Like `folderOf`, but a folder with a marker file also counts when its environment is not in the settings. */
+  anyFolderOf(path: string): string | null {
+    const marked = markedFolderOf(path);
+    if (marked !== null) return marked;
     const customers = this.customers();
-    const workspace = (vscode.workspace.workspaceFolders ?? []).find((f) => detectEnvironment(path, [f.uri.fsPath], customers) !== null);
-    return workspace === undefined ? null : join(workspace.uri.fsPath, environmentFolderName(found.customer.name), environmentFolderName(found.environment.name));
+    for (const folder of openFolders()) {
+      const found = detectEnvironment(path, [folder], customers);
+      if (found !== null) return conventionalFolder(folder, found.customer.name, found.environment.name);
+    }
+    return null;
+  }
+
+  /** The folder with the code of a configured environment; null when it is not on this PC or not in an open folder. */
+  environmentFolder(customer: string, environment: string): string | null {
+    const folders = openFolders();
+    const conventional = folders.map((folder) => conventionalFolder(folder, customer, environment)).find((folder) => existsSync(folder));
+    if (conventional !== undefined) return conventional;
+    // The open folder can also be the environment's own folder, or one inside it.
+    const inside = folders.map((folder) => join(folder, "any")).find((path) => {
+      const found = this.detect(path);
+      return found?.customer.name === customer && found.environment.name === environment;
+    });
+    return inside === undefined ? null : this.folderOf(inside);
   }
 
   /** The environment a path is in, for the band of a page. */
@@ -107,15 +141,12 @@ export class EnvironmentService {
   }
 
   private detectFromMarker(path: string, customers: readonly Customer[]): DetectedEnvironment | null {
-    for (let dir = dirname(path); dirname(dir) !== dir; dir = dirname(dir)) {
-      const marker = join(dir, ENV_MARKER);
-      if (!existsSync(marker)) continue;
-      const parsed = parseMarker(readFileSync(marker, "utf8"));
-      const customer = customers.find((c) => c.name === parsed?.customer);
-      const environment = customer?.environments.find((e) => e.name === parsed?.environment);
-      return customer !== undefined && environment !== undefined ? { customer, environment } : null;
-    }
-    return null;
+    const folder = markedFolderOf(path);
+    if (folder === null) return null;
+    const parsed = parseMarker(readFileSync(join(folder, ENV_MARKER), "utf8"));
+    const customer = customers.find((c) => c.name === parsed?.customer);
+    const environment = customer?.environments.find((e) => e.name === parsed?.environment);
+    return customer !== undefined && environment !== undefined ? { customer, environment } : null;
   }
 }
 

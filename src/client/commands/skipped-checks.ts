@@ -2,10 +2,7 @@
 // The language server makes the list, because it has the unsaved text of open editors. The page stays on this PC.
 
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import * as vscode from "vscode";
-import { environmentFolderName } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
 import { SKIPPED_CHECKS_REQUEST } from "../../shared/skipped-checks.ts";
@@ -15,7 +12,6 @@ import { log } from "../files.ts";
 import { openScriptAtLine } from "../open-script.ts";
 import { skippedChecksHtml } from "../webviews/skipped-checks-html.ts";
 import { pickEnvironment, resolveSelectedEnvironment } from "./download.ts";
-import type { SelectedEnvironment } from "./download.ts";
 
 /** An environment row of the Argano CPQ Explorer. */
 export interface EnvironmentRow {
@@ -35,20 +31,6 @@ interface Target {
   place: EnvironmentPlace;
 }
 
-function targetOf({ customer, environment }: SelectedEnvironment, service: EnvironmentService): Target | null {
-  const place = { customer, environment: environment.name, type: environment.type };
-  const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
-  const byConvention = folders.map((f) => join(f, environmentFolderName(customer), environmentFolderName(environment.name))).find((f) => existsSync(f));
-  if (byConvention !== undefined) return { folder: byConvention, place };
-  // The open folder can also be the environment's own folder, or one inside it.
-  const opened = folders.map((f) => join(f, "any")).find((path) => {
-    const found = service.placeOf(path);
-    return found?.customer === customer && found.environment === environment.name;
-  });
-  const folder = opened === undefined ? null : service.folderOf(opened);
-  return folder === null ? null : { folder, place };
-}
-
 /** The clicked environment, else the one of the active script, else the one the user picks. */
 async function chooseTarget({ service, output }: SkippedChecksDeps, row: EnvironmentRow | undefined): Promise<Target | null> {
   if (row === undefined) {
@@ -61,9 +43,11 @@ async function chooseTarget({ service, output }: SkippedChecksDeps, row: Environ
     ? await pickEnvironment(service, "Choose the environment to show the skipped checks of")
     : await resolveSelectedEnvironment(service, output, { customer: row.customerName, environmentName: row.environmentName });
   if (selected === null) return null;
-  const target = targetOf(selected, service);
-  if (target === null) void vscode.window.showWarningMessage(`There is no code of ${selected.customer} / ${selected.environment.name} in the open folder. Download it in BML: Manage Customer Environments first.`);
-  return target;
+  const { customer, environment } = selected;
+  const folder = service.environmentFolder(customer, environment.name);
+  if (folder !== null) return { folder, place: { customer, environment: environment.name, type: environment.type } };
+  void vscode.window.showWarningMessage(`There is no code of ${customer} / ${environment.name} in the open folder. Download it in BML: Manage Customer Environments first.`);
+  return null;
 }
 
 interface PageMessage {
