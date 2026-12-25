@@ -163,3 +163,17 @@ _Avoid_: common function, system function
 **Duplicate declaration**:
 A second creation of a variable's object (`dict()`, `json()`, `jsonarray()` or `stringbuilder()`) before the first object was used. BML has no declaration keyword, so a declaration is one of these calls assigned to a name. Reassigning a plain value is never a duplicate declaration.
 _Avoid_: redeclaration, double declaration
+
+## Editor checks
+
+**Ignored warning**:
+A warning that a person chose to hide on one line of a **Script**, with a `//bml-ignore` comment that names the rule. It is no longer needed when the rule would not report anything on that line.
+_Avoid_: suppressed diagnostic, disabled warning
+
+**Unverified variable**:
+A name in AI-written code that a person has not checked yet, marked with `//VERIFY_VARIABLE` at the end of its line.
+_Avoid_: unconfirmed variable, unknown variable
+
+**Left-out file**:
+A `.bml` file that a person excluded from the editor's checks, on its own or with its folder, because its code is not theirs to fix, such as vendor or generated code. Its syntax errors are still shown, and it can still be validated, saved and deployed.
+_Avoid_: ignored file, skipped file, excluded file
