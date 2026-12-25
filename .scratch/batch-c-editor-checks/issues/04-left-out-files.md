@@ -15,5 +15,5 @@ Spec: `TODO/BatchC-EditorChecks-spec.md` (#23, stories 41-45 and 49-51). Follow 
 - [x] In a Left-out file only the `syntax` rule reports. The message about a process that is not selected stays. (unit test)
 - [x] The Pre-Publish Check names the number of Left-out files. When every file is left out, it says so and does not say that the check passed. (unit test)
 - [x] The AI diagnostics tool says that the file is left out. (unit test)
-- [ ] Open files are checked again when the rules file changes. (e2e test) (e2e pending)
+- [x] Open files are checked again when the rules file changes. (e2e test)
 - [x] Validate, Save, Deploy, Script status and Validate All Modified Files behave as before. (existing tests stay green)

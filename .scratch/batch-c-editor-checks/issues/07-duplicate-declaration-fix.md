@@ -14,4 +14,4 @@ Spec: `TODO/BatchC-EditorChecks-spec.md` (#24, stories 53-58). Follow batch mode
 - [x] It works with CRLF and LF line ends. (unit test)
 - [x] After the fix the warning is gone and the rest of the Script is unchanged. With three declarations in a row, applying it again also works. (unit test)
 - [x] The message suggests another name for the second object. The warning stays when there is no fix. (unit test)
-- [ ] One undo brings the line back. (e2e test) (e2e pending)
+- [x] One undo brings the line back. (e2e test)

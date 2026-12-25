@@ -14,4 +14,4 @@ Spec: `TODO/BatchC-EditorChecks-spec.md` (#23, stories 38-40 and 46-49). Follow 
 - [x] A rules file that cannot be read is not changed, and a message says so with a way to open it. (unit test)
 - [x] Including a file whose folder is left out explains this and offers to include the folder. (unit test for the decision)
 - [x] A command with nothing to do says so. (unit test for the decision)
-- [ ] Leaving a file out hides its warnings, and including it brings them back, without reopening the file. (e2e test) (e2e pending)
+- [x] Leaving a file out hides its warnings, and including it brings them back, without reopening the file. (e2e test)

@@ -10,7 +10,7 @@ Spec: `TODO/BatchC-EditorChecks-spec.md` (#15, stories 16-22). Follow batch mode
 
 - [x] The type comes from the existing type inference, and is left out when that is not certain. (unit test)
 - [x] The first value is the text of the first assignment in document order, on one line and shortened to 80 characters. Text that looks like Markdown is shown as plain code. (unit test)
-- [ ] The line number is a link that opens the Script at that line. (unit test for the link, e2e test for the jump) (e2e pending)
+- [x] The line number is a link that opens the Script at that line. (unit test for the link, e2e test for the jump)
 - [x] The number of assignments is shown when there is more than one. (unit test)
 - [x] A loop variable is described as one and has no first value. (unit test)
 - [x] A parameter shows its type and "declared in `-meta.json`", also when the Script assigns it again. (unit test)
