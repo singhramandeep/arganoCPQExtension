@@ -1,5 +1,6 @@
 // Data table page: main actions and missing indexes first, then facts, columns and the scripts with their queries.
 
+import { counted, queryCount } from "../../shared/counted.ts";
 import { analyzedText, recordCountText } from "../../shared/data-tables-explorer.ts";
 import type { DataTableDetailViewModel } from "../../shared/data-tables-explorer.ts";
 import type { DataTableScriptUsage } from "../../shared/data-table-usage.ts";
@@ -20,20 +21,18 @@ function yesNo(value: boolean): string {
   return value ? "Yes" : "No";
 }
 
-const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
-
 /** `2 queries, lines 14 and 31` */
-function queryCount(lines: readonly number[]): string {
+function queriesAt(lines: readonly number[]): string {
   const unique = [...new Set(lines)];
   const where = unique.length === 1 ? `line ${unique[0]}` : `lines ${unique.slice(0, -1).join(", ")} and ${unique[unique.length - 1]}`;
-  return `${lines.length === 1 ? "1 query" : `${lines.length} queries`}, ${where}`;
+  return `${queryCount(lines.length)}, ${where}`;
 }
 
 function scriptItem(s: DataTableScriptUsage): string {
   const link = `<a href="#" class="script-link" data-path="${escapeHtml(s.relativePath)}" data-line="${s.queries[0]?.line ?? 1}">${escapeHtml(s.label)}</a>`;
   if (s.queries.length === 0) return `<li>${link}</li>`;
   const queries = s.queries.map((q) => `<p class="soft">Line ${q.line}${q.dynamic ? " (dynamic)" : ""}</p><pre>${escapeHtml(q.sql)}</pre>`).join("");
-  return `<li>${link}<details><summary>${queryCount(s.queries.map((q) => q.line))}</summary>${queries}</details></li>`;
+  return `<li>${link}<details><summary>${queriesAt(s.queries.map((q) => q.line))}</summary>${queries}</details></li>`;
 }
 
 function usagePart(model: DataTableDetailViewModel): string {
@@ -41,13 +40,13 @@ function usagePart(model: DataTableDetailViewModel): string {
   let body = `<ul class="rows">${model.usedInScripts.map(scriptItem).join("")}</ul>`;
   if (!analyzed) body = `<p class="soft">Not analyzed yet. Select <strong>Reanalyze table</strong>.</p>`;
   else if (model.usedInScripts.length === 0) body = `<p class="soft">No BML scripts in this environment query this table.</p>`;
-  return part(analyzed ? `Used in ${count(model.usedInScripts.length, "script")}` : "Used in scripts", body);
+  return part(analyzed ? `Used in ${counted(model.usedInScripts.length, "script")}` : "Used in scripts", body);
 }
 
 function missingIndexNote(model: DataTableDetailViewModel): string {
   if (model.missingIndexes.length === 0) return "";
-  const items = model.missingIndexes.map((m) => `<li><code>${escapeHtml(m.column)}</code>: ${m.queries === 1 ? "1 query" : `${m.queries} queries`} in ${count(m.scripts.length, "script")} (${escapeHtml(m.scripts.join(", "))})</li>`);
-  return note(`<p><strong>Missing index on ${count(model.missingIndexes.length, "column")}.</strong> These scripts filter on it, so their queries can be slow.</p><ul>${items.join("")}</ul>`, "warning");
+  const items = model.missingIndexes.map((m) => `<li><code>${escapeHtml(m.column)}</code>: ${queryCount(m.queries)} in ${counted(m.scripts.length, "script")} (${escapeHtml(m.scripts.join(", "))})</li>`);
+  return note(`<p><strong>Missing index on ${counted(model.missingIndexes.length, "column")}.</strong> These scripts filter on it, so their queries can be slow.</p><ul>${items.join("")}</ul>`, "warning");
 }
 
 function oldPartsNote(old: readonly string[]): string {
@@ -105,7 +104,7 @@ ${facts([
     ["Created", text(model.dateCreated)],
     ["Folder", text(model.folder)],
   ])}
-${part(count(model.columnCount, "column"), table(["Name", "Type", "Key", "Indexed", "Description"], model.columns.map(columnRow)))}
+${part(counted(model.columnCount, "column"), table(["Name", "Type", "Key", "Indexed", "Description"], model.columns.map(columnRow)))}
 ${usagePart(model)}`;
   return page({ title: `Data table: ${model.name}`, band: { title: model.name, place: input.place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
 }

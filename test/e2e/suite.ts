@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
+import { webviewPages } from "./webview-text.ts";
 
 const COMMANDS = ["newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews"].map((c) => `argano.bml.${c}`);
 
@@ -254,12 +255,15 @@ export async function run(): Promise<void> {
     }
   });
 
-  await check("a right-click on an environment opens Manage Customer Environments", async () => {
+  await check("a right-click on an environment opens Manage Customer Environments with that environment selected", async () => {
     const settings = vscode.workspace.getConfiguration("argano.bml");
-    await settings.update("customers", [{ name: "acme", environments: [{ name: "dev", type: "non-prod", url: "https://dev.example.com", username: "u" }] }], vscode.ConfigurationTarget.Global);
+    await settings.update("customers", [{ name: "acme", environments: ["dev", "test"].map((name) => ({ name, type: "non-prod", url: `https://${name}.example.com`, username: "u" })) }], vscode.ConfigurationTarget.Global);
     try {
-      await vscode.commands.executeCommand("argano.bml.manageEnvironments", { customerName: "acme", environmentName: "dev" });
-      await until("the environments page", () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith("argano.bml.environments")));
+      // Both in turn, so neither the first environment nor the one used last can pass for the clicked one.
+      for (const environmentName of ["dev", "test"]) {
+        await vscode.commands.executeCommand("argano.bml.manageEnvironments", { customerName: "acme", environmentName });
+        await until(`acme / ${environmentName} on the page`, async () => (await webviewPages()).find((html) => html.includes(`<h1>acme / ${environmentName}</h1>`)));
+      }
     } finally {
       await settings.update("customers", undefined, vscode.ConfigurationTarget.Global);
     }

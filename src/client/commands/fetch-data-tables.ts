@@ -2,12 +2,14 @@
 
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { counted } from "../../shared/counted.ts";
 import { buildDataTablesFile, carryRowCounts, parseDataTableItem, parseDataTablesJson } from "../../shared/data-tables.ts";
 import { environmentFolderName } from "../../shared/environments.ts";
 import { fetchDataTableFields, fetchDataTables } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, readTextFile, writeTextFile } from "../files.ts";
-import { CONCURRENT_REQUESTS, updateRecordCounts } from "../record-counts.ts";
+import { updateRecordCounts } from "../record-counts.ts";
+import { forEachRequest } from "../request-pool.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 
 async function fetchFieldsForAllTables(
@@ -19,20 +21,11 @@ async function fetchFieldsForAllTables(
 ): Promise<Map<string, unknown[]>> {
   const fieldsByTable = new Map<string, unknown[]>();
   let completed = 0;
-  let cursor = 0;
-
-  async function worker(): Promise<void> {
-    while (cursor < tableNames.length && !signal.aborted) {
-      const tableName = tableNames[cursor++];
-      const fields = await fetchDataTableFields(env, password, tableName, signal);
-      fieldsByTable.set(tableName, fields);
-      completed++;
-      progress.report({ message: `Columns ${completed}/${tableNames.length}: ${tableName}` });
-    }
-  }
-
-  const workers = Array.from({ length: Math.min(CONCURRENT_REQUESTS, tableNames.length) }, () => worker());
-  await Promise.all(workers);
+  await forEachRequest(tableNames, signal, async (tableName) => {
+    fieldsByTable.set(tableName, await fetchDataTableFields(env, password, tableName, signal));
+    completed++;
+    progress.report({ message: `Columns ${completed}/${tableNames.length}: ${tableName}` });
+  });
   return fieldsByTable;
 }
 
@@ -84,7 +77,7 @@ export async function fetchDataTablesCommand(
 
         const totalColumns = parsed.tables.reduce((sum, t) => sum + t.columns.length, 0);
         const notes = [
-          ...(failed > 0 ? [`${failed} table${failed === 1 ? "" : "s"} could not be counted, see Output > Argano BML`] : []),
+          ...(failed > 0 ? [`${counted(failed, "table")} could not be counted, see Output > Argano BML`] : []),
           ...(controller.signal.aborted ? ["Counting records was cancelled"] : []),
         ];
         return [`${parsed.tables.length} tables, ${totalColumns} columns`, ...notes].join(". ");

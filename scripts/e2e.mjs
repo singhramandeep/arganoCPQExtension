@@ -1,6 +1,8 @@
 // Runs the extension inside a real VS Code (downloaded on first use). Run: node --use-system-ca scripts/e2e.mjs
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,14 +53,26 @@ function seedWorkspace() {
   );
 }
 
+/** A free port, so a run never meets another VS Code. */
+async function freePort() {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+  server.close();
+  await once(server, "close");
+  return port;
+}
+
 try {
   seedWorkspace();
+  const debugPort = await freePort();
   await build({ entryPoints: [join(root, "test/e2e/suite.ts")], outfile: join(root, "dist-test/suite.cjs"), bundle: true, platform: "node", format: "cjs", external: ["vscode"], logLevel: "error" });
   execFileSync(process.execPath, [join(root, "scripts/build.mjs")], { cwd: root, stdio: "inherit" });
   await runTests({
     extensionDevelopmentPath: root,
     extensionTestsPath: join(root, "dist-test/suite.cjs"),
-    launchArgs: [workspace, "--disable-extensions", "--disable-workspace-trust"],
+    extensionTestsEnv: { BML_E2E_DEBUG_PORT: String(debugPort) },
+    launchArgs: [workspace, "--disable-extensions", "--disable-workspace-trust", `--remote-debugging-port=${debugPort}`],
   });
 } finally {
   rmSync(workspace, { recursive: true, force: true });

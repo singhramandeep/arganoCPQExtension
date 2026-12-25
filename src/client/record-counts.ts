@@ -3,9 +3,7 @@
 import { withRowCount } from "../shared/data-tables.ts";
 import type { DataTablesFile } from "../shared/data-tables.ts";
 import { fetchDataTableRowCount } from "./cpq-api.ts";
-
-/** Requests to CPQ at the same time. */
-export const CONCURRENT_REQUESTS = 5;
+import { forEachRequest } from "./request-pool.ts";
 
 type CpqEnv = Parameters<typeof fetchDataTableRowCount>[0];
 
@@ -27,22 +25,16 @@ export async function updateRecordCounts(env: CpqEnv, password: string, file: Da
   let updated = file;
   let failed = 0;
   let done = 0;
-  let next = 0;
-  const cancelled = (): boolean => hooks.signal?.aborted === true;
-  const worker = async (): Promise<void> => {
-    while (next < tableNames.length && !cancelled()) {
-      const name = tableNames[next++];
-      try {
-        const change = await readRecordCount(env, password, name, hooks.signal);
-        updated = change(updated);
-      } catch (error) {
-        if (cancelled()) return;
-        failed++;
-        hooks.onError(name, error);
-      }
-      hooks.onProgress?.(++done, name);
+  await forEachRequest(tableNames, hooks.signal, async (name) => {
+    try {
+      const change = await readRecordCount(env, password, name, hooks.signal);
+      updated = change(updated);
+    } catch (error) {
+      if (hooks.signal?.aborted === true) return;
+      failed++;
+      hooks.onError(name, error);
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(CONCURRENT_REQUESTS, tableNames.length) }, worker));
+    hooks.onProgress?.(++done, name);
+  });
   return { file: updated, failed };
 }
