@@ -3,6 +3,8 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { ATTRIBUTE_NOTES_JSON } from "../shared/attribute-notes.ts";
+import { COMMON_VARIABLES_MD } from "../shared/metadata-files.ts";
 import { DOCUMENT_FOLDER } from "../shared/pathing.ts";
 import { isInUnselectedProcess } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
@@ -19,7 +21,7 @@ function subfolders(root: string, parent: string): string[] {
 export function unselectedProcessFolders(root: string, selected: SelectedProcesses): string[] {
   const code = subfolders(root, CODE_PARENT).filter((folder) => isInUnselectedProcess(`${folder}/`, selected));
   const metadata = subfolders(root, "metadata").filter((folder) =>
-    ["attributes.json", "common-variables.md"].some((file) => existsSync(join(root, folder, file)) && isInUnselectedProcess(join(folder, file), selected)),
+    ["attributes.json", COMMON_VARIABLES_MD, ATTRIBUTE_NOTES_JSON].some((file) => existsSync(join(root, folder, file)) && isInUnselectedProcess(join(folder, file), selected)),
   );
   const documents = subfolders(root, DOCUMENT_FOLDER).filter((folder) => isInUnselectedProcess(`${folder}/`, selected));
   return [...code, ...metadata, ...documents];
@@ -31,7 +33,7 @@ export async function offerToDeleteUnselected(root: string, label: string, selec
   if (folders.length === 0) return;
   const detail =
     `${folders.map((f) => f.replace(/\\/g, "/")).join("\n")}\n\n` +
-    "They go to the Recycle Bin, with any changes you have not deployed and any User Descriptions or developer document text you typed. If you keep them, they stay on disk but are not used.";
+    "They go to the Recycle Bin, with any changes you have not deployed and any User Descriptions, attribute order and marks, or developer document text you typed. If you keep them, they stay on disk but are not used.";
   const choice = await vscode.window.showWarningMessage(`Delete the folders of commerce processes that are not selected for ${label}?`, { modal: true, detail }, "Delete Folders");
   if (choice !== "Delete Folders") return;
   const failed: string[] = [];

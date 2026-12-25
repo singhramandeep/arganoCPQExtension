@@ -1,9 +1,11 @@
-// The Metadata Files group of an Environment: the files a developer reads or adds User Descriptions to, and the Setup step that creates each.
+// The Metadata Files group of an Environment: the files a developer reads, and the Setup step that creates each.
 
 import { setupStepTitle } from "./environment-setup.ts";
 import type { SetupStepAction } from "./environment-setup.ts";
 import { environmentFolderName } from "./environments.ts";
 import { SYSTEM_ATTRIBUTES_MD } from "./system-attributes.ts";
+
+export const COMMON_VARIABLES_MD = "common-variables.md";
 
 export interface MetadataFile {
   name: string;
@@ -12,6 +14,8 @@ export interface MetadataFile {
   /** The commerce process the file belongs to. */
   process?: string;
   step: SetupStepAction;
+  /** Written again from the attribute notes, so it opens for reading only (ADR 0013). */
+  readOnly?: true;
 }
 
 /** `processes`: only the ones the Explorer shows, so a process that is not selected is never listed (ADR 0011). */
@@ -21,11 +25,12 @@ export function metadataFiles(processes: readonly string[]): MetadataFile[] {
     segments: ["metadata", ...(process === undefined ? [] : [environmentFolderName(process)]), name],
     ...(process === undefined ? {} : { process }),
     step,
+    ...(name === "library-directory.md" ? {} : { readOnly: true }),
   });
   return [
     file("library-directory.md", "downloadEnvironment"),
     file(SYSTEM_ATTRIBUTES_MD, "fetchSystemAttributes"),
-    ...processes.map((process) => file("common-variables.md", "analyzeCode", process)),
+    ...processes.map((process) => file(COMMON_VARIABLES_MD, "analyzeCode", process)),
   ];
 }
 

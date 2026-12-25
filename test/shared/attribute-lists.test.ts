@@ -3,8 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { searchAttributes, parseCommonVariables } from "../../src/shared/ai-lookups.ts";
-import { analyzeEnvironmentVariables, analyzeSystemAttributes, renderSystemAttributesMarkdown } from "../../src/shared/analyze-code.ts";
+import { searchAttributes } from "../../src/shared/ai-lookups.ts";
+import { countAttributeUses, renderSystemAttributesMarkdown } from "../../src/shared/analyze-code.ts";
+import { attributeRows, processAttributeLists, systemAttributeLists } from "../../src/shared/attribute-notes.ts";
 import { bmlHeaderName, correctPlacement, environmentSystemAttributes, knownCommerceAttributesFrom, splitAttributes } from "../../src/shared/attribute-lists.ts";
 import { explorerAttributes } from "../../src/shared/attributes-explorer.ts";
 import type { ProcessAttributesFile } from "../../src/shared/attributes.ts";
@@ -162,7 +163,7 @@ test("a _system_ name only attributes.json has is shown under System and in syst
   const file = { ...FILE, transaction: [...FILE.transaction, attr("_system_extra")] };
   assert.deepEqual(environmentSystemAttributes(SYSTEM, [file, file]).map((a) => a.variableName).sort(), ["_flag_enabled", "_system_buyside_id", "_system_extra"]);
   assert.deepEqual(environmentSystemAttributes(null, [FILE]).map((a) => a.variableName), ["_system_buyside_id"]);
-  assert.match(renderSystemAttributesMarkdown(analyzeSystemAttributes([], SYSTEM, null, [file])), /_system_extra/);
+  assert.match(renderSystemAttributesMarkdown(attributeRows(systemAttributeLists(SYSTEM, [file])[0], {})), /_system_extra/);
 });
 
 test("Ctrl+T finds a fetched system attribute once, in system-attributes.json", () => {
@@ -202,16 +203,16 @@ test("bare _parent_doc_number is an error, like _document_number", () => {
 
 test("the attribute lookup returns the BML name and the exact list, for either spelling", () => {
   for (const query of ["_shipTo_t_company_name", "_transaction_shipTo_t_company_name"]) {
-    const [match] = searchAttributes(FILE, new Map(), query, undefined, SYSTEM);
+    const [match] = searchAttributes(FILE, {}, query, undefined, SYSTEM);
     assert.equal(match.variableName, "_transaction_shipTo_t_company_name");
     assert.equal(match.metaList, "mainDocAttributes");
     assert.equal(match.returnStringName, "_shipTo_t_company_name");
   }
-  const parent = searchAttributes(FILE, new Map(), "_parent_doc_number", undefined, SYSTEM).filter((m) => m.variableName === "_parent_doc_number");
+  const parent = searchAttributes(FILE, {}, "_parent_doc_number", undefined, SYSTEM).filter((m) => m.variableName === "_parent_doc_number");
   assert.deepEqual(parent.map((m) => [m.level, m.metaList]), [["line", "subDocAttributes"]]);
-  const [flag] = searchAttributes(FILE, new Map(), "_flag_enabled", "header", SYSTEM);
+  const [flag] = searchAttributes(FILE, {}, "_flag_enabled", "header", SYSTEM);
   assert.deepEqual([flag.level, flag.metaList], ["system", "systemAttributes"]);
-  assert.equal(searchAttributes(FILE, new Map(), "_shipTo_t_company_name")[0].metaList, null, "not known before Step 3");
+  assert.equal(searchAttributes(FILE, {}, "_shipTo_t_company_name")[0].metaList, null, "not known before Step 3");
 });
 
 test("hover shows the BML name, its list and the attributes.json name", () => {
@@ -259,19 +260,9 @@ test("system-attributes.json round-trips; a missing, broken or empty file counts
   for (const bad of [null, "{", "[]", serializeSystemAttributes([])]) assert.equal(parseSystemAttributesJson(bad), null);
 });
 
-test("system-attributes.md lists every attribute with usage, and keeps edited descriptions", () => {
-  const first = renderSystemAttributesMarkdown(analyzeSystemAttributes([{ bml: "x = _flag_enabled;" }], SYSTEM, null));
-  assert.equal(parseCommonVariables(first).get("system:_flag_enabled")?.usedIn, 1);
-  assert.equal(parseCommonVariables(first).get("system:_system_buyside_id")?.usedIn, 0);
-  const again = renderSystemAttributesMarkdown(analyzeSystemAttributes([], SYSTEM, first.replace("| Flag | 1 |", "| My note | 1 |")));
-  assert.equal(parseCommonVariables(again).get("system:_flag_enabled")?.userDescription, "My note");
-});
-
-test("common-variables.md uses BML names, leaves out system attributes and keeps a description saved under the old name", () => {
-  const old = "## Header (transaction) Variables\n\n| Variable Name | Label | Type | Description | User Description | Used In |\n| --- | --- | --- | --- | --- | --- |\n| `_shipTo_t_company_name` | x | Text |  | Ship-to company | 3 |\n";
-  const result = analyzeEnvironmentVariables([{ bml: SOURCE }], FILE, old, SYSTEM);
-  assert.deepEqual(result.header.map((r) => r.variableName), ["_transaction_shipTo_t_company_name", "status_t"]);
-  assert.equal(result.header[0].userDescription, "Ship-to company");
+test("uses are counted under BML names, without the system attributes", () => {
+  const [header] = processAttributeLists(FILE, SYSTEM);
+  assert.deepEqual([...countAttributeUses([{ bml: SOURCE }, { bml: "x = status_t;" }], header)].sort(), [["_transaction_shipTo_t_company_name", 1], ["status_t", 2]]);
 });
 
 test("the rules and the metadata topic agree on where attributes go", () => {

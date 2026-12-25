@@ -1,28 +1,22 @@
 // "BML: Fetch System Attributes" - saves the environment's system attributes as metadata/system-attributes.json and .md.
 
-import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
-import { analyzeSystemAttributes, renderSystemAttributesMarkdown } from "../../shared/analyze-code.ts";
+import { countAttributeUses } from "../../shared/analyze-code.ts";
 import type { ScriptInput } from "../../shared/analyze-code.ts";
-import { parseProcessAttributesJson } from "../../shared/attributes.ts";
-import type { ProcessAttributesFile } from "../../shared/attributes.ts";
+import { countUses } from "../../shared/attribute-notes.ts";
 import { environmentFolderName } from "../../shared/environments.ts";
-import { parseSystemAttributes, parseSystemAttributesJson, serializeSystemAttributes, SYSTEM_ATTRIBUTES_JSON, SYSTEM_ATTRIBUTES_MD } from "../../shared/system-attributes.ts";
-import { isProcessSelected, selectedProcessesOf } from "../../shared/selected-processes.ts";
+import { parseSystemAttributes, serializeSystemAttributes, SYSTEM_ATTRIBUTES_JSON } from "../../shared/system-attributes.ts";
+import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../../shared/selected-processes.ts";
 import type { SystemAttribute } from "../../shared/system-attributes.ts";
 import { fetchSystemAttributes } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { log, readTextFile, writeTextFile } from "../files.ts";
+import { loadSystemAttributes, updateAttributeNotes } from "../attribute-notes-store.ts";
+import { log, writeTextFile } from "../files.ts";
 import { collectScripts } from "../script-files.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
-
-/** The fetched system attributes of an environment folder, or null when they are not fetched. */
-export async function loadSystemAttributes(envRoot: string): Promise<SystemAttribute[] | null> {
-  return parseSystemAttributesJson(await readTextFile(join(envRoot, "metadata", SYSTEM_ATTRIBUTES_JSON)));
-}
 
 /** The system attributes are mandatory: without them the later steps would sort attributes into the wrong lists. Offers to fetch them, and returns null when they are still missing. */
 export async function requireSystemAttributes(envRoot: string, label: string, selected: unknown): Promise<SystemAttribute[] | null> {
@@ -34,20 +28,9 @@ export async function requireSystemAttributes(envRoot: string, label: string, se
   return loadSystemAttributes(envRoot);
 }
 
-/** Every readable attributes.json of the selected processes. */
-async function loadAttributeFiles(envRoot: string, selected: SelectedProcesses): Promise<ProcessAttributesFile[]> {
-  const metadataDir = join(envRoot, "metadata");
-  if (!existsSync(metadataDir)) return [];
-  const folders = readdirSync(metadataDir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && isProcessSelected(entry.name, selected));
-  const texts = await Promise.all(folders.map((folder) => readTextFile(join(metadataDir, folder.name, "attributes.json"))));
-  return texts.flatMap((text) => (text === null ? [] : (parseProcessAttributesJson(text) ?? [])));
-}
-
-/** Writes system-attributes.md with usage counts, keeping the User Description column. */
-export async function writeSystemAttributesMarkdown(envRoot: string, attributes: readonly SystemAttribute[], scripts: readonly ScriptInput[], selected: SelectedProcesses): Promise<void> {
-  const path = join(envRoot, "metadata", SYSTEM_ATTRIBUTES_MD);
-  const rows = analyzeSystemAttributes(scripts, attributes, await readTextFile(path), await loadAttributeFiles(envRoot, selected));
-  await writeTextFile(path, renderSystemAttributesMarkdown(rows));
+/** Saves the use counts of the system attributes and writes system-attributes.md. */
+export async function countSystemAttributeUses(envRoot: string, scripts: readonly ScriptInput[], selected: SelectedProcesses): Promise<void> {
+  await updateAttributeNotes({ envRoot, process: null, selected }, ({ lists, notes }) => countUses(notes, "system", countAttributeUses(scripts, lists[0])));
 }
 
 export async function fetchSystemAttributesCommand(service: EnvironmentService, output: vscode.OutputChannel, preselected?: unknown): Promise<boolean> {
@@ -73,7 +56,7 @@ export async function fetchSystemAttributesCommand(service: EnvironmentService, 
         if (attributes.length === 0) throw new Error("The CPQ server returned no system attributes. The saved files were not changed.");
         await writeTextFile(join(envRoot, "metadata", SYSTEM_ATTRIBUTES_JSON), serializeSystemAttributes(attributes));
         const processes = selectedProcessesOf(selected.environment);
-        await writeSystemAttributesMarkdown(envRoot, attributes, collectScripts(envRoot, processes), processes);
+        await countSystemAttributeUses(envRoot, collectScripts(envRoot, processes), processes);
         return attributes.length;
       },
     );
