@@ -2,8 +2,8 @@
 
 import { commerceProcessesFromMigrationResources, parseProcessDocuments } from "../shared/commerce-process-options.ts";
 import type { CommerceProcessOption, ProcessDocuments } from "../shared/commerce-process-options.ts";
-import { cpqRestBase, environmentPlatform, isSecureCpqUrl, sameOriginUrl } from "../shared/environments.ts";
-import type { CpqPlatform } from "../shared/environments.ts";
+import { cpqRestBase, environmentPlatform, isSecureCpqUrl, REST_VERSIONS_TO_TRY, sameOriginUrl } from "../shared/environments.ts";
+import type { RestSite } from "../shared/environments.ts";
 import { formatDurationMs } from "../shared/step-run.ts";
 import { systemAttributesPage } from "../shared/system-attributes.ts";
 import { extractZip } from "../shared/zip.ts";
@@ -16,10 +16,8 @@ export function setCpqRequestLogger(logger: CpqRequestLogger | undefined): void 
   requestLogger = logger;
 }
 
-export interface CpqEnvRef {
-  url: string;
+export interface CpqEnvRef extends RestSite {
   username: string;
-  platform?: CpqPlatform;
   oauthTokenUrl?: string;
   oauthClientId?: string;
   oauthScope?: string;
@@ -71,10 +69,28 @@ export async function cpqRequest<T>(url: string, init: RequestInit, timeoutMs: n
   }
 }
 
+/** An answer of CPQ that is not a success. */
+export class CpqHttpError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(status === 404 ? `${message}. If this happens for every request, use Refresh list in Manage Customer Environments.` : message);
+    this.name = "CpqHttpError";
+    this.status = status;
+  }
+}
+
 async function failOnHttpError(response: Response, url: string): Promise<void> {
   if (response.ok) return;
   await response.body?.cancel().catch(() => undefined);
-  throw new Error(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`);
+  throw new CpqHttpError(`CPQ API returned HTTP ${response.status} ${response.statusText} for ${url}`, response.status);
+}
+
+/** Like `failOnHttpError`, with the start of the server's own explanation. */
+async function failWithDetail(response: Response, what: string): Promise<void> {
+  if (response.ok) return;
+  const detail = new TextDecoder().decode(await readBoundedBytes(response, 64 * 1024).catch(() => new Uint8Array()));
+  throw new CpqHttpError(`${what} returned HTTP ${response.status} ${response.statusText}${detail ? `: ${detail.slice(0, 300)}` : ""}`, response.status);
 }
 
 /** Parses a JSON body read under the size cap, so a huge or endless response cannot exhaust memory. */
@@ -106,8 +122,8 @@ async function getJsonAuthed(env: CpqEnvRef, secret: string, url: string, signal
   return run(false);
 }
 
-export function adminMetaUrl(baseUrl: string, platform?: CpqPlatform): string {
-  return `${cpqRestBase({ url: baseUrl, platform })}/adminMeta`;
+export function adminMetaUrl(site: RestSite): string {
+  return `${cpqRestBase(site)}/adminMeta`;
 }
 
 /**
@@ -117,12 +133,12 @@ export function adminMetaUrl(baseUrl: string, platform?: CpqPlatform): string {
  */
 export type AdminMetaAction = "validate" | "forceSave" | "deploy" | "forceDeploy";
 
-export function adminMetaActionUrl(baseUrl: string, action: AdminMetaAction, platform?: CpqPlatform): string {
-  return `${cpqRestBase({ url: baseUrl, platform })}/adminMeta/actions/${action}`;
+export function adminMetaActionUrl(site: RestSite, action: AdminMetaAction): string {
+  return `${cpqRestBase(site)}/adminMeta/actions/${action}`;
 }
 
-export function adminMetaValidateUrl(baseUrl: string, platform?: CpqPlatform): string {
-  return adminMetaActionUrl(baseUrl, "validate", platform);
+export function adminMetaValidateUrl(site: RestSite): string {
+  return adminMetaActionUrl(site, "validate");
 }
 
 export function basicAuthHeader(username: string, password: string): string {
@@ -217,7 +233,7 @@ export async function downloadAdminMeta(
   password: string,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const url = adminMetaUrl(env.url, env.platform);
+  const url = adminMetaUrl(env);
   const run = async (forceRefresh: boolean): Promise<Uint8Array> => {
     const auth = await cpqAuthHeader(env, password, signal, forceRefresh);
     const init = { method: "GET", headers: { Authorization: auth, Accept: "application/zip" }, signal };
@@ -242,31 +258,29 @@ export interface PaginatedResponse<T = unknown> {
 }
 
 export function commerceAttributesUrl(
-  baseUrl: string,
+  site: RestSite,
   processVarName: string,
   docVarName: string,
   offset: number,
   limit: number,
-  platform?: CpqPlatform,
 ): string {
   const proc = encodeURIComponent(processVarName);
   const doc = encodeURIComponent(docVarName);
-  return `${cpqRestBase({ url: baseUrl, platform })}/commerceProcesses/${proc}/documents/${doc}/attributes?offset=${offset}&limit=${limit}`;
+  return `${cpqRestBase(site)}/commerceProcesses/${proc}/documents/${doc}/attributes?offset=${offset}&limit=${limit}`;
 }
 
 export function commerceAttributeMenuItemsUrl(
-  baseUrl: string,
+  site: RestSite,
   processVarName: string,
   docVarName: string,
   attributeVarName: string,
   offset: number,
   limit: number,
-  platform?: CpqPlatform,
 ): string {
   const proc = encodeURIComponent(processVarName);
   const doc = encodeURIComponent(docVarName);
   const attr = encodeURIComponent(attributeVarName);
-  return `${cpqRestBase({ url: baseUrl, platform })}/commerceProcesses/${proc}/documents/${doc}/attributes/${attr}/menuItems?offset=${offset}&limit=${limit}`;
+  return `${cpqRestBase(site)}/commerceProcesses/${proc}/documents/${doc}/attributes/${attr}/menuItems?offset=${offset}&limit=${limit}`;
 }
 
 export async function fetchAllPages<T>(
@@ -298,39 +312,70 @@ export async function fetchCommerceAttributes(
   signal?: AbortSignal,
 ): Promise<unknown[]> {
   return fetchAllPages(async (offset, limit) => {
-    const url = commerceAttributesUrl(env.url, processVarName, docVarName, offset, limit, env.platform);
+    const url = commerceAttributesUrl(env, processVarName, docVarName, offset, limit);
     return (await getJsonAuthed(env, password, url, signal)) as PaginatedResponse;
   });
 }
 
-export function migrationResourcesUrl(baseUrl: string, platform?: CpqPlatform): string {
-  return `${cpqRestBase({ url: baseUrl, platform })}/migrationResources`;
+export function migrationResourcesUrl(site: RestSite): string {
+  return `${cpqRestBase(site)}/migrationResources`;
 }
 
 /** The site's commerce processes: the COMMERCE category of every migration resource. Oracle documents no filter and no paging. */
-export async function fetchCommerceProcesses(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<CommerceProcessOption[]> {
-  const url = migrationResourcesUrl(env.url, env.platform);
-  const processes = commerceProcessesFromMigrationResources(await getJsonAuthed(env, password, url, signal));
-  if (processes === null) throw new Error(`Unexpected response from ${url}: expected a list of migration resources.`);
-  if (processes.length === 0) throw new Error("The CPQ server returned no commerce processes.");
-  return processes;
+/** The commerce processes of a site and the REST version that returned them. */
+export interface SiteProcesses {
+  restVersion: number;
+  processes: CommerceProcessOption[];
 }
 
-export function commerceDocumentsUrl(baseUrl: string, processVarName: string, platform?: CpqPlatform): string {
-  return `${cpqRestBase({ url: baseUrl, platform })}/commerceProcesses/${encodeURIComponent(processVarName)}/documents`;
+/** Answers that say something about the login or the site, not about the version. After one of these no other version is tried. */
+const STOP_STATUSES: ReadonlySet<number> = new Set([401, 403, 407, 429, 502, 503, 504]);
+
+/** Null when this version does not work on the site; throws when trying another version makes no sense. */
+async function processesOfVersion(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<CommerceProcessOption[] | null> {
+  try {
+    return commerceProcessesFromMigrationResources(await getJsonAuthed(env, password, migrationResourcesUrl(env), signal));
+  } catch (error) {
+    if (error instanceof SyntaxError) return null; // A web page instead of JSON.
+    if (!(error instanceof CpqHttpError) || STOP_STATUSES.has(error.status)) throw error;
+    return null;
+  }
+}
+
+/**
+ * Loads the site's commerce processes, and finds the REST version that works on the way: a version counts only when it
+ * returns a readable list. It stops at the first refused login, so that repeated tries cannot lock the account.
+ */
+export async function fetchCommerceProcesses(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<SiteProcesses> {
+  for (const restVersion of REST_VERSIONS_TO_TRY) {
+    try {
+      const processes = await processesOfVersion({ ...env, restVersion }, password, signal);
+      if (processes !== null) return { restVersion, processes };
+    } catch (error) {
+      if (!(error instanceof CpqHttpError) || error.status !== 401) throw error;
+      const login = environmentPlatform(env) === "fusion" ? "OAuth client ID, client secret and scope" : "user name and password";
+      throw new Error(`The login failed (HTTP 401). Check the ${login}.`);
+    }
+  }
+  const versions = `v${Math.min(...REST_VERSIONS_TO_TRY)} to v${Math.max(...REST_VERSIONS_TO_TRY)}`;
+  throw new Error(`No REST version from ${versions} works on ${env.url}. Check the platform and the URL of this environment.`);
+}
+
+export function commerceDocumentsUrl(site: RestSite, processVarName: string): string {
+  return `${cpqRestBase(site)}/commerceProcesses/${encodeURIComponent(processVarName)}/documents`;
 }
 
 export async function fetchProcessDocuments(env: CpqEnvRef, password: string, processVarName: string, signal?: AbortSignal): Promise<ProcessDocuments> {
-  return parseProcessDocuments(await getJsonAuthed(env, password, commerceDocumentsUrl(env.url, processVarName, env.platform), signal));
+  return parseProcessDocuments(await getJsonAuthed(env, password, commerceDocumentsUrl(env, processVarName), signal));
 }
 
-export function systemAttributesUrl(baseUrl: string, platform?: CpqPlatform): string {
-  return `${cpqRestBase({ url: baseUrl, platform })}/commerceProcessSetups/systemAttributes`;
+export function systemAttributesUrl(site: RestSite): string {
+  return `${cpqRestBase(site)}/commerceProcessSetups/systemAttributes`;
 }
 
 /** The site's system attributes. Oracle documents no paging, so `offset` is sent only when the server says there is more. */
 export async function fetchSystemAttributes(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<unknown[]> {
-  const url = systemAttributesUrl(env.url, env.platform);
+  const url = systemAttributesUrl(env);
   return fetchAllPages(async (offset) => {
     const page = systemAttributesPage(await getJsonAuthed(env, password, offset === 0 ? url : `${url}?offset=${offset}`, signal));
     if (page === null) throw new Error(`Unexpected response from ${url}: expected a list of system attributes.`);
@@ -347,17 +392,17 @@ export async function fetchCommerceAttributeMenuItems(
   signal?: AbortSignal,
 ): Promise<unknown[]> {
   return fetchAllPages(async (offset, limit) => {
-    const url = commerceAttributeMenuItemsUrl(env.url, processVarName, docVarName, attributeVarName, offset, limit, env.platform);
+    const url = commerceAttributeMenuItemsUrl(env, processVarName, docVarName, attributeVarName, offset, limit);
     return (await getJsonAuthed(env, password, url, signal)) as PaginatedResponse;
   });
 }
 
-export function dataTablesUrl(baseUrl: string, offset: number, limit: number, platform?: CpqPlatform): string {
-  return `${cpqRestBase({ url: baseUrl, platform })}/datatables?offset=${offset}&limit=${limit}`;
+export function dataTablesUrl(site: RestSite, offset: number, limit: number): string {
+  return `${cpqRestBase(site)}/datatables?offset=${offset}&limit=${limit}`;
 }
 
-export function dataTableFieldsUrl(baseUrl: string, tableName: string, offset: number, limit: number, platform?: CpqPlatform): string {
-  return `${cpqRestBase({ url: baseUrl, platform })}/datatables/${encodeURIComponent(tableName)}/fields?offset=${offset}&limit=${limit}`;
+export function dataTableFieldsUrl(site: RestSite, tableName: string, offset: number, limit: number): string {
+  return `${cpqRestBase(site)}/datatables/${encodeURIComponent(tableName)}/fields?offset=${offset}&limit=${limit}`;
 }
 
 async function fetchJsonPage(
@@ -373,7 +418,7 @@ export async function fetchDataTables(
   password: string,
   signal?: AbortSignal,
 ): Promise<unknown[]> {
-  return fetchAllPages(async (offset, limit) => (await getJsonAuthed(env, password, dataTablesUrl(env.url, offset, limit, env.platform), signal)) as PaginatedResponse);
+  return fetchAllPages(async (offset, limit) => (await getJsonAuthed(env, password, dataTablesUrl(env, offset, limit), signal)) as PaginatedResponse);
 }
 
 export async function fetchDataTableFields(
@@ -382,12 +427,12 @@ export async function fetchDataTableFields(
   tableName: string,
   signal?: AbortSignal,
 ): Promise<unknown[]> {
-  return fetchAllPages(async (offset, limit) => (await getJsonAuthed(env, password, dataTableFieldsUrl(env.url, tableName, offset, limit, env.platform), signal)) as PaginatedResponse);
+  return fetchAllPages(async (offset, limit) => (await getJsonAuthed(env, password, dataTableFieldsUrl(env, tableName, offset, limit), signal)) as PaginatedResponse);
 }
 
 /** Row-count probe: one row from adminCustom{TableName} with totalResults. */
-export function dataTableRowCountUrl(baseUrl: string, tableName: string, platform?: CpqPlatform): string {
-  return `${cpqRestBase({ url: baseUrl, platform })}/adminCustom${encodeURIComponent(tableName)}?limit=1&totalResults=true`;
+export function dataTableRowCountUrl(site: RestSite, tableName: string): string {
+  return `${cpqRestBase(site)}/adminCustom${encodeURIComponent(tableName)}?limit=1&totalResults=true`;
 }
 
 export function parseDataTableRowCount(raw: unknown): number | null {
@@ -402,22 +447,22 @@ export async function fetchDataTableRowCount(
   tableName: string,
   signal?: AbortSignal,
 ): Promise<number> {
-  const url = dataTableRowCountUrl(env.url, tableName, env.platform);
+  const url = dataTableRowCountUrl(env, tableName);
   const count = parseDataTableRowCount(await getJsonAuthed(env, password, url, signal));
   if (count === null) throw new Error(`CPQ API response for ${url} did not include a numeric totalResults`);
   return count;
 }
 
-export function dataTableExportUrl(baseUrl: string, platform?: CpqPlatform): string {
-  return `${cpqRestBase({ url: baseUrl, platform })}/datatables/actions/export`;
+export function dataTableExportUrl(site: RestSite): string {
+  return `${cpqRestBase(site)}/datatables/actions/export`;
 }
 
-function taskStatusUrl(baseUrl: string, taskId: number, platform?: CpqPlatform): string {
-  return `${cpqRestBase({ url: baseUrl, platform })}/tasks/${taskId}`;
+function taskStatusUrl(site: RestSite, taskId: number): string {
+  return `${cpqRestBase(site)}/tasks/${taskId}`;
 }
 
-function taskFilesUrl(baseUrl: string, taskId: number, platform?: CpqPlatform): string {
-  return `${cpqRestBase({ url: baseUrl, platform })}/tasks/${taskId}/files`;
+function taskFilesUrl(site: RestSite, taskId: number): string {
+  return `${cpqRestBase(site)}/tasks/${taskId}/files`;
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -441,14 +486,11 @@ export async function exportDataTableCsv(
 
   onProgress?.(`Starting export for ${tableName}...`);
   const startResp = await cpqRequest(
-    dataTableExportUrl(env.url, env.platform),
+    dataTableExportUrl(env),
     { method: "POST", headers: jsonHeaders, body: JSON.stringify({ selections: [tableName] }), signal },
     JSON_TIMEOUT_MS,
     async (response) => {
-      if (!response.ok) {
-        const detail = new TextDecoder().decode(await readBoundedBytes(response, 64 * 1024).catch(() => new Uint8Array()));
-        throw new Error(`CPQ export API returned HTTP ${response.status} ${response.statusText}${detail ? `: ${detail.slice(0, 300)}` : ""}`);
-      }
+      await failWithDetail(response, "CPQ export API");
       return JSON.parse(new TextDecoder().decode(await readBoundedBytes(response, MAX_JSON_RESPONSE_BYTES))) as { taskId?: number };
     },
   );
@@ -459,7 +501,7 @@ export async function exportDataTableCsv(
   let completed = false;
   while (Date.now() < deadline) {
     await sleep(1500, signal);
-    const task = (await getJson(taskStatusUrl(env.url, taskId, env.platform), { Authorization: auth, Accept: "application/json" }, signal)) as { status?: string; result?: string };
+    const task = (await getJson(taskStatusUrl(env, taskId), { Authorization: auth, Accept: "application/json" }, signal)) as { status?: string; result?: string };
     const status = (task.status ?? "").toLowerCase();
     onProgress?.(`Export task #${taskId}: ${task.status ?? "Running"}...`);
     if (status === "completed") { completed = true; break; }
@@ -469,12 +511,12 @@ export async function exportDataTableCsv(
   }
   if (!completed) throw new Error(`CPQ export task #${taskId} did not complete within ${Math.round(ZIP_TIMEOUT_MS / 1000)} seconds`);
 
-  const filesResp = (await getJson(taskFilesUrl(env.url, taskId, env.platform), { Authorization: auth, Accept: "application/json" }, signal)) as {
+  const filesResp = (await getJson(taskFilesUrl(env, taskId), { Authorization: auth, Accept: "application/json" }, signal)) as {
     items?: { name?: string; links?: { rel?: string; href?: string }[] }[];
   };
   const firstFile = filesResp.items?.[0];
   const fileHref = firstFile?.links?.find((l) => l.href)?.href
-    ?? (firstFile?.name ? `${taskFilesUrl(env.url, taskId, env.platform)}/${encodeURIComponent(firstFile.name)}` : undefined);
+    ?? (firstFile?.name ? `${taskFilesUrl(env, taskId)}/${encodeURIComponent(firstFile.name)}` : undefined);
   if (!fileHref) throw new Error(`Export task #${taskId} completed without downloadable files`);
   // The password goes with this request, so a link the server sends for another host is refused.
   const downloadUrl = sameOriginUrl(env.url, fileHref);
@@ -505,7 +547,7 @@ export async function postAdminMetaAction(
   zipBytes: Uint8Array,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const url = adminMetaActionUrl(env.url, action, env.platform);
+  const url = adminMetaActionUrl(env, action);
   const run = async (forceRefresh: boolean): Promise<Uint8Array> => {
     const form = new FormData();
     const copy = new Uint8Array(zipBytes.byteLength);
@@ -519,11 +561,7 @@ export async function postAdminMetaAction(
         await response.body?.cancel().catch(() => undefined);
         return run(true);
       }
-      if (!response.ok) {
-        const detailBytes = await readBoundedBytes(response, 64 * 1024).catch(() => new Uint8Array());
-        const detail = new TextDecoder().decode(detailBytes);
-        throw new Error(`CPQ ${action} API returned HTTP ${response.status} ${response.statusText}${detail ? `: ${detail.slice(0, 300)}` : ""}`);
-      }
+      await failWithDetail(response, `CPQ ${action} API`);
       return readBoundedBytes(response);
     });
   };

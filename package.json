@@ -1160,6 +1160,11 @@
                       "type": "string",
                       "description": "Fusion CPQ OAuth 2.0 scope (e.g. urn:opc:resource:fusion:<pod>:cpq/)."
                     },
+                    "restVersion": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "CPQ REST API version of this site, for example 18. Found by Manage Customer Environments; when missing, v19 is used."
+                    },
                     "commerceProcesses": {
                       "type": "array",
                       "description": "Commerce processes configured for this environment, with optional friendly tag and default flag.",

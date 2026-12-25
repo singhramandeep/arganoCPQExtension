@@ -37,6 +37,8 @@ export interface Environment {
   oauthTokenUrl?: string;
   oauthClientId?: string;
   oauthScope?: string;
+  /** The CPQ REST version that works on this site, found by the extension. Missing means `DEFAULT_REST_VERSION`. */
+  restVersion?: number;
   commerceProcesses?: CommerceProcessConfig[];
 }
 
@@ -51,10 +53,33 @@ export function environmentPlatform(env: { platform?: CpqPlatform }): CpqPlatfor
   return env.platform === "fusion" ? "fusion" : "standalone";
 }
 
-/** REST v19 base URL: `<url>/rest/v19` for Standalone CPQ, `<url>/cpq/rest/v19` for Fusion CPQ. */
-export function cpqRestBase(env: { url: string; platform?: CpqPlatform }): string {
+/** The version the extension was made and tested with. */
+export const DEFAULT_REST_VERSION = 19;
+/** The order in which versions are tried on a site: the tested one, then older ones, then newer ones. */
+export const REST_VERSIONS_TO_TRY: readonly number[] = [DEFAULT_REST_VERSION, 18, 17, 16, 15, 14, 20, 21, 22, 23, 24];
+
+/** What a REST address depends on. */
+export interface RestSite {
+  url: string;
+  platform?: CpqPlatform;
+  restVersion?: number;
+}
+
+export function restVersionOf(env: { restVersion?: number }): number {
+  return env.restVersion ?? DEFAULT_REST_VERSION;
+}
+
+/** REST base URL, for example `<url>/rest/v19` for Standalone CPQ and `<url>/cpq/rest/v19` for Fusion CPQ. */
+export function cpqRestBase(env: RestSite): string {
   const base = env.url.replace(/\/+$/, "");
-  return environmentPlatform(env) === "fusion" ? `${base}/cpq/rest/v19` : `${base}/rest/v19`;
+  const version = `v${restVersionOf(env)}`;
+  return environmentPlatform(env) === "fusion" ? `${base}/cpq/rest/${version}` : `${base}/rest/${version}`;
+}
+
+/** The environment with this REST version. The default one is left out, so that the settings stay short. */
+export function withRestVersion(env: Environment, version: number | undefined): Environment {
+  const { restVersion: _replaced, ...rest } = env;
+  return version === undefined || version === DEFAULT_REST_VERSION ? rest : { ...rest, restVersion: version };
 }
 
 export function commerceProcessesOf(env: Environment): CommerceProcessConfig[] {
@@ -189,6 +214,7 @@ function readEnvironment(raw: unknown, customer: string, errors: string[]): Envi
     env.oauthClientId = String(raw.oauthClientId).trim();
     env.oauthScope = String(raw.oauthScope).trim();
   }
+  if (typeof raw.restVersion === "number" && Number.isInteger(raw.restVersion) && raw.restVersion > 0) env.restVersion = raw.restVersion;
   if (commerceProcesses !== undefined) env.commerceProcesses = commerceProcesses;
   return env;
 }

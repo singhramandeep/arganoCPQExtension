@@ -20,14 +20,14 @@ function answer(...bodies: unknown[]): string[] {
 }
 
 test("the URL has no process or document, and follows the platform", () => {
-  assert.equal(systemAttributesUrl("https://site.example.com/"), "https://site.example.com/rest/v19/commerceProcessSetups/systemAttributes");
-  assert.equal(systemAttributesUrl("https://site.example.com", "fusion"), "https://site.example.com/cpq/rest/v19/commerceProcessSetups/systemAttributes");
+  assert.equal(systemAttributesUrl({ url: "https://site.example.com/" }), "https://site.example.com/rest/v19/commerceProcessSetups/systemAttributes");
+  assert.equal(systemAttributesUrl({ url: "https://site.example.com", platform: "fusion" }), "https://site.example.com/cpq/rest/v19/commerceProcessSetups/systemAttributes");
 });
 
 test("a plain array takes one request without paging parameters", async () => {
   const urls = answer([{ variableName: "_system_date" }]);
   assert.equal((await fetchSystemAttributes(env, "x")).length, 1);
-  assert.deepEqual(urls, [systemAttributesUrl(env.url)]);
+  assert.deepEqual(urls, [systemAttributesUrl({ url: env.url })]);
 });
 
 test("an items page is followed only while the server says there is more", async () => {

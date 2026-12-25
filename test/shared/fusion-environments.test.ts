@@ -12,6 +12,8 @@ test("cpqRestBase uses /rest/v19 for standalone and /cpq/rest/v19 for fusion", (
   assert.equal(cpqRestBase({ url: "https://acme.bigmachines.com/" }), "https://acme.bigmachines.com/rest/v19");
   assert.equal(cpqRestBase({ url: "https://acme.bigmachines.com", platform: "standalone" }), "https://acme.bigmachines.com/rest/v19");
   assert.equal(cpqRestBase({ url: "https://pod.fa.ocs.oraclecloud.com/", platform: "fusion" }), "https://pod.fa.ocs.oraclecloud.com/cpq/rest/v19");
+  assert.equal(cpqRestBase({ url: "https://acme.bigmachines.com", restVersion: 17 }), "https://acme.bigmachines.com/rest/v17");
+  assert.equal(cpqRestBase({ url: "https://pod.fa.ocs.oraclecloud.com", platform: "fusion", restVersion: 20 }), "https://pod.fa.ocs.oraclecloud.com/cpq/rest/v20");
 });
 
 test("validateEnvironment accepts a valid fusion environment without a username", () => {

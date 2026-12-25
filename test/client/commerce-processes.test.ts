@@ -30,8 +30,60 @@ const RESOURCES = {
 
 test("only the COMMERCE category is listed, from one request", async () => {
   const urls = answer(RESOURCES);
-  assert.deepEqual(await fetchCommerceProcesses(env, "x"), [{ variableName: "oraclecpqo", name: "Oracle Quote" }, { variableName: "test", name: "Test" }]);
-  assert.deepEqual(urls, ["https://site.example.com/rest/v19/migrationResources"]);
+  assert.deepEqual(await fetchCommerceProcesses(env, "x"), { restVersion: 19, processes: [{ variableName: "oraclecpqo", name: "Oracle Quote" }, { variableName: "test", name: "Test" }] });
+  assert.deepEqual(urls, ["https://site.example.com/rest/v19/migrationResources"], "a site with v19 gets no extra request");
+});
+
+/** Answers per REST version; a version that is not listed answers 404. */
+function site(versions: Record<number, () => Response>): number[] {
+  const tried: number[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const version = Number(/\/rest\/v(\d+)\//.exec(String(input))?.[1]);
+    tried.push(version);
+    return versions[version]?.() ?? new Response("Not Found", { status: 404 });
+  }) as typeof fetch;
+  return tried;
+}
+
+test("a site without v19 gets the newest older version, then a newer one", async () => {
+  let tried = site({ 17: () => Response.json(RESOURCES), 16: () => Response.json(RESOURCES), 22: () => Response.json(RESOURCES) });
+  assert.equal((await fetchCommerceProcesses(env, "x")).restVersion, 17);
+  assert.deepEqual(tried, [19, 18, 17]);
+  tried = site({ 21: () => Response.json(RESOURCES) });
+  assert.equal((await fetchCommerceProcesses(env, "x")).restVersion, 21);
+  assert.deepEqual(tried, [19, 18, 17, 16, 15, 14, 20, 21]);
+});
+
+test("the version in the settings does not keep the search from v19", async () => {
+  const tried = site({ 19: () => Response.json(RESOURCES), 17: () => Response.json(RESOURCES) });
+  assert.equal((await fetchCommerceProcesses({ ...env, restVersion: 17 }, "x")).restVersion, 19);
+  assert.deepEqual(tried, [19]);
+});
+
+test("a web page or another JSON answer is not a working version", async () => {
+  site({ 19: () => new Response("<html>Log in</html>"), 18: () => Response.json({ message: "no" }), 17: () => new Response("", { status: 500 }), 16: () => Response.json(RESOURCES) });
+  assert.equal((await fetchCommerceProcesses(env, "x")).restVersion, 16);
+});
+
+test("a refused login, a site that is down and a cancelled search try no other version", async () => {
+  for (const [status, message] of [[401, /login failed.*user name and password/], [403, /HTTP 403/], [503, /HTTP 503/], [429, /HTTP 429/]] as const) {
+    const tried = site({ 19: () => new Response("", { status }) });
+    await assert.rejects(fetchCommerceProcesses(env, "x"), message);
+    assert.deepEqual(tried, [19], String(status));
+  }
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    throw new TypeError("fetch failed");
+  }) as typeof fetch;
+  await assert.rejects(fetchCommerceProcesses(env, "x"), /fetch failed/);
+  assert.equal(calls, 1);
+});
+
+test("when no version works, the message points to the platform and the URL", async () => {
+  const tried = site({});
+  await assert.rejects(fetchCommerceProcesses(env, "x"), /No REST version from v14 to v24 works on https:\/\/site\.example\.com\. Check the platform and the URL/);
+  assert.equal(tried.length, 11);
 });
 
 test("the process name is escaped in the documents URL", async () => {
@@ -40,13 +92,16 @@ test("the process name is escaped in the documents URL", async () => {
   assert.deepEqual(urls, ["https://site.example.com/rest/v19/commerceProcesses/a%20b/documents"]);
 });
 
-test("an unexpected, empty or refused answer is an error the page can show", async () => {
-  answer({ message: "no" });
-  await assert.rejects(fetchCommerceProcesses(env, "x"), /Unexpected response/);
+test("a readable list without processes still proves the version", async () => {
   answer({ items: [RESOURCES.items[0]] });
-  await assert.rejects(fetchCommerceProcesses(env, "x"), /no commerce processes/);
-  answer({}, 403);
-  await assert.rejects(fetchCommerceProcesses(env, "x"), /HTTP 403/);
+  assert.deepEqual(await fetchCommerceProcesses(env, "x"), { restVersion: 19, processes: [] });
+});
+
+test("only a 404 answer mentions Refresh list", async () => {
+  answer({}, 404);
+  await assert.rejects(fetchProcessDocuments(env, "x", "test"), /HTTP 404.*use Refresh list in Manage Customer Environments/);
+  answer({}, 500);
+  await assert.rejects(fetchProcessDocuments(env, "x", "test"), (error: Error) => !error.message.includes("Refresh list"));
 });
 
 test("document names come from the main document and the sub-document", async () => {

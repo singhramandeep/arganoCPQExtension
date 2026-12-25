@@ -8,7 +8,7 @@ import { applyProcessSelection, validateProcessRows } from "../../shared/commerc
 import type { ProcessDocuments } from "../../shared/commerce-process-options.ts";
 import { parseSetupRecords, SETUP_RECORD_STATE_KEY, visibleSetupSteps, withoutStepRuns } from "../../shared/environment-setup.ts";
 import type { EnvironmentSetupProgress, SetupRecord, SetupRecordMap, SetupStepAction, VisibleSetupStep } from "../../shared/environment-setup.ts";
-import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, environmentPlatform, markerFor, validateEnvironment } from "../../shared/environments.ts";
+import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, environmentPlatform, markerFor, restVersionOf, validateEnvironment, withRestVersion } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
 import { parseStepRunMap, recordStepRun, STEP_RUN_STATE_KEY, stepRunKey } from "../../shared/step-run.ts";
 import type { StepRunMap } from "../../shared/step-run.ts";
@@ -366,7 +366,8 @@ class EnvironmentsPanel {
     }
     // Also writes down the default process of an environment downloaded before 0.1.91, which this save would otherwise hide.
     const kept = existing === undefined ? [] : await this.savedProcesses(customer.name, existing);
-    const env: Environment = { ...entered, ...(kept.length === 0 ? {} : { commerceProcesses: kept }) };
+    const isSameSite = existing !== undefined && existing.url === entered.url && environmentPlatform(existing) === environmentPlatform(entered);
+    const env = withRestVersion({ ...entered, ...(kept.length === 0 ? {} : { commerceProcesses: kept }) }, isSameSite ? existing.restVersion : undefined);
     const password = message.password ?? "";
     // A new password alone is the same site, so the finished steps still count.
     const changed = existing === undefined || connectionOf(existing) !== connectionOf(env);
@@ -386,13 +387,25 @@ class EnvironmentsPanel {
     const password = await this.service.getPassword(customer, env.name);
     if (password === undefined) return;
     try {
-      const processes = await withCancel(`Loading commerce processes from ${customer} / ${env.name}...`, (signal) => fetchCommerceProcesses(env, password, signal));
+      const { restVersion, processes } = await withCancel(`Loading commerce processes from ${customer} / ${env.name}...`, (signal) => fetchCommerceProcesses(env, password, signal));
+      await this.keepRestVersion(customer, env.name, restVersion);
+      if (processes.length === 0) throw new Error("The CPQ server returned no commerce processes.");
       await this.updateRecord(customer, env.name, { processes });
       this.listErrors.delete(environmentKey(customer, env.name));
     } catch (error) {
       log(this.output, `Loading commerce processes from ${customer} / ${env.name} failed`, error);
       this.listErrors.set(environmentKey(customer, env.name), error instanceof Error ? error.message : String(error));
     }
+  }
+
+  /** The settings are read again, because loading the list took a while. */
+  private async keepRestVersion(customer: string, environment: string, restVersion: number): Promise<void> {
+    const customers = this.service.customers();
+    const env = customers.find((c) => c.name === customer)?.environments.find((e) => e.name === environment);
+    if (env === undefined || restVersionOf(env) === restVersion) return;
+    log(this.output, `${customer} / ${environment} uses REST version v${restVersion}`);
+    upsertEnvironment(customers, customer, withRestVersion(env, restVersion));
+    await this.service.saveCustomers(customers);
   }
 
   /** Apply: one editable row per ticked process. New rows get their document names from CPQ. Nothing is saved yet. */

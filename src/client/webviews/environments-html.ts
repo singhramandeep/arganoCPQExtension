@@ -1,7 +1,7 @@
 // The "Manage Environments" page: pick an environment, then its connection, commerce processes and setup steps.
 // The panel owns the state and renders the page again after a message; the script reads fields, posts messages and handles small display changes.
 
-import { DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform } from "../../shared/environments.ts";
+import { DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform, restVersionOf } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
 import { lastUpdatedAt, SETUP_STEP_ACTIONS, setupStepNumber, setupStepPurpose, setupStepTitle } from "../../shared/environment-setup.ts";
 import type { SetupRecordMap, VisibleSetupStep } from "../../shared/environment-setup.ts";
@@ -77,7 +77,7 @@ function connectionForm(env: Environment | null): string {
   const e: Partial<Environment> = env ?? {};
   const platform = environmentPlatform(e);
   const isFusion = platform === "fusion";
-  const field = (name: Exclude<keyof Environment, "commerceProcesses">, label: string, placeholder = "", extra = ""): string =>
+  const field = (name: Exclude<keyof Environment, "commerceProcesses" | "restVersion">, label: string, placeholder = "", extra = ""): string =>
     `<label class="field">${label}<input data-field="${name}" value="${escapeHtml(e[name] ?? "")}" placeholder="${escapeHtml(placeholder)}"${extra}></label>`;
   const secret = (name: string, label: string): string =>
     `<label class="field">${label}<input data-field="${name}" type="password" autocomplete="off" placeholder="${env === null ? "" : "Leave empty to keep it"}"></label>`;
@@ -96,6 +96,15 @@ ${secret("oauthClientSecret", "OAuth client secret")}</div>
 <div class="bar"><button type="button" class="primary" data-action="saveEnvironment">Save connection</button><button type="button" data-action="cancelEdit">Cancel</button></div>`;
 }
 
+/** Loading the commerce processes is what proves the version. */
+function restVersionText(input: EnvironmentsPageInput, env: Environment): string {
+  const { selected } = input.view;
+  const isLoaded = selected !== null && input.setupRecords[environmentKey(selected.customer, env.name)]?.processes !== undefined;
+  const version = `v${restVersionOf(env)}`;
+  if (input.listError !== undefined) return `${version}, <span class="error">not confirmed</span>`;
+  return isLoaded ? version : `${version}, not confirmed yet`;
+}
+
 function connectionSection(input: EnvironmentsPageInput, env: Environment, hasPassword: boolean): string {
   if (input.view.editingConnection) return part("Connection", connectionForm(env));
   const isFusion = environmentPlatform(env) === "fusion";
@@ -106,7 +115,7 @@ function connectionSection(input: EnvironmentsPageInput, env: Environment, hasPa
     ? [["OAuth token URL", text(env.oauthTokenUrl)], ["OAuth client ID", text(env.oauthClientId)], ["OAuth scope", text(env.oauthScope)]]
     : [["User name", text(env.username)]];
   const stored = hasPassword ? "Stored on this computer" : `<span class="error">No ${secret.toLowerCase()} stored. Select Edit, enter it and save to continue.</span>`;
-  const body = facts([["URL", text(env.url)], ["Type", env.type], ["Platform", isFusion ? "Fusion CPQ" : "Standalone CPQ"], ...login, [secret, stored]]) + (locked ? `<p class="soft">To edit the connection, save or cancel the commerce processes first.</p>` : "");
+  const body = facts([["URL", text(env.url)], ["Type", env.type], ["Platform", isFusion ? "Fusion CPQ" : "Standalone CPQ"], ["REST version", restVersionText(input, env)], ...login, [secret, stored]]) + (locked ? `<p class="soft">To edit the connection, save or cancel the commerce processes first.</p>` : "");
   return part(
     "Connection",
     body,

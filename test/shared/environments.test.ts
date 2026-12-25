@@ -102,3 +102,10 @@ test("a commerce process listed twice in settings is read once", () => {
 test("defaultCommerceProcess falls back to the first process when none is flagged default", () => {
   assert.equal(defaultCommerceProcess(dev).processVarName, "oraclecpqo");
 });
+
+test("the REST version is read from the settings, and an unusable one is ignored", () => {
+  const read = (restVersion: unknown): number | undefined =>
+    parseCustomers([{ name: "Acme", environments: [{ name: "DEV", type: "non-prod", url: "https://x.example.com", username: "u", restVersion }] }]).customers[0].environments[0].restVersion;
+  assert.equal(read(18), 18);
+  for (const bad of ["18", 18.5, 0, -1, null, undefined]) assert.equal(read(bad), undefined);
+});

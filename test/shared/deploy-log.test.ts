@@ -6,7 +6,7 @@ import { isAllZeroSummary, parseValidationLog } from "../../src/shared/validate.
 import { adminMetaActionUrl } from "../../src/client/cpq-api.ts";
 
 test("Deploy posts to the deploy action, which runs unit tests", () => {
-  assert.equal(adminMetaActionUrl("https://site.bigmachines.com", "deploy"), "https://site.bigmachines.com/rest/v19/adminMeta/actions/deploy");
+  assert.equal(adminMetaActionUrl({ url: "https://site.bigmachines.com" }, "deploy"), "https://site.bigmachines.com/rest/v19/adminMeta/actions/deploy");
 });
 
 test("summary lines whose counts are all zero are not errors", () => {

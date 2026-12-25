@@ -325,3 +325,58 @@ test("ticks and the load error stay after editing the connection is cancelled, b
   assert.match(markup(), /Could not load the commerce processes/);
   assert.match(markup(), /data-action="addProcess"/);
 });
+
+/** A site where only these REST versions answer; every other one gives `other`. */
+function serveVersions(versions: number[], other = 404): number[] {
+  serve();
+  const answer = globalThis.fetch;
+  const tried: number[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const version = Number(/\/rest\/v(\d+)\//.exec(String(input))?.[1]);
+    tried.push(version);
+    return versions.includes(version) ? answer(input) : new Response("", { status: other });
+  }) as typeof fetch;
+  return tried;
+}
+const savedVersion = (): unknown => (settings.customers as { environments: { restVersion?: number }[] }[])[0].environments[0].restVersion;
+const shownVersion = (): string => /REST version<\/\w+>\s*<\w+[^>]*>(.*?)<\/(?:td|dd|div)>/s.exec(markup())?.[1] ?? markup().slice(0, 0);
+
+test("the REST version that works is saved, shown and used for the next requests", async () => {
+  serveVersions([18]);
+  await openPanel();
+  await send({ type: "addCustomer", name: "Acme" });
+  await send({ type: "saveEnvironment", customer: "Acme", environment: CONNECTION, password: "secret" });
+  assert.equal(savedVersion(), 18);
+  assert.equal(shownVersion(), "v18");
+
+  const tried = serveVersions([18]);
+  await send({ type: "applyProcesses", ...about, selected: ["oraclecpqo"], processes: [] });
+  assert.deepEqual([...new Set(tried)], [18], "other requests use the saved version");
+  await send({ type: "saveProcesses", ...about, processes: [ROW] });
+  assert.equal(savedVersion(), 18, "saving the processes keeps it");
+
+  serveVersions([], 503);
+  await send({ type: "saveEnvironment", customer: "Acme", name: "DEV", environment: { ...CONNECTION, username: "other" }, password: "" });
+  assert.equal(savedVersion(), 18, "a site that is down keeps the version found earlier");
+  assert.match(shownVersion(), /^v18, .*not confirmed/);
+
+  serveVersions([18, 19]);
+  await send({ type: "refreshProcesses", ...about });
+  assert.equal(savedVersion(), undefined, "v19 is the default, so it is not written down");
+  assert.equal(shownVersion(), "v19");
+});
+
+test("another site does not take over the version, and an environment is saved without a confirmed one", async () => {
+  serveVersions([17]);
+  await openPanel();
+  await send({ type: "addCustomer", name: "Acme" });
+  await send({ type: "saveEnvironment", customer: "Acme", environment: CONNECTION, password: "secret" });
+  assert.equal(savedVersion(), 17);
+  const tried = serveVersions([], 401);
+  await send({ type: "saveEnvironment", customer: "Acme", name: "DEV", environment: { ...CONNECTION, url: "https://new.example.com" }, password: "" });
+  assert.deepEqual(tried, [19], "a refused login is tried once");
+  assert.equal(savedVersion(), undefined);
+  assert.match(shownVersion(), /^v19, .*not confirmed/);
+  assert.match(markup(), /The login failed \(HTTP 401\)/);
+  assert.match(markup(), /https:\/\/new\.example\.com/);
+});

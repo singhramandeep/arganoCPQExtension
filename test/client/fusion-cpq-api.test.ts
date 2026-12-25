@@ -17,12 +17,12 @@ import {
 
 test("Fusion CPQ URL builders prepend /cpq before /rest/v19", () => {
   const base = "https://pod.fa.ocs.oraclecloud.com";
-  assert.equal(adminMetaUrl(base, "fusion"), `${base}/cpq/rest/v19/adminMeta`);
-  assert.equal(adminMetaActionUrl(base, "validate", "fusion"), `${base}/cpq/rest/v19/adminMeta/actions/validate`);
-  assert.equal(commerceAttributesUrl(base, "oraclecpqo", "transaction", 0, 100, "fusion"), `${base}/cpq/rest/v19/commerceProcesses/oraclecpqo/documents/transaction/attributes?offset=0&limit=100`);
-  assert.equal(dataTablesUrl(base, 0, 100, "fusion"), `${base}/cpq/rest/v19/datatables?offset=0&limit=100`);
-  assert.equal(dataTableRowCountUrl(base, "Pricing", "fusion"), `${base}/cpq/rest/v19/adminCustomPricing?limit=1&totalResults=true`);
-  assert.equal(dataTableExportUrl(base, "fusion"), `${base}/cpq/rest/v19/datatables/actions/export`);
+  assert.equal(adminMetaUrl({ url: base, platform: "fusion" }), `${base}/cpq/rest/v19/adminMeta`);
+  assert.equal(adminMetaActionUrl({ url: base, platform: "fusion" }, "validate"), `${base}/cpq/rest/v19/adminMeta/actions/validate`);
+  assert.equal(commerceAttributesUrl({ url: base, platform: "fusion" }, "oraclecpqo", "transaction", 0, 100), `${base}/cpq/rest/v19/commerceProcesses/oraclecpqo/documents/transaction/attributes?offset=0&limit=100`);
+  assert.equal(dataTablesUrl({ url: base, platform: "fusion" }, 0, 100), `${base}/cpq/rest/v19/datatables?offset=0&limit=100`);
+  assert.equal(dataTableRowCountUrl({ url: base, platform: "fusion" }, "Pricing"), `${base}/cpq/rest/v19/adminCustomPricing?limit=1&totalResults=true`);
+  assert.equal(dataTableExportUrl({ url: base, platform: "fusion" }), `${base}/cpq/rest/v19/datatables/actions/export`);
 });
 
 test("fetchOAuthBearerToken caches tokens in memory and refreshes once on HTTP 401", async () => {

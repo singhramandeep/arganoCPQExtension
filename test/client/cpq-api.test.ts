@@ -15,21 +15,21 @@ import {
 } from "../../src/client/cpq-api.ts";
 
 test("adminMetaActionUrl builds validate, forceSave and forceDeploy endpoints under /rest/v19/adminMeta/actions", () => {
-  assert.equal(adminMetaActionUrl("https://site.bigmachines.com/", "validate"), "https://site.bigmachines.com/rest/v19/adminMeta/actions/validate");
-  assert.equal(adminMetaActionUrl("https://site.bigmachines.com", "forceSave"), "https://site.bigmachines.com/rest/v19/adminMeta/actions/forceSave");
-  assert.equal(adminMetaActionUrl("https://site.bigmachines.com//", "forceDeploy"), "https://site.bigmachines.com/rest/v19/adminMeta/actions/forceDeploy");
-  assert.equal(adminMetaActionUrl("https://site.bigmachines.com", "validate"), adminMetaValidateUrl("https://site.bigmachines.com"));
+  assert.equal(adminMetaActionUrl({ url: "https://site.bigmachines.com/" }, "validate"), "https://site.bigmachines.com/rest/v19/adminMeta/actions/validate");
+  assert.equal(adminMetaActionUrl({ url: "https://site.bigmachines.com" }, "forceSave"), "https://site.bigmachines.com/rest/v19/adminMeta/actions/forceSave");
+  assert.equal(adminMetaActionUrl({ url: "https://site.bigmachines.com//" }, "forceDeploy"), "https://site.bigmachines.com/rest/v19/adminMeta/actions/forceDeploy");
+  assert.equal(adminMetaActionUrl({ url: "https://site.bigmachines.com" }, "validate"), adminMetaValidateUrl({ url: "https://site.bigmachines.com" }));
 });
 
 test("adminMetaUrl appends /rest/v19/adminMeta and trims trailing slashes", () => {
-  assert.equal(adminMetaUrl("https://site.bigmachines.com"), "https://site.bigmachines.com/rest/v19/adminMeta");
-  assert.equal(adminMetaUrl("https://site.bigmachines.com/"), "https://site.bigmachines.com/rest/v19/adminMeta");
-  assert.equal(adminMetaUrl("https://site.bigmachines.com///"), "https://site.bigmachines.com/rest/v19/adminMeta");
+  assert.equal(adminMetaUrl({ url: "https://site.bigmachines.com" }), "https://site.bigmachines.com/rest/v19/adminMeta");
+  assert.equal(adminMetaUrl({ url: "https://site.bigmachines.com/" }), "https://site.bigmachines.com/rest/v19/adminMeta");
+  assert.equal(adminMetaUrl({ url: "https://site.bigmachines.com///" }), "https://site.bigmachines.com/rest/v19/adminMeta");
 });
 
 test("adminMetaValidateUrl appends /rest/v19/adminMeta/actions/validate", () => {
   assert.equal(
-    adminMetaValidateUrl("https://site.bigmachines.com/"),
+    adminMetaValidateUrl({ url: "https://site.bigmachines.com/" }),
     "https://site.bigmachines.com/rest/v19/adminMeta/actions/validate",
   );
 });
@@ -40,18 +40,18 @@ test("basicAuthHeader encodes username:password as Base64", () => {
 
 test("commerceAttributesUrl builds the v19 attributes endpoint with pagination", () => {
   assert.equal(
-    commerceAttributesUrl("https://site.bigmachines.com/", "oraclecpqo", "transaction", 0, 1000),
+    commerceAttributesUrl({ url: "https://site.bigmachines.com/" }, "oraclecpqo", "transaction", 0, 1000),
     "https://site.bigmachines.com/rest/v19/commerceProcesses/oraclecpqo/documents/transaction/attributes?offset=0&limit=1000",
   );
   assert.equal(
-    commerceAttributesUrl("https://site.bigmachines.com", "oraclecpqo", "transactionLine", 1000, 500),
+    commerceAttributesUrl({ url: "https://site.bigmachines.com" }, "oraclecpqo", "transactionLine", 1000, 500),
     "https://site.bigmachines.com/rest/v19/commerceProcesses/oraclecpqo/documents/transactionLine/attributes?offset=1000&limit=500",
   );
 });
 
 test("commerceAttributeMenuItemsUrl builds the v19 menuItems endpoint with pagination", () => {
   assert.equal(
-    commerceAttributeMenuItemsUrl("https://site.bigmachines.com/", "oraclecpqo", "transaction", "status_t", 0, 1000),
+    commerceAttributeMenuItemsUrl({ url: "https://site.bigmachines.com/" }, "oraclecpqo", "transaction", "status_t", 0, 1000),
     "https://site.bigmachines.com/rest/v19/commerceProcesses/oraclecpqo/documents/transaction/attributes/status_t/menuItems?offset=0&limit=1000",
   );
 });
@@ -69,22 +69,22 @@ test("fetchAllPages loops until hasMore is false and concatenates items", async 
 
 test("dataTablesUrl and dataTableFieldsUrl build the v19 datatables endpoints with pagination", () => {
   assert.equal(
-    dataTablesUrl("https://site.bigmachines.com/", 0, 1000),
+    dataTablesUrl({ url: "https://site.bigmachines.com/" }, 0, 1000),
     "https://site.bigmachines.com/rest/v19/datatables?offset=0&limit=1000",
   );
   assert.equal(
-    dataTableFieldsUrl("https://site.bigmachines.com/", "Pricing Lookup", 0, 1000),
+    dataTableFieldsUrl({ url: "https://site.bigmachines.com/" }, "Pricing Lookup", 0, 1000),
     "https://site.bigmachines.com/rest/v19/datatables/Pricing%20Lookup/fields?offset=0&limit=1000",
   );
 });
 
 test("dataTableRowCountUrl builds adminCustom with limit=1 and totalResults", () => {
   assert.equal(
-    dataTableRowCountUrl("https://site.bigmachines.com/", "Pricing_Lookup"),
+    dataTableRowCountUrl({ url: "https://site.bigmachines.com/" }, "Pricing_Lookup"),
     "https://site.bigmachines.com/rest/v19/adminCustomPricing_Lookup?limit=1&totalResults=true",
   );
   assert.equal(
-    dataTableRowCountUrl("https://site.bigmachines.com", "A B"),
+    dataTableRowCountUrl({ url: "https://site.bigmachines.com" }, "A B"),
     "https://site.bigmachines.com/rest/v19/adminCustomA%20B?limit=1&totalResults=true",
   );
 });
