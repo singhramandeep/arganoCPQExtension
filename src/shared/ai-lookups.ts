@@ -61,10 +61,20 @@ export interface AttributeMatch {
   menuValues?: string[];
 }
 
+/** Every attribute the script can use, with its notes. System attributes are always there, so a wrong `level` cannot hide one. */
+function attributesAt(attributes: ProcessAttributesFile, notes: AttributeNotes, system: readonly SystemAttribute[] | null, level?: "header" | "line"): { row: AttributeRow; level: AttributeLevel }[] {
+  return [...processAttributeLists(attributes, system), ...systemAttributeLists(system, [attributes])]
+    .filter((list) => level === undefined || list.level === "system" || list.level === level)
+    .flatMap((list) => attributeRows(list, notes).map((row) => ({ row, level: list.level })));
+}
+
+const isNamed = ({ entry: { attribute, dataName } }: AttributeRow, query: string): boolean =>
+  [attribute.variableName, dataName].some((name) => name?.toLowerCase() === query.trim().toLowerCase());
+
 /**
  * Finds commerce attributes for a business term ("fixture string", "net price") or an exact variable name.
  * Exact name matches come first, then the best word matches; equal ones are in the order of the Attributes panel.
- * System attributes are always searched, so a wrong `level` cannot hide one. Wrong attributes are never offered.
+ * Wrong attributes are never offered.
  */
 export function searchAttributes(
   attributes: ProcessAttributesFile,
@@ -74,12 +84,10 @@ export function searchAttributes(
   systemAttributes?: readonly SystemAttribute[] | null,
 ): AttributeMatch[] {
   const queryWords = wordsOf(query);
-  const exact = query.trim().toLowerCase();
   const candidates: { match: AttributeMatch; rank: number }[] = [];
-  const consider = ({ entry: { attribute: attr, dataName, unclassified }, userDescription, usedIn }: AttributeRow, lvl: AttributeLevel): void => {
-    if (level !== undefined && lvl !== "system" && level !== lvl) return;
-    const isExact = attr.variableName.toLowerCase() === exact || dataName?.toLowerCase() === exact;
-    const rank = isExact
+  const consider = (row: AttributeRow, lvl: AttributeLevel): void => {
+    const { entry: { attribute: attr, dataName, unclassified }, userDescription, usedIn } = row;
+    const rank = isNamed(row, query)
       ? 1000
       : score(queryWords, [wordsOf(dataName ?? attr.variableName), wordsOf(attr.label), wordsOf(`${attr.description} ${userDescription}`)], [3, 2.5, 1]);
     if (rank <= 0) return;
@@ -102,8 +110,7 @@ export function searchAttributes(
       },
     });
   };
-  const lists = [...processAttributeLists(attributes, systemAttributes ?? null), ...systemAttributeLists(systemAttributes ?? null, [attributes])];
-  for (const list of lists) for (const row of attributeRows(list, notes)) if (!row.wrong) consider(row, list.level);
+  for (const found of attributesAt(attributes, notes, systemAttributes ?? null, level)) if (!found.row.wrong) consider(found.row, found.level);
   // The sort is stable, so equal matches keep the panel's order.
   return candidates
     .sort((a, b) => b.rank - a.rank)
@@ -112,9 +119,15 @@ export function searchAttributes(
 }
 
 /** The attribute with exactly this name that the user marked as wrong, so the answer can say why it is not offered. */
-export function wrongAttributeNamed(attributes: ProcessAttributesFile, notes: AttributeNotes, query: string, system: readonly SystemAttribute[] | null): string | undefined {
-  const lists = [...processAttributeLists(attributes, system), ...systemAttributeLists(system, [attributes])];
-  return lists.flatMap((list) => attributeRows(list, notes)).find((row) => row.wrong && [row.name, row.entry.dataName].some((name) => name?.toLowerCase() === query.toLowerCase()))?.name;
+export function wrongAttributeNamed(
+  attributes: ProcessAttributesFile,
+  notes: AttributeNotes,
+  query: string,
+  level?: "header" | "line",
+  systemAttributes?: readonly SystemAttribute[] | null,
+): { name: string; level: AttributeLevel } | undefined {
+  const found = attributesAt(attributes, notes, systemAttributes ?? null, level).find(({ row }) => row.wrong && isNamed(row, query));
+  return found === undefined ? undefined : { name: found.row.name, level: found.level };
 }
 
 // ---------- libraries ----------

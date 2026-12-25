@@ -102,7 +102,19 @@ describe("Attributes panel", () => {
     write(script("alpha", "a_c"), "x = beta_t;\nreturn x;\n");
     await analyzeCodeCommand(service, output, preselected);
     await refreshAttributesPanel();
+    assert.deepEqual(page.posted[page.posted.length - 1], { type: "stale" });
+    // The page answers with what is being typed, then asks for the new page.
+    await Promise.all([send("describe", { name: "alfa_t", text: "Typing" }), page.send({ type: "refresh" })]);
+    assert.match(page.html(), />Typing</);
     assert.deepEqual(names(page.html()), ["bs_id", "beta_t", "alfa_t", "qty_l"]);
+  });
+
+  it("a mark set while the page is being drawn again is on the new page", async () => {
+    await open();
+    const drawn = page.send({ type: "refresh" });
+    await new Promise((resolve) => setImmediate(resolve));
+    await Promise.all([send("mark", { name: "alfa_t", wrong: true }), drawn]);
+    assert.match(page.html(), /data-name="alfa_t"[^]*?<input[^>]*checked[^]*?<\/tr>/);
   });
 
   it("two quick changes are both kept", async () => {

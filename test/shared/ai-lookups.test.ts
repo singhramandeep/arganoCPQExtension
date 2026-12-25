@@ -83,8 +83,9 @@ test("equal matches keep the order of the Attributes panel, and a Wrong attribut
   const [, line] = processAttributeLists(attributes, null);
   assert.deepEqual(found(moveAttribute(notes, line, "gadgetPattern_l", "top")), ["gadgetPattern_l", "gadgetString_l"]);
   const marked = markAttribute(notes, "line", "gadgetString_l", true);
-  assert.equal(wrongAttributeNamed(attributes, marked, "GadgetString_l", null), "gadgetString_l");
-  assert.equal(wrongAttributeNamed(attributes, marked, "gadgetPattern_l", null), undefined);
+  assert.deepEqual(wrongAttributeNamed(attributes, marked, "GadgetString_l"), { name: "gadgetString_l", level: "line" });
+  assert.equal(wrongAttributeNamed(attributes, marked, "gadgetString_l", "header"), undefined, "the mark is for the line attribute only");
+  assert.equal(wrongAttributeNamed(attributes, marked, "gadgetPattern_l"), undefined);
   assert.deepEqual(found(marked), ["gadgetPattern_l"]);
   assert.deepEqual(searchAttributes(attributes, marked, "gadgetString_l", "line").map((m) => m.variableName), ["gadgetPattern_l"]);
 });

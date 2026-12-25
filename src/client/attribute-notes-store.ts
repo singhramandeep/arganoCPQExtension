@@ -89,9 +89,12 @@ let queue: Promise<unknown> = Promise.resolve();
 
 /** Null when the attributes are not fetched. Throws when the notes file cannot be read. Waits for changes that are still being saved. */
 export async function loadAttributeNotes(scope: NotesScope): Promise<LoadedNotes | null> {
-  await queue;
+  const saving = queue;
+  await saving;
   const attributes = await loadAttributes(scope);
-  return attributes === null ? null : { lists: attributes.lists, notes: await readNotes(scope, attributes.lists) };
+  const loaded = attributes === null ? null : { lists: attributes.lists, notes: await readNotes(scope, attributes.lists) };
+  // A change that came in while the files were read makes them old.
+  return saving === queue ? loaded : loadAttributeNotes(scope);
 }
 
 /** Applies a change to the notes as they are on disk now, one change at a time, and writes both files. */

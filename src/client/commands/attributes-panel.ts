@@ -78,7 +78,7 @@ class AttributesPanel {
     await this.render();
   }
 
-  async render(): Promise<void> {
+  private async render(): Promise<void> {
     const { target } = this;
     let sections: AttributeSection[] | null = null;
     let error: string | null = null;
@@ -89,7 +89,8 @@ class AttributesPanel {
       log(this.output, "Could not read the attribute notes", reason);
       error = textOf(reason);
     }
-    if (target !== this.target) return;
+    // VS Code throws when a closed page is drawn.
+    if (target !== this.target || open !== this) return;
     this.shown.set(keyOf(target), target);
     this.panel.webview.html = attributesHtml({
       place: { customer: target.customer, environment: target.environment.name, type: target.environment.type },
@@ -112,6 +113,7 @@ class AttributesPanel {
     }
     if (type === "setup") return vscode.commands.executeCommand("argano.bml.manageEnvironments", { customerName: this.target.customer, environmentName: this.target.environment.name });
     if (type === "copy") return this.copy();
+    if (type === "refresh") return this.render();
     const target = this.shown.get(String(message.key));
     if (target === undefined || !isLevel(level) || typeof name !== "string") return;
     if (type === "describe") await this.change(target, (notes) => describeAttribute(notes, level, name, String(message.text ?? "")));
@@ -119,7 +121,7 @@ class AttributesPanel {
     else if (type === "move" && isMove(move)) {
       const loaded = await this.change(target, (notes, { lists }) => lists.filter((l) => l.level === level).reduce((n, list) => moveAttribute(n, list, name, move), notes));
       const section = loaded === null ? undefined : sectionsOf(loaded).find((s) => s.level === level);
-      if (section !== undefined && keyOf(target) === keyOf(this.target)) await this.panel.webview.postMessage({ type: "rows", level, html: attributeRowsHtml(section), name, move });
+      if (section !== undefined && keyOf(target) === keyOf(this.target) && open === this) await this.panel.webview.postMessage({ type: "rows", level, html: attributeRowsHtml(section), name, move });
     }
   }
 
@@ -193,9 +195,9 @@ export async function openAttributesPanel(service: EnvironmentService, output: v
   await open.show({ ...selected, list });
 }
 
-/** Shows new use counts after Analyze Code. */
+/** Shows new use counts after Analyze Code. The page first sends what is being typed, then asks to be drawn again; a hidden page is drawn when it is shown. */
 export async function refreshAttributesPanel(): Promise<void> {
-  await open?.render();
+  await open?.panel.webview.postMessage({ type: "stale" });
 }
 
 /** Opens a file that the attribute notes write again after every change, so typing in it would be lost. */

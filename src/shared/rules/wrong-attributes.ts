@@ -1,4 +1,4 @@
-import { assignedNames, readIdentifiers, variablesInText, walk } from "../analysis.ts";
+import { assignedNames, readIdentifiers, variableSpansInText, walk } from "../analysis.ts";
 import type { AttributeListName } from "../attribute-lists.ts";
 import type { Diagnostic } from "../diagnostics.ts";
 import { attributeListOf, returnStringWrites } from "../return-strings.ts";
@@ -20,10 +20,8 @@ export function wrongAttributeRule(ctx: ScriptContext): Diagnostic[] {
   walk(ctx.program, (node) => {
     if (node.kind !== "String") return;
     // A query reads a variable as `$name`.
-    for (const name of variablesInText(node.value)) {
-      if (local.has(name) || parameters.has(name)) continue;
-      const at = ctx.source.indexOf(`$${name}`, node.start) + 1;
-      check(name, "mainDocAttributes", { start: at, end: at + name.length });
+    for (const { name, start, end } of variableSpansInText(ctx.source.slice(node.start, node.end))) {
+      if (!local.has(name) && !parameters.has(name)) check(name, "mainDocAttributes", { start: node.start + start, end: node.start + end });
     }
   });
   if (ctx.kind !== "commerce") return diagnostics;

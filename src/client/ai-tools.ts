@@ -99,12 +99,12 @@ async function attributeTool(service: EnvironmentService, input: ToolInput): Pro
   const level = input.level === "header" || input.level === "line" ? input.level : undefined;
   const notes = { ...own?.notes, ...ownSystem?.notes };
   const matches = searchAttributes(attributes, notes, query, level, system);
-  const wrong = wrongAttributeNamed(attributes, notes, query, system);
+  const wrong = wrongAttributeNamed(attributes, notes, query, level, system);
   return json({
     process,
     query,
     matches,
-    ...(wrong === undefined ? {} : { markedWrong: `${wrong} is marked as wrong in the Attributes panel. Do not use it, also when attributes.json lists it: ask the user which attribute to use.` }),
+    ...(wrong === undefined ? {} : { markedWrong: `The ${wrong.level} attribute ${wrong.name} is marked as wrong in the Attributes panel. Do not use it, also when attributes.json lists it: ask the user which attribute to use.` }),
     note:
       matches.length === 0
         ? "No attribute matches. Never invent a name: ask the user for the exact variable name."

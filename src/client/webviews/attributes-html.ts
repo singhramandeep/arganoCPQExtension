@@ -108,8 +108,9 @@ document.addEventListener('click', (e) => {
   vscode.postMessage({ type: 'move', key, level: levelOf(e.target), name: nameOf(e.target), move });
 });
 window.addEventListener('message', (e) => {
-  if (e.data.type !== 'rows') return;
   for (const field of [...typing.keys()]) save(field);
+  if (e.data.type === 'stale') vscode.postMessage({ type: 'refresh' });
+  if (e.data.type !== 'rows') return;
   const body = document.querySelector('[data-level="' + e.data.level + '"] tbody');
   body.innerHTML = e.data.html;
   filter();

@@ -5,7 +5,7 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
-## 0.1.104 (2026-12-25)
+## 0.1.104 (2026-12-26)
 
 - **`Ctrl+N` works in every Argano list and page**: it opens **BML: New Library** (`Cmd+N` on macOS) in a `.bml` editor, in all three lists of the Argano CPQ side bar and in every page of the extension. Everywhere else it still opens an empty file.
 - **New Library is one page**: kind, environment, process, library name, description, variable name and author together. The variable name is suggested from the library name. After a mistake everything you typed stays. An author name you type there is saved as `argano.bml.authorName`.

@@ -173,7 +173,12 @@ export function isAssignedBefore(program: Program, name: string, offset: number)
 
 /** The variables that text names as `$name`, the way a `bmql` query reads them. */
 export function variablesInText(text: string): string[] {
-  return [...text.matchAll(/\$([A-Za-z_]\w*)/g)].map((match) => match[1]);
+  return variableSpansInText(text).map(({ name }) => name);
+}
+
+/** The same variables with the place of each name in the text. */
+export function variableSpansInText(text: string): { name: string; start: number; end: number }[] {
+  return [...text.matchAll(/\$([A-Za-z_]\w*)/g)].map((match) => ({ name: match[1], start: match.index + 1, end: match.index + match[0].length }));
 }
 
 /**

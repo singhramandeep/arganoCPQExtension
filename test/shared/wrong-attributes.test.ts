@@ -47,6 +47,9 @@ test("a script that uses a Wrong attribute gets a warning at each use", () => {
   assert.deepEqual(warnings("x = bad_t + good_t + bad_t;"), ["bad_t", "bad_t"]);
   assert.deepEqual(warnings("for line in transactionLine { y = line.bad_l; z = line.bad_t; }"), ["bad_l"]);
   assert.deepEqual(warnings('r = bmql("SELECT a FROM T WHERE b = $bad_t AND c = $good_t");'), ["bad_t"]);
+  const query = 'r = bmql("SELECT a FROM T WHERE b = $bad_t2 AND c = $bad_t AND d = $bad_t");';
+  const starts = diagnose(context(query)).filter((d) => d.code === "wrong-attribute").map((d) => d.start);
+  assert.deepEqual(starts, [query.indexOf("$bad_t ") + 1, query.lastIndexOf("$bad_t") + 1]);
   assert.deepEqual(warnings("if (_flag) { x = 1; }"), ["_flag"]);
   assert.deepEqual(warnings('return "1~bad_t~1|" + "1~_ship_city~x|" + "1~good_t~1|";'), ["bad_t", "_ship_city"]);
   const [found] = diagnose(context("x = bad_t;")).filter((d) => d.code === "wrong-attribute");
