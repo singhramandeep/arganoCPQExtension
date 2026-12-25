@@ -51,7 +51,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/regenerate-code.ts", "client/commands/skipped-checks.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/hover-commands.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/tasks.ts", "client/commands/commerce-operations.ts", "client/commands/regenerate-code.ts", "client/commands/skipped-checks.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/hover-commands.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");
@@ -69,6 +69,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.convertSelectionToStringBuilder",
     "argano.bml.copyName",
     "argano.bml.copyVariableName",
+    "argano.bml.deployProcess",
     "argano.bml.deployToServer",
     "argano.bml.downloadEnvironment",
     "argano.bml.fetchAttributeDetails",
@@ -85,6 +86,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.prePublishCheck",
     "argano.bml.refreshExplorer",
     "argano.bml.regenerateMetadata",
+    "argano.bml.repopulateColumnData",
     "argano.bml.revealScript",
     "argano.bml.saveToServer",
     "argano.bml.toggleAttributesSort",
@@ -163,7 +165,7 @@ test("the Problems in Current File view sits in the Argano CPQ container", () =>
 
 test("right-click BML operations are grouped under one BML submenu in the explorer and editor", () => {
   const { menus, submenus } = manifest.contributes;
-  assert.deepEqual(submenus, [{ id: "argano.bml.contextMenu", label: "BML" }]);
+  assert.deepEqual(submenus, [{ id: "argano.bml.contextMenu", label: "BML" }, { id: "argano.bml.commerceOperations", label: "Commerce Operations" }]);
   const submenuEntries = menus["argano.bml.contextMenu"].map((m: { command: string }) => m.command).sort();
   assert.deepEqual(submenuEntries, [
     "argano.bml.commentAllPrints",
@@ -290,4 +292,23 @@ test("Ctrl+N opens New Library from every Argano list and page, and keeps its no
   for (const editor of customEditors) assert.ok(when.includes(`activeCustomEditorId == ${editor.viewType}`), editor.viewType);
   // A page can stay the active editor while the File Explorer or the terminal has the focus.
   for (const place of ["sideBarFocus", "auxiliaryBarFocus", "panelFocus"]) assert.ok(when.includes(`!${place}`));
+});
+
+test("Commerce Operations is only on a process row of a test environment, and nothing else starts one", () => {
+  const { commands, menus, keybindings, configuration, languageModelTools } = manifest.contributes;
+  assert.deepEqual(menus["argano.bml.commerceOperations"].map((m: { command: string }) => m.command), ["argano.bml.deployProcess", "argano.bml.repopulateColumnData"]);
+  const places = Object.entries(menus as Record<string, { submenu?: string; when?: string }[]>).flatMap(([menu, entries]) => entries.filter((e) => e.submenu === "argano.bml.commerceOperations").map((e) => [menu, e.when]));
+  assert.deepEqual(places, [["view/item/context", "view == argano.bml.explorer && viewItem == commerceProcessGroup"]]);
+  for (const id of ["deployProcess", "repopulateColumnData"]) {
+    assert.ok(commands.some((c: { command: string }) => c.command === `argano.bml.${id}`));
+    assert.equal(menus.commandPalette.find((m: { command: string }) => m.command === `argano.bml.${id}`)?.when, "false");
+    assert.ok(!keybindings.some((k: { command: string }) => k.command === `argano.bml.${id}`));
+  }
+  assert.doesNotMatch(JSON.stringify(configuration), /commerceOperations|deployProcess/, "there is no setting for production");
+  assert.doesNotMatch(JSON.stringify(languageModelTools), /migrationTasks|deployProcess|repopulate|task file|CPQ task/i, "no AI tool lists tasks or starts an operation");
+});
+
+test("New Library is still offered on the process rows of a production environment", () => {
+  assert.deepEqual(rowsWith("newLibrary"), ["utilLibrariesGroup", "commerceLibrariesGroup", "commerceProcessGroup", "commerceProcessGroupProd"]);
+  assert.deepEqual(rowsWith("fetchTasks"), ["tasksGroup"]);
 });

@@ -14,6 +14,9 @@ import { registerMetadataEditor } from "./metadata-editor.ts";
 import { createDeveloperDocumentCommand } from "./commands/developer-document.ts";
 import { openOnServerCommand } from "./server-link.ts";
 import { registerGetLatest } from "./commands/get-latest.ts";
+import { registerCommerceOperations } from "./commands/commerce-operations.ts";
+import { registerTasks } from "./commands/tasks.ts";
+import { CpqTaskStore } from "./cpq-tasks.ts";
 import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
@@ -113,6 +116,9 @@ export function activate(context: vscode.ExtensionContext): void {
   registerClaudeCode(context, { ...knowledgeToolHandlers(context.asAbsolutePath("resources"), environments), ...agentToolHandlers(serverDeps) }, output);
   const linkDeps = { service: environments, tracker: validationTracker };
   registerGetLatest(context, { ...linkDeps, output });
+  const tasks = new CpqTaskStore(context.globalState);
+  registerTasks(context, { service: environments, output, tasks });
+  registerCommerceOperations(context, { service: environments, output, tasks });
   registerMetadataEditor(context, output, linkDeps);
   registerMetadataPanel(context, output, linkDeps);
   registerOnboarding(context, environments, output);
@@ -147,7 +153,7 @@ export function activate(context: vscode.ExtensionContext): void {
     { dispose: () => autoValidateTimers.forEach((timer) => clearTimeout(timer)) },
   );
   void checkBmlAssociations(output);
-  const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker);
+  const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks);
   let countsChanged = false;
   let treeTimer: ReturnType<typeof setTimeout> | undefined;
   const refreshTreeSoon = (): void => {
@@ -182,6 +188,8 @@ export function activate(context: vscode.ExtensionContext): void {
       recountTreeSoon();
     }),
     validationTracker.onDidChangeRecords(recountTreeSoon),
+    tasks,
+    tasks.onDidChange(refreshTreeSoon),
     onDidChangeRulesFiles(() => {
       treeProvider.forgetRules();
       refreshTreeSoon();

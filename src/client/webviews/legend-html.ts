@@ -1,6 +1,7 @@
 // The legend: what the colours, marks and icons of the Argano CPQ Explorer mean. All rows come from the modules that decide them.
 
 import { LARGE_TABLE_ICON, LARGE_TABLE_MEANING, TABLE_LOOKS } from "../../shared/data-tables-explorer.ts";
+import { TASK_LOOKS } from "../../shared/cpq-tasks.ts";
 import { INDEX_STATES } from "../../shared/index-states.ts";
 import { markLegend, STATUS_THEME_COLORS, statusLegend } from "../../shared/script-status.ts";
 import { escapeHtml, page, part, swatch, table } from "./html.ts";
@@ -20,9 +21,11 @@ export function legendHtml(input: { nonce: string; cspSource: string }): string 
   const indexes = Object.values(INDEX_STATES).map((s) => row([swatch(s.color), escapeHtml(s.word), escapeHtml(s.meaning)]));
   const tables = Object.values(TABLE_LOOKS).map((l) => row([ICON_WORDS[l.icon], swatch(l.color), escapeHtml(l.meaning)]));
   const large = row([ICON_WORDS[LARGE_TABLE_ICON], "Any", escapeHtml(LARGE_TABLE_MEANING)]);
+  const tasks = Object.values(TASK_LOOKS).map((l) => row([l.iconWords, escapeHtml(l.meaning)]));
   const body = `${part("Scripts", `<p>The Argano CPQ Explorer shows the status in words with a coloured icon. The File Explorer and the editor tabs show the mark. A number at the end of a script row, such as <code>· 3</code>, is how many problems the editor found in it.</p>${table(["Mark", "Colour", "Status", "What it means"], scripts)}`)}
 ${part("Letters and signs of a mark", table(["Mark", "What it means"], marks))}
 ${part("Indexes of a data table", table(["Colour", "State", "What it means"], indexes))}
-${part("Data tables", table(["Icon", "Colour", "What it means"], [...tables, large]))}`;
+${part("Data tables", table(["Icon", "Colour", "What it means"], [...tables, large]))}
+${part("Tasks on the CPQ server", table(["Icon", "What it means"], tasks))}`;
   return page({ band: { title: "Legend", note: "Colours, marks and icons of the Argano CPQ Explorer." }, body, script: "", nonce: input.nonce, cspSource: input.cspSource });
 }

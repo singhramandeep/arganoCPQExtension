@@ -475,6 +475,24 @@
         "icon": "$(link-external)"
       },
       {
+        "command": "argano.bml.fetchTasks",
+        "title": "Fetch Tasks",
+        "category": "BML",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "argano.bml.deployProcess",
+        "title": "Deploy Process...",
+        "category": "BML",
+        "icon": "$(rocket)"
+      },
+      {
+        "command": "argano.bml.repopulateColumnData",
+        "title": "Repopulate Column Data...",
+        "category": "BML",
+        "icon": "$(database)"
+      },
+      {
         "command": "argano.bml.getLatestFromServer",
         "title": "Get Latest from CPQ",
         "category": "BML",
@@ -694,6 +712,10 @@
       {
         "id": "argano.bml.contextMenu",
         "label": "BML"
+      },
+      {
+        "id": "argano.bml.commerceOperations",
+        "label": "Commerce Operations"
       }
     ],
     "menus": {
@@ -714,7 +736,27 @@
           "group": "navigation@3"
         }
       ],
+      "argano.bml.commerceOperations": [
+        {
+          "command": "argano.bml.deployProcess",
+          "group": "1_operations@1"
+        },
+        {
+          "command": "argano.bml.repopulateColumnData",
+          "group": "1_operations@2"
+        }
+      ],
       "view/item/context": [
+        {
+          "submenu": "argano.bml.commerceOperations",
+          "when": "view == argano.bml.explorer && viewItem == commerceProcessGroup",
+          "group": "2_operations"
+        },
+        {
+          "command": "argano.bml.fetchTasks",
+          "when": "view == argano.bml.explorer && viewItem == tasksGroup",
+          "group": "inline"
+        },
         {
           "command": "argano.bml.getLatestFromServer",
           "when": "view == argano.bml.explorer && viewItem == bmlUtilScript",
@@ -737,7 +779,7 @@
         },
         {
           "command": "argano.bml.newLibrary",
-          "when": "view == argano.bml.explorer && (viewItem == utilLibrariesGroup || viewItem == commerceLibrariesGroup || viewItem == commerceProcessGroup)",
+          "when": "view == argano.bml.explorer && (viewItem == utilLibrariesGroup || viewItem == commerceLibrariesGroup || viewItem == commerceProcessGroup || viewItem == commerceProcessGroupProd)",
           "group": "navigation"
         },
         {
@@ -930,6 +972,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "argano.bml.deployProcess",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.repopulateColumnData",
+          "when": "false"
+        },
         {
           "command": "argano.bml.getLatestFromServer",
           "when": "editorLangId == bml"

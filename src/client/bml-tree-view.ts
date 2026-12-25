@@ -27,6 +27,10 @@ import {
 import type { DataTableIndexNode, DataTableNode } from "../shared/data-tables-explorer.ts";
 import { metadataFileDescription, metadataFiles } from "../shared/metadata-files.ts";
 import { INDEX_STATES } from "../shared/index-states.ts";
+import { canRunCommerceOperation, lastDeploymentText, lastDeploymentTooltip } from "../shared/commerce-operations.ts";
+import { asOfText, TASK_LOOKS, taskDescription, taskTimeText, taskTooltip } from "../shared/cpq-tasks.ts";
+import type { CpqTask, MigrationPart } from "../shared/cpq-tasks.ts";
+import type { CpqTaskStore } from "./cpq-tasks.ts";
 import { loadDataTableUsage } from "./data-table-usage-store.ts";
 import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
 import { scriptTargetOf } from "../shared/pathing.ts";
@@ -85,7 +89,14 @@ export interface BmlTreeNode {
     | "metadataFile"
     | "inbuiltFunctions"
     | "functionFolder"
-    | "inbuiltFunction";
+    | "inbuiltFunction"
+    | "fetchTasks"
+    | "taskProblem"
+    | "taskCategory"
+    | "cpqTask"
+    | "taskFile"
+    | "migrationPart"
+    | "moreTasks";
   label: string;
   description?: string;
   tooltip?: string;
@@ -93,7 +104,7 @@ export interface BmlTreeNode {
   customerName?: string;
   environmentName?: string;
   envPath?: string;
-  groupKind?: "bml" | "util" | "commerce" | "commerceProcess" | "dataTables" | "commerceAttributes" | "metadataFiles";
+  groupKind?: "bml" | "util" | "commerce" | "commerceProcess" | "dataTables" | "commerceAttributes" | "metadataFiles" | "tasks";
   tableName?: string;
   /** The tables of a Data table folder. */
   tables?: DataTableNode[];
@@ -108,6 +119,12 @@ export interface BmlTreeNode {
   menuItems?: ParsedMenuItem[];
   /** A Metadata File that is made from the attribute notes. */
   readOnly?: true;
+  /** A CPQ task, also on the rows of its files. */
+  task?: CpqTask;
+  taskCategory?: string;
+  /** The name of a file as CPQ gave it. */
+  taskFile?: string;
+  part?: MigrationPart;
   /** The documentation page an Inbuilt Functions node opens. */
   functionPage?: FunctionPageRef;
 }
@@ -229,6 +246,7 @@ const GROUP_DECORATION: Readonly<Record<NonNullable<BmlTreeNode["groupKind"]>, {
   dataTables: { icon: "table", contextValue: "dataTablesGroup" },
   commerceAttributes: { icon: "symbol-property", contextValue: "commerceAttributesGroup" },
   metadataFiles: { icon: "book", contextValue: "metadataFilesGroup" },
+  tasks: { icon: "checklist", contextValue: "tasksGroup" },
 };
 
 const FUNCTION_ICONS: Readonly<Partial<Record<BmlTreeNode["kind"], string>>> = {
@@ -288,9 +306,11 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   private attributesSortMode: AttributeSortMode = "name";
   readonly onDidChangeTreeData = this.emitter.event;
 
+  private readonly tasks: CpqTaskStore;
   private readonly leftOut = new Map<string, boolean>();
 
-  constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string, statuses: Pick<ValidationTracker, "shownStatus">) {
+  constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string, statuses: Pick<ValidationTracker, "shownStatus">, tasks: CpqTaskStore) {
+    this.tasks = tasks;
     this.statuses = statuses;
     this.resources = resources;
     this.service = service;
@@ -330,7 +350,22 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.description = [node.description, sizeText(summary)].filter((part) => part !== undefined && part !== "").join(" · ");
       item.tooltip = `${sizeText(summary)}\n${sizeTooltip(summary.size)}`;
     }
+    if (node.groupKind === "commerceProcess") this.addLastDeployment(item, node);
     return item;
+  }
+
+  private addLastDeployment(item: vscode.TreeItem, { customerName, environmentName, processVarName }: BmlTreeNode): void {
+    const last = customerName === undefined || environmentName === undefined || processVarName === undefined ? undefined : this.tasks.lastDeployment(customerName, environmentName, processVarName);
+    if (last === undefined) return;
+    const now = Date.now();
+    item.description = [item.description, lastDeploymentText(last, now)].filter((part) => part !== undefined && part !== "").join(" · ");
+    item.tooltip = [item.tooltip, lastDeploymentTooltip(last, now)].filter((part) => part !== undefined && part !== "").join("\n\n");
+  }
+
+  /** Commerce Operations is not offered on production. An environment that is no longer in the settings gets nothing either. */
+  private isForOperations({ customerName, environmentName }: BmlTreeNode): boolean {
+    const found = customerName === undefined || environmentName === undefined ? null : this.service.findEnvironment(customerName, environmentName);
+    return found !== null && canRunCommerceOperation(found.environment.type);
   }
 
   /** Kept until a rules file changes, because the rows are painted again while the user types. */
@@ -398,6 +433,12 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       node.kind === "menuItem" ||
       node.kind === "metadataFile" ||
       node.kind === "inbuiltFunction" ||
+      node.kind === "fetchTasks" ||
+      node.kind === "taskProblem" ||
+      node.kind === "taskFile" ||
+      node.kind === "migrationPart" ||
+      node.kind === "moreTasks" ||
+      (node.kind === "cpqTask" && node.task?.files.length === 0 && node.task.parts.length === 0) ||
       (node.kind === "attribute" && !expandableAttribute);
     const item = new vscode.TreeItem(
       node.label,
@@ -414,6 +455,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.iconPath = new vscode.ThemeIcon(decoration?.icon ?? "folder-library");
       if (decoration !== undefined) item.contextValue = decoration.contextValue;
       if (node.groupKind === "commerceAttributes") item.command = openAttributes(node);
+      if (node.groupKind === "commerceProcess" && !this.isForOperations(node)) item.contextValue = "commerceProcessGroupProd";
     } else if (node.kind === "script" && node.path !== undefined) {
       item.contextValue = scriptTargetOf(node.path)?.kind === "util" ? "bmlUtilScript" : "bmlScript";
       item.iconPath = new vscode.ThemeIcon("file-code");
@@ -467,6 +509,23 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         : node.readOnly
           ? { title: "Open Metadata File", command: "argano.bml.openGeneratedFile", arguments: [node.path] }
           : { title: "Open Metadata File", command: "vscode.openWith", arguments: [vscode.Uri.file(node.path), "default"] };
+    } else if (node.kind === "fetchTasks") {
+      item.iconPath = themeIcon("cloud-download");
+      item.command = { title: "Fetch Tasks", command: "argano.bml.fetchTasks", arguments: [node] };
+    } else if (node.kind === "taskProblem") {
+      item.iconPath = themeIcon("warning");
+    } else if (node.kind === "taskCategory") {
+      item.iconPath = themeIcon("folder");
+    } else if (node.kind === "cpqTask" && node.task !== undefined) {
+      item.iconPath = themeIcon(TASK_LOOKS[node.task.outcome].icon);
+    } else if (node.kind === "migrationPart" && node.part !== undefined) {
+      item.iconPath = themeIcon(TASK_LOOKS[node.part.outcome].icon);
+    } else if (node.kind === "taskFile") {
+      item.iconPath = themeIcon("file");
+      item.command = { title: "Open Task File", command: "argano.bml.openTaskFile", arguments: [node] };
+    } else if (node.kind === "moreTasks") {
+      item.iconPath = themeIcon("ellipsis");
+      item.command = { title: "Show More Tasks", command: "argano.bml.showMoreTasks", arguments: [node] };
     } else if (node.functionPage !== undefined) {
       item.iconPath = new vscode.ThemeIcon(FUNCTION_ICONS[node.kind] ?? "book");
       item.command = { title: "Open Documentation", command: OPEN_FUNCTION_DOC_COMMAND, arguments: [node.functionPage] };
@@ -533,8 +592,21 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
           environmentName: element.environmentName,
           groupKind: "metadataFiles",
         },
+        {
+          kind: "group",
+          label: "Tasks",
+          description: this.tasksTime(element),
+          tooltip: "Tasks on the CPQ server: data table imports, exports and deploys, and migrations",
+          envPath: element.envPath,
+          customerName: element.customerName,
+          environmentName: element.environmentName,
+          groupKind: "tasks",
+        },
       ];
     }
+    if (element.kind === "taskCategory") return this.taskRows(element);
+    if (element.kind === "cpqTask") return this.partsOfTask(element);
+    if (element.kind === "group" && element.groupKind === "tasks") return this.taskCategories(element);
     if (element.kind === "inbuiltFunctions") return functionFolderNodes(this.resources, this.output);
     if (element.kind === "functionFolder") return functionNodes(this.resources, element.functionPage?.folder, this.output);
     if (element.kind === "group" && element.envPath !== undefined) {
@@ -668,6 +740,48 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     if (selectedProcessesOf(environment) !== null) return saved;
     const onDisk = processFolders(element.envPath).filter((name) => !saved.some((p) => isSameProcess(p.name, name)));
     return [...saved, ...onDisk.map((name) => ({ name }))];
+  }
+
+  private fetchedTasks({ customerName, environmentName }: BmlTreeNode) {
+    const owner = customerName === undefined || environmentName === undefined ? null : this.service.findEnvironment(customerName, environmentName);
+    const fetched = owner === null ? undefined : this.tasks.tasksOf(owner);
+    return owner === null || fetched === undefined ? null : { owner, fetched };
+  }
+
+  private tasksTime(element: BmlTreeNode): string {
+    const found = this.fetchedTasks(element);
+    return found === null ? "not fetched" : asOfText(found.fetched.fetchedAt, Date.now());
+  }
+
+  private taskCategories(element: BmlTreeNode): BmlTreeNode[] {
+    const { customerName, environmentName } = element;
+    const place = { customerName, environmentName };
+    const found = this.fetchedTasks(element);
+    if (found === null) return [{ kind: "fetchTasks", label: "Fetch Tasks", description: "Read the tasks of this CPQ site", ...place }];
+    const { groups, problems } = found.fetched;
+    const rows: BmlTreeNode[] = problems.map((problem) => ({ kind: "taskProblem", label: "Not complete", description: problem, tooltip: problem }));
+    if (groups.length === 0 && problems.length === 0) return [{ kind: "fetchTasks", label: "No tasks", description: "Click to fetch again", ...place }];
+    return [...rows, ...groups.map(({ category, tasks }): BmlTreeNode => ({ kind: "taskCategory", label: category, description: String(tasks.length), taskCategory: category, ...place }))];
+  }
+
+  private taskRows(element: BmlTreeNode): BmlTreeNode[] {
+    const { customerName, environmentName, taskCategory = "" } = element;
+    const found = this.fetchedTasks(element);
+    if (found === null) return [];
+    const now = Date.now();
+    const place = { customerName, environmentName, taskCategory };
+    const all = found.fetched.groups.find((group) => group.category === taskCategory)?.tasks ?? [];
+    const shown = all.slice(0, this.tasks.shownCount(found.owner, taskCategory));
+    const rows = shown.map((task): BmlTreeNode => ({ kind: "cpqTask", label: task.name, description: taskDescription(task, now), tooltip: taskTooltip(task, now), task, ...place }));
+    const left = all.length - shown.length;
+    return left === 0 ? rows : [...rows, { kind: "moreTasks", label: "Show more", description: `${left} older`, ...place }];
+  }
+
+  private partsOfTask({ customerName, environmentName, task }: BmlTreeNode): BmlTreeNode[] {
+    if (task === undefined) return [];
+    const files = task.files.map((file): BmlTreeNode => ({ kind: "taskFile", label: file.name, description: file.type, tooltip: "Click to download. A text file opens in a read-only tab; any other file asks where to save it.", task, taskFile: file.name, customerName, environmentName }));
+    const parts = task.parts.map((part): BmlTreeNode => ({ kind: "migrationPart", label: part.label, description: [part.status, taskTimeText(part.date, Date.now())].filter((p) => p !== "").join(" · "), tooltip: part.message === "" ? undefined : part.message, part }));
+    return [...files, ...parts];
   }
 
   private commerceAttributesChildren(element: BmlTreeNode): BmlTreeNode[] {

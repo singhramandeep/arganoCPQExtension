@@ -8,6 +8,7 @@ import { env, output, read, reset, root, script, seen, setting, write } from "..
 import type { OpenPage } from "../helpers/vscode-stub.ts";
 import type { BmlTreeNode } from "../../src/client/bml-tree-view.ts";
 import { serializeSystemAttributes } from "../../src/shared/system-attributes.ts";
+import { noTasks } from "../helpers/no-tasks.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
@@ -118,7 +119,7 @@ describe("Attributes panel", () => {
   });
 
   it("the System row of the Explorer opens the System list of its own environment", async () => {
-    const tree = new BmlTreeDataProvider(service, output, "resources", { shownStatus: async () => null } as never);
+    const tree = new BmlTreeDataProvider(service, output, "resources", { shownStatus: async () => null } as never, noTasks);
     const child = (parent: BmlTreeNode | undefined, label: string) => tree.getChildren(parent).find((n) => n.label === label)!;
     const system = child(child(child(child(undefined, "Acme"), "DEV"), "Commerce Attributes"), "System");
     await open(system);
