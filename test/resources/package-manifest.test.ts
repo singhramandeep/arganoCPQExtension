@@ -172,6 +172,8 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     "argano.bml.createDeveloperDocument",
     "argano.bml.deployToServer",
     "argano.bml.generateOrUpdateMetadata",
+    "argano.bml.includeInChecks",
+    "argano.bml.leaveOutOfChecks",
     "argano.bml.markVariableVerified",
     "argano.bml.moveToLibrary",
     "argano.bml.openOnServer",
@@ -194,6 +196,23 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     const entries = menus[context];
     assert.deepEqual(entries.map((m: { submenu?: string }) => m.submenu), ["argano.bml.contextMenu"], `${context} must hold only the BML submenu`);
   }
+});
+
+test("Leave Out of Checks and Include in Checks are offered for scripts and folders, script rows and the active script", () => {
+  const { commands, menus } = manifest.contributes;
+  const whenIn = (menu: string, id: string): string => menus[menu].find((m: { command?: string; submenu?: string }) => (m.command ?? m.submenu) === `argano.bml.${id}`)?.when;
+  assert.equal(whenIn("explorer/context", "contextMenu"), "resourceExtname == .bml || explorerResourceIsFolder");
+  for (const [id, title] of [["leaveOutOfChecks", "Leave Out of Checks"], ["includeInChecks", "Include in Checks"]]) {
+    assert.equal(commands.find((c: { command: string }) => c.command === `argano.bml.${id}`)?.title, title);
+    assert.equal(whenIn("argano.bml.contextMenu", id), "resourceExtname == .bml || editorLangId == bml || explorerResourceIsFolder");
+    assert.deepEqual(rowsWith(id), ["bmlScript"]);
+    assert.equal(whenIn("commandPalette", id), "editorLangId == bml");
+  }
+});
+
+test("the BML menu of a folder has only the commands that work on a folder", () => {
+  const forFolders = manifest.contributes.menus["argano.bml.contextMenu"].filter((m: { when: string }) => m.when.includes("explorerResourceIsFolder"));
+  assert.deepEqual(forFolders.map((m: { command: string }) => m.command), ["argano.bml.leaveOutOfChecks", "argano.bml.includeInChecks"]);
 });
 
 test("-meta.json opens in the metadata form by default and the form is registered", () => {
