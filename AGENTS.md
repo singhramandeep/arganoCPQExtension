@@ -49,6 +49,12 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Commands that only mention customer code (0.1.102): `src/shared/command-mentions.ts` removes text that cannot read a file before the hook policy looks at a shell command. Remove only forms that are certainly text; anything unclear stays and is judged as before. `restIsSafe` lists the safe commands around it: extend that list, never turn it into a list of dangers. A Python or Node program that a command writes and then runs is a known gap; the Write tool allows the same. Add every new form to both lists in `test/shared/claude-hook-mentions.test.ts`: the mention, and the read that looks like it.
 
+- Data table indexes (0.1.103): `src/shared/index-rules.ts` holds the limits (5 indexes, more than 5,000 records) and the only rule for "lacks an index": a key never counts. `src/shared/index-states.ts` alone decides used, unused, not certain or missing, with words and colours; the tree, table page, report and legend all use it. Record counts come only from `src/client/record-counts.ts`, and nothing counts or reads a table without a click by the user.
+
+- Explorer counts (0.1.103): `src/shared/script-size.ts` counts lines. `treeProvider.refresh({ keepCounts: true })` is for changes while the user types; it must never read the scripts again.
+
+- Legend (0.1.103): `src/client/webviews/legend-html.ts` takes every row from the module that decides it (`statusLegend`, `markLegend`, `INDEX_STATES`, `TABLE_LOOKS`). Add a new state or colour there, never in the page.
+
 - "Never used" checks (0.1.102): use `usedVariableNames` (`src/shared/analysis.ts`), never `readIdentifiers` alone, because a `bmql` query reads variables as `$name`.
 
 - Script review (0.1.72): pure logic in `src/shared/script-review*.ts`, client in `src/client/script-review*.ts`, the shared model picker in `src/client/lm-models.ts`. Code goes to a model only through `chooseModel` (setting `argano.bml.ai.scriptReview`, user-level, separate from `librarySummaries`). Apply never saves and never runs on its own. The compile check uses `validateScriptText` (read-only, non-prod, saved password, never a prompt). Saved reviews hold customer code (`metadata/script-reviews.json`, ADR 0009): keep the hook, glob and rule-text protections, and never let an AI tool read it.

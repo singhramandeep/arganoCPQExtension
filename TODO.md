@@ -1,6 +1,6 @@
 # TODO
 
-Sorted on 2026-12-25 against version 0.1.102. The items are grouped in batches, so that each batch is planned, built, tested and released once.
+Sorted on 2026-12-25 against version 0.1.103. The items are grouped in batches, so that each batch is planned, built, tested and released once.
 
 - **Size:** S = small, M = medium, L = large.
 - **Codes** such as S4 or C1 point to `REVIEW.md` (S) and `CAPABILITIES.md` (A to E), which have more detail.
@@ -10,7 +10,6 @@ Sorted on 2026-12-25 against version 0.1.102. The items are grouped in batches, 
 
 | Batch | Items | Needs from you before it starts |
 | --- | --- | --- |
-| **A. Explorer** | #4, #9, #10, #11, #12, #36, #45, #48 | Nothing |
 | **B. Libraries and metadata** | #1, #5, #7, #16, #38 | For #1: where the focus was, and what opened |
 | **C. Editor checks** | #15, #22, #23, #24 | Nothing |
 | **D. Scripts and the CPQ server** | #29, #6, #25, #37, #26, #27, #47 | Time to test on a non-production site |
@@ -19,36 +18,9 @@ Sorted on 2026-12-25 against version 0.1.102. The items are grouped in batches, 
 | **G. AI and updates** | #30, #32, #33, #34 | Nothing |
 | **One at a time** | #8, #13, #19, #20, #28, #35 | Each is large or changes many files |
 
-**Do first:** batch A.
+**Do first:** batch B.
 
-**To start a batch**, open a new chat and type `/grill-with-docs batch A in TODO.md`.
-
-## A. Explorer
-
-**#4 Right-click menu on scripts.** Size S. The menu has **Open on CPQ Server** and **Create Developer Document** since 0.1.101. Still to add:
-
-- Copy variable name (also for attributes)
-- Reveal in File Explorer
-- Generate metadata
-
-**#9 Show the metadata files in the tree.** Size S. The attribute files (`common-variables.md`, `system-attributes.md`) and the library directory.
-
-**#10 Number of BML files.** Size S. Show it in the tree, and in the message after a download. That message now counts all files, not only BML.
-
-**#11 Link to Manage Customer Environments.** Size S. Always show it in the view, not only when no customer is set up.
-
-**#12 Folders for data tables.** Size M. Group the tables in folders instead of one long list.
-
-**#36 Show what the status colours mean.** Size S. A legend for the script colours and marks (added in 0.1.96), shown when you click the top node of the tree.
-
-**#45 Show which data table indexes are used.** Size M. Colour each index of a data table in the tree: green when a `bmql` query uses it in a `WHERE` clause, red when none does, with the number of queries in the tooltip. Details: [TODO/DataTableIndex.md](TODO/DataTableIndex.md).
-
-**#48 Mark large data tables.** Size M. More than 5,000 records counts as large.
-
-- **Fetch Data Tables** also reads the number of records of each table.
-- The tree shows the size and another icon. A large table with a missing index needs attention first, in the tree and in the report.
-- One **Reanalyze table** button on the table page: columns and indexes, number of records, and every query in the BML files.
-- The AI tool returns the number of records, and the AI rules say to filter a large table on an indexed column.
+**To start a batch**, open a new chat and type `/grill-with-docs batch B in TODO.md`.
 
 ## B. Libraries and metadata
 
@@ -202,7 +174,7 @@ The endpoints come from your notes and have not been checked against Oracle's do
 | [extensionUsage.md](TODO/extensionUsage.md) | Open: #35 |
 | [printDebug.md](TODO/printDebug.md) | Shipped in 0.1.97 and 0.1.98. Can be deleted |
 | [DeveloperDocument.md](TODO/DeveloperDocument.md) | Shipped in 0.1.101. Can be deleted |
-| [DataTableIndex.md](TODO/DataTableIndex.md) | Open: #45 |
+| [DataTableIndex.md](TODO/DataTableIndex.md) | Done in 0.1.103 |
 
 ## Later
 
