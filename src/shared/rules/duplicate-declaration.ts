@@ -64,12 +64,18 @@ function merge(target: Pending, outcomes: readonly Pending[]): void {
 
 const LITERALS: ReadonlySet<Expression["kind"]> = new Set(["Number", "String", "Boolean", "Null"]);
 
-/** True when the node names the variable in any way but a plain assignment. Upper and lower case are not told apart here. */
+/** True for a query whose whole text is not in the call. That text can be made anywhere, so it can name any variable. */
+function isQueryFromElsewhere(node: AstNode): boolean {
+  return node.kind === "Call" && node.callee.kind === "Identifier" && node.callee.name.toLowerCase() === "bmql" && node.args[0]?.kind !== "String";
+}
+
+/** True when the node names the variable, or may name it, in any way but a plain assignment. Upper and lower case are not told apart here. */
 function mayRead(node: AstNode, name: string): boolean {
   const wanted = name.toLowerCase();
   let found = readIdentifiersIn(node).some((id) => id.name.toLowerCase() === wanted);
   walk(node, (child) => {
     if (child.kind === "String" && variablesInText(child.value).some((used) => used.toLowerCase() === wanted)) found = true;
+    if (isQueryFromElsewhere(child)) found = true;
   });
   return found;
 }

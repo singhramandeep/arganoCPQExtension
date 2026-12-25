@@ -203,6 +203,14 @@ export function resultsetLoops(program: Program): ResultsetLoop[] {
   );
 }
 
+/**
+ * Every static query that is assigned to a variable, by the offset of its text. `areReadsKnown` is false when no loop over
+ * the records is found, or when a column name in that loop comes from a variable. Pure.
+ */
+export function resultsetQueries(program: Program): { contentStart: number; areReadsKnown: boolean }[] {
+  return analyseResultsets(program).all.map(({ contentStart, hasLoop, dynamicGet }) => ({ contentStart, areReadsKnown: hasLoop && !dynamicGet }));
+}
+
 export function bmqlResultsetRule(ctx: ScriptContext): Diagnostic[] {
   const { all, out } = analyseResultsets(ctx.program);
 

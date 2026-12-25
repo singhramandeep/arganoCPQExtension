@@ -63,7 +63,7 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Names that are not found (0.1.104): `src/shared/features/not-found-docs.ts` holds the hover texts. They must agree with `undefinedVariableRule` in `src/shared/rules/variables.ts`; a test compares them.
 
-- Skipped checks page (0.1.104): `src/shared/skipped-checks.ts` alone makes the rows and decides "no longer needed"; a new rule that can be turned off or needs metadata must be added to `rulesNotJudged` there. Comments are read only by `readDirectives` (`src/shared/suppressions.ts`). The rows hold customer code: never write them to a file or log, or give them to an AI tool.
+- Skipped checks page (0.1.104): `src/shared/skipped-checks.ts` alone makes the rows and decides "no longer needed"; a new rule that can be turned off or needs metadata must be added to `rulesNotJudged` there, and one that lacks something only on some lines (a library without a Meta file, a column that is not saved) to `src/shared/lines-not-judged.ts`. Comments are read only by `readDirectives` (`src/shared/suppressions.ts`). The rows hold customer code: never write them to a file or log, or give them to an AI tool.
 
 - "Never used" checks (0.1.102): use `usedVariableNames` (`src/shared/analysis.ts`), never `readIdentifiers` alone, because a `bmql` query reads variables as `$name`.
 

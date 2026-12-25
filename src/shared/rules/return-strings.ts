@@ -4,7 +4,7 @@ import type { ReturnStringScope, ReturnStringWrite } from "../return-strings.ts"
 import type { ScriptContext } from "../script-context.ts";
 
 /** Whether the Meta file or attributes.json declares `name` in the given scope. */
-function declaredIn(ctx: ScriptContext, name: string, scope: ReturnStringScope): boolean {
+export function declaredIn(ctx: ScriptContext, name: string, scope: ReturnStringScope): boolean {
   const metaList = scope === "header" ? ctx.meta?.mainDocAttributes : ctx.meta?.subDocAttributes;
   if (metaList?.includes(name)) return true;
   return ctx.index.lookupReturnStringAttribute(ctx.path, name, attributeListOf(scope)) !== undefined;

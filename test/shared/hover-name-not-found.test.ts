@@ -18,7 +18,7 @@ const ATTRIBUTES = JSON.stringify({
   processVarName: "proc",
   transactionVarName: "transaction",
   transactionLineVarName: "transactionLine",
-  transaction: [attribute("netPrice_t")],
+  transaction: [attribute("netPrice_t"), attribute("_customer_id")],
   transactionLine: [attribute("netPrice_l")],
 });
 
@@ -135,17 +135,38 @@ test("an attribute that only the Meta file knows is an attribute, with a note wh
   assert.match(unfetched, /never fetched/);
 });
 
+test("a header attribute read by its attributes.json name shows the attribute, and the name that BML needs", () => {
+  const md = hover("return _customer_id;\n", "_customer_id");
+  assert.match(md, /BML reads it as '\\_transaction\\_customer\\_id'/);
+  assert.match(md, /\(header attribute\) _transaction_customer_id/);
+  assert.doesNotMatch(md, /provided by CPQ/);
+  assert.doesNotMatch(hover("return _transaction_customer_id;\n", "_transaction_customer_id"), /BML reads it as/);
+  assert.doesNotMatch(hover("_customer_id = 1;\nreturn _customer_id;\n", "_customer_id"), /BML reads it as/, "a local name, so there is no warning");
+});
+
+test("a local variable with the name of an unknown attribute stays one, with a note about the spelling", () => {
+  const md = hover("netPrise_t = 1;\n", "netPrise_t");
+  assert.match(md, /\(local variable\) netPrise_t/);
+  assert.match(md, /possible typo/);
+  assert.doesNotMatch(md, /not found/);
+  assert.doesNotMatch(hover("netPrise_t = 1;\n", "netPrise_t", { path: UTIL }), /typo|attribute lists/, "a Util library has no such warning");
+  assert.doesNotMatch(hover("total = 1;\n", "total"), /typo|attribute lists/);
+});
+
 test("the hover and the warning agree on every name", () => {
-  const code = 'x = prise;\ny = late;\nlate = 1;\nprice = price;\nz = netPrice_t;\nr = region_t;\nu = _system_user_login;\nfor line in transactionLine {\n  y = line.netPrice_l;\n}\nn = BM_REASON_STATUS_PENDING;\n';
+  const code = 'x = prise;\ny = late;\nlate = 1;\nprice = price;\nz = netPrice_t;\nr = region_t;\nu = _system_user_login;\nfor line in transactionLine {\n  y = line.netPrice_l;\n}\nn = BM_REASON_STATUS_PENDING;\nc = _customer_id;\nmargin_t = 1;\n';
   const lists = { mainDocAttributes: ["region_t"], subDocAttributes: ["netPrice_l"], systemAttributes: [] };
   const setups: Setup[] = [COMMERCE, UTIL, LOOSE].flatMap((path) =>
     [true, false].flatMap((fetched) => [{ parameters: [{ name: "price", type: "Float" }], ...(path === COMMERCE ? lists : {}) }, null].map((meta) => ({ path, fetched, meta }))),
   );
+  const reads = ["prise", "late", "netPrice_t", "region_t", "_system_user_login", "transactionLine", "BM_REASON_STATUS_PENDING"];
   let checked = 0;
+  let prefixes = 0;
+  let typos = 0;
   for (const setup of setups) {
     const ctx = contextFor(code, setup);
-    const reported = new Map(diagnose(ctx).filter((d) => d.code.startsWith("undefined-")).map((d) => [d.start, d.message]));
-    for (const read of ["prise", "late", "netPrice_t", "region_t", "_system_user_login", "transactionLine", "BM_REASON_STATUS_PENDING"]) {
+    const reported = new Map(diagnose(ctx).filter((d) => d.code.startsWith("undefined-") || d.code === "missing-transaction-prefix").map((d) => [d.start, d.message]));
+    for (const read of [...reads, "_customer_id", "margin_t"]) {
       const start = code.indexOf(read);
       const md = hoverAt(ctx, start + 1)?.markdown ?? "";
       const message = reported.get(start);
@@ -153,6 +174,15 @@ test("the hover and the warning agree on every name", () => {
       if (message === undefined) {
         // Without a Meta file the editor checks no names in a Commerce library, so its silence says nothing.
         if (setup.path !== COMMERCE || setup.meta !== null) assert.doesNotMatch(md, /not found/, where);
+        assert.doesNotMatch(md, /possible typo|attribute lists|BML reads it as/, where);
+      } else if (message.includes("BML reads it as")) {
+        assert.match(md, /BML reads it as '\\_transaction\\_customer\\_id'/, where);
+        assert.doesNotMatch(md, /provided by CPQ/, where);
+        prefixes++;
+      } else if (read === "margin_t") {
+        assert.match(md, /local variable[\s\S]*is not in this script's attribute lists/, where);
+        assert.equal(md.includes("possible typo"), message.includes("possible typo"), where);
+        typos++;
       } else if (message.includes("used before it is assigned")) assert.match(md, /local variable/, where);
       else if (message.includes("valid CPQ attribute")) assert.match(md, /Header attribute[\s\S]*Not yet declared/, where);
       else {
@@ -163,4 +193,5 @@ test("the hover and the warning agree on every name", () => {
     }
   }
   assert.ok(checked > 10, "expected names that the editor reports");
+  assert.deepEqual([prefixes, typos], [2, 2], "expected both warnings, each in two setups");
 });

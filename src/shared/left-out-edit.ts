@@ -23,7 +23,7 @@ export type LeftOutPlan =
 
 const nameOf = (path: string): string => normalizePath(path).split("/").at(-1) ?? path;
 
-const isUnreadable = ({ text }: RulesFileText): boolean => text !== null && parseRulesFile(text) === null;
+const isUnreadable = ({ text }: RulesFileText): boolean => text !== null && parseRulesFile(text, { allowEmpty: true }) === null;
 
 const listsOf = (files: readonly RulesFileText[]): LeftOutList[] =>
   files.map(({ folder, text }) => ({ folder, leftOut: (text === null ? null : parseRulesFile(text))?.leftOut ?? [] }));

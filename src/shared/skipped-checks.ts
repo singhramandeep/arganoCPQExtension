@@ -4,6 +4,7 @@
 import type { Catalog } from "./catalog.ts";
 import { allFindings } from "./diagnostics-engine.ts";
 import { DIAGNOSTIC_CODES } from "./diagnostics.ts";
+import { linesNotJudged, TABLE_RULES } from "./lines-not-judged.ts";
 import { buildLineStarts, lineOf } from "./lines.ts";
 import type { DiagnosticOptions } from "./options.ts";
 import { normalizePath } from "./pathing.ts";
@@ -57,11 +58,13 @@ export interface SkippedChecksInput extends SkippedChecksParams {
 /** Saves parsing the many scripts that have neither comment. The comments themselves are read by `readDirectives`. */
 const MAY_SKIP = /bml-ignore|VERIFY_VARIABLE/;
 
-const TABLE_RULES = ["unknown-data-table", "unknown-data-table-column", "unindexed-where-column"];
-const ATTRIBUTE_RULES = ["misplaced-attribute", "missing-transaction-prefix", "return-string-scope"];
+const ATTRIBUTE_RULES = ["undefined-attribute", "misplaced-attribute", "missing-transaction-prefix", "return-string-scope"];
 const META_RULES = ["undeclared-library", "missing-return", "misplaced-attribute"];
 
-/** Rules that are turned off, or that lack what they need. When one of them reports nothing, that says nothing about the code. */
+/**
+ * Rules that are turned off, or that lack what they need for the whole script. When one of them reports nothing, that says
+ * nothing about the code. What a rule lacks only on some lines is in `linesNotJudged`.
+ */
 function rulesNotJudged(ctx: ScriptContext): ReadonlySet<string> {
   const { options, index, path, kind, meta } = ctx;
   const { standards } = options;
@@ -79,6 +82,7 @@ function rulesNotJudged(ctx: ScriptContext): ReadonlySet<string> {
     [!options.bmqlSchema || index.dataTables(path).length === 0, TABLE_RULES],
     [kind === "commerce" && index.knownAttributes(path) === undefined, ATTRIBUTE_RULES],
     [kind !== null && meta === null, META_RULES],
+    [meta?.returnType === "", ["missing-return"]],
   ];
   return new Set(groups.flatMap(([notJudged, rules]) => (notJudged ? rules : [])));
 }
@@ -92,6 +96,7 @@ function rowsOf(ctx: ScriptContext, folder: string): SkippedChecks {
   const reported = new Set(findings.map((d) => `${lineOf(lineStarts, d.start)} ${d.code}`));
   const names = unverifiedNames(findings, lineStarts, verify);
   const notJudged = rulesNotJudged(ctx);
+  const notJudgedLines = linesNotJudged(ctx, lineStarts);
   const isLeftOut = ctx.index.isLeftOut(ctx.path);
   const rowAt = (line: number): SkippedRow => ({
     path: ctx.path.slice(folder.length + 1),
@@ -101,7 +106,8 @@ function rowsOf(ctx: ScriptContext, folder: string): SkippedChecks {
   });
   const markOf = (line: number, rule: string): IgnoredWarning["mark"] => {
     if (!DIAGNOSTIC_CODES.includes(rule)) return "unknown-rule";
-    return notJudged.has(rule) || reported.has(`${line} ${rule}`) ? null : "not-needed";
+    const place = `${line} ${rule}`;
+    return notJudged.has(rule) || notJudgedLines.has(place) || reported.has(place) ? null : "not-needed";
   };
   return {
     ignoredWarnings: [...ignored].flatMap(([line, rules]) => [...rules].map((rule) => ({ ...rowAt(line), rule, mark: markOf(line, rule) }))),

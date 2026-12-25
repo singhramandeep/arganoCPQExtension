@@ -57,11 +57,17 @@ test("including again changes every rules file that lists the script, and only t
 });
 
 test("a rules file that cannot be read is not changed", () => {
-  for (const text of ["{ not json", "", "[]", '{ "leftOut": "vendor/" }']) {
+  for (const text of ["{ not json", "", "[]", "null", '"text"', '{ "leftOut": "vendor/" }', '{ "rules": [] }', '{ "rules": null }']) {
     assert.deepEqual(planLeaveOut(file("a.bml"), [rules(text)], DEV), { kind: "unreadable", folder: DEV }, text);
     assert.deepEqual(planInclude(file("a.bml"), [rules(text)]), { kind: "unreadable", folder: DEV }, text);
   }
   assert.equal(planLeaveOut(file("a.bml"), [rules("{ not json", WS)], DEV).kind, "write", "another rules file does not matter");
+});
+
+test("a rules file without settings can be edited, and its other keys are kept", () => {
+  assert.equal(written(planLeaveOut(file("a.bml"), [rules("{}")], DEV))[DEV], '{\n  "leftOut": [\n    "a.bml"\n  ]\n}\n');
+  assert.deepEqual(JSON.parse(written(planLeaveOut(file("a.bml"), [rules('{ "$schema": "./rules.json" }')], DEV))[DEV]), { $schema: "./rules.json", leftOut: ["a.bml"] });
+  assert.deepEqual(planInclude(file("a.bml"), [rules("{}")]), { kind: "nothing", message: "a.bml is not left out of the checks." });
 });
 
 test("including a script whose folder is left out explains it and offers to include the folder", () => {

@@ -70,6 +70,95 @@ test("an ignored warning is not marked when the rule had nothing to judge with",
   assert.deepEqual(ignored(list(util("calc", 'x = 1; //bml-ignore print-statement\ny = ;\nreturn string(x);\n'))), ["calc.bml:1 print-statement -"]);
 });
 
+/** The rule and mark of the ignored warnings of a commerce script, with saved tables and attributes. */
+function marksOf(code: string, { meta = {}, fetched = true, others = [] }: { meta?: Record<string, unknown>; fetched?: boolean; others?: TestScript[] } = {}): string[] {
+  const path = commercePath("quote");
+  const index = buildIndex([{ path, code, meta: metaJson("quote", meta) }, ...others]);
+  const column = (name: string, isIndexed: boolean) => ({ name, type: "String", description: "", key: false, index: isIndexed, order: null });
+  const tables = [{ name: "Rates", description: "", isLive: true, folder: null, columns: [column("Region", true), column("Price", false)] }];
+  index.upsertFile(`${ROOT}/metadata/dataTables.json`, JSON.stringify({ fetchedAt: "2026-12-10T00:00:00.000Z", environment: "Dev", tables }));
+  const attribute = (variableName: string) => ({ variableName, label: "", description: "", userDefault: null, type: "Text", usageType: "General", dateModified: null });
+  const attributes = { processVarName: "proc", transactionVarName: "transaction", transactionLineVarName: "transactionLine", transaction: [attribute("total_t"), attribute("_customer_id")], transactionLine: [attribute("price_l")] };
+  if (fetched) index.upsertFile(`${ROOT}/metadata/proc/attributes.json`, JSON.stringify(attributes));
+  return ignored(listOf(index)).map((row) => row.split(" ").slice(1).join(" "));
+}
+/** One line with a comment for one rule: is it marked as no longer needed? */
+const isMarked = (line: string, rule: string, setup: Parameters<typeof marksOf>[1] & { before?: string; after?: string } = {}): boolean => {
+  const [row] = marksOf(`${setup.before ?? ""}${line} //bml-ignore ${rule}\n${setup.after ?? ""}return "";\n`, setup);
+  assert.ok(row.startsWith(`${rule} `), row);
+  return row.endsWith(" not-needed");
+};
+
+test("the argument count of a library is judged only when its parameters are known", () => {
+  const helper = (meta?: string): TestScript => ({ path: utilPath("helper"), code: 'return "";\n', ...(meta === undefined ? {} : { meta }) });
+  const call = "x = util.helper(1);";
+  assert.equal(isMarked(call, "library-arg-count", { others: [helper()] }), false, "no Meta file");
+  assert.equal(isMarked(call, "library-arg-count", { others: [helper("{ oops")] }), false, "a Meta file that cannot be read");
+  assert.equal(isMarked(call, "library-arg-count", { others: [helper(metaJson("helper", { parameters: [{ name: "a", type: "Integer" }] }))] }), true);
+  assert.equal(isMarked("x = 1;", "library-arg-count", { others: [helper()] }), true, "a line without a call");
+  for (const rule of ["library-arg-count", "undeclared-library"]) assert.equal(isMarked(call, rule), false, `${rule}: the library is not there`);
+  const loose = { path: `${ROOT}/loose.bml`, code: `${call} //bml-ignore unresolved-library\n` };
+  assert.deepEqual(ignored(list(loose)), ["loose.bml:1 unresolved-library -"], "libraries are not looked up for a loose script");
+});
+
+test("a built-in function that is not in the catalog cannot be judged further", () => {
+  for (const rule of ["wrong-arg-count", "deprecated-function"]) {
+    assert.equal(isMarked("x = nosuchfunction(1);", rule), false);
+    assert.equal(isMarked('x = upper("a");', rule), true);
+  }
+});
+
+test("a query is judged only as far as its text and the saved table show", () => {
+  const query = (sql: string): string => `r = bmql("${sql}");`;
+  assert.equal(isMarked(query("SELECT Price FROM Rates WHERE Region = 'a'"), "unindexed-where-column"), true);
+  assert.equal(isMarked(query("SELECT Price FROM Rates WHERE Margin = 'a'"), "unindexed-where-column"), false, "a column that is not saved");
+  assert.equal(isMarked(query("SELECT Price FROM Rates WHERE Margin = 'a'"), "unknown-data-table"), true);
+  for (const rule of ["unindexed-where-column", "unknown-data-table-column"]) {
+    assert.equal(isMarked(query("SELECT Price FROM Costs WHERE Region = 'a'"), rule), false, "a table that is not saved");
+    assert.equal(isMarked(query("SELECT Price FROM Rates WHERE $clause"), rule), false, "a clause made while it runs");
+  }
+  assert.equal(isMarked(query("SELECT $columns FROM Rates WHERE Region = 'a'"), "unknown-data-table-column"), false);
+  for (const rule of ["unknown-data-table", "unknown-data-table-column", "unindexed-where-column", "bmql-duplicate-column", "bmql-unused-select-column"]) {
+    assert.equal(isMarked('r = bmql("SELECT Price FROM Rates WHERE " + clause);', rule), false, "a text made while it runs");
+    assert.equal(isMarked("x = 1;", rule), true, "a line without a query");
+  }
+});
+
+test("the columns that a loop reads are judged only when the query and the reads are known", () => {
+  const select = 'r = bmql("SELECT Price FROM Rates");';
+  const loop = (key: string): string => `for rec in r {\n  p = get(rec, ${key});\n}\n`;
+  assert.equal(isMarked(select, "bmql-unused-select-column", { after: loop('"Price"') }), true);
+  assert.equal(isMarked(select, "bmql-unused-select-column", { after: loop("name") }), false, "a column name from a variable");
+  assert.equal(isMarked(select, "bmql-unused-select-column"), false, "no loop to look in");
+  const read = 'p = get(rec, "Price");';
+  for (const rule of ["bmql-get-unselected-column", "bmql-duplicate-column"]) {
+    assert.equal(isMarked(read, rule, { before: `${select}\nfor rec in r {\n`, after: "}\n" }), true);
+    assert.equal(isMarked("p = get(rec, name);", rule, { before: `${select}\nfor rec in r {\n`, after: "}\n" }), false);
+    assert.equal(isMarked(read, rule, { before: "r = bmql(sql);\nfor rec in r {\n", after: "}\n" }), false, "a query that is not known");
+  }
+});
+
+test("a loop is judged only when the type of its list is certain", () => {
+  assert.equal(isMarked("for item in items {", "json-array-loop", { after: "}\n" }), false);
+  assert.equal(isMarked("for item in items {", "json-array-loop", { before: 'items = split("a,b", ",");\n', after: "}\n" }), true);
+});
+
+test("an attribute that the saved attributes do not have cannot be judged", () => {
+  assert.equal(isMarked("x = _region_id;", "missing-transaction-prefix"), false);
+  assert.equal(isMarked("x = _transaction_customer_id;", "missing-transaction-prefix"), true);
+  assert.equal(isMarked("x = region_t;", "misplaced-attribute", { meta: { mainDocAttributes: ["region_t"] } }), false);
+  assert.equal(isMarked("x = total_t;", "misplaced-attribute", { meta: { mainDocAttributes: ["total_t"] } }), true);
+  assert.equal(isMarked('x = "1~region_t~a|";', "return-string-scope"), false);
+  assert.equal(isMarked('x = "1~total_t~a|";', "return-string-scope"), true);
+  assert.equal(isMarked("margin = 1;", "undefined-attribute", { fetched: false }), false);
+  assert.equal(isMarked("margin = 1;", "undefined-attribute"), true);
+});
+
+test("a missing return is judged only when the Meta file has a return type", () => {
+  assert.equal(isMarked("x = 1;", "missing-return", { meta: { returnType: "" } }), false);
+  assert.equal(isMarked("x = 1;", "missing-return"), true);
+});
+
 test("an unknown rule name is marked as unknown", () => {
   assert.deepEqual(ignored(list(util("calc", 'print "a"; //bml-ignore no-such-rule, print-statement\nreturn "";\n'))), ["calc.bml:1 no-such-rule unknown-rule", "calc.bml:1 print-statement -"]);
 });

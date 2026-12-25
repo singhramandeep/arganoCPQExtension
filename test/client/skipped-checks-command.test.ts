@@ -128,4 +128,5 @@ test("it opens a script only inside the environment's folder", async () => {
   await panels[0].send({ type: "openScript", path: "developerTools/bmlLibrary/calc/calc.bml", line: 1 });
   assert.deepEqual(opened, [script]);
   assert.match(seen.logs.join(), /Refused to open path outside environment/);
+  assert.match(seen.messages.join(), /may have been moved or deleted\. Look for it in the File Explorer, then /, "what went wrong and what to do next");
 });

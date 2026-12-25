@@ -27,16 +27,17 @@ export interface RulesFile {
 
 /**
  * Reads `{ "rules": { "<code>": "off" | "<severity>" }, "leftOut": ["<path>"] }`, where either part may be missing;
- * null when the file is not valid JSON of that shape.
+ * null when the file is not valid JSON of that shape. `allowEmpty` also accepts an object with neither part, for adding one.
  */
-export function parseRulesFile(text: string): RulesFile | null {
+export function parseRulesFile(text: string, { allowEmpty = false } = {}): RulesFile | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
     return null;
   }
-  if (!isRecord(parsed) || (parsed.rules === undefined && parsed.leftOut === undefined)) return null;
+  if (!isRecord(parsed)) return null;
+  if (!allowEmpty && parsed.rules === undefined && parsed.leftOut === undefined) return null;
   const { rules = {}, leftOut = [] } = parsed;
   if (!isRecord(rules) || !Array.isArray(leftOut)) return null;
   return {

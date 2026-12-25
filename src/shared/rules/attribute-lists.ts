@@ -5,7 +5,7 @@ import { attributeReads } from "../meta-actions.ts";
 import type { ScriptContext } from "../script-context.ts";
 
 /** Where `name` first appears in the code, or the start of the file when only the Meta file has it. */
-function firstUse(ctx: ScriptContext, name: string): { start: number; end: number } {
+export function firstUse(ctx: ScriptContext, name: string): { start: number; end: number } {
   const token = ctx.parsed.tokens.find((t) => t.kind === "ident" && t.text === name);
   return token === undefined ? { start: 0, end: Math.min(1, ctx.source.length) } : { start: token.start, end: token.end };
 }

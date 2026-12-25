@@ -4,9 +4,12 @@ import { assignedNames, walk } from "../analysis.ts";
 import { formFor } from "../catalog.ts";
 import type { CatalogFunction } from "../catalog.ts";
 import type { ParsedDataTable, ParsedDataTableColumn } from "../data-tables.ts";
+import type { Diagnostic } from "../diagnostics.ts";
 import { lacksIndex } from "../index-rules.ts";
 import { KEYWORD_DESCRIPTIONS } from "../keywords.ts";
 import { attributeListOf, returnStringWriteAt } from "../return-strings.ts";
+import { attributeListRule } from "../rules/attribute-lists.ts";
+import { undefinedVariableRule } from "../rules/variables.ts";
 import { symbolAt } from "../symbols.ts";
 import type { ScriptContext } from "../script-context.ts";
 import { attributeUsers, dataTableUsers } from "../usages.ts";
@@ -60,10 +63,31 @@ function bareAttribute(ctx: ScriptContext, name: string): CommerceAttributeEntry
   return ctx.kind === "util" && !name.startsWith("_") ? undefined : ctx.index.lookupCommerceAttribute(ctx.path, name);
 }
 
+/** The text of the editor's own warning, so that a hover cannot say something else about the name. */
+function warningNote({ message }: Diagnostic): string {
+  return `**Warning**: ${escapeMarkdown(message)}`;
+}
+
+/** A header attribute that is read by its attributes.json name: the warning, and the attribute that BML has under another name. */
+function missingPrefixMarkdown(ctx: ScriptContext, name: string): string | null {
+  const warning = attributeListRule(ctx).find((d) => d.code === "missing-transaction-prefix" && d.data?.name === name);
+  const attribute = warning?.data === undefined ? undefined : ctx.index.lookupCommerceAttribute(ctx.path, warning.data.bmlName, "mainDocAttributes");
+  return warning === undefined || attribute === undefined ? null : `${warningNote(warning)}\n\n${attributeHoverMarkdown(ctx, attribute)}`;
+}
+
+/** A local variable, with the warning when its name looks like an attribute that is not known. */
+function localMarkdown(ctx: ScriptContext, name: string, offset: number): string {
+  const markdown = localVariableMarkdown(ctx, name, offset);
+  const warning = undefinedVariableRule(ctx).find((d) => d.code === "undefined-attribute" && d.data?.name === name);
+  return warning === undefined ? markdown : `${markdown}\n\n${warningNote(warning)}`;
+}
+
 function variableMarkdown(ctx: ScriptContext, name: string, offset: number): string {
   const isAssigned = assignedNames(ctx.program).has(name);
   const parameter = ctx.parameters?.find((p) => p.name === name);
   if (parameter !== undefined) return parameterMarkdown(ctx, parameter);
+  const missingPrefix = name.startsWith("_") ? missingPrefixMarkdown(ctx, name) : null;
+  if (missingPrefix !== null) return missingPrefix;
   const attribute = bareAttribute(ctx, name);
   if (attribute !== undefined) {
     const markdown = attributeHoverMarkdown(ctx, attribute);
@@ -72,7 +96,7 @@ function variableMarkdown(ctx: ScriptContext, name: string, offset: number): str
   const constant = CONSTANT_NAME.test(name) ? ctx.catalog.lookup(name.replace(/\$/g, "")) : undefined;
   if (constant !== undefined) return builtinMarkdown(constant);
   if (name.startsWith("_")) return `${codeBlock("bml", `(attribute) ${name}`)}\n\nSystem or quote attribute provided by CPQ.`;
-  if (isAssigned) return localVariableMarkdown(ctx, name, offset);
+  if (isAssigned) return localMarkdown(ctx, name, offset);
   if (name.toLowerCase() === "transactionline") return `${codeBlock("bml", `(transaction lines) ${name}`)}\n\nThe lines of the transaction, for a \`for\` loop. Provided by CPQ.`;
   return notFoundMarkdown(ctx, name);
 }

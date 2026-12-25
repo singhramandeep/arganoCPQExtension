@@ -93,6 +93,13 @@ test("no fix when an argument of the first declaration is not a literal value", 
   assert.equal(fixed("h = json(text);\nh = json();\nh = json();\nreturn h;\n"), null);
 });
 
+test("no fix when a query between them gets its text from somewhere else, because that text can name the variable", () => {
+  refuses('q = "SELECT A FROM T WHERE A = $h";\nh = json();\nr = bmql(q);\nh = json();\nreturn h;\n');
+  refuses('h = json();\nr = BMQL("SELECT A FROM T WHERE " + clause);\nh = json();\nreturn h;\n');
+  refuses("h = json();\nh = json(string(bmql(util.query())));\nreturn h;\n");
+  assert.equal(fixed('h = json();\nr = bmql("SELECT A FROM T WHERE A = $other");\nh = json();\nreturn h;\n'), 'r = bmql("SELECT A FROM T WHERE A = $other");\nh = json();\nreturn h;\n');
+});
+
 test("no fix while the Script has a syntax error, because the statements are not certain", () => {
   refuses("h = dict();\nh = dict();\ny = (1;\nreturn h;\n");
 });
