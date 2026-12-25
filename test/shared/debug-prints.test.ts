@@ -112,7 +112,7 @@ test("the editor reports nothing for the full examples in the debugging guide", 
   assert.equal(examples.length, 2);
   for (const code of examples) assert.deepEqual(problems(code).map((d) => d.message), []);
   assert.match(examples[1], /print\([^\n]*requestText[\s\S]*urldata\(/);
-  assert.match(examples[1], /print\([^\n]*\n\t*\}\n\t*throwerror\(/);
+  assert.match(examples[1], /print\([^\n]*\r?\n\t*\}\r?\n\t*throwerror\(/);
 });
 
 test("debug text collected in a string builder and printed later is a warning", () => {
