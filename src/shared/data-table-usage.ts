@@ -3,6 +3,7 @@
 import { walk } from "./analysis.ts";
 import type { Expression, Program, Statement } from "./ast.ts";
 import type { ParsedDataTable } from "./data-tables.ts";
+import { lacksIndex } from "./index-rules.ts";
 import { parse } from "./parser.ts";
 import { classifyScriptFile, normalizePath } from "./pathing.ts";
 
@@ -433,7 +434,7 @@ export function lookupDataTableUsage(file: DataTableUsageFile | null, tableName:
   return null;
 }
 
-/** Returns WHERE columns used on `table` that have neither Key nor Indexed enabled. */
+/** Returns WHERE columns used on `table` that have no Index. */
 export function computeMissingIndexes(table: ParsedDataTable, usage: DataTableUsageEntry | null): MissingIndexFinding[] {
   if (usage === null) return [];
   const colByLower = new Map(table.columns.map((c) => [c.name.toLowerCase(), c]));
@@ -443,7 +444,7 @@ export function computeMissingIndexes(table: ParsedDataTable, usage: DataTableUs
     for (const q of script.queries) {
       for (const colName of q.whereColumns) {
         const schemaCol = colByLower.get(colName.toLowerCase());
-        if (schemaCol === undefined || schemaCol.key || schemaCol.index) continue;
+        if (schemaCol === undefined || !lacksIndex(schemaCol)) continue;
         const set = scriptsByCol.get(schemaCol.name) ?? new Set<string>();
         set.add(script.label);
         scriptsByCol.set(schemaCol.name, set);

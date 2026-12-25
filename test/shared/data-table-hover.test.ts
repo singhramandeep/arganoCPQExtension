@@ -65,7 +65,7 @@ test("the column table stops at 25 rows and says how many more there are", () =>
 test("the table hover names the indexes, or says the table has none", () => {
   assert.match(tableHover(), /\*\*Indexes\*\*: `RegionCode`/);
   const noIndex = table({ columns: [{ name: "A", type: "String", description: "", key: false, index: false, order: 1 }] });
-  assert.match(tableHover('r = bmql("SELECT A FROM Pricing_Lookup");\n', [noIndex]), /No indexed or key columns/);
+  assert.match(tableHover('r = bmql("SELECT A FROM Pricing_Lookup");\n', [noIndex]), /\*\*Indexes\*\*: none, so every `bmql` lookup scans the table/);
 });
 
 test("the table hover shows when the metadata was fetched and flags it after 7 days", () => {

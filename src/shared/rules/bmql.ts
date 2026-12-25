@@ -2,6 +2,7 @@
 
 import { findBmqlStringCalls, parseBmqlQuery } from "../bmql.ts";
 import type { Diagnostic } from "../diagnostics.ts";
+import { lacksIndex } from "../index-rules.ts";
 import type { ScriptContext } from "../script-context.ts";
 
 export function bmqlSchemaRule(ctx: ScriptContext): Diagnostic[] {
@@ -41,11 +42,11 @@ export function bmqlSchemaRule(ctx: ScriptContext): Diagnostic[] {
     }
     for (const colRef of parsed.whereColumns) {
       const col = ctx.index.lookupDataTableColumn(ctx.path, table.name, colRef.name);
-      if (col !== undefined && !col.index && !col.key) {
+      if (col !== undefined && lacksIndex(col)) {
         diagnostics.push({
           code: "unindexed-where-column",
           severity: "warning",
-          message: `Column "${col.name}" on data table "${table.name}" is used in WHERE but is not indexed (nor a key); this may cause slow table scans.`,
+          message: `Column "${col.name}" on data table "${table.name}" is used in WHERE but is not indexed; this may cause slow table scans.`,
           start: call.contentStart + colRef.start,
           end: call.contentStart + colRef.end,
         });

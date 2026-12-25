@@ -71,7 +71,7 @@ describe("dataTablesExplorerChildren", () => {
       assert.deepEqual(byName("Both"), { kind: "table", name: "Both", severity: "error", description: "undeployed · 1 missing idx", tooltip: "Both\nHas undeployed changes\nMissing indexes: code\nUsed in 1 script" });
     });
 
-    it("marks a table whose WHERE column has no key or index amber", () => {
+    it("marks a table whose WHERE column has no index amber", () => {
       assert.deepEqual(byName("NoIndex"), { kind: "table", name: "NoIndex", severity: "warning", description: "1 missing idx", tooltip: "NoIndex\nMissing indexes: code\nUsed in 1 script" });
     });
 

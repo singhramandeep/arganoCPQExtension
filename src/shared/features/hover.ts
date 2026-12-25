@@ -3,7 +3,8 @@ import type { ParsedBmqlQuery } from "../bmql.ts";
 import { walk } from "../analysis.ts";
 import { formFor } from "../catalog.ts";
 import type { CatalogFunction } from "../catalog.ts";
-import type { ParsedDataTable } from "../data-tables.ts";
+import type { ParsedDataTable, ParsedDataTableColumn } from "../data-tables.ts";
+import { lacksIndex } from "../index-rules.ts";
 import { KEYWORD_DESCRIPTIONS } from "../keywords.ts";
 import { attributeListOf, returnStringWriteAt } from "../return-strings.ts";
 import { symbolAt } from "../symbols.ts";
@@ -74,8 +75,8 @@ function memberMarkdown(ctx: ScriptContext, name: string): string | null {
 function unindexedWhereColumns(ctx: ScriptContext, table: ParsedDataTable, query: ParsedBmqlQuery): string[] {
   return query.whereColumns
     .map((ref) => ctx.index.lookupDataTableColumn(ctx.path, table.name, ref.name))
-    .filter((col) => col !== undefined && !col.index && !col.key)
-    .map((col) => col?.name ?? "");
+    .filter((col): col is ParsedDataTableColumn => col !== undefined && lacksIndex(col))
+    .map((col) => col.name);
 }
 
 function tableHoverMarkdown(ctx: ScriptContext, table: ParsedDataTable, query: ParsedBmqlQuery, now: number): string {

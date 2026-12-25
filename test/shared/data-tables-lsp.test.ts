@@ -139,7 +139,7 @@ describe("Data Tables LSP integration (completion, hover, diagnostics)", () => {
     assert.equal(bmqlDiags.length, 0);
   });
 
-  it("warns when a WHERE clause filters on a column that is neither indexed nor a key", () => {
+  it("warns when a WHERE clause filters on a column that is not indexed", () => {
     const code = 'a = bmql("SELECT RegionCode FROM Pricing_Lookup WHERE UnitPrice > 10 AND RegionCode = $r");';
     const index = setupIndex(code);
     const diags = diagnose({ path: SCRIPT_PATH, index, catalog: CATALOG, options: DEFAULT_OPTIONS });
