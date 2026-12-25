@@ -7,12 +7,14 @@ import { OPEN_FUNCTION_DOC_COMMAND } from "./docs.ts";
 export const FETCH_ATTRIBUTES_COMMAND = "argano.bml.fetchCommerceAttributes";
 export const FETCH_ATTRIBUTE_DETAILS_COMMAND = "argano.bml.fetchAttributeDetails";
 export const OPEN_SAVED_ATTRIBUTE_COMMAND = "argano.bml.openSavedAttribute";
+export const OPEN_SCRIPT_LINE_COMMAND = "argano.bml.openScriptLine";
 
 export const HOVER_COMMANDS: readonly string[] = [
   "argano.bml.fetchDataTables",
   FETCH_ATTRIBUTES_COMMAND,
   FETCH_ATTRIBUTE_DETAILS_COMMAND,
   OPEN_SAVED_ATTRIBUTE_COMMAND,
+  OPEN_SCRIPT_LINE_COMMAND,
   COMMANDS.addAttributeToMeta,
   OPEN_FUNCTION_DOC_COMMAND,
 ];
@@ -28,6 +30,13 @@ export interface SavedAttributeArg {
   /** The name in that file, which can differ from the BML name. */
   name: string;
   scope: AttributeListName;
+}
+
+export interface ScriptLineArg {
+  /** The script with the hover: a file path, or the URI of a script that was never saved. */
+  path: string;
+  /** Counted from 1. */
+  line: number;
 }
 
 /** A Markdown link that runs `command`. `text` must be our own text, never text from CPQ. */
