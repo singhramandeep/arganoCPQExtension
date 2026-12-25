@@ -15,7 +15,7 @@ Notes for people changing the extension. The end-user documentation is `resource
 | `npm run typecheck` | `tsc --noEmit`. |
 | `npm test` | Unit and integration tests (`node --test`), including a language-server test over LSP. |
 | `npm run build` | Bundles the client and server into `dist/client.cjs` and `dist/server.cjs` with esbuild. |
-| `npm run e2e` | Downloads VS Code once into `.vscode-test/`, starts it with the extension and runs `test/e2e/suite.ts` inside it. |
+| `npm run e2e` | Downloads VS Code once into `.vscode-test/`, starts it with the extension and runs `test/e2e/suite.ts` inside it: first the editor checks, then the checks against a fake CPQ server (`test/e2e/cpq-server.ts`). Do not use other windows during the editor checks: they need the keyboard focus. |
 | `npm run package` | Builds, creates the `.vsix` with `vsce`, then runs `scripts/check-vsix.ts` (no source, no sourcemaps, no customer terms). |
 | `node --use-system-ca scripts/screenshots.mjs` | Regenerates `resources/guide/images/*.png` from a real VS Code window. |
 | `node scripts/redaction/build-examples.ts` | Rebuilds `resources/examples.json` from `samples/topics/examples.json`: anonymises it and leak-checks it (against `scan-report/` terms and, if present, `scan-report/banned-terms.txt`). Writes nothing when the check fails. `--check` only checks. Never edit `resources/examples.json` by hand. |

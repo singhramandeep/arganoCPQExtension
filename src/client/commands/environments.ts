@@ -113,6 +113,8 @@ class EnvironmentsPanel {
   private busy = false;
   /** Why the process list of an environment could not be loaded, by environment key; kept until it loads. */
   private readonly listErrors = new Map<string, string>();
+  /** Environments whose last request for the list found a REST version that works. */
+  private readonly confirmedVersions = new Set<string>();
 
   constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel, state: State) {
     this.panel = panel;
@@ -153,6 +155,7 @@ class EnvironmentsPanel {
     await this.state.update(STEP_RUN_STATE_KEY, withoutStepRuns(this.stepRuns(), customer, environment));
     const key = environmentKey(customer, environment);
     this.listErrors.delete(key);
+    this.confirmedVersions.delete(key);
     await this.state.update(SETUP_RECORD_STATE_KEY, Object.fromEntries(Object.entries(this.setupRecords()).filter(([k]) => k !== key)));
   }
 
@@ -221,6 +224,7 @@ class EnvironmentsPanel {
       savedProcesses,
       visibleSteps,
       listError: current === null ? undefined : this.listErrors.get(environmentKey(current.customer, current.env.name)),
+      isVersionConfirmed: current !== null && this.confirmedVersions.has(environmentKey(current.customer, current.env.name)),
       busy: this.busy,
       stepRuns,
       setupRecords,
@@ -386,11 +390,13 @@ class EnvironmentsPanel {
 
   /** Loads the site's commerce processes for the dropdown. A failure is shown on the page; everything saved stays saved. */
   private async loadProcessList(customer: string, env: Environment): Promise<void> {
+    this.confirmedVersions.delete(environmentKey(customer, env.name));
     const password = await this.service.getPassword(customer, env.name);
     if (password === undefined) return;
     try {
       const { restVersion, processes } = await withCancel(`Loading commerce processes from ${customer} / ${env.name}...`, (signal) => fetchCommerceProcesses(env, password, signal));
       await this.keepRestVersion(customer, env.name, restVersion);
+      this.confirmedVersions.add(environmentKey(customer, env.name));
       if (processes.length === 0) throw new Error("The CPQ server returned no commerce processes.");
       await this.updateRecord(customer, env.name, { processes });
       this.listErrors.delete(environmentKey(customer, env.name));

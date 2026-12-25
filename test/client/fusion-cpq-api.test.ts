@@ -13,6 +13,7 @@ import {
   dataTablesUrl,
   downloadAdminMeta,
   fetchOAuthBearerToken,
+  startCommerceOperation,
 } from "../../src/client/cpq-api.ts";
 
 test("Fusion CPQ URL builders prepend /cpq before /rest/v19", () => {
@@ -82,5 +83,31 @@ test("fetchOAuthBearerToken caches tokens in memory and refreshes once on HTTP 4
   } finally {
     server.close();
     clearOAuthTokenCache();
+  }
+});
+
+test("a commerce operation is sent only once on Fusion, with a new token, also when it is refused", async () => {
+  clearOAuthTokenCache();
+  const sent: string[] = [];
+  let tokens = 0;
+  const server = createServer((req, res) => {
+    req.resume();
+    if (req.url === "/token") {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ access_token: `tok-${++tokens}`, expires_in: 3600 }));
+      return;
+    }
+    sent.push(`${req.method} ${req.url} ${req.headers.authorization}`);
+    res.writeHead(401).end("expired");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const env = { url, username: "", platform: "fusion" as const, oauthTokenUrl: `${url}/token`, oauthClientId: "id", oauthScope: "scope" };
+    await fetchOAuthBearerToken(env, "secret");
+    await assert.rejects(startCommerceOperation(env, "secret", "alpha", "DEPLOY_PROCESS"), /HTTP 401/);
+    assert.deepEqual(sent, ["POST /cpq/rest/v19/commerceProcessSetups/alpha/deploymentCenter/actions Bearer tok-2"]);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
   }
 });

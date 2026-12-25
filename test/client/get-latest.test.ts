@@ -137,9 +137,11 @@ test("Show Differences compares the code, or the Meta file when only that differ
   answer = "Show Differences";
   seen.accept = "Keep Mine";
   await run();
-  const [id, left, right, title] = seen.commands[0] as [string, { path: string }, { fsPath: string }, string];
-  assert.deepEqual([id, left.path.split("/").at(-1), title], ["vscode.diff", "tax.bml", "tax.bml: Acme / DEV ↔ this computer"]);
-  assert.equal(right.fsPath, join(env, TAX));
+  type Side = { scheme: string; path: string };
+  const [id, left, right, title] = seen.commands[0] as [string, Side, Side, string];
+  assert.deepEqual([id, title], ["vscode.diff", "tax.bml: Acme / DEV ↔ this computer"]);
+  for (const side of [left, right]) assert.deepEqual([side.scheme, side.path.split("/").at(-1)], ["argano-bml-cpq-version", "tax.bml"], "both sides are read-only");
+  assert.notEqual(left.path, right.path);
   assert.equal(read(TAX), 'return "mine";\n');
 
   write(TAX, 'return "new";\n');
@@ -149,6 +151,28 @@ test("Show Differences compares the code, or the Meta file when only that differ
   assert.equal(seen.commands.length, 2);
   assert.match(String(seen.commands[1][3]), /^tax-meta\.json: /);
   assert.equal(read(META), meta("New."));
+});
+
+test("a second click while the question is open says so, and starts nothing", async () => {
+  await downloaded();
+  write(TAX, 'return "mine";\n');
+  cpqHas({ [TAX]: 'return "new";\n', [META]: meta("New.") });
+  let close: (answer: undefined) => void = () => undefined;
+  const asked = new Promise<void>((shown) => {
+    stub.window.showWarningMessage = (text) => {
+      seen.messages.push(text);
+      shown();
+      return new Promise((resolve) => (close = resolve));
+    };
+  });
+  const first = run();
+  await asked;
+  const sent = requests.length;
+  await run();
+  assert.match(seen.messages.at(-1) ?? "", /already running for tax.*Replace or Keep Mine/);
+  assert.equal(requests.length, sent);
+  close(undefined);
+  await first;
 });
 
 test("typing that is not saved counts as a local change and is replaced in the editor too", async () => {

@@ -46,6 +46,8 @@ const place = { customerName: "Acme", environmentName: "DEV" };
 const alpha = { ...place, processVarName: "alpha" };
 const environment = (): Record<string, unknown> => (setting("customers") as { environments: Record<string, unknown>[] }[])[0].environments[0];
 
+const owner = () => service.findEnvironment("Acme", "DEV") as NonNullable<ReturnType<typeof service.findEnvironment>>;
+
 beforeEach(() => {
   reset();
   calls = [];
@@ -343,11 +345,38 @@ test("a short network problem does not end the watching, a refused login does", 
 
 test("when two deployments run, the row keeps the newest one", async () => {
   const older = { taskId: 1, startedAt: 1, outcome: "running" as const };
-  await tasks.setLastDeployment("Acme", "DEV", "alpha", { taskId: 99, startedAt: Date.now() + 60_000, outcome: "running" });
+  await tasks.setLastDeployment(owner(), "alpha", { taskId: 99, startedAt: Date.now() + 60_000, outcome: "running" });
   serveOperation([{ status: "Completed" }]);
   await commerceOperationCommand("deploy", deps(), alpha);
-  assert.equal(tasks.lastDeployment("Acme", "DEV", "alpha")?.taskId, 99);
+  assert.equal(tasks.lastDeployment(owner(), "alpha")?.taskId, 99);
   assert.equal(older.taskId, 1);
+});
+
+test("the result of an old deployment does not replace one that started while it was read", async () => {
+  await tasks.setLastDeployment(owner(), "alpha", { taskId: 10, startedAt: 1000, outcome: "running" });
+  answers.push(["/rest/v19/tasks/10", async () => {
+    await tasks.setLastDeployment(owner(), "alpha", { taskId: 11, startedAt: 2000, outcome: "running" });
+    return Response.json({ id: 10, status: "Completed" });
+  }]);
+  serveLists([]);
+  await fetchTasksCommand(deps(), place);
+  assert.equal(tasks.lastDeployment(owner(), "alpha")?.taskId, 11);
+});
+
+test("a deployment on another site is not shown after the URL changed, and its task is not read there", async () => {
+  await tasks.setLastDeployment(owner(), "alpha", { taskId: 10, startedAt: 1000, outcome: "running" });
+  assert.match((await processRow()).description ?? "", /deployment from here started/);
+  environment().url = "https://other.example.com";
+  assert.doesNotMatch((await processRow()).description ?? "", /deployment/);
+  serveLists([]);
+  await fetchTasksCommand(deps(), place);
+  assert.ok(!calls.some((c) => c.path.startsWith("/rest/v19/tasks/10")));
+});
+
+test("time in the queue is not counted as the duration of a deployment", async () => {
+  serveOperation([{ status: "Completed", dateAdded: "2026-12-26T09:40:00Z", dateModified: "2026-12-26T10:05:00Z" }]);
+  await commerceOperationCommand("deploy", deps(), alpha);
+  assert.match((await processRow()).description ?? "", /deployed from here \d+ \w+ (\d{4} )?\d\d:\d\d$/);
 });
 
 test("nothing of a task is written to the workspace", () => {

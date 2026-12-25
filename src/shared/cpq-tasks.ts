@@ -37,7 +37,8 @@ export interface CpqTask {
   category: string;
   status: string;
   outcome: TaskOutcome;
-  /** As CPQ sent them; Oracle does not document the format. */
+  /** The three times as CPQ sent them; Oracle does not document the format. A task can wait in the queue between added and started. */
+  added: string | null;
   started: string | null;
   ended: string | null;
   /** What CPQ says about the result; empty when it says nothing. */
@@ -89,7 +90,8 @@ export function parseTask(raw: unknown): CpqTask | null {
     category: category || "Other",
     status: status || "Unknown",
     outcome: taskOutcome(status, result),
-    started: orNull(text(raw.executionTime) || text(raw.dateAdded)),
+    added: orNull(text(raw.dateAdded)),
+    started: orNull(text(raw.executionTime)),
     ended: orNull(text(raw.dateModified)),
     message: [...new Set([result, detail])].filter((part) => part !== "").join(". "),
     files,
@@ -115,6 +117,7 @@ export function parseMigrationTask(raw: unknown): CpqTask | null {
     category: kind === "" ? "Migration" : `Migration: ${kind}`,
     status: status || "Unknown",
     outcome: taskOutcome(status),
+    added: null,
     started: null,
     ended: orNull(text(raw.date)),
     message: text(raw.statusMessage),
@@ -135,9 +138,11 @@ export function taskTime(value: string | null): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
+const latestTime = ({ ended, started, added }: Pick<CpqTask, "ended" | "started" | "added">): string | null => ended ?? started ?? added;
+
 /** Newest first. The number of a task grows, so it is used when one of the dates cannot be read. */
 function newestFirst(tasks: readonly CpqTask[]): CpqTask[] {
-  const times = new Map(tasks.map((task) => [task, taskTime(task.ended ?? task.started)]));
+  const times = new Map(tasks.map((task) => [task, taskTime(latestTime(task))]));
   const allDated = tasks.every((task) => times.get(task) !== null);
   return [...tasks].sort((a, b) => (allDated ? (times.get(b) ?? 0) - (times.get(a) ?? 0) : 0) || b.id - a.id);
 }
@@ -170,13 +175,13 @@ export function taskTimeText(value: string | null, now: number): string {
   return time === null ? (value ?? "") : shortTime(time, now);
 }
 
-export function taskDescription(task: Pick<CpqTask, "status" | "started" | "ended">, now: number): string {
-  return [task.status, taskTimeText(task.ended ?? task.started, now)].filter((part) => part !== "").join(" · ");
+export function taskDescription(task: Pick<CpqTask, "status" | "added" | "started" | "ended">, now: number): string {
+  return [task.status, taskTimeText(latestTime(task), now)].filter((part) => part !== "").join(" · ");
 }
 
 export function taskTooltip(task: CpqTask, now: number): string {
   const line = (label: string, value: string): string => (value === "" ? "" : `${label}: ${value}`);
-  return [task.name, line("Task number", String(task.id)), line("Status", task.status), line("Started", taskTimeText(task.started, now)), line("Last change", taskTimeText(task.ended, now)), task.message]
+  return [task.name, line("Task number", String(task.id)), line("Status", task.status), line("Added", taskTimeText(task.added, now)), line("Started", taskTimeText(task.started, now)), line("Last change", taskTimeText(task.ended, now)), task.message]
     .filter((part) => part !== "")
     .join("\n");
 }

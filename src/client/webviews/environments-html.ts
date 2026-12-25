@@ -35,6 +35,8 @@ export interface EnvironmentsPageInput {
   visibleSteps: readonly VisibleSetupStep[];
   /** Why the process list could not be loaded; then a process can also be typed by hand. */
   listError?: string;
+  /** The last request for the list found a version that works, also when the list was empty. */
+  isVersionConfirmed?: boolean;
   /** A request is running, so the page takes no input. */
   busy?: boolean;
   stepRuns: StepRunMap;
@@ -101,6 +103,7 @@ function restVersionText(input: EnvironmentsPageInput, env: Environment): string
   const { selected } = input.view;
   const isLoaded = selected !== null && input.setupRecords[environmentKey(selected.customer, env.name)]?.processes !== undefined;
   const version = `v${restVersionOf(env)}`;
+  if (input.isVersionConfirmed) return version;
   if (input.listError !== undefined) return `${version}, <span class="error">not confirmed</span>`;
   return isLoaded ? version : `${version}, not confirmed yet`;
 }

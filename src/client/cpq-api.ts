@@ -118,7 +118,7 @@ interface AuthedRequest<T> {
   signal?: AbortSignal;
 }
 
-/** One request with environment auth, refreshing a Fusion Bearer token once on HTTP 401. */
+/** One request with environment auth. A GET refreshes a Fusion Bearer token once on HTTP 401; an action gets a new one at once, so that it is never sent twice. */
 async function requestAuthed<T>(env: CpqEnvRef, secret: string, { url, accept, body, timeoutMs, read, signal }: AuthedRequest<T>): Promise<T> {
   const run = async (forceRefresh: boolean): Promise<T> => {
     const headers = { Authorization: await cpqAuthHeader(env, secret, signal, forceRefresh), Accept: accept, ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
@@ -131,7 +131,7 @@ async function requestAuthed<T>(env: CpqEnvRef, secret: string, { url, accept, b
       return read(response);
     });
   };
-  return run(false);
+  return run(body !== undefined);
 }
 
 /** GET JSON with environment auth. */
@@ -342,7 +342,6 @@ export function migrationResourcesUrl(site: RestSite): string {
   return `${cpqRestBase(site)}/migrationResources`;
 }
 
-/** The site's commerce processes: the COMMERCE category of every migration resource. Oracle documents no filter and no paging. */
 /** The commerce processes of a site and the REST version that returned them. */
 export interface SiteProcesses {
   restVersion: number;
@@ -352,7 +351,7 @@ export interface SiteProcesses {
 /** Answers that say something about the login or the site, not about the version. After one of these no other version is tried. */
 const STOP_STATUSES: ReadonlySet<number> = new Set([401, 403, 407, 429, 502, 503, 504]);
 
-/** Null when this version does not work on the site; throws when trying another version makes no sense. */
+/** Reads the COMMERCE category of every migration resource; Oracle documents no filter and no paging. Null when this version does not work on the site; throws when trying another version makes no sense. */
 async function processesOfVersion(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<CommerceProcessOption[] | null> {
   try {
     return commerceProcessesFromMigrationResources(await getJsonAuthed(env, password, migrationResourcesUrl(env), signal));

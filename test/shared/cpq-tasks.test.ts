@@ -26,6 +26,7 @@ test("a task is read as Oracle documents it, and missing parts have a readable t
     category: "Data Table Export",
     status: "Completed",
     outcome: "succeeded",
+    added: "2026-12-26T09:00:00Z",
     started: "2026-12-26T10:00:00Z",
     ended: "2026-12-26T10:06:00Z",
     message: "1 table. All rows exported",
@@ -105,6 +106,10 @@ test("dates are shown short, and one that cannot be read as it came", () => {
   const shown = task({ name: "Export", status: "Completed", executionTime: "12/24/2026 2:26 PM", dateModified: "12/24/2026 2:32 PM", result: "ok" });
   assert.equal(taskDescription(shown, NOW), "Completed · 24 Dec 14:32");
   assert.equal(taskTooltip(shown, NOW), "Export\nTask number: 1\nStatus: Completed\nStarted: 24 Dec 14:26\nLast change: 24 Dec 14:32\nok");
+  const queued = task({ name: "Export", status: "Pending", dateAdded: "12/24/2026 2:20 PM" });
+  assert.equal(taskDescription(queued, NOW), "Pending · 24 Dec 14:20");
+  assert.equal(queued.started, null, "the time in the queue is not part of the run");
+  assert.match(taskTooltip(queued, NOW), /\nAdded: 24 Dec 14:20/);
 });
 
 test("the task number is found in valid JSON and in Oracle's own example", () => {

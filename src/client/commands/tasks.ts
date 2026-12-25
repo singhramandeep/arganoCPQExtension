@@ -63,13 +63,14 @@ const resolveRow = (deps: TaskDeps, row: TaskRow | undefined): Promise<SelectedE
   resolveSelectedEnvironment(deps.service, deps.output, row?.customerName === undefined ? undefined : { customer: row.customerName, environmentName: row.environmentName });
 
 /** Reads the result of deployments that nobody watched to the end. */
-async function finishLastDeployments({ tasks, output }: TaskDeps, { customer, environment }: SelectedEnvironment, password: string, signal: AbortSignal): Promise<void> {
+async function finishLastDeployments({ tasks, output }: TaskDeps, selected: SelectedEnvironment, password: string, signal: AbortSignal): Promise<void> {
+  const { environment } = selected;
   for (const { processVarName } of commerceProcessesOf(environment)) {
-    const last = tasks.lastDeployment(customer, environment.name, processVarName);
+    const last = tasks.lastDeployment(selected, processVarName);
     if (last === undefined || last.outcome === "succeeded" || last.outcome === "failed") continue;
     try {
       const task = await fetchTask(environment, password, last.taskId, signal);
-      await tasks.setLastDeployment(customer, environment.name, processVarName, withTaskState(last, task, Date.now(), false));
+      await tasks.setLastDeployment(selected, processVarName, withTaskState(last, task, Date.now(), false));
     } catch (error) {
       log(output, `Reading task ${last.taskId} of the deployment of ${processVarName} failed`, error);
     }

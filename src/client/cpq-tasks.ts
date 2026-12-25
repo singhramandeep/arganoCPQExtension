@@ -57,12 +57,14 @@ export class CpqTaskStore implements vscode.Disposable {
     this.emitter.fire();
   }
 
-  lastDeployment(customer: string, environment: string, process: string): LastDeployment | undefined {
+  lastDeployment({ customer, environment }: TaskOwner, process: string): LastDeployment | undefined {
     return this.deployments()[deploymentKey(customer, environment, process)];
   }
 
-  async setLastDeployment(customer: string, environment: string, process: string, deployment: LastDeployment): Promise<void> {
-    await this.state.update(LAST_DEPLOYMENTS_KEY, { ...this.deployments(), [deploymentKey(customer, environment, process)]: deployment });
+  /** Only the newest deployment counts: a second one can start while an older one is watched or read. */
+  async setLastDeployment(owner: TaskOwner, process: string, deployment: LastDeployment): Promise<void> {
+    if ((this.lastDeployment(owner, process)?.startedAt ?? 0) > deployment.startedAt) return;
+    await this.state.update(LAST_DEPLOYMENTS_KEY, { ...this.deployments(), [deploymentKey(owner.customer, owner.environment, process)]: deployment });
     this.emitter.fire();
   }
 

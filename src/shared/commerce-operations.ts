@@ -1,7 +1,7 @@
 // Commerce operations: a Process deployment, or a repopulation of a process's column data. Decides where they may run,
 // what the user is asked, and what is remembered about the last Process deployment that was started here.
 
-import type { EnvironmentType } from "./environments.ts";
+import type { Environment, EnvironmentType } from "./environments.ts";
 import { shortTime, taskTime } from "./cpq-tasks.ts";
 import type { CpqTask, TaskOutcome } from "./cpq-tasks.ts";
 
@@ -60,8 +60,9 @@ export interface LastDeployment {
 
 export type LastDeployments = Readonly<Record<string, LastDeployment>>;
 
-export function deploymentKey(customer: string, environment: string, process: string): string {
-  return JSON.stringify([customer, environment, process]);
+/** With the site: after a change of the URL the same names stand for other deployments and other task numbers. */
+export function deploymentKey(customer: string, { name, url }: Pick<Environment, "name" | "url">, process: string): string {
+  return JSON.stringify([customer, name, url, process]);
 }
 
 /** Reads the stored value and drops what is not usable. */

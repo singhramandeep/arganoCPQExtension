@@ -355,7 +355,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   }
 
   private addLastDeployment(item: vscode.TreeItem, { customerName, environmentName, processVarName }: BmlTreeNode): void {
-    const last = customerName === undefined || environmentName === undefined || processVarName === undefined ? undefined : this.tasks.lastDeployment(customerName, environmentName, processVarName);
+    const owner = customerName === undefined || environmentName === undefined ? null : this.service.findEnvironment(customerName, environmentName);
+    const last = owner === null || processVarName === undefined ? undefined : this.tasks.lastDeployment(owner, processVarName);
     if (last === undefined) return;
     const now = Date.now();
     item.description = [item.description, lastDeploymentText(last, now)].filter((part) => part !== undefined && part !== "").join(" · ");

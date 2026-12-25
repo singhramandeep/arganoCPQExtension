@@ -366,6 +366,16 @@ test("the REST version that works is saved, shown and used for the next requests
   assert.equal(shownVersion(), "v19");
 });
 
+test("a version that returns an empty list of processes is confirmed; only the list is missing", async () => {
+  globalThis.fetch = (async (input: string | URL | Request) => (String(input).includes("/rest/v18/") ? Response.json({ items: [] }) : new Response("", { status: 404 }))) as typeof fetch;
+  await openPanel();
+  await send({ type: "addCustomer", name: "Acme" });
+  await send({ type: "saveEnvironment", customer: "Acme", environment: CONNECTION, password: "secret" });
+  assert.equal(savedVersion(), 18);
+  assert.equal(shownVersion(), "v18");
+  assert.match(markup(), /returned no commerce processes/);
+});
+
 test("another site does not take over the version, and an environment is saved without a confirmed one", async () => {
   serveVersions([17]);
   await openPanel();

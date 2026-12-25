@@ -6,7 +6,7 @@ VS Code / Cursor language extension for Oracle CPQ BML (`argano-oracle-cpq-bml`)
 
 ## Principals
 - P1 Untrusted workspace author: creates or modifies files in a workspace opened by the developer (`.bml`, `*-meta.json`, `.bmlenv.json`, `.bmlrules.json`, `attributes.json`, `dataTables.json`, `library-directory.md`, `.vscode/settings.json`, `.vscode/tasks.json`). Controls file contents, filenames, and workspace configuration. Trusted for: nothing beyond read-only language analysis (assumed).
-- P2 Remote CPQ server / network MITM: controls HTTP responses from configured CPQ endpoints (`/rest/v19/adminMeta`, `/attributes`, `/datatables`, `/actions/*`), including returned ZIP archives, entry names, log payloads, and JSON data. Trusted for: serving CPQ metadata for the configured environment (assumed).
+- P2 Remote CPQ server / network MITM: controls HTTP responses from configured CPQ endpoints (`/rest/v<version>/adminMeta`, `/attributes`, `/datatables`, `/actions/*`, `/tasks`, `/migrationTasks`, `/deploymentCenter/actions`), including returned ZIP archives, entry names, log payloads, task names and files, and JSON data. Trusted for: serving CPQ metadata for the configured environment (assumed).
 - P3 Host AI assistant / language model: invokes registered local LM tools (`argano_bml_lookup_function`, `argano_bml_search_docs`) and generates summary text via `vscode.lm` when building `library-directory.md`. Controls tool inputs and model output text. Trusted for: read-only local doc lookups and untrusted text output (assumed).
 - P4 Local developer: configures `argano.bml.customers`, stores CPQ passwords in OS SecretStorage, invokes download/validate/save/deploy commands, and toggles settings. Trusted for: owning their workstation, global settings, and CPQ credentials.
 
@@ -39,14 +39,15 @@ VS Code / Cursor language extension for Oracle CPQ BML (`argano-oracle-cpq-bml`)
 ## Surfaces
 
 ### S1 CPQ REST API & ZIP Archive Handling
-- paths: `src/client/cpq-api.ts`, `src/shared/zip.ts`, `src/client/commands/download.ts`, `src/client/commands/fetch-attributes.ts`, `src/client/commands/fetch-data-tables.ts`, `src/client/commands/fetch-system-attributes.ts`, `src/client/commands/environments.ts`
+- paths: `src/client/cpq-api.ts`, `src/shared/zip.ts`, `src/client/commands/download.ts`, `src/client/commands/fetch-attributes.ts`, `src/client/commands/fetch-data-tables.ts`, `src/client/commands/fetch-system-attributes.ts`, `src/client/commands/environments.ts`, `src/client/commands/get-latest.ts`, `src/client/commands/tasks.ts`, `src/client/commands/commerce-operations.ts`
 - reached by: P2, P4 (and P1 via `.bmlenv.json` or workspace-configured environment names/process names)
 - input: CPQ server HTTP responses (ZIP archives, JSON payloads), environment URLs, process/document/attribute/table variable names.
 - invariants:
   - I1 `cpq-api.ts` is the only module in `src/` that performs network `fetch` calls. Enforced: `src/client/cpq-api.ts` (comment & module boundary).
   - I2 ZIP extraction normalizes slashes, rejects NUL bytes, leading `/`, Windows drive prefixes, `..` path segments, overlapping/duplicate local offsets, and enforces entry-count, per-entry, and total decompressed byte caps. Enforced: `src/shared/zip.ts` `safeZipEntryPath`, `extractZip`.
-  - I3 Dynamic CPQ REST path segments (`processVarName`, `docVarName`, `attributeVarName`, `tableName`) are URL-encoded; paginated fetches enforce page/item caps and ZIP responses enforce byte caps. Enforced: `src/client/cpq-api.ts` `commerceAttributesUrl`, `commerceDocumentsUrl`, `commerceAttributeMenuItemsUrl`, `dataTableFieldsUrl`, `dataTableRowCountUrl`, `fetchAllPages`, `readBoundedBytes`.
+  - I3 Dynamic CPQ REST path segments (`processVarName`, `docVarName`, `attributeVarName`, `tableName`) are URL-encoded; paginated fetches enforce page/item caps and ZIP responses enforce byte caps. Enforced: `src/client/cpq-api.ts` `commerceAttributesUrl`, `commerceDocumentsUrl`, `commerceAttributeMenuItemsUrl`, `dataTableFieldsUrl`, `dataTableRowCountUrl`, `taskFileUrl`, `commerceOperationUrl`, `fetchAllPages`, `readBoundedBytes`.
   - I15 Environment commands re-resolve caller-supplied `preselected` arguments strictly against configured environments by customer and environment name, ignoring caller-supplied URLs or usernames. Enforced: `src/shared/environments.ts` `resolvePreselectedEnvironment`, `src/client/commands/download.ts` `resolveSelectedEnvironment`.
+  - I16 CPQ tasks and their files are read only after a click and kept in memory. A file name from CPQ is reduced to a plain name before it is suggested in the save dialog; nothing is written to the workspace or unpacked, and no AI tool can list tasks or read their files. Enforced: `src/shared/cpq-tasks.ts` `safeFileName`, `src/client/commands/tasks.ts`, `src/client/cpq-tasks.ts`.
 - sinks: `fetch()` with Basic auth credentials, `vscode.workspace.fs.writeFile` for extracted ZIP entries, `writeTextFile` for fetched metadata JSON.
 
 ### S2 CPQ Publish, Validation & Environment Configuration
@@ -56,10 +57,11 @@ VS Code / Cursor language extension for Oracle CPQ BML (`argano-oracle-cpq-bml`)
 - invariants:
   - I4 Passwords are stored in VS Code `SecretStorage` (`argano.bml.password:<customer>/<env>`) and excluded from the `Customer`/`Environment` settings model. Enforced: `src/client/environment-service.ts` `EnvironmentService.setPassword`, `src/shared/environments.ts` `Environment`.
   - I5 Publishing to a `prod` environment is blocked unless `argano.bml.publish.allowProd` (`scope: "application"`, read via `inspect().globalValue`) is enabled, and every `prod` publish and every `deploy` requires modal confirmation. Enforced: `package.json`, `src/shared/publish-guard.ts` `publishGate`, `src/client/commands/publish.ts` `allowProdPublish`, `publishBmlCommand`.
+  - I17 A process deployment or a repopulation of column data never runs for `prod`, whatever the settings say, asks for confirmation every time, and takes only names from the Explorer row. Enforced: `src/shared/commerce-operations.ts` `canRunCommerceOperation`, `src/client/commands/commerce-operations.ts`.
   - I6 Automatic validation on `.bml` create/change skips `prod` environments and environments without a stored password, and only runs the read-only `validate` action. Enforced: `src/client/commands/validate.ts` `autoValidateBmlFile`.
   - I7 Environment URLs must parse with `https:` or `http:` protocol. Enforced: `src/shared/environments.ts` `validateUrl`.
   - I8 Customer and environment folder names strip `[\\/:*?"<>|]`. Enforced: `src/shared/environments.ts` `environmentFolderName`.
-- sinks: `postAdminMetaAction` (`validate`, `forceSave`, `forceDeploy`), `SecretStorage` reads/writes, `vscode.workspace.getConfiguration().update`.
+- sinks: `postAdminMetaAction` (`validate`, `forceSave`, `forceDeploy`), `startCommerceOperation`, `SecretStorage` reads/writes, `vscode.workspace.getConfiguration().update`.
 
 ### S3 Extension Webviews & Markdown Hovers
 - paths: `src/client/webviews/**`, `src/client/commands/environments.ts`, `src/client/commands/open-data-table.ts`, `src/client/commands/open-function-doc.ts`, `src/client/metadata-form.ts`, `src/client/metadata-panel.ts`, `src/client/metadata-editor.ts`, `src/client/onboarding.ts`, `src/client/extension.ts`

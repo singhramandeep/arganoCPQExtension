@@ -69,11 +69,9 @@ interface OperationRun {
   password: string;
 }
 
-/** Only the newest deployment counts: a second one can start while this one is watched. */
+/** A repopulation is not a deployment. */
 async function remember(tasks: TaskDeps["tasks"], { operation, process, selected }: OperationRun, last: LastDeployment): Promise<void> {
-  if (operation !== "deploy") return;
-  const known = tasks.lastDeployment(selected.customer, selected.environment.name, process);
-  if (known === undefined || known.startedAt <= last.startedAt) await tasks.setLastDeployment(selected.customer, selected.environment.name, process, last);
+  if (operation === "deploy") await tasks.setLastDeployment(selected, process, last);
 }
 
 /** Shows the task until it ends, and then its result. Cancel only stops watching. */

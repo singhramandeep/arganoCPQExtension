@@ -165,9 +165,8 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       assert.equal(textOf(tax.path), 'return "mine";\n');
       const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
       assert.ok(input instanceof vscode.TabInputTextDiff, "a comparison is open");
-      const fromCpq = [input.original, input.modified].find((uri) => uri.scheme !== "file");
-      assert.ok(fromCpq);
-      assert.equal((await vscode.workspace.openTextDocument(fromCpq)).getText(), cpq.code);
+      const sides = await Promise.all([input.original, input.modified].map((uri) => vscode.workspace.openTextDocument(uri)));
+      assert.deepEqual(sides.map((d) => [d.uri.scheme, d.getText()]), [["argano-bml-cpq-version", cpq.code], ["argano-bml-cpq-version", 'return "mine";\n']]);
       await run("workbench.action.closeAllEditors");
     });
 

@@ -41,7 +41,7 @@ interface Library {
   selected: SelectedEnvironment;
 }
 
-/** The left side of the comparison: read-only text that is never written to the workspace. */
+/** Both sides of the comparison: read-only text that is never written to the workspace. An edit there would be lost by Replace. */
 class CpqVersions implements vscode.TextDocumentContentProvider {
   private readonly texts = new Map<string, string>();
   private count = 0;
@@ -83,8 +83,8 @@ async function askToReplace(library: Library, local: { bml: string; meta: string
   if (choice !== "Show Differences") return choice === "Replace";
   const isMeta = differentPart(local, cpq) === "meta";
   const localPath = isMeta ? metaPathOf(codePath) : codePath;
-  const left = versions.add(basename(localPath), isMeta ? (cpq.meta ?? "") : cpq.bml);
-  await vscode.commands.executeCommand("vscode.diff", left, vscode.Uri.file(localPath), `${basename(localPath)}: ${label} ↔ this computer`);
+  const [left, right] = [cpq, local].map((side) => versions.add(basename(localPath), (isMeta ? side.meta : side.bml) ?? ""));
+  await vscode.commands.executeCommand("vscode.diff", left, right, `${basename(localPath)}: ${label} ↔ this computer`);
   return (await vscode.window.showInformationMessage(`Replace ${name} with the version from ${label}?`, "Replace", "Keep Mine")) === "Replace";
 }
 
@@ -169,7 +169,10 @@ export async function getLatestCommand(deps: GetLatestDeps, source?: vscode.Uri 
     return;
   }
   const key = normalizePath(library.codePath).toLowerCase();
-  if (running.has(key)) return;
+  if (running.has(key)) {
+    void vscode.window.showInformationMessage(`Get Latest from CPQ is already running for ${library.name}. If it asked a question, choose Replace or Keep Mine in the notifications.`);
+    return;
+  }
   running.add(key);
   try {
     await getLatest(library, deps);

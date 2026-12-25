@@ -49,8 +49,10 @@ test("the row says that only deployments from here are known", () => {
 });
 
 test("what is stored is read back, and damaged entries are dropped", () => {
-  const key = deploymentKey("Acme", "DEV", "alpha");
-  assert.notEqual(deploymentKey("A/B", "C", "p"), deploymentKey("A", "B/C", "p"));
+  const site = (name: string, url = "https://dev.example.com") => ({ name, url });
+  const key = deploymentKey("Acme", site("DEV"), "alpha");
+  assert.notEqual(deploymentKey("A/B", site("C"), "p"), deploymentKey("A", site("B/C"), "p"));
+  assert.notEqual(deploymentKey("Acme", site("DEV", "https://other.example.com"), "alpha"), key, "another site has other deployments");
   assert.deepEqual(parseLastDeployments({ [key]: started, a: null, b: { taskId: "7" }, c: { ...started, outcome: "great" } }), { [key]: started });
   for (const bad of [undefined, null, [], "x"]) assert.deepEqual(parseLastDeployments(bad), {});
 });
