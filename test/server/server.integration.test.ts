@@ -137,6 +137,22 @@ test("a missing-metadata script gets a generate-metadata quick fix", async () =>
   assert.ok(actions.some((a) => a.command.command === "argano.bml.generateMetadata"));
 });
 
+test("a duplicate declaration gets a quick fix that carries the edit, until the text changes", async () => {
+  type Removal = { title: string; edit: { changes: Record<string, unknown[]> } };
+  const uri = await open(join(workspace, "acme/dev/developerTools/bmlLibrary/caller/dup.bml"), "h = dict();\nh = dict();\nreturn h;\n");
+  const found = (await waitForDiagnostics(uri, (d) => d.some((x) => x.code === "duplicate-declaration"))).filter((d) => d.code === "duplicate-declaration");
+  const range = { start: { line: 1, character: 0 }, end: { line: 1, character: 1 } };
+  const removals = async (): Promise<Removal[]> => {
+    const actions = (await connection.sendRequest("textDocument/codeAction", { textDocument: { uri }, range, context: { diagnostics: found } })) as Removal[];
+    return actions.filter((a) => a.title.startsWith("Remove the first declaration"));
+  };
+  const [fix] = await removals();
+  assert.equal(fix.title, "Remove the first declaration of 'h' (line 1)");
+  assert.deepEqual(fix.edit.changes[uri], [{ range: { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } }, newText: "" }]);
+  await connection.sendNotification("textDocument/didChange", { textDocument: { uri, version: 2 }, contentChanges: [{ text: "a = 1;\nh = dict();\nh = dict();\nreturn h;\n" }] });
+  assert.deepEqual(await removals(), []);
+});
+
 test("renaming a local variable edits every use", async () => {
   const uri = await open(join(workspace, "acme/dev/developerTools/bmlLibrary/caller/ren.bml"), "total = 1;\nreturn total;\n");
   const edit = (await connection.sendRequest("textDocument/rename", { textDocument: { uri }, position: { line: 0, character: 2 }, newName: "sum" })) as { changes: Record<string, unknown[]> };

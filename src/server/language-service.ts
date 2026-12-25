@@ -14,6 +14,8 @@ import type { BmlDocumentSymbol } from "../shared/features/document-symbols.ts";
 import { foldingRangesOf } from "../shared/features/folding.ts";
 import type { BmlFoldingRange } from "../shared/features/folding.ts";
 import { hoverAt } from "../shared/features/hover.ts";
+import { duplicateDeclarationEdit } from "../shared/duplicate-declaration-fix.ts";
+import type { FixEdit } from "../shared/duplicate-declaration-fix.ts";
 import { ignoreEditFor } from "../shared/ignore-fix.ts";
 import type { IgnoreEdit } from "../shared/ignore-fix.ts";
 import { inlayHintsIn } from "../shared/features/inlay-hints.ts";
@@ -98,6 +100,12 @@ export class LanguageService {
   highlights(path: string, offset: number): { start: number; end: number }[] {
     const ctx = this.context(path);
     return ctx === undefined ? [] : highlightsAt(ctx, offset);
+  }
+
+  /** The edit that deletes the first of two declarations, when the rule found that safe for the current text. */
+  duplicateDeclarationEdit(path: string, diagnostic: Pick<Diagnostic, "code" | "data">): FixEdit | null {
+    const text = this.index.text(path);
+    return text === undefined ? null : duplicateDeclarationEdit(text, diagnostic);
   }
 
   ignoreEdit(path: string, line: number, code: string): IgnoreEdit | null {
