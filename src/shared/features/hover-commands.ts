@@ -4,12 +4,13 @@ import type { AttributeListName } from "../attribute-lists.ts";
 import { COMMANDS } from "../quick-fixes.ts";
 import { OPEN_FUNCTION_DOC_COMMAND } from "./docs.ts";
 
+export const FETCH_ATTRIBUTES_COMMAND = "argano.bml.fetchCommerceAttributes";
 export const FETCH_ATTRIBUTE_DETAILS_COMMAND = "argano.bml.fetchAttributeDetails";
 export const OPEN_SAVED_ATTRIBUTE_COMMAND = "argano.bml.openSavedAttribute";
 
 export const HOVER_COMMANDS: readonly string[] = [
   "argano.bml.fetchDataTables",
-  "argano.bml.fetchCommerceAttributes",
+  FETCH_ATTRIBUTES_COMMAND,
   FETCH_ATTRIBUTE_DETAILS_COMMAND,
   OPEN_SAVED_ATTRIBUTE_COMMAND,
   COMMANDS.addAttributeToMeta,
