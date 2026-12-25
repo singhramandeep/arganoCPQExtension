@@ -135,7 +135,7 @@ The endpoints come from your notes and have not been checked against Oracle's do
 | [extensionUsage.md](TODO/extensionUsage.md) | Open: #35 |
 | [printDebug.md](TODO/printDebug.md) | Shipped in 0.1.97 and 0.1.98. Can be deleted |
 | [DeveloperDocument.md](TODO/DeveloperDocument.md) | Shipped in 0.1.101. Can be deleted |
-| [BatchB-Libraries-spec.md](TODO/BatchB-Libraries-spec.md) | Being built: #1, #5, #7, #16, #38 |
+| [BatchB-Libraries-spec.md](TODO/BatchB-Libraries-spec.md) | Built in 0.1.104: #1, #5, #7, #16, #38 |
 | [DataTableIndex.md](TODO/DataTableIndex.md) | Done in 0.1.103 |
 
 ## Later
