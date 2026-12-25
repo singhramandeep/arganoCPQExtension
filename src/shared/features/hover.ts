@@ -1,6 +1,6 @@
 import { findBmqlStringCalls, parseBmqlQuery } from "../bmql.ts";
 import type { ParsedBmqlQuery } from "../bmql.ts";
-import { walk } from "../analysis.ts";
+import { assignedNames, walk } from "../analysis.ts";
 import { formFor } from "../catalog.ts";
 import type { CatalogFunction } from "../catalog.ts";
 import type { ParsedDataTable, ParsedDataTableColumn } from "../data-tables.ts";
@@ -15,6 +15,7 @@ import { attributeMarkdown } from "./attribute-docs.ts";
 import { dataTableColumnMarkdown, dataTableMarkdown, unknownColumnMarkdown } from "./data-table-docs.ts";
 import { examplesMarkdown, functionMarkdown, libraryMarkdown, openDocLink } from "./docs.ts";
 import { codeBlock, escapeMarkdown } from "./markdown.ts";
+import { LOOSE_SCRIPT_ADVICE, notFoundMarkdown } from "./not-found-docs.ts";
 
 export interface Hover {
   markdown: string;
@@ -53,15 +54,26 @@ function builtinMarkdown(fn: CatalogFunction): string {
   return `${functionMarkdown(fn)}\n\n${openDocLink(fn)}`;
 }
 
+/** The attribute a bare name stands for. A Util library cannot read quote attributes, so there only a `_` name can be one. */
+function bareAttribute(ctx: ScriptContext, name: string): CommerceAttributeEntry | undefined {
+  return ctx.kind === "util" && !name.startsWith("_") ? undefined : ctx.index.lookupCommerceAttribute(ctx.path, name);
+}
+
 function variableMarkdown(ctx: ScriptContext, name: string): string {
-  const parameter = ctx.meta?.parameters.find((p) => p.name === name);
+  const isAssigned = assignedNames(ctx.program).has(name);
+  const parameter = ctx.parameters?.find((p) => p.name === name);
   if (parameter !== undefined) return codeBlock("bml", `(parameter) ${name}: ${parameter.type}`);
-  const commerceAttr = ctx.index.lookupCommerceAttribute(ctx.path, name);
-  if (commerceAttr !== undefined) return attributeHoverMarkdown(ctx, commerceAttr);
+  const attribute = bareAttribute(ctx, name);
+  if (attribute !== undefined) {
+    const markdown = attributeHoverMarkdown(ctx, attribute);
+    return ctx.kind === null && !isAssigned && !name.startsWith("_") ? `${markdown}\n\n${LOOSE_SCRIPT_ADVICE}` : markdown;
+  }
   const constant = CONSTANT_NAME.test(name) ? ctx.catalog.lookup(name.replace(/\$/g, "")) : undefined;
   if (constant !== undefined) return builtinMarkdown(constant);
   if (name.startsWith("_")) return `${codeBlock("bml", `(attribute) ${name}`)}\n\nSystem or quote attribute provided by CPQ.`;
-  return codeBlock("bml", `(local variable) ${name}`);
+  if (isAssigned) return codeBlock("bml", `(local variable) ${name}`);
+  if (name.toLowerCase() === "transactionline") return `${codeBlock("bml", `(transaction lines) ${name}`)}\n\nThe lines of the transaction, for a \`for\` loop. Provided by CPQ.`;
+  return notFoundMarkdown(ctx, name);
 }
 
 function memberMarkdown(ctx: ScriptContext, name: string): string | null {
