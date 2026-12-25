@@ -198,6 +198,13 @@ test("a file whose name does not match its folder is outside the library layout"
   assert.equal(result[0].severity, "information");
 });
 
+test("a commerce parameter with the name of an attribute can be assigned, because that changes only the local value", () => {
+  const code = 'region_t = "EU";\nx = region_t;\nother_t = 1;\nfor line in transactionLine {\n  x = line.region_t;\n}\nreturn x;\n';
+  const meta = metaJson("calc", { parameters: [{ name: "region_t", type: "String" }] });
+  const found = run({ path: commercePath("calc"), code, meta }).filter((d) => d.code === "undefined-attribute");
+  assert.deepEqual(found.map((d) => code.slice(0, d.end).split("\n").at(-1)), ["other_t", "  x = line.region_t"], "another name, and the attribute of a line, are still reported");
+});
+
 test("bare _document_number in a commerce script is reported as a line-only attribute error with no metadata quick fixes", () => {
   const path = commercePath("badDoc_c");
   const bad = run({

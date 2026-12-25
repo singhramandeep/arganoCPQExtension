@@ -75,6 +75,14 @@ function missingPrefixMarkdown(ctx: ScriptContext, name: string): string | null 
   return warning === undefined || attribute === undefined ? null : `${warningNote(warning)}\n\n${attributeHoverMarkdown(ctx, attribute)}`;
 }
 
+/** A line-only name that is read at header level: the editor's error, and the line attribute when it is saved. */
+function lineOnlyMarkdown(ctx: ScriptContext, name: string, offset: number): string | null {
+  const error = undefinedVariableRule(ctx).find((d) => d.data?.lineOnly === "true" && d.start <= offset && offset <= d.end);
+  if (error === undefined) return null;
+  const attribute = ctx.index.lookupCommerceAttribute(ctx.path, name, "subDocAttributes");
+  return `${warningNote(error)}\n\n${attribute === undefined ? codeBlock("bml", `(line attribute) ${name}`) : attributeHoverMarkdown(ctx, attribute)}`;
+}
+
 /** A local variable, with the warning when its name looks like an attribute that is not known. */
 function localMarkdown(ctx: ScriptContext, name: string, offset: number): string {
   const markdown = localVariableMarkdown(ctx, name, offset);
@@ -86,8 +94,8 @@ function variableMarkdown(ctx: ScriptContext, name: string, offset: number): str
   const isAssigned = assignedNames(ctx.program).has(name);
   const parameter = ctx.parameters?.find((p) => p.name === name);
   if (parameter !== undefined) return parameterMarkdown(ctx, parameter);
-  const missingPrefix = name.startsWith("_") ? missingPrefixMarkdown(ctx, name) : null;
-  if (missingPrefix !== null) return missingPrefix;
+  const mistake = name.startsWith("_") ? (lineOnlyMarkdown(ctx, name, offset) ?? missingPrefixMarkdown(ctx, name)) : null;
+  if (mistake !== null) return mistake;
   const attribute = bareAttribute(ctx, name);
   if (attribute !== undefined) {
     const markdown = attributeHoverMarkdown(ctx, attribute);

@@ -70,10 +70,11 @@ function isCommerceAttrCandidate(ctx: ScriptContext, name: string): boolean {
   return name.endsWith("_t") || name.endsWith("_l") || ctx.index.lookupCommerceAttribute(ctx.path, name) !== undefined;
 }
 
-function commerceExtraAttributeRefs(ctx: ScriptContext): Identifier[] {
+/** Writes, except to a parameter (that changes only the local value), and `line.<attr>`. */
+function commerceExtraAttributeRefs(ctx: ScriptContext, parameters: ReadonlySet<string>): Identifier[] {
   const refs: Identifier[] = [];
   walk(ctx.program, (node) => {
-    if (node.kind === "Assign" && node.target.kind === "Identifier" && isCommerceAttrCandidate(ctx, node.target.name)) {
+    if (node.kind === "Assign" && node.target.kind === "Identifier" && !parameters.has(node.target.name) && isCommerceAttrCandidate(ctx, node.target.name)) {
       refs.push(node.target);
     } else if (
       node.kind === "Member" &&
@@ -143,7 +144,7 @@ export function undefinedVariableRule(ctx: ScriptContext): Diagnostic[] {
   }
 
   if (scope.code === "undefined-attribute") {
-    for (const id of commerceExtraAttributeRefs(ctx)) {
+    for (const id of commerceExtraAttributeRefs(ctx, parameters)) {
       if (reported.has(id.start) || scope.attributes.has(id.name) || isImplicit(id.name)) continue;
       reported.add(id.start);
       diags.push(undefinedDiagnostic(id, scope, ctx));

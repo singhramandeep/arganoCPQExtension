@@ -153,6 +153,16 @@ test("a local variable with the name of an unknown attribute stays one, with a n
   assert.doesNotMatch(hover("total = 1;\n", "total"), /typo|attribute lists/);
 });
 
+test("a line-only name read at header level shows the editor's error, whether or not the attributes were fetched", () => {
+  for (const fetched of [true, false]) {
+    const md = hover("return _document_number;\n", "_document_number", { fetched });
+    assert.match(md, /is a line-only attribute; read it on a transactionLine loop variable/);
+    assert.doesNotMatch(md, /provided by CPQ/);
+  }
+  assert.doesNotMatch(hover("return _price_quantity;\n", "_price_quantity", { fetched: false }), /line-only/, "CPQ also has this name elsewhere, so the editor reports nothing");
+  assert.doesNotMatch(hover("for line in transactionLine {\n  x = line._document_number;\n}\n", "_document_number"), /line-only/);
+});
+
 test("the hover and the warning agree on every name", () => {
   const code = 'x = prise;\ny = late;\nlate = 1;\nprice = price;\nz = netPrice_t;\nr = region_t;\nu = _system_user_login;\nfor line in transactionLine {\n  y = line.netPrice_l;\n}\nn = BM_REASON_STATUS_PENDING;\nc = _customer_id;\nmargin_t = 1;\n';
   const lists = { mainDocAttributes: ["region_t"], subDocAttributes: ["netPrice_l"], systemAttributes: [] };
