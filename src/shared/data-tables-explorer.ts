@@ -4,6 +4,9 @@ import { parseDataTablesJson } from "./data-tables.ts";
 import type { DataTablesFile, ParsedDataTable } from "./data-tables.ts";
 import { computeMissingIndexes, lookupDataTableUsage } from "./data-table-usage.ts";
 import type { DataTableScriptUsage, DataTableUsageFile, MissingIndexFinding } from "./data-table-usage.ts";
+import { isLargeTable } from "./index-rules.ts";
+import { INDEX_STATES, missingIndexAdvice, needsAttentionFirst, tableIndexes } from "./index-states.ts";
+import type { IndexState, TableIndex } from "./index-states.ts";
 
 export type DataTablesMetadataStatus =
   | { status: "missing" }
@@ -12,16 +15,49 @@ export type DataTablesMetadataStatus =
 
 export type DataTableTreeSeverity = "error" | "warning" | "muted" | "none";
 
-export type DataTablesExplorerChild =
-  | { kind: "not-fetched" }
-  | { kind: "invalid" }
-  | {
-      kind: "table";
-      name: string;
-      severity?: DataTableTreeSeverity;
-      description?: string;
-      tooltip?: string;
-    };
+/** Icon and theme colour of a table row. The legend shows them too. */
+export const TABLE_LOOKS: Readonly<Record<DataTableTreeSeverity, { icon: string; color?: string }>> = {
+  error: { icon: "warning", color: "errorForeground" },
+  warning: { icon: "warning", color: "list.warningForeground" },
+  muted: { icon: "symbol-ruler", color: "disabledForeground" },
+  none: { icon: "symbol-ruler" },
+};
+
+export const LARGE_TABLE_ICON = "database";
+
+/** One Index or missing index below a table. */
+export interface DataTableIndexNode {
+  /** As CPQ spells it. */
+  name: string;
+  state: IndexState;
+  description: string;
+  tooltip: string;
+}
+
+export interface DataTableNode {
+  name: string;
+  severity: DataTableTreeSeverity;
+  /** A Large table has its own icon; its size never changes the colour. */
+  large: boolean;
+  description: string;
+  tooltip: string;
+  indexes: DataTableIndexNode[];
+}
+
+export interface DataTableFolderNode {
+  kind: "folder";
+  name: string;
+  description: string;
+  tooltip: string;
+  /** A table in it has a missing index or undeployed changes. */
+  warning: boolean;
+  tables: DataTableNode[];
+}
+
+export type DataTablesExplorerChild = { kind: "not-fetched" } | { kind: "invalid" } | DataTableFolderNode;
+
+/** CPQ's folder for the tables that nobody moved. */
+const DEFAULT_FOLDER = "_default";
 
 export interface DataTableDetailColumnRow {
   name: string;
@@ -56,52 +92,98 @@ export function dataTablesMetadataStatus(text: string | null): DataTablesMetadat
   return file === null ? { status: "invalid" } : { status: "ok", file };
 }
 
-/** Children under an Environment's Data Tables group: sentinel leaves, or sorted table leaves with status flags. */
+const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const queryCount = (n: number): string => plural(n, "query", "queries");
+
+/** `12,480 (counted on 2026-12-20)` */
+export function recordCountText(table: Pick<ParsedDataTable, "rowCount" | "rowCountAt">): string {
+  if (table.rowCount === undefined) return "not known";
+  const date = table.rowCountAt === undefined ? "" : ` (counted on ${table.rowCountAt.slice(0, 10)})`;
+  return `${table.rowCount.toLocaleString("en-US")}${date}`;
+}
+
+function indexNode(index: TableIndex, table: ParsedDataTable): DataTableIndexNode {
+  const { word } = INDEX_STATES[index.state];
+  const tooltips: Record<IndexState, string> = {
+    used: `${queryCount(index.queries)} ${index.queries === 1 ? "filters" : "filter"} on this index.`,
+    unused: "0 queries filter on this index.",
+    uncertain: `Not certain whether this index is used: 0 queries are seen to filter on it. ${index.reason ?? ""}`,
+    missing: `${queryCount(index.queries)} ${index.queries === 1 ? "filters" : "filter"} on this column, but it has no index.\n${missingIndexAdvice(table)}`,
+  };
+  return { name: index.column, state: index.state, description: index.queries === 0 ? word : `${word}, ${queryCount(index.queries)}`, tooltip: `${index.column}\n${tooltips[index.state]}` };
+}
+
+function tableNode(table: ParsedDataTable, usageFile: DataTableUsageFile | null): DataTableNode {
+  const undeployed = table.hasUndeployedChanges === true;
+  const indexes = tableIndexes(table, usageFile);
+  const missing = indexes.filter((i) => i.state === "missing");
+  const scripts = lookupDataTableUsage(usageFile, table.name)?.scripts.length ?? 0;
+  const unused = usageFile !== null && scripts === 0;
+  const large = isLargeTable(table.rowCount);
+
+  const tags: string[] = [];
+  const tips: string[] = [table.name, `Records: ${recordCountText(table)}`];
+  if (large) tags.push(plural(table.rowCount ?? 0, "record"));
+  if (undeployed) {
+    tags.push("undeployed");
+    tips.push("Has undeployed changes");
+  }
+  if (missing.length > 0) {
+    tags.push(`${missing.length} missing idx`);
+    tips.push(`Missing indexes: ${missing.map((m) => m.column).join(", ")}`);
+    if (large) tips.push("Queries may be slow: this is a large table.");
+    tips.push(missingIndexAdvice(table));
+  }
+  if (unused) {
+    tags.push("unused");
+    tips.push("Not referenced by any BML script in this environment");
+  } else if (scripts > 0) {
+    tips.push(`Used in ${plural(scripts, "script")}`);
+  }
+  return {
+    name: table.name,
+    severity: undeployed ? "error" : missing.length > 0 ? "warning" : unused ? "muted" : "none",
+    large,
+    description: tags.join(" · "),
+    tooltip: tips.join("\n"),
+    indexes: indexes.map((i) => indexNode(i, table)),
+  };
+}
+
+/** Large tables with a missing index first, then by name. */
+function tableOrder(usageFile: DataTableUsageFile | null): (a: ParsedDataTable, b: ParsedDataTable) => number {
+  return (a, b) => Number(needsAttentionFirst(b, usageFile)) - Number(needsAttentionFirst(a, usageFile)) || a.name.localeCompare(b.name);
+}
+
+function folderNode(name: string, tables: readonly ParsedDataTable[], usageFile: DataTableUsageFile | null): DataTableFolderNode {
+  const nodes = [...tables].sort(tableOrder(usageFile)).map((t) => tableNode(t, usageFile));
+  const affected = nodes.filter((t) => t.severity === "error" || t.severity === "warning").length;
+  const total = plural(nodes.length, "table");
+  return {
+    kind: "folder",
+    name,
+    description: nodes.length.toLocaleString("en-US"),
+    tooltip: affected === 0 ? total : `${affected} of ${total} ${affected === 1 ? "has" : "have"} a missing index or undeployed changes`,
+    warning: affected > 0,
+    tables: nodes,
+  };
+}
+
+/** Children under an Environment's Data Tables group: one row that says what is wrong, or the Data table folders with their tables and Indexes. */
 export function dataTablesExplorerChildren(
   input: DataTablesMetadataStatus,
   usageFile: DataTableUsageFile | null = null,
 ): DataTablesExplorerChild[] {
   if (input.status === "missing") return [{ kind: "not-fetched" }];
   if (input.status === "invalid") return [{ kind: "invalid" }];
-  return [...input.file.tables]
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((t) => {
-      const hasUndeployed = t.hasUndeployedChanges === true;
-      const usage = usageFile === null ? null : lookupDataTableUsage(usageFile, t.name);
-      const missing = usageFile === null ? [] : computeMissingIndexes(t, usage);
-      const unused = usageFile !== null && (usage === null || usage.scripts.length === 0);
-
-      const tags: string[] = [];
-      const tips: string[] = [t.name];
-      if (hasUndeployed) {
-        tags.push("undeployed");
-        tips.push("Has undeployed changes");
-      }
-      if (missing.length > 0) {
-        tags.push(`${missing.length} missing idx`);
-        tips.push(`Missing indexes: ${missing.map((m) => m.column).join(", ")}`);
-      }
-      if (unused) {
-        tags.push("unused");
-        tips.push("Not referenced by any BML script in this environment");
-      } else if (usage !== null && usage.scripts.length > 0) {
-        tips.push(`Used in ${usage.scripts.length} script${usage.scripts.length === 1 ? "" : "s"}`);
-      }
-
-      const severity: DataTableTreeSeverity = hasUndeployed
-        ? "error"
-        : missing.length > 0
-          ? "warning"
-          : unused
-            ? "muted"
-            : "none";
-
-      const child: DataTablesExplorerChild = { kind: "table", name: t.name };
-      if (severity !== "none") child.severity = severity;
-      if (tags.length > 0) child.description = tags.join(" · ");
-      if (tips.length > 1) child.tooltip = tips.join("\n");
-      return child;
-    });
+  const folders = new Map<string, ParsedDataTable[]>();
+  for (const table of input.file.tables) {
+    const name = table.folder === null || table.folder === "" ? DEFAULT_FOLDER : table.folder;
+    folders.set(name, [...(folders.get(name) ?? []), table]);
+  }
+  return [...folders.entries()]
+    .sort(([a], [b]) => Number(b === DEFAULT_FOLDER) - Number(a === DEFAULT_FOLDER) || a.localeCompare(b))
+    .map(([name, tables]) => folderNode(name, tables, usageFile));
 }
 
 function deployLabel(table: ParsedDataTable): DataTableDetailViewModel["deployLabel"] {

@@ -142,12 +142,12 @@ test("analyzeDataTableUsage groups scripts by table, labels them, and computes m
 
   const bcMissing = computeMissingIndexes(boardConfig, bcUsage);
   assert.deepEqual(bcMissing, [
-    { column: "LeftEnd", scripts: ["commerce.validate3PCarrier (oraclecpqo)", "util.calcRates"] },
+    { column: "LeftEnd", scripts: ["commerce.validate3PCarrier (oraclecpqo)", "util.calcRates"], queries: 2 },
   ]);
 
   const pricingMissing = computeMissingIndexes(pricingTable, roundTripped.tables["Pricing"]);
   assert.deepEqual(pricingMissing, [
-    { column: "Region", scripts: ["commerce.validate3PCarrier (oraclecpqo)"] },
+    { column: "Region", scripts: ["commerce.validate3PCarrier (oraclecpqo)"], queries: 1 },
   ]);
 });
 
@@ -173,4 +173,13 @@ test("extractBmqlQueries detects bmql in for/if headers, put() with local vars, 
   assert.ok(queries[0].sql.includes("FROM BoardConfig"));
   assert.equal(queries[1].line, 7);
   assert.ok(queries[1].sql.includes("FROM Pricing"));
+});
+
+test("a query text that an if or a loop changes is marked, because another run can filter on other columns", () => {
+  const varies = (code: string) => extractBmqlQueries(parse(code).program, code).map((q) => q.varies === true);
+  const query = `rows = bmql("SELECT LeftEnd FROM BoardConfig WHERE " + clause);`;
+  assert.deepEqual(varies(`clause = "LeftEnd = 1";\n${query}`), [false]);
+  assert.deepEqual(varies(`clause = "LeftEnd = 1";\nif (x) {\n\tclause = "BrdStr = 1";\n}\n${query}`), [true]);
+  assert.deepEqual(varies(`clause = "LeftEnd = 1";\nfor i in range(3) {\n\tclause = clause + " OR IntConfig = 1";\n}\n${query}`), [true]);
+  assert.deepEqual(varies(`clause = "LeftEnd = 1";\nif (x) {\n\tclause = "BrdStr = 1";\n\t${query}\n}`), [false], "inside the branch the text is known");
 });

@@ -6,6 +6,8 @@ import type { ParsedDataTable } from "./data-tables.ts";
 import { lacksIndex } from "./index-rules.ts";
 import { parse } from "./parser.ts";
 import { classifyScriptFile, normalizePath } from "./pathing.ts";
+import { DYNAMIC_PLACEHOLDER, isKw, tokenizeSql } from "./sql-tokens.ts";
+import type { SqlToken } from "./sql-tokens.ts";
 
 export type BmqlVerb = "SELECT" | "INSERT" | "UPDATE" | "MODIFY" | "DELETE";
 
@@ -29,12 +31,15 @@ export interface ExtractedBmqlQuery {
   line: number;
   sql: string;
   dynamic: boolean;
+  /** Part of the text was set inside an `if` or loop, so another run can send another query. */
+  varies?: true;
 }
 
 export interface DataTableQueryMatch {
   line: number;
   sql: string;
   dynamic: boolean;
+  varies?: true;
   verb: BmqlVerb;
   whereColumns: string[];
 }
@@ -58,19 +63,14 @@ export interface DataTableUsageFile {
 export interface MissingIndexFinding {
   column: string;
   scripts: string[];
+  /** Queries that filter on the column. */
+  queries: number;
 }
 
 export interface EnvironmentScriptSource {
   relativePath: string;
   source: string;
 }
-
-interface SqlToken {
-  kind: "word" | "bind" | "string" | "number" | "punct" | "placeholder";
-  text: string;
-}
-
-const DYNAMIC_PLACEHOLDER = "<dynamic>";
 
 const SQL_KEYWORDS = new Set([
   "select", "distinct", "from", "where", "and", "or", "not", "in", "is", "null",
@@ -83,48 +83,8 @@ const SQL_KEYWORDS = new Set([
 
 const VERBS = new Set<string>(["select", "insert", "update", "modify", "delete"]);
 
-function isKw(tok: SqlToken | undefined, kw: string): boolean {
-  return tok !== undefined && tok.kind === "word" && tok.text.toLowerCase() === kw;
-}
-
 function isIdent(tok: SqlToken | undefined): tok is SqlToken {
   return tok !== undefined && tok.kind === "word" && !SQL_KEYWORDS.has(tok.text.toLowerCase());
-}
-
-function tokenizeSql(sql: string): SqlToken[] {
-  const tokens: SqlToken[] = [];
-  let i = 0;
-  while (i < sql.length) {
-    if (sql.startsWith(DYNAMIC_PLACEHOLDER, i)) {
-      tokens.push({ kind: "placeholder", text: DYNAMIC_PLACEHOLDER });
-      i += DYNAMIC_PLACEHOLDER.length;
-      continue;
-    }
-    const ch = sql[i];
-    if (/\s/.test(ch)) { i++; continue; }
-    if (ch === "'") {
-      const start = i++;
-      while (i < sql.length && sql[i] !== "'") i += sql[i] === "\\" ? 2 : 1;
-      if (i < sql.length) i++;
-      tokens.push({ kind: "string", text: sql.slice(start, i) });
-    } else if (ch === "$") {
-      const start = i++;
-      while (i < sql.length && /[A-Za-z0-9_]/.test(sql[i])) i++;
-      tokens.push({ kind: "bind", text: sql.slice(start, i) });
-    } else if (/[A-Za-z_]/.test(ch)) {
-      const start = i++;
-      while (i < sql.length && /[A-Za-z0-9_]/.test(sql[i])) i++;
-      tokens.push({ kind: "word", text: sql.slice(start, i) });
-    } else if (/[0-9]/.test(ch)) {
-      const start = i++;
-      while (i < sql.length && /[0-9.]/.test(sql[i])) i++;
-      tokens.push({ kind: "number", text: sql.slice(start, i) });
-    } else {
-      tokens.push({ kind: "punct", text: ch });
-      i++;
-    }
-  }
-  return tokens;
 }
 
 function readTableAndAlias(tokens: readonly SqlToken[], idx: number): BmqlTableRef | null {
@@ -208,7 +168,10 @@ export function analyzeBmqlSql(sql: string): AnalyzedBmqlSql | null {
 interface ResolvedValue {
   text: string;
   dynamic: boolean;
+  varies?: true;
 }
+
+const variesIf = (varies: boolean): { varies?: true } => (varies ? { varies: true } : {});
 
 interface TraceState {
   strings: Map<string, ResolvedValue>;
@@ -222,13 +185,13 @@ function evalExpr(expr: Expression, state: TraceState): ResolvedValue | null {
   if (expr.kind === "Binary" && expr.operator === "+") {
     const left = evalExpr(expr.left, state) ?? { text: DYNAMIC_PLACEHOLDER, dynamic: true };
     const right = evalExpr(expr.right, state) ?? { text: DYNAMIC_PLACEHOLDER, dynamic: true };
-    return { text: left.text + right.text, dynamic: true };
+    return { text: left.text + right.text, dynamic: true, ...variesIf(left.varies === true || right.varies === true) };
   }
   if (expr.kind === "Call" && expr.callee.kind === "Identifier") {
     const name = expr.callee.name.toLowerCase();
     if (name === "sbtostring" && expr.args[0]?.kind === "Identifier") {
       const built = state.builders.get(expr.args[0].name);
-      return built === undefined ? null : { text: built.text, dynamic: true };
+      return built === undefined ? null : { ...built, dynamic: true };
     }
   }
   return null;
@@ -274,11 +237,13 @@ function updateStateFromStatement(stmt: Statement, state: TraceState): void {
     if (fn === "sbappend" && args[0]?.kind === "Identifier") {
       const cur = state.builders.get(args[0].name) ?? { text: "", dynamic: true };
       let text = cur.text;
+      let varies = cur.varies === true;
       for (let i = 1; i < args.length; i++) {
         const part = evalExpr(args[i], state) ?? { text: DYNAMIC_PLACEHOLDER, dynamic: true };
         text += part.text;
+        varies ||= part.varies === true;
       }
-      state.builders.set(args[0].name, { text, dynamic: true });
+      state.builders.set(args[0].name, { text, dynamic: true, ...variesIf(varies) });
     } else if (fn === "put" && args[0]?.kind === "Identifier" && args[1]?.kind === "String" && args[2] !== undefined) {
       const val = evalExpr(args[2], state);
       if (val !== null) {
@@ -290,7 +255,7 @@ function updateStateFromStatement(stmt: Statement, state: TraceState): void {
   }
 }
 
-function collectBmqlInExpr(expr: Expression, source: string, state: TraceState, out: ExtractedBmqlQuery[]): void {
+function collectBmqlInExpr(expr: Expression | Statement, source: string, state: TraceState, out: ExtractedBmqlQuery[]): void {
   walk(expr, (node) => {
     if (node.kind !== "Call" || node.callee.kind !== "Identifier" || node.callee.name.toLowerCase() !== "bmql") return;
     const first = node.args[0];
@@ -299,8 +264,17 @@ function collectBmqlInExpr(expr: Expression, source: string, state: TraceState, 
     if (resolved === null) return;
     const withMap = applyFieldMap(resolved.text, node.args[2], state);
     const isStaticLiteral = first.kind === "String" && !resolved.dynamic && !withMap.dynamic;
-    out.push({ line: lineOfOffset(source, node.start), sql: withMap.text, dynamic: !isStaticLiteral });
+    out.push({ line: lineOfOffset(source, node.start), sql: withMap.text, dynamic: !isStaticLiteral, ...variesIf(resolved.varies === true) });
   });
+}
+
+/** Traces a body that may not run. A text it changes can have either value afterwards. */
+function collectBmqlInBranch(statements: readonly Statement[], source: string, state: TraceState, out: ExtractedBmqlQuery[]): void {
+  const before = new Map(state.strings);
+  collectBmqlInStatements(statements, source, state, out);
+  for (const [name, value] of state.strings) {
+    if (before.get(name)?.text !== value.text) state.strings.set(name, { ...value, varies: true });
+  }
 }
 
 function collectBmqlInStatements(statements: readonly Statement[], source: string, state: TraceState, out: ExtractedBmqlQuery[]): void {
@@ -312,32 +286,23 @@ function collectBmqlInStatements(statements: readonly Statement[], source: strin
     if (stmt.kind === "If") {
       for (const b of stmt.branches) {
         collectBmqlInExpr(b.condition, source, state, out);
-        collectBmqlInStatements(b.body.body, source, state, out);
+        collectBmqlInBranch(b.body.body, source, state, out);
       }
-      if (stmt.alternate !== null) collectBmqlInStatements(stmt.alternate.body, source, state, out);
+      if (stmt.alternate !== null) collectBmqlInBranch(stmt.alternate.body, source, state, out);
       continue;
     }
     if (stmt.kind === "For") {
       collectBmqlInExpr(stmt.iterable, source, state, out);
-      collectBmqlInStatements(stmt.body.body, source, state, out);
+      collectBmqlInBranch(stmt.body.body, source, state, out);
       continue;
     }
     if (stmt.kind === "While") {
       collectBmqlInExpr(stmt.condition, source, state, out);
-      collectBmqlInStatements(stmt.body.body, source, state, out);
+      collectBmqlInBranch(stmt.body.body, source, state, out);
       continue;
     }
     updateStateFromStatement(stmt, state);
-    walk(stmt, (node) => {
-      if (node.kind !== "Call" || node.callee.kind !== "Identifier" || node.callee.name.toLowerCase() !== "bmql") return;
-      const first = node.args[0];
-      if (first === undefined) return;
-      const resolved = evalExpr(first, state);
-      if (resolved === null) return;
-      const withMap = applyFieldMap(resolved.text, node.args[2], state);
-      const isStaticLiteral = first.kind === "String" && !resolved.dynamic && !withMap.dynamic;
-      out.push({ line: lineOfOffset(source, node.start), sql: withMap.text, dynamic: !isStaticLiteral });
-    });
+    collectBmqlInExpr(stmt, source, state, out);
   }
 }
 
@@ -407,6 +372,7 @@ export function analyzeDataTableUsage(
           line: q.line,
           sql: q.sql,
           dynamic: q.dynamic,
+          ...variesIf(q.varies === true),
           verb: analyzed.verb,
           whereColumns: resolveWhereForTable(analyzed, tableRef, tableByLower),
         });
@@ -434,27 +400,26 @@ export function lookupDataTableUsage(file: DataTableUsageFile | null, tableName:
   return null;
 }
 
-/** Returns WHERE columns used on `table` that have no Index. */
+/** WHERE columns used on `table` that have no Index, the one in most queries first. */
 export function computeMissingIndexes(table: ParsedDataTable, usage: DataTableUsageEntry | null): MissingIndexFinding[] {
   if (usage === null) return [];
-  const colByLower = new Map(table.columns.map((c) => [c.name.toLowerCase(), c]));
-  const scriptsByCol = new Map<string, Set<string>>();
-
+  const columns = new Map(table.columns.filter(lacksIndex).map((c) => [c.name.toLowerCase(), c.name]));
+  const found = new Map<string, { scripts: Set<string>; queries: number }>();
   for (const script of usage.scripts) {
     for (const q of script.queries) {
-      for (const colName of q.whereColumns) {
-        const schemaCol = colByLower.get(colName.toLowerCase());
-        if (schemaCol === undefined || !lacksIndex(schemaCol)) continue;
-        const set = scriptsByCol.get(schemaCol.name) ?? new Set<string>();
-        set.add(script.label);
-        scriptsByCol.set(schemaCol.name, set);
+      for (const lower of new Set(q.whereColumns.map((c) => c.toLowerCase()))) {
+        const column = columns.get(lower);
+        if (column === undefined) continue;
+        const entry = found.get(column) ?? { scripts: new Set<string>(), queries: 0 };
+        entry.scripts.add(script.label);
+        entry.queries++;
+        found.set(column, entry);
       }
     }
   }
-
-  return [...scriptsByCol.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([column, set]) => ({ column, scripts: [...set].sort() }));
+  return [...found.entries()]
+    .map(([column, { scripts, queries }]) => ({ column, scripts: [...scripts].sort(), queries }))
+    .sort((a, b) => b.queries - a.queries || a.column.localeCompare(b.column));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

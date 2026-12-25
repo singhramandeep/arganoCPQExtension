@@ -21,8 +21,11 @@ import type { SystemAttribute } from "../shared/system-attributes.ts";
 import {
   dataTablesExplorerChildren,
   dataTablesMetadataStatus,
+  LARGE_TABLE_ICON,
+  TABLE_LOOKS,
 } from "../shared/data-tables-explorer.ts";
-import type { DataTableTreeSeverity } from "../shared/data-tables-explorer.ts";
+import type { DataTableIndexNode, DataTableNode } from "../shared/data-tables-explorer.ts";
+import { INDEX_STATES } from "../shared/index-states.ts";
 import { loadDataTableUsage } from "./data-table-usage-store.ts";
 import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
 import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
@@ -57,7 +60,9 @@ interface BmlTreeNode {
     | "environment"
     | "group"
     | "script"
+    | "dataTableFolder"
     | "dataTable"
+    | "dataTableIndex"
     | "notFetched"
     | "invalidDataTables"
     | "notFetchedAttributes"
@@ -82,7 +87,12 @@ interface BmlTreeNode {
   envPath?: string;
   groupKind?: "bml" | "util" | "commerce" | "commerceProcess" | "dataTables" | "commerceAttributes";
   tableName?: string;
-  dataTableSeverity?: DataTableTreeSeverity;
+  /** The tables of a Data table folder. */
+  tables?: DataTableNode[];
+  table?: DataTableNode;
+  index?: DataTableIndexNode;
+  /** A Data table folder with a table that needs attention. */
+  warning?: boolean;
   processVarName?: string;
   attributes?: ParsedAttribute[];
   /** System node: the system attributes are not fetched, so it lists only the `_system_*` names of attributes.json. */
@@ -90,6 +100,10 @@ interface BmlTreeNode {
   menuItems?: ParsedMenuItem[];
   /** The documentation page an Inbuilt Functions node opens. */
   functionPage?: FunctionPageRef;
+}
+
+function themeIcon(icon: string, color?: string): vscode.ThemeIcon {
+  return new vscode.ThemeIcon(icon, color === undefined ? undefined : new vscode.ThemeColor(color));
 }
 
 function listBmlScripts(dir: string): { label: string; path: string }[] {
@@ -294,7 +308,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     const expandableAttribute = node.kind === "attribute" && node.menuItems !== undefined && node.menuItems.length > 0;
     const leaf =
       node.kind === "script" ||
-      node.kind === "dataTable" ||
+      (node.kind === "dataTable" && (node.table?.indexes.length ?? 0) === 0) ||
+      node.kind === "dataTableIndex" ||
       node.kind === "notFetched" ||
       node.kind === "invalidDataTables" ||
       node.kind === "notFetchedAttributes" ||
@@ -322,15 +337,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.description = withProblemBadge(node.description, problemBadgeCount(diagnosticsOf(node.path)));
       item.command = { title: "Open BML Script", command: "argano.bml.openExplorerScript", arguments: [vscode.Uri.file(node.path)] };
     } else if (node.kind === "dataTable" && node.envPath !== undefined && node.customerName !== undefined && node.environmentName !== undefined && node.tableName !== undefined) {
-      if (node.dataTableSeverity === "error") {
-        item.iconPath = new vscode.ThemeIcon("warning", new vscode.ThemeColor("errorForeground"));
-      } else if (node.dataTableSeverity === "warning") {
-        item.iconPath = new vscode.ThemeIcon("warning", new vscode.ThemeColor("list.warningForeground"));
-      } else if (node.dataTableSeverity === "muted") {
-        item.iconPath = new vscode.ThemeIcon("symbol-ruler", new vscode.ThemeColor("disabledForeground"));
-      } else {
-        item.iconPath = new vscode.ThemeIcon("symbol-ruler");
-      }
+      const look = TABLE_LOOKS[node.table?.severity ?? "none"];
+      item.iconPath = themeIcon(node.table?.large ? LARGE_TABLE_ICON : look.icon, look.color);
+      item.contextValue = "bmlDataTable";
       const args: OpenDataTableArgs = {
         customer: node.customerName,
         environmentName: node.environmentName,
@@ -338,6 +347,11 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         tableName: node.tableName,
       };
       item.command = { title: "Open Data Table", command: "argano.bml.openDataTable", arguments: [args] };
+    } else if (node.kind === "dataTableFolder") {
+      item.iconPath = node.warning ? themeIcon(TABLE_LOOKS.warning.icon, TABLE_LOOKS.warning.color) : themeIcon("folder");
+    } else if (node.kind === "dataTableIndex" && node.index !== undefined) {
+      item.iconPath = themeIcon("list-ordered", INDEX_STATES[node.index.state].color);
+      item.contextValue = "bmlDataTableIndex";
     } else if (node.kind === "notFetched" || node.kind === "invalidDataTables") {
       item.iconPath = new vscode.ThemeIcon(node.kind === "invalidDataTables" ? "warning" : "cloud-download");
       item.command = fetchDataTablesCommandArgs(this.service, node.customerName, node.environmentName);
@@ -468,12 +482,12 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
             };
           }
           return {
-            kind: "dataTable" as const,
+            kind: "dataTableFolder" as const,
             label: child.name,
-            tableName: child.name,
             description: child.description,
             tooltip: child.tooltip,
-            dataTableSeverity: child.severity,
+            warning: child.warning,
+            tables: child.tables,
             customerName: element.customerName,
             environmentName: element.environmentName,
             envPath: element.envPath,
@@ -483,6 +497,13 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       if (element.groupKind === "commerceAttributes") {
         return this.commerceAttributesChildren(element);
       }
+    }
+    if (element.kind === "dataTableFolder") {
+      const { customerName, environmentName, envPath } = element;
+      return (element.tables ?? []).map((table) => ({ kind: "dataTable", label: table.name, tableName: table.name, description: table.description, tooltip: table.tooltip, table, customerName, environmentName, envPath }));
+    }
+    if (element.kind === "dataTable") {
+      return (element.table?.indexes ?? []).map((index) => ({ kind: "dataTableIndex", label: index.name, description: index.description, tooltip: index.tooltip, index }));
     }
     if (element.kind === "attributeProcess" && element.envPath !== undefined && element.processVarName !== undefined) {
       const status = loadAttributesStatus(element.envPath, element.processVarName, this.output);
