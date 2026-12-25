@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
-import { ENV_MARKER, detectEnvironment, environmentKey, parseCustomers, parseMarker } from "../shared/environments.ts";
+import { ENV_MARKER, detectEnvironment, environmentFolderName, environmentKey, parseCustomers, parseMarker } from "../shared/environments.ts";
 import type { Customer, DetectedEnvironment, Environment, EnvironmentPlace } from "../shared/environments.ts";
 import { isInUnselectedProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
@@ -73,6 +73,16 @@ export class EnvironmentService {
     if (fromMarker !== null) return fromMarker;
     const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
     return detectEnvironment(path, folders, customers);
+  }
+
+  /** The folder of the environment a path is in, found the same way as `detect`; null outside a configured environment. */
+  folderOf(path: string): string | null {
+    const found = this.detect(path);
+    if (found === null) return null;
+    for (let dir = dirname(path); dirname(dir) !== dir; dir = dirname(dir)) if (existsSync(join(dir, ENV_MARKER))) return dir;
+    const customers = this.customers();
+    const workspace = (vscode.workspace.workspaceFolders ?? []).find((f) => detectEnvironment(path, [f.uri.fsPath], customers) !== null);
+    return workspace === undefined ? null : join(workspace.uri.fsPath, environmentFolderName(found.customer.name), environmentFolderName(found.environment.name));
   }
 
   /** The environment a path is in, for the band of a page. */

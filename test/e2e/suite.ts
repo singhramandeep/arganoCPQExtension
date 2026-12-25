@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
-import { webviewPages } from "./webview-text.ts";
+import { clickInPage, webviewPages } from "./webview-text.ts";
 
-const COMMANDS = ["newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews", "leaveOutOfChecks", "includeInChecks"].map((c) => `argano.bml.${c}`);
+const COMMANDS = ["newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews", "leaveOutOfChecks", "includeInChecks", "showSkippedChecks"].map((c) => `argano.bml.${c}`);
 
 async function until<T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs = 20000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -348,6 +348,49 @@ export async function run(): Promise<void> {
       await until("the warnings to come back", () => (reportsWarnings() ? true : undefined));
     } finally {
       rmSync(rules, { force: true });
+    }
+  });
+
+  await check("Show Skipped Checks lists unsaved text, Refresh updates it, and a row opens its line", async () => {
+    const script = join(root, "acme/dev/developerTools/bmlLibrary/skipped/skipped.bml");
+    mkdirSync(dirname(script), { recursive: true });
+    writeFileSync(script, 'return "";\n');
+    const settings = vscode.workspace.getConfiguration("argano.bml");
+    await settings.update("customers", [{ name: "acme", environments: [{ name: "dev", type: "prod", url: "https://dev.example.com", username: "u" }] }], vscode.ConfigurationTarget.Global);
+    const skippedDocument = await vscode.workspace.openTextDocument(script);
+    const insertAtTop = async (text: string): Promise<void> => {
+      const edit = new vscode.WorkspaceEdit();
+      edit.insert(skippedDocument.uri, new vscode.Position(0, 0), text);
+      await vscode.workspace.applyEdit(edit);
+    };
+    const rowAt = (line: number): string => `tr[data-path$="skipped/skipped.bml"][data-line="${line}"]`;
+    const page = async (): Promise<string | undefined> => (await webviewPages()).find((html) => html.includes("<h1>Skipped checks</h1>"));
+    const shows = (text: string) => async (): Promise<string | undefined> => ((await page())?.includes(text) ? page() : undefined);
+    try {
+      await vscode.window.showTextDocument(skippedDocument);
+      await insertAtTop('print "a"; //bml-ignore print-statement\n');
+      await vscode.commands.executeCommand("argano.bml.showSkippedChecks");
+      const html = await until("the unsaved comment on the page", shows('skipped/skipped.bml" data-line="1"'));
+      assert.match(html, /class="band prod"/);
+      assert.match(html, /acme \/ dev, production/);
+
+      await insertAtTop("\n\n");
+      await clickInPage("#refresh");
+      await until("the new line number after Refresh", shows('skipped/skipped.bml" data-line="3"'));
+
+      await vscode.commands.executeCommand("argano.bml.showSkippedChecks", { customerName: "acme", environmentName: "dev" });
+      await until("the page from the row of the Explorer", shows('skipped/skipped.bml" data-line="3"'));
+      await clickInPage(`${rowAt(3)} a`);
+      await until("the script at line 3", () => {
+        const editor = vscode.window.activeTextEditor;
+        return editor?.document === skippedDocument && editor.selection.active.line === 2 ? true : undefined;
+      });
+      assert.ok(skippedDocument.isDirty, "the page never saves");
+    } finally {
+      await settings.update("customers", undefined, vscode.ConfigurationTarget.Global);
+      await vscode.window.showTextDocument(skippedDocument);
+      await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+      rmSync(dirname(script), { recursive: true, force: true });
     }
   });
 

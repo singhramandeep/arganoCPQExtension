@@ -365,6 +365,17 @@ export class WorkspaceIndex {
     return [...this.documents.keys()].filter((path) => this.rootOf(path) === root && !this.isUnselected(path));
   }
 
+  /**
+   * Paths of the `.bml` documents in the folder of one environment, Loose scripts included, without the processes that are
+   * not selected. Unlike `documentPaths`, it finds Loose scripts also when the folder has no marker file.
+   */
+  documentPathsBelow(folder: string): string[] {
+    const isBelow = (path: string, dir: string): boolean => path.toLowerCase().startsWith(`${dir.toLowerCase()}/`);
+    const root = normalizePath(folder);
+    const otherEnvironments = [...this.markerDirs].filter((dir) => isBelow(dir, root));
+    return [...this.documents.keys()].filter((path) => isBelow(path, root) && !otherEnvironments.some((dir) => isBelow(path, dir)) && !this.isUnselected(path));
+  }
+
   lookupDataTable(fromPath: string, name: string): ParsedDataTable | undefined {
     const tables = this.dataTables(fromPath);
     return tables.find((t) => t.name === name) ?? tables.find((t) => t.name.toLowerCase() === name.toLowerCase());

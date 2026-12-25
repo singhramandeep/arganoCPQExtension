@@ -25,7 +25,7 @@ From `html.ts`:
 | `part(title, body, actions)` | A section |
 | `note(body, "ok" \| "warning" \| "error")` | A message that needs attention; put what matters in `<strong>` |
 | `facts(rows)` | Label and value pairs |
-| `table(columns, rows)` | A table that scrolls sideways when narrow |
+| `table(columns, rows)` | A table that scrolls sideways when narrow. A row with `data-path` opens that file: it gets a hand pointer, and needs a link in it for the keyboard |
 | `bullets(items)` | A list of plain text |
 | `swatch(themeColor)` | A dot in a VS Code theme colour, with the name of the colour beside it |
 

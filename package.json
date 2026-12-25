@@ -510,6 +510,11 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.showSkippedChecks",
+        "title": "Show Skipped Checks",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.commentAllPrints",
         "title": "Comment All print Statements",
         "category": "BML"
@@ -752,6 +757,11 @@
           "command": "argano.bml.includeInChecks",
           "when": "view == argano.bml.explorer && viewItem == bmlScript",
           "group": "6_checks@2"
+        },
+        {
+          "command": "argano.bml.showSkippedChecks",
+          "when": "view == argano.bml.explorer && viewItem == bmlEnvironment",
+          "group": "6_checks@1"
         },
         {
           "command": "argano.bml.generateOrUpdateMetadata",
