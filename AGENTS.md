@@ -12,6 +12,15 @@ Run steps 1-6 in order after every code change, without asking first. Commit, pu
 6. **Package, install and report**: for every new feature or bug fix, move the previous `.vsix` files from the project root into `releases/` (git-ignored), run `npm run package` to build `argano-oracle-cpq-bml-<version>.vsix` and deploy it to VS Code with `code --install-extension argano-oracle-cpq-bml-<version>.vsix --force`. Then give the user the new version number and the path of the `.vsix` in chat, and remind them to reload VS Code.
 7. **Commit to GitHub**: when the user asks to commit to GitHub, commit on `main` (no extra branch) with the new `.vsix` (`git add -f`) in place of the old one, and push `main`. For a new version, also publish it with `gh release create v<version>`, the `.vsix` attached and marked latest. Start the release notes with the sentence from `upgradeInstruction()` in `src/shared/environment-setup.ts`, then the `CHANGELOG.md` entry.
 
+### Batch mode
+
+Use this instead of the order above when building the tickets of a batch spec (`/implement-spec`, or `/implement` on one of its tickets). A batch is one group of items in `TODO.md`, released as one version.
+
+- **Branch**: one integration branch per batch, `batch/<name>`. Commits and merges on it, and on the ticket branches, need no extra request. Merge to `main`, push `main` and publish (step 7) only when the user approves the batch.
+- **Each ticket**: code, tests and a passing `npm test` only. Do not touch `README.md`, `CHANGELOG.md` or the version in `package.json`, and do not run e2e, code review or packaging. Report the README and changelog lines the ticket needs. Tickets that change the same source file run one after another.
+- **Proof**: every ticket says how each acceptance criterion is proved: unit test, e2e test or by hand. By hand is only for what a test cannot show, such as appearance or a real CPQ call.
+- **End of the batch, once**: steps 1-6 on the integration branch, with one patch version and one `CHANGELOG.md` entry that lists every item. For step 4 the spec source is the batch spec and its tickets. Then give the user one checklist of the by-hand checks, and delete the shipped items from `TODO.md`.
+
 ## Review status (read before changing validate, AI summaries, environments or packaging)
 
 `REVIEW.md` holds the 0.1.47 review: bugs B1-B13 with use cases, ranked suggestions S1-S15, and the fix order in section 4. Its "Fix status" table says what is done. Update that table when you fix an item.
