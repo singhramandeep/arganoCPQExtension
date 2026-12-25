@@ -123,6 +123,23 @@ export async function run(): Promise<void> {
     assert.equal(hit.location.uri.fsPath.toLowerCase(), caller.fsPath.toLowerCase());
   });
 
+  await check("the link after the menu options opens the saved attributes at that attribute", async () => {
+    const script = vscode.Uri.file(join(root, "acme/uat/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/sizes/sizes.bml"));
+    await vscode.workspace.openTextDocument(script);
+    const link = await until("the hover of the line attribute", async () => {
+      const hovers = await vscode.commands.executeCommand<vscode.Hover[]>("vscode.executeHoverProvider", script, new vscode.Position(1, "  s = line.si".length));
+      const text = hovers.flatMap((h) => h.contents).map((c) => (typeof c === "string" ? c : c.value)).join("\n");
+      return /\[and 2 more\]\(command:([\w.]+)\?([^)]+)\)/.exec(text) ?? undefined;
+    });
+    await vscode.commands.executeCommand(link[1], ...(JSON.parse(decodeURIComponent(link[2])) as unknown[]));
+    const editor = vscode.window.activeTextEditor;
+    assert.ok(editor, "an editor is active");
+    assert.ok(editor.document.uri.fsPath.endsWith("attributes.json"), "expected the saved attributes");
+    // The header has an attribute with the same name, so the second one is the right place.
+    const text = editor.document.getText();
+    assert.equal(editor.selection.active.line, editor.document.positionAt(text.lastIndexOf('"variableName": "size"')).line);
+  });
+
   await check("autosuggest inside strings opens for BMQL get() and return-string attributes", async () => {
     const file = vscode.Uri.file(join(root, "acme/dev/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/autosuggest/autosuggest.bml"));
     const doc = await vscode.workspace.openTextDocument(file);

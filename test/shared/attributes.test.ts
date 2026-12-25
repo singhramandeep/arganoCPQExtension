@@ -7,7 +7,7 @@ import {
   parseProcessAttributesJson,
 } from "../../src/shared/attributes.ts";
 
-test("parseAttributeItem keeps only the 7 requested fields and extracts displayValue for type and usageType", () => {
+test("parseAttributeItem keeps only the requested fields and extracts displayValue for type and usageType", () => {
   const raw = {
     label: "Document Number",
     description: "Unique doc number",
@@ -28,7 +28,15 @@ test("parseAttributeItem keeps only the 7 requested fields and extracts displayV
     type: "Text",
     usageType: "System",
     dateModified: "2020-10-23",
+    required: true,
   });
+});
+
+test("buildProcessAttributes saves `required` as CPQ sent it; without it, as in older files, the attribute still loads", () => {
+  const saved = buildProcessAttributes("oraclecpqo", "transaction", "transactionLine", [{ variableName: "a_t", required: true }, { variableName: "b_t", required: false }, { variableName: "c_t" }], []);
+  assert.deepEqual(saved.transaction.map((a) => a.required), [true, false, undefined]);
+  const reloaded = parseProcessAttributesJson(JSON.stringify(saved));
+  assert.deepEqual(reloaded?.transaction.map((a) => a.required), [true, false, undefined]);
 });
 
 test("parseAttributeItem skips entries without a variableName", () => {

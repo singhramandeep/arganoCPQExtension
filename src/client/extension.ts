@@ -15,7 +15,8 @@ import { openOnServerCommand } from "./server-link.ts";
 import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
-import { OPEN_FUNCTION_DOC_COMMAND } from "../shared/features/docs.ts";
+import { HOVER_COMMANDS, OPEN_SAVED_ATTRIBUTE_COMMAND } from "../shared/features/hover-commands.ts";
+import type { SavedAttributeArg } from "../shared/features/hover-commands.ts";
 import { registerTopicsBrowser } from "./topics-tree-view.ts";
 import { registerCurrentFileProblems } from "./problems-view.ts";
 import { analyzeCodeCommand } from "./commands/analyze-code.ts";
@@ -32,6 +33,7 @@ import { moveToCpqLibraryCommand } from "./commands/move-library.ts";
 import { openDataTableCommand } from "./commands/open-data-table.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { registerFunctionDocs } from "./commands/open-function-doc.ts";
+import { openSavedAttributeCommand } from "./commands/open-saved-attribute.ts";
 import { openUserGuide } from "./commands/guide.ts";
 import { registerLegend } from "./commands/legend.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
@@ -54,9 +56,6 @@ import { registerActiveEditorSync } from "./active-editor-sync.ts";
 
 let client: LanguageClient | undefined;
 
-/** Commands that hover links may run. */
-const HOVER_COMMANDS = ["argano.bml.fetchDataTables", "argano.bml.fetchCommerceAttributes", "argano.bml.addAttributeToMeta", OPEN_FUNCTION_DOC_COMMAND];
-
 function startLanguageClient(context: vscode.ExtensionContext, output: vscode.LogOutputChannel): LanguageClient {
   const module = context.asAbsolutePath("dist/server.cjs");
   const languageClient = new LanguageClient(
@@ -71,7 +70,7 @@ function startLanguageClient(context: vscode.ExtensionContext, output: vscode.Lo
       synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,system-attributes.json,dataTables.json}"), configurationSection: "argano.bml" },
       initializationOptions: { resourcesPath: context.asAbsolutePath("resources") },
       outputChannel: output,
-      markdown: { isTrusted: { enabledCommands: HOVER_COMMANDS } },
+      markdown: { isTrusted: { enabledCommands: [...HOVER_COMMANDS] } },
     },
   );
   void languageClient.start();
@@ -213,6 +212,7 @@ export function activate(context: vscode.ExtensionContext): void {
       treeProvider.refresh();
       return ok;
     }),
+    vscode.commands.registerCommand(OPEN_SAVED_ATTRIBUTE_COMMAND, (arg?: Partial<SavedAttributeArg>) => openSavedAttributeCommand(environments, output, arg)),
     vscode.commands.registerCommand("argano.bml.toggleAttributesSort", () => treeProvider.toggleAttributesSort()),
     vscode.commands.registerCommand("argano.bml.fetchDataTables", async (preselected?: unknown) => {
       const ok = await fetchDataTablesCommand(environments, output, preselected);

@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 import { counted } from "../../shared/counted.ts";
 import { ENV_MARKER, environmentFolderName, markerFor, resolvePreselectedEnvironment } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
+import type { ScriptEnvironmentArg } from "../../shared/features/hover-commands.ts";
 import { extractZip } from "../../shared/zip.ts";
 import { downloadAdminMeta } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
@@ -44,6 +45,13 @@ export async function pickEnvironment(
   return picked === undefined ? null : { customer: picked.customer, environment: picked.environment };
 }
 
+/** A link in a hover names only its script; the configured environment is looked up here. */
+function environmentOfScript(service: EnvironmentService, preselected: unknown): SelectedEnvironment | null {
+  const { scriptPath } = (preselected ?? {}) as Partial<ScriptEnvironmentArg>;
+  const found = typeof scriptPath === "string" ? service.detect(scriptPath) : null;
+  return found === null ? null : { customer: found.customer.name, environment: found.environment };
+}
+
 /** Resolves a preselected argument strictly against configured environments (never trusting caller-supplied URLs or usernames), or opens the picker when omitted. */
 export async function resolveSelectedEnvironment(
   service: EnvironmentService,
@@ -51,7 +59,7 @@ export async function resolveSelectedEnvironment(
   preselected?: unknown,
 ): Promise<SelectedEnvironment | null> {
   if (preselected === undefined) return pickEnvironment(service);
-  const resolved = resolvePreselectedEnvironment(service.customers(), preselected);
+  const resolved = environmentOfScript(service, preselected) ?? resolvePreselectedEnvironment(service.customers(), preselected);
   if (resolved === null) {
     log(output, "Ignored unrecognized or unconfigured preselected environment argument.");
     void vscode.window.showWarningMessage("The requested CPQ environment is not configured.");

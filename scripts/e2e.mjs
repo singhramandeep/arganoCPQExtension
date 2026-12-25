@@ -41,6 +41,12 @@ function seedWorkspace() {
       transactionLine: [{ variableName: "holdCode_l", label: "Hold", description: "", userDefault: null, type: "String", usageType: "Standard", dateModified: null }],
     }),
   );
+  // In an environment of its own, so the suggestions of the scripts in acme/dev stay the same.
+  const sizeAttribute = { variableName: "size", label: "Size", description: "", userDefault: null, type: "Menu", usageType: "Standard", dateModified: "2026-03-09", required: true };
+  const menuItems = Array.from({ length: 12 }, (_, i) => ({ displayText: `Size ${i + 1}`, value: `S${i + 1}` }));
+  const sizes = { processVarName: "oraclecpqo", transactionVarName: "transaction", transactionLineVarName: "transactionLine", transaction: [sizeAttribute], transactionLine: [{ ...sizeAttribute, menuItems }] };
+  write("acme/uat/metadata/oraclecpqo/attributes.json", `${JSON.stringify(sizes, null, 2)}\n`);
+  write("acme/uat/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/sizes/sizes.bml", "for line in transactionLine {\n  s = line.size;\n}\nreturn \"\";\n");
   write(
     "acme/dev/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/autosuggest/autosuggest.bml",
     [

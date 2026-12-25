@@ -1,5 +1,8 @@
 // Pure parser for Oracle CPQ commerce attribute metadata (/rest/v19/commerceProcesses/.../attributes).
 
+import type { AttributeListName } from "./attribute-lists.ts";
+import { escapeRegExp } from "./regex.ts";
+
 /** Read only as `line.<name>` and listed only in `subDocAttributes`, whatever level or usage type CPQ reports for them. */
 export const LINE_ONLY_ATTRIBUTES: ReadonlySet<string> = new Set(["_document_number", "_parent_doc_number"]);
 
@@ -16,6 +19,8 @@ export interface ParsedAttribute {
   type: string | null;
   usageType: string | null;
   dateModified: string | null;
+  /** Missing in files that an older version saved, and when CPQ does not send it. */
+  required?: boolean;
   menuItems?: ParsedMenuItem[];
 }
 
@@ -72,6 +77,7 @@ export function parseAttributeItem(raw: unknown): ParsedAttribute | null {
     usageType: displayValueOf(raw.usageType),
     dateModified: optionalString(raw.dateModified),
   };
+  if (typeof raw.required === "boolean") item.required = raw.required;
   if (Array.isArray(raw.menuItems)) {
     item.menuItems = raw.menuItems
       .map(parseMenuItem)
@@ -104,6 +110,18 @@ export function parseProcessAttributesJson(text: string): ProcessAttributesFile 
     raw.transaction,
     raw.transactionLine,
   );
+}
+
+/**
+ * Zero-based line of an attribute in the text of a saved attributes.json, or null when it is not there. A header and a line
+ * attribute can share a name, so only the part of the file for that document is searched.
+ */
+export function savedAttributeLine(text: string, name: string, scope: AttributeListName): number | null {
+  const lineStart = /"transactionLine"\s*:\s*\[/.exec(text)?.index ?? text.length;
+  const from = scope === "subDocAttributes" ? lineStart : 0;
+  const to = scope === "mainDocAttributes" ? lineStart : text.length;
+  const found = new RegExp(`"variableName"\\s*:\\s*${escapeRegExp(JSON.stringify(name))}`).exec(text.slice(from, to));
+  return found === null ? null : text.slice(0, from + found.index).split("\n").length - 1;
 }
 
 export function buildProcessAttributes(
