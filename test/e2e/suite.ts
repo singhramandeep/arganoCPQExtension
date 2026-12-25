@@ -140,6 +140,22 @@ export async function run(): Promise<void> {
     assert.equal(editor.selection.active.line, editor.document.positionAt(text.lastIndexOf('"variableName": "size"')).line);
   });
 
+  await check("the line number in a variable hover opens the script at that line", async () => {
+    const script = vscode.Uri.file(join(root, "acme/uat/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/sizes/sizes.bml"));
+    const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(script));
+    const end = new vscode.Position(3, 0);
+    editor.selection = new vscode.Selection(end, end);
+    const link = await until("the hover of the local variable", async () => {
+      const hovers = await vscode.commands.executeCommand<vscode.Hover[]>("vscode.executeHoverProvider", script, new vscode.Position(1, "  s".length));
+      const text = hovers.flatMap((h) => h.contents).map((c) => (typeof c === "string" ? c : c.value)).join("\n");
+      return /First value.*\[line 2\]\(command:([\w.]+)\?([^)]+)\)/.exec(text) ?? undefined;
+    });
+    await vscode.commands.executeCommand(link[1], ...(JSON.parse(decodeURIComponent(link[2])) as unknown[]));
+    const active = vscode.window.activeTextEditor;
+    assert.equal(active?.document.uri.fsPath.toLowerCase(), script.fsPath.toLowerCase());
+    assert.equal(active?.selection.active.line, 1);
+  });
+
   await check("autosuggest inside strings opens for BMQL get() and return-string attributes", async () => {
     const file = vscode.Uri.file(join(root, "acme/dev/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/autosuggest/autosuggest.bml"));
     const doc = await vscode.workspace.openTextDocument(file);
