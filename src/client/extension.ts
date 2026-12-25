@@ -15,8 +15,8 @@ import { openOnServerCommand } from "./server-link.ts";
 import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
-import { HOVER_COMMANDS, OPEN_SAVED_ATTRIBUTE_COMMAND } from "../shared/features/hover-commands.ts";
-import type { SavedAttributeArg } from "../shared/features/hover-commands.ts";
+import { HOVER_COMMANDS, OPEN_SAVED_ATTRIBUTE_COMMAND, OPEN_SCRIPT_LINE_COMMAND } from "../shared/features/hover-commands.ts";
+import type { SavedAttributeArg, ScriptLineArg } from "../shared/features/hover-commands.ts";
 import { registerTopicsBrowser } from "./topics-tree-view.ts";
 import { registerCurrentFileProblems } from "./problems-view.ts";
 import { analyzeCodeCommand } from "./commands/analyze-code.ts";
@@ -34,6 +34,7 @@ import { openDataTableCommand } from "./commands/open-data-table.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { registerFunctionDocs } from "./commands/open-function-doc.ts";
 import { openSavedAttributeCommand } from "./commands/open-saved-attribute.ts";
+import { openScriptLineCommand } from "./commands/open-script-line.ts";
 import { openUserGuide } from "./commands/guide.ts";
 import { registerLegend } from "./commands/legend.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
@@ -213,6 +214,7 @@ export function activate(context: vscode.ExtensionContext): void {
       return ok;
     }),
     vscode.commands.registerCommand(OPEN_SAVED_ATTRIBUTE_COMMAND, (arg?: Partial<SavedAttributeArg>) => openSavedAttributeCommand(environments, output, arg)),
+    vscode.commands.registerCommand(OPEN_SCRIPT_LINE_COMMAND, (arg?: Partial<ScriptLineArg>) => openScriptLineCommand(output, arg)),
     vscode.commands.registerCommand("argano.bml.toggleAttributesSort", () => treeProvider.toggleAttributesSort()),
     vscode.commands.registerCommand("argano.bml.fetchDataTables", async (preselected?: unknown) => {
       const ok = await fetchDataTablesCommand(environments, output, preselected);

@@ -16,6 +16,7 @@ import { dataTableColumnMarkdown, dataTableMarkdown, unknownColumnMarkdown } fro
 import { examplesMarkdown, functionMarkdown, libraryMarkdown, openDocLink } from "./docs.ts";
 import { codeBlock, escapeMarkdown } from "./markdown.ts";
 import { LOOSE_SCRIPT_ADVICE, notFoundMarkdown } from "./not-found-docs.ts";
+import { localVariableMarkdown, parameterMarkdown } from "./variable-docs.ts";
 
 export interface Hover {
   markdown: string;
@@ -59,10 +60,10 @@ function bareAttribute(ctx: ScriptContext, name: string): CommerceAttributeEntry
   return ctx.kind === "util" && !name.startsWith("_") ? undefined : ctx.index.lookupCommerceAttribute(ctx.path, name);
 }
 
-function variableMarkdown(ctx: ScriptContext, name: string): string {
+function variableMarkdown(ctx: ScriptContext, name: string, offset: number): string {
   const isAssigned = assignedNames(ctx.program).has(name);
   const parameter = ctx.parameters?.find((p) => p.name === name);
-  if (parameter !== undefined) return codeBlock("bml", `(parameter) ${name}: ${parameter.type}`);
+  if (parameter !== undefined) return parameterMarkdown(ctx, parameter);
   const attribute = bareAttribute(ctx, name);
   if (attribute !== undefined) {
     const markdown = attributeHoverMarkdown(ctx, attribute);
@@ -71,7 +72,7 @@ function variableMarkdown(ctx: ScriptContext, name: string): string {
   const constant = CONSTANT_NAME.test(name) ? ctx.catalog.lookup(name.replace(/\$/g, "")) : undefined;
   if (constant !== undefined) return builtinMarkdown(constant);
   if (name.startsWith("_")) return `${codeBlock("bml", `(attribute) ${name}`)}\n\nSystem or quote attribute provided by CPQ.`;
-  if (isAssigned) return codeBlock("bml", `(local variable) ${name}`);
+  if (isAssigned) return localVariableMarkdown(ctx, name, offset);
   if (name.toLowerCase() === "transactionline") return `${codeBlock("bml", `(transaction lines) ${name}`)}\n\nThe lines of the transaction, for a \`for\` loop. Provided by CPQ.`;
   return notFoundMarkdown(ctx, name);
 }
@@ -191,7 +192,7 @@ function symbolHover(ctx: ScriptContext, offset: number): Hover | null {
     const markdown = memberMarkdown(ctx, symbol.name);
     return markdown === null ? null : { markdown, ...range };
   }
-  return { markdown: variableMarkdown(ctx, symbol.name), ...range };
+  return { markdown: variableMarkdown(ctx, symbol.name, offset), ...range };
 }
 
 /** `now` decides whether fetched metadata counts as stale. */
