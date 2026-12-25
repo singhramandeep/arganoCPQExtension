@@ -2,6 +2,7 @@
 
 import type { Diagnostic } from "./diagnostics.ts";
 import { attributeListRule } from "./rules/attribute-lists.ts";
+import { wrongAttributeRule } from "./rules/wrong-attributes.ts";
 import { bmqlSchemaRule } from "./rules/bmql.ts";
 import { bmqlResultsetRule } from "./rules/bmql-resultset.ts";
 import { functionRule } from "./rules/functions.ts";
@@ -27,6 +28,7 @@ const RULES: readonly Rule[] = [
   functionRule,
   undefinedVariableRule,
   attributeListRule,
+  wrongAttributeRule,
   unusedVariableRule,
   duplicateDeclarationRule,
   returnStringRule,

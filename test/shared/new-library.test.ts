@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commerceProcesses, libraryFiles, libraryPresetForGroup, normalizeLibraryVarName, validateVariableName } from "../../src/shared/new-library.ts";
+import { commerceProcesses, libraryFiles, libraryPresetForGroup, normalizeLibraryVarName, suggestVariableName, validateVariableName } from "../../src/shared/new-library.ts";
 import { classifyScriptFile } from "../../src/shared/pathing.ts";
 import { parseMeta } from "../../src/shared/meta.ts";
 import { WorkspaceIndex } from "../../src/shared/workspace-index.ts";
@@ -16,7 +16,7 @@ test("variable names must be identifiers and not reserved words", () => {
 });
 
 test("a new util library lands in developerTools/bmlLibrary", () => {
-  const files = libraryFiles({ kind: "util", root: "/ws/Acme/DEV", varName: "calcTotal", displayName: "Calc Total", description: "Calculates quote total", authorName: "Jane", createdDate: "2026-12-21" });
+  const files = libraryFiles({ kind: "util", root: "/ws/Acme/DEV", varName: "calcTotal", displayName: "Calc Total", description: "Calculates quote total", authorName: "Jane", now: new Date(2026, 11, 21) });
   assert.equal(files.codePath, "/ws/Acme/DEV/developerTools/bmlLibrary/calcTotal/calcTotal.bml");
   assert.equal(files.metaPath, "/ws/Acme/DEV/developerTools/bmlLibrary/calcTotal/calcTotal-meta.json");
   assert.equal(classifyScriptFile(files.codePath)?.location.kind, "util");
@@ -26,8 +26,8 @@ test("a new util library lands in developerTools/bmlLibrary", () => {
   assert.equal(meta?.description, "Calculates quote total");
   assert.deepEqual(meta?.attributes, []);
   assert.match(files.codeText, /Description: Calculates quote total/);
-  assert.match(files.codeText, /Author: Jane/);
-  assert.match(files.codeText, /Created: 2026-12-21/);
+  assert.match(files.codeText, /^\/\*+\nLibrary: +Calc Total \(calcTotal\)\nAuthor: +Jane\nDate: +21\/12\/2026 /);
+  assert.match(files.codeText, /Log: +21\/12\/2026 +Jane +Initial creation/);
 });
 
 test("a new commerce library lands in its process and level with _c suffix", () => {
@@ -89,4 +89,10 @@ test("commerceProcesses lists the processes of one environment", () => {
   mk("/ws/a/dev", "other", "y");
   mk("/ws/a/test", "elsewhere", "z");
   assert.deepEqual(commerceProcesses(index, "/ws/a/dev"), ["oraclecpqo", "other"]);
+});
+
+test("the variable name is suggested from the library name", () => {
+  const suggested = (name: string) => suggestVariableName("util", name);
+  assert.deepEqual(["Calc Line Total", "ERP price-sync", "calcTotal", "2nd try", "Prüfe Preis", " ", "!!"].map(suggested), ["calcLineTotal", "erpPriceSync", "calcTotal", "ndTry", "prufePreis", "", ""]);
+  assert.equal(suggestVariableName("commerce", "Calc Total"), "calcTotal_c");
 });

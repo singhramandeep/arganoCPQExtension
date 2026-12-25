@@ -5,7 +5,7 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
-## 0.1.104 (2026-12-25)
+## 0.1.105 (2026-12-26)
 
 - **Attribute hover shows more** (#15): Required, Last Modified, the menu options (10 at most, with a link to the rest) and the matching `_t` or `_l` attribute, in code and in return strings. Completion shows Required and Last Modified. Run **Fetch Commerce Attributes** again to get Required, and after that **Fetch Commerce Attribute Details**, because fetching the attributes replaces the file and its menu options.
 - **Names that are not found** (#15): the hover now says so instead of calling the name a local variable. In a commerce library it says to check the spelling or fetch the attributes again, with a link that uses the script's own environment. In a Util library it says that the name is not a parameter and that quote attributes cannot be read. When the attributes were never fetched, it says that instead.
@@ -14,6 +14,18 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 - **Leave Out of Checks** (#23): right-click a `.bml` file or folder to see only its syntax errors, and **Include in Checks** to bring the warnings back. The extension keeps the list under `leftOut` in `.bmlrules.json`, with your other settings, and you can also edit it by hand. The Pre-Publish Check skips left-out files and says how many, and the AI diagnostics tool says that a file is left out.
 - **Quick fix for a duplicate declaration** (#24): the light bulb removes the first one when that cannot change what the script does. The warning now also suggests a name for the second object.
 - A name repeated on one line now shows once in the `//VERIFY_VARIABLE` message, and a data table page says so when a script was moved or deleted.
+
+## 0.1.104 (2026-12-26)
+
+- **`Ctrl+N` works in every Argano list and page**: it opens **BML: New Library** (`Cmd+N` on macOS) in a `.bml` editor, in all three lists of the Argano CPQ side bar and in every page of the extension. Everywhere else it still opens an empty file.
+- **New Library is one page**: kind, environment, process, library name, description, variable name and author together. The variable name is suggested from the library name. After a mistake everything you typed stays. An author name you type there is saved as `argano.bml.authorName`.
+- **Standard header with a change log**: every new script, and a script moved with **Move to CPQ Library** that has no header, starts with its name, author, date, description and a `Log:` list. **Review Script** and **Regenerate Code** add a log line when you apply them. AI assistants use the same header and add one line for each edit. Existing scripts are not changed.
+- **AI description before the first save or deploy**: tick this on the New Library page. At the first **Save** or **Deploy** you choose a model, read its text and accept or refuse it. If you refuse it, or the model fails, your own description stays and publishing goes on.
+- **BML: Open Attributes Panel**: click **Commerce Attributes**, a process or **System** in the Explorer. Write User Descriptions, put attributes in your own order, search, and show the ones no script uses. **Copy from another environment** fills what is still empty.
+- **User Descriptions moved**: they are now kept in `attribute-notes.json`. `common-variables.md` and `system-attributes.md` are written from it after every change and open for reading only. Texts you already typed in them are taken over by the first run. Do not type in those files any more.
+- **Wrong attributes**: mark an attribute as `WRONG` in the panel. Completion, the Metadata panel, the Markdown files and the AI tools no longer offer it, and a script that uses it gets the warning `wrong-attribute`. It does not block Save or Deploy.
+- **The panel's order everywhere**: the Metadata panel's lists, completion and the AI attribute search use it: your own order first, then the most used. In completion, local variables come first, then attributes, then everything else.
+- Large numbers in the download message, the table page and the data tables report now have a comma, such as `1,200`.
 
 ## 0.1.103 (2026-12-25)
 

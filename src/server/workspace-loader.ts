@@ -2,6 +2,7 @@
 
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { ATTRIBUTE_NOTES_JSON } from "../shared/attribute-notes.ts";
 import { ENV_MARKER, parseMarker } from "../shared/environments.ts";
 import type { Customer, EnvironmentMarker } from "../shared/environments.ts";
 import { normalizePath } from "../shared/pathing.ts";
@@ -21,7 +22,7 @@ export interface WorkspaceLoaderOptions {
 }
 
 function isRelevant(name: string): boolean {
-  return isBmlPath(name) || isMetaPath(name) || name === ENV_MARKER || name === "attributes.json" || name === SYSTEM_ATTRIBUTES_JSON || name === "dataTables.json" || name === RULES_FILE;
+  return isBmlPath(name) || isMetaPath(name) || name === ENV_MARKER || name === "attributes.json" || name === SYSTEM_ATTRIBUTES_JSON || name === ATTRIBUTE_NOTES_JSON || name === "dataTables.json" || name === RULES_FILE;
 }
 
 function walk(dir: string, found: string[], maxFiles: number, onError: (path: string, error: unknown) => void): void {

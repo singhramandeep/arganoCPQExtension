@@ -2,12 +2,14 @@
 // They answer "which exact name do I use?" from the generated metadata, so agents stop guessing names or paths.
 // Pure functions: the client reads the files and passes their text in.
 
-import { splitAttributes } from "./attribute-lists.ts";
-import type { AttributeListName, NamedAttribute } from "./attribute-lists.ts";
+import { attributeRows, LEVEL_LISTS, processAttributeLists, systemAttributeLists } from "./attribute-notes.ts";
+import type { AttributeLevel, AttributeNotes, AttributeRow } from "./attribute-notes.ts";
+import type { AttributeListName } from "./attribute-lists.ts";
 import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
 import type { ProcessAttributesFile } from "./attributes.ts";
 import type { DataTablesFile } from "./data-tables.ts";
 import { isLargeTable } from "./index-rules.ts";
+import { isSeparatorRow, splitCells } from "./markdown-table.ts";
 import type { ScriptMeta } from "./meta.ts";
 import type { SystemAttribute } from "./system-attributes.ts";
 
@@ -40,42 +42,7 @@ function score(queryWords: readonly string[], fields: readonly (readonly string[
   return total;
 }
 
-function splitCells(row: string): string[] {
-  const inner = row.trim().replace(/^\|/, "").replace(/\|$/, "");
-  return inner.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
-}
-
-const isSeparatorRow = (row: string): boolean => /^\|[\s\-:|]+\|$/.test(row.trim());
-
 // ---------- attributes ----------
-
-export type AttributeLevel = "header" | "line" | "system";
-
-export interface CommonVariableUsage {
-  level: AttributeLevel;
-  usedIn: number;
-  userDescription: string;
-}
-
-/** Reads `common-variables.md` or `system-attributes.md`: usage count and User Description per variable name. */
-export function parseCommonVariables(markdown: string): Map<string, CommonVariableUsage> {
-  const result = new Map<string, CommonVariableUsage>();
-  let level: AttributeLevel | null = null;
-  for (const raw of markdown.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (/^##\s+Header\b/i.test(line)) level = "header";
-    else if (/^##\s+Line\b/i.test(line)) level = "line";
-    else if (/^##\s+System\b/i.test(line)) level = "system";
-    if (level === null || !line.startsWith("|") || isSeparatorRow(line)) continue;
-    const cells = splitCells(line);
-    if (cells.length < 6) continue;
-    const name = cells[0].replace(/^`|`$/g, "");
-    if (name === "" || name.toLowerCase() === "variable name") continue;
-    const usedIn = Number.parseInt(cells[cells.length - 1], 10);
-    result.set(`${level}:${name}`, { level, usedIn: Number.isFinite(usedIn) ? usedIn : 0, userDescription: cells[4] });
-  }
-  return result;
-}
 
 export interface AttributeMatch {
   /** The name to write in BML and in `-meta.json`. */
@@ -94,56 +61,73 @@ export interface AttributeMatch {
   menuValues?: string[];
 }
 
+/** Every attribute the script can use, with its notes. System attributes are always there, so a wrong `level` cannot hide one. */
+function attributesAt(attributes: ProcessAttributesFile, notes: AttributeNotes, system: readonly SystemAttribute[] | null, level?: "header" | "line"): { row: AttributeRow; level: AttributeLevel }[] {
+  return [...processAttributeLists(attributes, system), ...systemAttributeLists(system, [attributes])]
+    .filter((list) => level === undefined || list.level === "system" || list.level === level)
+    .flatMap((list) => attributeRows(list, notes).map((row) => ({ row, level: list.level })));
+}
+
+const isNamed = ({ entry: { attribute, dataName } }: AttributeRow, query: string): boolean =>
+  [attribute.variableName, dataName].some((name) => name?.toLowerCase() === query.trim().toLowerCase());
+
 /**
  * Finds commerce attributes for a business term ("fixture string", "net price") or an exact variable name.
- * Exact name matches come first, then the best word matches, then the most used. System attributes are always searched,
- * so a wrong `level` cannot hide one.
+ * Exact name matches come first, then the best word matches; equal ones are in the order of the Attributes panel.
+ * Wrong attributes are never offered.
  */
 export function searchAttributes(
   attributes: ProcessAttributesFile,
-  usage: ReadonlyMap<string, CommonVariableUsage>,
+  notes: AttributeNotes,
   query: string,
   level?: "header" | "line",
   systemAttributes?: readonly SystemAttribute[] | null,
 ): AttributeMatch[] {
   const queryWords = wordsOf(query);
-  const exact = query.trim().toLowerCase();
   const candidates: { match: AttributeMatch; rank: number }[] = [];
-  const consider = ({ attribute: attr, dataName, unclassified }: NamedAttribute, lvl: AttributeLevel, metaList: AttributeListName): void => {
-    if (level !== undefined && lvl !== "system" && level !== lvl) return;
-    const use = usage.get(`${lvl}:${attr.variableName}`);
-    const isExact = attr.variableName.toLowerCase() === exact || dataName?.toLowerCase() === exact;
-    const rank = isExact
+  const consider = (row: AttributeRow, lvl: AttributeLevel): void => {
+    const { entry: { attribute: attr, dataName, unclassified }, userDescription, usedIn } = row;
+    const rank = isNamed(row, query)
       ? 1000
-      : score(queryWords, [wordsOf(dataName ?? attr.variableName), wordsOf(attr.label), wordsOf(`${attr.description} ${use?.userDescription ?? ""}`)], [3, 2.5, 1]);
+      : score(queryWords, [wordsOf(dataName ?? attr.variableName), wordsOf(attr.label), wordsOf(`${attr.description} ${userDescription}`)], [3, 2.5, 1]);
     if (rank <= 0) return;
     candidates.push({
       rank,
       match: {
         variableName: attr.variableName,
         level: lvl,
-        metaList: unclassified ? null : metaList,
+        metaList: unclassified ? null : LEVEL_LISTS[lvl],
         ...(dataName !== undefined && !LINE_ONLY_ATTRIBUTES.has(dataName) ? { returnStringName: dataName } : {}),
         label: attr.label,
         type: attr.type,
         usageType: attr.usageType,
         description: attr.description,
-        ...(use !== undefined && use.userDescription !== "" && use.userDescription !== attr.description ? { userDescription: use.userDescription } : {}),
-        usedIn: use?.usedIn ?? 0,
+        ...(userDescription === "" ? {} : { userDescription }),
+        usedIn,
         ...(attr.menuItems !== undefined && attr.menuItems.length > 0
           ? { menuValues: attr.menuItems.slice(0, MAX_MENU_VALUES).map((m) => (m.displayText === m.value ? m.value : `${m.value} (${m.displayText})`)) }
           : {}),
       },
     });
   };
-  const { header, line, system } = splitAttributes(attributes, systemAttributes);
-  for (const attr of header) consider(attr, "header", "mainDocAttributes");
-  for (const attr of line) consider(attr, "line", "subDocAttributes");
-  for (const attribute of system) consider({ attribute }, "system", "systemAttributes");
+  for (const found of attributesAt(attributes, notes, systemAttributes ?? null, level)) if (!found.row.wrong) consider(found.row, found.level);
+  // The sort is stable, so equal matches keep the panel's order.
   return candidates
-    .sort((a, b) => b.rank - a.rank || b.match.usedIn - a.match.usedIn || a.match.variableName.localeCompare(b.match.variableName))
+    .sort((a, b) => b.rank - a.rank)
     .slice(0, MAX_RESULTS)
     .map((c) => c.match);
+}
+
+/** The attribute with exactly this name that the user marked as wrong, so the answer can say why it is not offered. */
+export function wrongAttributeNamed(
+  attributes: ProcessAttributesFile,
+  notes: AttributeNotes,
+  query: string,
+  level?: "header" | "line",
+  systemAttributes?: readonly SystemAttribute[] | null,
+): { name: string; level: AttributeLevel } | undefined {
+  const found = attributesAt(attributes, notes, systemAttributes ?? null, level).find(({ row }) => row.wrong && isNamed(row, query));
+  return found === undefined ? undefined : { name: found.row.name, level: found.level };
 }
 
 // ---------- libraries ----------

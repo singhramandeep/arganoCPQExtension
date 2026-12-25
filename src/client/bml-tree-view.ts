@@ -103,9 +103,14 @@ export interface BmlTreeNode {
   /** System node: the system attributes are not fetched, so it lists only the `_system_*` names of attributes.json. */
   incomplete?: true;
   menuItems?: ParsedMenuItem[];
+  /** A Metadata File that is made from the attribute notes. */
+  readOnly?: true;
   /** The documentation page an Inbuilt Functions node opens. */
   functionPage?: FunctionPageRef;
 }
+
+/** A click on the row opens the Attributes panel; the arrow beside it still expands the row. */
+const openAttributes = (node: BmlTreeNode): vscode.Command => ({ title: "Open Attributes Panel", command: "argano.bml.openAttributesPanel", arguments: [node] });
 
 function themeIcon(icon: string, color?: string): vscode.ThemeIcon {
   return new vscode.ThemeIcon(icon, color === undefined ? undefined : new vscode.ThemeColor(color));
@@ -265,7 +270,7 @@ function systemAttributesNode(system: readonly SystemAttribute[] | null, files: 
   if (system === null) {
     return { kind: "attributeSystem", label: "System", description: `${attributes.length}, incomplete`, attributes, incomplete: true, customerName, environmentName, envPath };
   }
-  return { kind: "attributeSystem", label: "System", description: String(attributes.length), attributes };
+  return { kind: "attributeSystem", label: "System", description: String(attributes.length), attributes, customerName, environmentName, envPath };
 }
 
 export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode> {
@@ -387,6 +392,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       const decoration = node.groupKind === undefined ? undefined : GROUP_DECORATION[node.groupKind];
       item.iconPath = new vscode.ThemeIcon(decoration?.icon ?? "folder-library");
       if (decoration !== undefined) item.contextValue = decoration.contextValue;
+      if (node.groupKind === "commerceAttributes") item.command = openAttributes(node);
     } else if (node.kind === "script" && node.path !== undefined) {
       item.contextValue = "bmlScript";
       item.iconPath = new vscode.ThemeIcon("file-code");
@@ -421,6 +427,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       if (selected !== null) item.command = { title: "Fetch System Attributes", command: "argano.bml.fetchSystemAttributes", arguments: [selected] };
     } else if (node.kind === "attributeProcess" || node.kind === "attributeLevel" || node.kind === "attributeSystem") {
       item.iconPath = new vscode.ThemeIcon("symbol-namespace");
+      if (node.kind !== "attributeLevel") {
+        item.contextValue = "bmlAttributeList";
+        item.command = openAttributes(node);
+      }
     } else if (node.kind === "attributeUsageType") {
       item.iconPath = new vscode.ThemeIcon("symbol-class");
     } else if (node.kind === "attributeType") {
@@ -433,7 +443,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       // "default" is the text editor, also when the user opens Markdown files as a preview.
       item.command = node.path === undefined
         ? { title: "Manage Customer Environments", command: "argano.bml.manageEnvironments", arguments: [{ customerName: node.customerName, environmentName: node.environmentName }] }
-        : { title: "Open Metadata File", command: "vscode.openWith", arguments: [vscode.Uri.file(node.path), "default"] };
+        : node.readOnly
+          ? { title: "Open Metadata File", command: "argano.bml.openGeneratedFile", arguments: [node.path] }
+          : { title: "Open Metadata File", command: "vscode.openWith", arguments: [vscode.Uri.file(node.path), "default"] };
     } else if (node.functionPage !== undefined) {
       item.iconPath = new vscode.ThemeIcon(FUNCTION_ICONS[node.kind] ?? "book");
       item.command = { title: "Open Documentation", command: OPEN_FUNCTION_DOC_COMMAND, arguments: [node.functionPage] };
@@ -574,7 +586,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
           const path = join(envPath, ...file.segments);
           const exists = existsSync(path);
           const tooltip = exists ? path : `Run ${setupStepTitle(file.step)} in Manage Customer Environments to create this file.`;
-          return { kind: "metadataFile", label: file.name, description: metadataFileDescription(file, exists), tooltip, ...(exists ? { path } : {}), customerName, environmentName };
+          return { kind: "metadataFile", label: file.name, description: metadataFileDescription(file, exists), tooltip, readOnly: file.readOnly, ...(exists ? { path } : {}), customerName, environmentName };
         });
       }
     }

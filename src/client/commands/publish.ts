@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import { cpqRelativePath } from "../../shared/validate.ts";
 import { isGlobalAllowProd, precheckDecision, publishGate } from "../../shared/publish-guard.ts";
 import type { PublishAction } from "../../shared/publish-guard.ts";
+import type { AiDescriptions } from "../ai-description.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
 import { metaPathOf } from "../files.ts";
 import { metadataSynced } from "../metadata-sync.ts";
@@ -75,7 +76,11 @@ async function saveBeforePublish(target: ServerTarget, verb: string): Promise<bo
   return true;
 }
 
-export async function publishBmlCommand(publishAction: PublishAction, deps: ServerActionDeps, targetArg?: vscode.Uri): Promise<void> {
+export interface PublishDeps extends ServerActionDeps {
+  aiDescriptions: AiDescriptions;
+}
+
+export async function publishBmlCommand(publishAction: PublishAction, deps: PublishDeps, targetArg?: vscode.Uri): Promise<void> {
   const target = await resolveServerTarget(deps.service, targetArg);
   if (target === null) return;
   const { adminAction, copy, verb } = PUBLISH[publishAction];
@@ -89,6 +94,10 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Serv
   await whilePublishing(target.uri.fsPath, async () => {
     if (!(await saveBeforePublish(target, verb))) return;
     if (gate === "confirm" && !(await confirmPublish(target, label, verb))) return;
+    // Before the status check, because a new description changes the script.
+    await deps.aiDescriptions.beforePublish(target.uri.fsPath);
+    // The user can type while the AI model answers, and CPQ gets the text of the editor: save again, so both stay the same.
+    if (!(await saveBeforePublish(target, verb))) return;
     if (!(await passDirtyCheck(target, label, deps))) return;
     await runServerAction(adminAction, copy, target, deps);
   });

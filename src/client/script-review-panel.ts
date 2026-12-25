@@ -9,6 +9,7 @@ import { markApplied, reviewState } from "../shared/script-review-store.ts";
 import type { StoredReview } from "../shared/script-review-store.ts";
 import { applyDecision, reviewToMarkdown } from "../shared/script-review-view.ts";
 import { readLiveOrDiskText } from "./commands/validate.ts";
+import { withLogLine } from "./author.ts";
 import { log } from "./files.ts";
 import { locateReview, writeSavedReview } from "./script-review-store-io.ts";
 import type { ReviewLocation } from "./script-review-store-io.ts";
@@ -162,8 +163,9 @@ export class ReviewPanels implements vscode.Disposable {
       return;
     }
     if (decision.needsConfirm && (await vscode.window.showWarningMessage(UNCHECKED_CONFIRM, { modal: true }, "Apply")) !== "Apply") return;
-    await this.replaceText(held.uri, rewrite.code);
-    held.entry = markApplied(held.entry, new Date().toISOString());
+    const code = withLogLine(rewrite.code, "Rewritten after a script review");
+    await this.replaceText(held.uri, code);
+    held.entry = markApplied(held.entry, new Date().toISOString(), code);
     held.saveNote = await writeSavedReview(held.location, held.entry, this.output);
     await this.render(held);
     void vscode.window.showInformationMessage("Rewrite applied to the editor, not saved. Run Validate and your tests before you save.");

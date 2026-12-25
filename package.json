@@ -313,6 +313,12 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.openAttributesPanel",
+        "title": "Open Attributes Panel",
+        "category": "BML",
+        "icon": "$(symbol-property)"
+      },
+      {
         "command": "argano.bml.showLegend",
         "title": "Show Legend",
         "category": "BML",
@@ -704,6 +710,11 @@
       ],
       "view/item/context": [
         {
+          "command": "argano.bml.openAttributesPanel",
+          "when": "view == argano.bml.explorer && viewItem =~ /^(commerceAttributesGroup|bmlAttributeList)$/",
+          "group": "1_open@1"
+        },
+        {
           "command": "argano.bml.toggleAttributesSort",
           "when": "view == argano.bml.explorer && viewItem == commerceAttributesGroup",
           "group": "inline"
@@ -1039,7 +1050,7 @@
         "command": "argano.bml.newLibrary",
         "key": "ctrl+n",
         "mac": "cmd+n",
-        "when": "editorLangId == bml || focusedView == argano.bml.explorer"
+        "when": "editorLangId == bml || focusedView =~ /^argano\\.bml\\./ || ((activeWebviewPanelId =~ /^argano\\.bml\\./ || activeCustomEditorId == argano.bml.metadataEditor) && !sideBarFocus && !auxiliaryBarFocus && !panelFocus)"
       },
       {
         "command": "argano.bml.validateOnServer",

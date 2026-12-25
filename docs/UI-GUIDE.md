@@ -20,7 +20,7 @@ From `html.ts`:
 
 | Piece | Use it for |
 |---|---|
-| `page({ band, body, script, … })` | The whole page |
+| `page({ band, body, script, … })` | The whole page. `wide: true` uses the whole window, for a table with many columns |
 | `lead(text, actions)` | First line: what the page is about, and its main buttons |
 | `part(title, body, actions)` | A section |
 | `note(body, "ok" \| "warning" \| "error")` | A message that needs attention; put what matters in `<strong>` |

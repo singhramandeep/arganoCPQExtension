@@ -19,7 +19,7 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
 import { environmentsHtml } from "../webviews/environments-html.ts";
 import type { EnvironmentsView } from "../webviews/environments-html.ts";
-import { loadSystemAttributes } from "./fetch-system-attributes.ts";
+import { loadSystemAttributes } from "../attribute-notes-store.ts";
 
 interface Message {
   type:

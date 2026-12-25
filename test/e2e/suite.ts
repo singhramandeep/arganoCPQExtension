@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
-import { clickInPage, webviewPages } from "./webview-text.ts";
+import { clickInPage, inWebview, webviewPages } from "./webview-text.ts";
 
-const COMMANDS = ["newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews", "leaveOutOfChecks", "includeInChecks", "showSkippedChecks"].map((c) => `argano.bml.${c}`);
+const COMMANDS = ["newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "openAttributesPanel", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews", "leaveOutOfChecks", "includeInChecks", "showSkippedChecks"].map((c) => `argano.bml.${c}`);
 
 async function until<T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs = 20000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -391,6 +391,46 @@ export async function run(): Promise<void> {
       await vscode.window.showTextDocument(skippedDocument);
       await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
       rmSync(dirname(script), { recursive: true, force: true });
+    }
+  });
+
+  await check("New Library creates a script from its page, with the header", async () => {
+    const pages = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith("argano.bml.newLibrary"));
+    await vscode.commands.executeCommand("argano.bml.newLibrary");
+    // Typed as a user does: the variable name must come from the page and the extension together.
+    const type = (id: string, text: string): string => `{ const f = doc.getElementById("${id}"); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event("input", { bubbles: true })); }`;
+    await until("the New Library page", () => inWebview("#varName", type("description", "Adds two numbers.") + type("author", "Test Author") + type("name", "Add Two Numbers")));
+    await until("the suggested name", () => inWebview("#varName", `if (doc.getElementById("varName").value !== "addTwoNumbers") return ""`));
+    await until("the Create button", () => inWebview("#varName", `doc.querySelector("button[type=submit]").click()`));
+    const file = join(root, "developerTools/bmlLibrary/addTwoNumbers/addTwoNumbers.bml");
+    await until("the new script", () => (existsSync(file) ? true : undefined));
+    assert.match(readFileSync(file, "utf8"), /Library: +Add Two Numbers \(addTwoNumbers\)\nAuthor: +Test Author/);
+    await until("the page to close", () => (pages().length === 0 ? true : undefined));
+    await vscode.workspace.getConfiguration("argano.bml").update("authorName", undefined, vscode.ConfigurationTarget.Global);
+  });
+
+  await check("a click on Commerce Attributes opens the panel, and typing and moving are saved", async () => {
+    const attr = (variableName: string) => ({ variableName, label: variableName, description: "", type: "Text", usageType: "General", userDefault: null, dateModified: null });
+    const metadata = join(root, "acme/dev/metadata/oraclecpqo");
+    mkdirSync(metadata, { recursive: true });
+    writeFileSync(join(metadata, "attributes.json"), JSON.stringify({ processVarName: "oraclecpqo", transactionVarName: "transaction", transactionLineVarName: "transactionLine", transaction: [attr("first_t"), attr("second_t")], transactionLine: [] }));
+    const settings = vscode.workspace.getConfiguration("argano.bml");
+    await settings.update("customers", [{ name: "acme", environments: [{ name: "dev", type: "non-prod", url: "https://dev.example.com", username: "u" }] }], vscode.ConfigurationTarget.Global);
+    try {
+      // The command and arguments of the row in the Explorer (test/client/explorer-tree.test.ts checks them).
+      await vscode.commands.executeCommand("argano.bml.openAttributesPanel", { kind: "group", groupKind: "commerceAttributes", customerName: "acme", environmentName: "dev" });
+      const row = `[data-name="second_t"]`;
+      await until("the Attributes panel", () => inWebview(row, `const f = doc.querySelector('${row} textarea'); f.value = "Mine"; f.dispatchEvent(new Event("input", { bubbles: true })); doc.querySelector('${row} [data-move="top"]').click()`));
+      const notes = join(metadata, "attribute-notes.json");
+      const saved = await until("the saved notes", () => {
+        const text = existsSync(notes) ? readFileSync(notes, "utf8") : "";
+        return text.includes("fixed") ? JSON.parse(text) : undefined;
+      });
+      assert.deepEqual(saved.header, { fixed: ["second_t"], attributes: { second_t: { userDescription: "Mine" } } });
+      await until("the moved row", async () => (await webviewPages()).find((html) => /<tbody><tr data-name="second_t"/.test(html)));
+      assert.match(readFileSync(join(metadata, "common-variables.md"), "utf8"), /second_t.*Mine/);
+    } finally {
+      await settings.update("customers", undefined, vscode.ConfigurationTarget.Global);
     }
   });
 

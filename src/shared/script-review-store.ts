@@ -136,8 +136,9 @@ export function clearReviews(_store: ReviewStore): ReviewStore {
   return emptyStore();
 }
 
-export function markApplied(entry: StoredReview, at: string): StoredReview {
-  return { ...entry, appliedAt: at };
+/** `code`: the text now in the editor, which can have a new Change log line. */
+export function markApplied(entry: StoredReview, at: string, code: string): StoredReview {
+  return { ...entry, appliedAt: at, rewriteHash: hashText(code) };
 }
 
 /** Whether the script is still the reviewed text, already holds the rewrite, or has moved on. */

@@ -87,20 +87,17 @@ export function composeAiRules(
     .replace(VS_CODE_LOOKUP_NOTES, "")
     .replace(VS_CODE_TOOLS_LINE, "");
   const author = authorName.trim();
-  const authorNote = author !== "" ? `\n\n## Author comment\nWhen creating or editing a \`.bml\` file, include \`* Author: ${author}\` inside the top header comment block.` : "";
+  const authorNote = author !== "" ? `\n\n## Author name\nIn the library header of a \`.bml\` file and its \`Log:\` lines, the author is \`${author}\`.` : "";
   if (!includePromptComment) return `${base}${authorNote}`;
-  const cleanPrompt = keepToolNotes
-    ? stripFrontmatter(promptRules)
-    : stripFrontmatter(promptRules).replace(/ If `authorName` is configured in `#bmlSettings`, also include `\* Author: <authorName>` at the top of that comment block\./, "");
-  return `${base}\n\n${cleanPrompt}${authorNote}`;
+  return `${base}\n\n${stripFrontmatter(promptRules)}${authorNote}`;
 }
 
 const ATTRIBUTE_LOOKUP_BANNER = [
   "## First action for commerce attribute names",
-  "Open `<customer>/<environment>/metadata/<process>/common-variables.md` (from **BML: Analyze Code**), sorted by usage. `<process>` is a folder: search `**/metadata/*/common-variables.md`, never `**/metadata/common-variables.md`. Search `**/common-variables.md` before saying it is missing.",
+  "Open `<customer>/<environment>/metadata/<process>/common-variables.md` (from **BML: Analyze Code**): the user's own order first, then the most used. `<process>` is a folder: search `**/metadata/*/common-variables.md`, never `**/metadata/common-variables.md`. Search `**/common-variables.md` before saying it is missing.",
   "Use only the folder of the script's own commerce process and never combine two processes. If the environment has several and the user named none, ask which one.",
   "System attributes are not in it: they are in `<customer>/<environment>/metadata/system-attributes.md`, and only they (and `_system_*`) go in `systemAttributes`.",
-  "Do **not** open other workspace `.bml` or `-meta.json` files, for names or for patterns. Names come from that metadata (or `attributes.json`); patterns come from the bundled topics and the function catalog. Only the script being edited may be opened.",
+  "Do **not** open other workspace `.bml` or `-meta.json` files, for names or for patterns. Names come from that metadata (or `attributes.json`, but never a name with `\"wrong\": true` in `attribute-notes.json` beside it); patterns come from the bundled topics and the function catalog. Only the script being edited may be opened.",
   "",
 ].join("\n");
 

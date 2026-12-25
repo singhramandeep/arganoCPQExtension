@@ -13,8 +13,9 @@ import { parseMeta } from "../shared/meta.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { chooseProcess, groupMetadata } from "../shared/metadata-locator.ts";
 import type { EnvironmentMetadata } from "../shared/metadata-locator.ts";
-import { librarySignature, parseCommonVariables, parseLibraryDirectory, searchAttributes, searchDataTables, searchLibraries } from "../shared/ai-lookups.ts";
+import { librarySignature, parseLibraryDirectory, searchAttributes, searchDataTables, searchLibraries, wrongAttributeNamed } from "../shared/ai-lookups.ts";
 import { isProcessSelected, isSameProcess, PROCESS_NOT_SELECTED_FOR_AI } from "../shared/selected-processes.ts";
+import { loadAttributeNotes } from "./attribute-notes-store.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { findMetadataPaths } from "./metadata-files.ts";
 import { scriptRules } from "./script-rules.ts";
@@ -90,14 +91,21 @@ async function attributeTool(service: EnvironmentService, input: ToolInput): Pro
   const files = found.env.processes[process];
   const attributes = parseProcessAttributesJson((await readText(files?.attributes)) ?? "");
   if (attributes === null) return `No attributes.json for process ${process}. Ask the user to run BML: Fetch Commerce Attributes.`;
-  const usage = parseCommonVariables(`${(await readText(files?.commonVariables)) ?? ""}\n${(await readText(found.env.systemAttributes)) ?? ""}`);
+  // `<environment>/metadata/<process>/attributes.json`
+  const envRoot = resolve(dirname(files?.attributes ?? ""), "..", "..");
+  const selected = service.selectedProcesses(files?.attributes ?? "");
+  const own = await loadAttributeNotes({ envRoot, process, selected });
+  const ownSystem = await loadAttributeNotes({ envRoot, process: null, selected });
   const system = parseSystemAttributesJson(await readText(found.env.systemAttributesJson));
   const level = input.level === "header" || input.level === "line" ? input.level : undefined;
-  const matches = searchAttributes(attributes, usage, query, level, system);
+  const notes = { ...own?.notes, ...ownSystem?.notes };
+  const matches = searchAttributes(attributes, notes, query, level, system);
+  const wrong = wrongAttributeNamed(attributes, notes, query, level, system);
   return json({
     process,
     query,
     matches,
+    ...(wrong === undefined ? {} : { markedWrong: `The ${wrong.level} attribute ${wrong.name} is marked as wrong in the Attributes panel. Do not use it, also when attributes.json lists it: ask the user which attribute to use.` }),
     note:
       matches.length === 0
         ? "No attribute matches. Never invent a name: ask the user for the exact variable name."

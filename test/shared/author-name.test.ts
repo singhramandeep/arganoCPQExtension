@@ -16,17 +16,17 @@ test("the settings tool reports a trimmed author name and leaves it out when emp
 test("Cursor and Antigravity rules carry the author name itself, with the prompt comment on or off", () => {
   for (const includePrompt of [true, false]) {
     const text = composeAiRules(rules, promptRules, includePrompt, 3, false, "Raman");
-    assert.match(text, /## Author comment\nWhen creating or editing a `\.bml` file, include `\* Author: Raman`/, `includePromptComment=${includePrompt}`);
+    assert.match(text, /## Author name\nIn the library header of a `\.bml` file and its `Log:` lines, the author is `Raman`/, `includePromptComment=${includePrompt}`);
     assert.doesNotMatch(text, /#bmlSettings/);
   }
 });
 
 test("no author section is written when no author name is set", () => {
-  assert.doesNotMatch(composeAiRules(rules, promptRules, true, 3, false, ""), /Author comment/);
+  assert.doesNotMatch(composeAiRules(rules, promptRules, true, 3, false, ""), /## Author name/);
 });
 
 test("plain Copilot chat is told to read authorName with the settings tool even when the prompt comment is off", () => {
-  assert.match(rules, /`#bmlSettings`[^\n]*`authorName`[^\n]*`\* Author: <authorName>`/);
+  assert.match(rules, /`#bmlSettings`[^\n]*`authorName`[^\n]*library header/);
   // Claude Code keeps the tool note; Cursor and Antigravity drop it because they get the name written in.
   assert.match(composeAiRules(rules, promptRules, false, 3, true, ""), /authorName/);
   assert.doesNotMatch(composeAiRules(rules, promptRules, false, 3, false, ""), /authorName/);

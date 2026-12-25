@@ -11,9 +11,12 @@ import { classifyBmlSource } from "../../shared/classify-bml.ts";
 import type { BmlClassification } from "../../shared/classify-bml.ts";
 import { ENV_MARKER, environmentFolderName } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
+import { parseMeta } from "../../shared/meta.ts";
+import { withLibraryHeader } from "../../shared/library-header.ts";
 import { regenerateMetaText } from "../../shared/meta-actions.ts";
 import { libraryFiles, normalizeLibraryVarName, validateVariableName } from "../../shared/new-library.ts";
 import { classifyScriptFile, type ScriptKind } from "../../shared/pathing.ts";
+import { authorName } from "../author.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, metaPathOf, readTextFile, writeTextFile } from "../files.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
@@ -145,7 +148,9 @@ export async function moveToCpqLibraryCommand(
     const procAttrs = process === undefined ? undefined : loadKnownCommerceAttributes(root, output, process);
     const metaText = regenerateMetaText(existingMeta, source, kind, varName, procAttrs);
 
-    await writeTextFile(files.codePath, source);
+    const { meta } = parseMeta(metaText);
+    const header = { name: meta?.name ?? varName, varName, author: authorName(), description: meta?.description ?? "", now: new Date() };
+    await writeTextFile(files.codePath, withLibraryHeader(source, header));
     await writeTextFile(files.metaPath, metaText);
     unlinkSync(uri.fsPath);
     if (existingMeta !== null && existsSync(oldMetaPath)) unlinkSync(oldMetaPath);

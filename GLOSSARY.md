@@ -61,6 +61,18 @@ _Avoid_: system variable
 The name that code and the **Meta file** use for an attribute. For a **Header attribute** whose own name starts with `_`, it is that name with the main document's variable name in front: `_shipTo_t_city` is `_transaction_shipTo_t_city`.
 _Avoid_: prefixed name
 
+**User Description**:
+What the team writes about an attribute in its own words. It stands beside the description from the **CPQ server** and is never overwritten by a fetch.
+_Avoid_: custom description, comment
+
+**Wrong attribute**:
+An attribute that exists on the **CPQ server** but that the team marked as one not to use. It is no longer suggested to people or AI assistants, and a **Script** that uses it gets a warning.
+_Avoid_: invalid attribute, disabled attribute
+
+**Attributes panel**:
+The page where the team writes **User Descriptions**, orders the attributes and marks **Wrong attributes** for one **Environment**. It shows one list per **Selected process**, never combined, and one for the **System attributes**.
+_Avoid_: attribute editor
+
 **Common attribute**:
 A header or line attribute that most commerce processes have, such as net price or extended list price. Its exact variable name is set per **Environment**, not fixed by CPQ.
 
@@ -138,8 +150,12 @@ The offline topic guides, function catalog and AI rules shipped inside the exten
 The `BML Topics` sidebar view that lists the bundled offline topic guides and opens each one as a read-only Markdown preview.
 
 **Header comment**:
-The comment block at the top of a `.bml` file: Oracle's generated header, the prompt history and the author. It is kept apart from **Inline comments**.
+The comments at the top of a `.bml` file: Oracle's generated header, the library header (name, author, date, description and **Change log**) and the prompt history. It is kept apart from **Inline comments**.
 _Avoid_: top comment, file comment
+
+**Change log**:
+The dated lines in the **Header comment** that say who changed a **Script** and what changed. The prompt history is separate: it holds the exact prompts given to an AI assistant.
+_Avoid_: history, revision list
 
 **Inline comment**:
 A comment inside the code of a **Script** that says what the next block does or why.

@@ -15,7 +15,7 @@ export const PROCESS_NOT_SELECTED_FOR_AI = `${PROCESS_NOT_SELECTED_MESSAGE} Tell
 const CODE_FOLDER = /(?:^|\/)commerceAndDocuments\/processDefinition\/([^/]+)\//i;
 /** Developer documents of a process's scripts; those of Util libraries sit directly in the folder. */
 const DEVELOPER_DOCUMENTS = new RegExp(`(?:^|/)${DOCUMENT_FOLDER}/([^/]+)/`, "i");
-const METADATA_FOLDER = /(?:^|\/)metadata\/([^/]+)\/(?:attributes\.json|common-variables\.md)$/i;
+const METADATA_FOLDER = /(?:^|\/)metadata\/([^/]+)\/(?:attributes\.json|common-variables\.md|attribute-notes\.json)$/i;
 
 const folderKey = (process: string): string => environmentFolderName(process).toLowerCase();
 

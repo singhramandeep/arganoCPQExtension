@@ -3,6 +3,7 @@
 import { libraryCalls } from "./analysis.ts";
 import { correctPlacement, isSystemAttribute, isUtilAttributeName } from "./attribute-lists.ts";
 import type { AttributeListName, KnownCommerceAttributes } from "./attribute-lists.ts";
+import type { AttributeRow } from "./attribute-notes.ts";
 import { attributeReads } from "./meta-actions.ts";
 import { parseMeta, serializeMeta } from "./meta.ts";
 import type { MetaParameter, ScriptMeta } from "./meta.ts";
@@ -21,7 +22,7 @@ export interface ListEntry {
 export interface EditableSection {
   list: EditableList;
   entries: ListEntry[];
-  /** Names the add box offers: known ones not yet listed, sorted. */
+  /** Names the add box offers: known ones not yet listed, in the order of the Attributes panel. */
   choices: string[];
 }
 
@@ -41,6 +42,8 @@ export interface MetaPanelInput {
   knownAttributes?: KnownCommerceAttributes;
   /** The environment's fetched system attributes, offered in the system list. */
   systemNames?: readonly string[];
+  /** The attributes in the order of the Attributes panel, with their Wrong marks. Without it the choices are A-Z. */
+  attributeRows?: Partial<Record<AttributeListName, readonly AttributeRow[]>>;
   /** Libraries the script may call, as `util.x` / `commerce.y` (see `availableLibraries`). */
   libraries: readonly string[];
 }
@@ -79,12 +82,20 @@ function knownChoices(list: EditableList, input: MetaPanelInput): Iterable<strin
   return [...(names ?? [])].filter((name) => attributeError(list, name, input.knownAttributes) === null);
 }
 
+/** Leaves out Wrong attributes and puts the rest in the panel's order; names the panel does not have come last, A-Z. */
+function panelOrder(list: EditableList, names: readonly string[], input: MetaPanelInput): string[] {
+  const rows = list === "libraryFunctions" ? undefined : input.attributeRows?.[list === "attributes" ? "systemAttributes" : list];
+  const place = new Map((rows ?? []).map((row, i) => [row.name, row.wrong ? -1 : i]));
+  const placeOf = (name: string): number => place.get(name) ?? place.size;
+  return names.filter((name) => placeOf(name) !== -1).sort((a, b) => placeOf(a) - placeOf(b));
+}
+
 export function buildMetaPanelModel(input: MetaPanelInput): MetaPanelModel {
   const used = usedNames(input.meta, input.kind, input.source, input.knownAttributes);
   const sections = EDITABLE_LISTS[input.kind].map((list): EditableSection => {
     const listed = input.meta[list] ?? [];
     const entries = listed.map((name) => ({ name, used: used[list].has(name) }));
-    const choices = sortedUnique(knownChoices(list, input)).filter((name) => !listed.includes(name));
+    const choices = panelOrder(list, sortedUnique(knownChoices(list, input)), input).filter((name) => !listed.includes(name));
     return { list, entries, choices };
   });
   return { sections, attributesKnown: input.knownAttributes !== undefined, systemKnown: (input.systemNames ?? []).length > 0 };

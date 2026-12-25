@@ -4,13 +4,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   librarySignature,
-  parseCommonVariables,
   parseLibraryDirectory,
   searchAttributes,
   searchDataTables,
   searchLibraries,
+  wrongAttributeNamed,
   wordsOf,
 } from "../../src/shared/ai-lookups.ts";
+import { importAttributeNotes, markAttribute, moveAttribute, processAttributeLists } from "../../src/shared/attribute-notes.ts";
 import type { ProcessAttributesFile } from "../../src/shared/attributes.ts";
 import type { DataTablesFile } from "../../src/shared/data-tables.ts";
 import { composeAiRules } from "../../src/shared/ai-knowledge.ts";
@@ -59,27 +60,34 @@ test("wordsOf splits identifiers and drops attribute suffixes", () => {
   assert.deepEqual(wordsOf("the Line Status"), ["line", "status"]);
 });
 
-test("common-variables.md gives usage and user description per level, with escaped pipes", () => {
-  const usage = parseCommonVariables(commonVariables);
-  assert.deepEqual(usage.get("header:orderStatus_t"), { level: "header", usedIn: 40, userDescription: "Quote order state | set by integration" });
-  assert.equal(usage.get("line:lineState_l")?.usedIn, 55);
-});
+const notes = importAttributeNotes(commonVariables, processAttributeLists(attributes, null));
 
 test("a business term finds the attribute by label and description, with type and menu values", () => {
-  const usage = parseCommonVariables(commonVariables);
-  const [first] = searchAttributes(attributes, usage, "configured pattern", "line");
+  const [first] = searchAttributes(attributes, notes, "configured pattern", "line");
   assert.equal(first.variableName, "gadgetPattern_l");
-  const [status] = searchAttributes(attributes, usage, "cancelled line status", "line");
+  const [status] = searchAttributes(attributes, notes, "cancelled line status", "line");
   assert.equal(status.variableName, "lineState_l");
   assert.deepEqual(status.menuValues, ["Active", "Cancelled"]);
   assert.equal(status.userDescription, "Cancelled lines are skipped");
 });
 
 test("an exact variable name wins, level filters, and unknown words find nothing", () => {
-  const usage = parseCommonVariables(commonVariables);
-  assert.equal(searchAttributes(attributes, usage, "gizmoCode_t")[0].variableName, "gizmoCode_t");
-  assert.ok(searchAttributes(attributes, usage, "status", "header").every((m) => m.level === "header"));
-  assert.deepEqual(searchAttributes(attributes, usage, "zzz unknown"), []);
+  assert.equal(searchAttributes(attributes, notes, "gizmoCode_t")[0].variableName, "gizmoCode_t");
+  assert.ok(searchAttributes(attributes, notes, "status", "header").every((m) => m.level === "header"));
+  assert.deepEqual(searchAttributes(attributes, notes, "zzz unknown"), []);
+});
+
+test("equal matches keep the order of the Attributes panel, and a Wrong attribute is never offered", () => {
+  const found = (n: typeof notes): string[] => searchAttributes(attributes, n, "gadget", "line").map((m) => m.variableName);
+  assert.deepEqual(found(notes), ["gadgetString_l", "gadgetPattern_l"]);
+  const [, line] = processAttributeLists(attributes, null);
+  assert.deepEqual(found(moveAttribute(notes, line, "gadgetPattern_l", "top")), ["gadgetPattern_l", "gadgetString_l"]);
+  const marked = markAttribute(notes, "line", "gadgetString_l", true);
+  assert.deepEqual(wrongAttributeNamed(attributes, marked, "GadgetString_l"), { name: "gadgetString_l", level: "line" });
+  assert.equal(wrongAttributeNamed(attributes, marked, "gadgetString_l", "header"), undefined, "the mark is for the line attribute only");
+  assert.equal(wrongAttributeNamed(attributes, marked, "gadgetPattern_l"), undefined);
+  assert.deepEqual(found(marked), ["gadgetPattern_l"]);
+  assert.deepEqual(searchAttributes(attributes, marked, "gadgetString_l", "line").map((m) => m.variableName), ["gadgetPattern_l"]);
 });
 
 const directory = `# Library Directory

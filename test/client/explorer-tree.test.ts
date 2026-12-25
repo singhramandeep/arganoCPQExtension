@@ -117,6 +117,17 @@ it("the download message names the number of BML scripts beside the number of fi
   assert.ok(seen.messages.some((m) => m.startsWith("Downloaded 2 BML scripts (3 files) from Acme / DEV")), seen.messages.join("\n"));
 });
 
+it("a click on Commerce Attributes, a process or System opens the Attributes panel for that list", async () => {
+  write("metadata/system-attributes.json", JSON.stringify({ systemAttributes: [{ variableName: "_flag", label: "", description: "", type: null }] }));
+  const group = open("Acme", "DEV", "Commerce Attributes");
+  for (const node of [group, ...tree.getChildren(group)]) {
+    const item = await tree.getTreeItem(node);
+    assert.equal(item.command?.command, "argano.bml.openAttributesPanel", String(item.label));
+    assert.deepEqual(item.command?.arguments, [node]);
+    assert.match(String(item.contextValue), /^(commerceAttributesGroup|bmlAttributeList)$/);
+  }
+});
+
 describe("Metadata Files", () => {
   const files = async (): Promise<[string, unknown, string | undefined][]> => {
     const items = await Promise.all(tree.getChildren(open("Acme", "DEV", "Metadata Files")).map((n) => tree.getTreeItem(n)));
@@ -129,9 +140,9 @@ describe("Metadata Files", () => {
     for (const process of ["alpha", "beta", "gamma"]) write(`metadata/${process}/common-variables.md`, "x");
     assert.deepEqual(await files(), [
       ["library-directory.md", "", "vscode.openWith"],
-      ["system-attributes.md", "", "vscode.openWith"],
-      ["common-variables.md", "alpha", "vscode.openWith"],
-      ["common-variables.md", "gamma", "vscode.openWith"],
+      ["system-attributes.md", "", "argano.bml.openGeneratedFile"],
+      ["common-variables.md", "alpha", "argano.bml.openGeneratedFile"],
+      ["common-variables.md", "gamma", "argano.bml.openGeneratedFile"],
     ]);
     const [first] = tree.getChildren(open("Acme", "DEV", "Metadata Files"));
     assert.equal((await tree.getTreeItem(first)).command?.arguments?.[1], "default", "the text editor, not a preview");

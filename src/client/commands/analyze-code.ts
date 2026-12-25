@@ -1,19 +1,21 @@
-// "BML: Analyze Code" - scans downloaded BML scripts against the fetched attributes and writes common-variables.md and system-attributes.md.
+// "BML: Analyze Code" - scans downloaded BML scripts against the fetched attributes and saves how many use each one.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { analyzeEnvironmentVariables, renderCommonVariablesMarkdown } from "../../shared/analyze-code.ts";
-import type { ProcessAttributesFile } from "../../shared/attributes.ts";
+import { countAttributeUses } from "../../shared/analyze-code.ts";
+import { countUses } from "../../shared/attribute-notes.ts";
+import type { AttributeLevel } from "../../shared/attribute-notes.ts";
 import { commerceProcessesOf, environmentFolderName } from "../../shared/environments.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { log, writeTextFile } from "../files.ts";
+import { updateAttributeNotes } from "../attribute-notes-store.ts";
+import { log } from "../files.ts";
 import { scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { generateLibraryDirectory } from "../library-directory.ts";
 import { resolveSelectedEnvironment } from "./download.ts";
 import { collectScripts } from "../script-files.ts";
 import { isSameProcess, selectedProcessesOf } from "../../shared/selected-processes.ts";
-import { requireSystemAttributes, writeSystemAttributesMarkdown } from "./fetch-system-attributes.ts";
+import { countSystemAttributeUses, requireSystemAttributes } from "./fetch-system-attributes.ts";
 
 export async function analyzeCodeCommand(
   service: EnvironmentService,
@@ -36,29 +38,26 @@ export async function analyzeCodeCommand(
   }
 
   try {
-    const systemAttributes = await requireSystemAttributes(envRoot, label, selected);
-    if (systemAttributes === null) return false;
+    if ((await requireSystemAttributes(envRoot, label, selected)) === null) return false;
     const selectedProcesses = selectedProcessesOf(selected.environment);
     const scripts = collectScripts(envRoot, selectedProcesses);
-    await writeSystemAttributesMarkdown(envRoot, systemAttributes, scripts, selectedProcesses);
+    await countSystemAttributeUses(envRoot, scripts, selectedProcesses);
     const processes = commerceProcessesOf(selected.environment);
     const summaries: string[] = [];
 
     for (const proc of processes) {
-      const metaDir = join(envRoot, "metadata", environmentFolderName(proc.processVarName));
-      const attrsPath = join(metaDir, "attributes.json");
-      if (!existsSync(attrsPath)) {
-        log(output, `Skipping ${proc.processVarName}: ${attrsPath} not found. Run 'BML: Fetch Commerce Attributes' first.`);
+      const process = proc.processVarName;
+      // Only this process's own scripts: attributes of the same name in another process are different attributes.
+      const processScripts = scripts.filter((s) => s.process !== undefined && isSameProcess(s.process, process));
+      const saved = await updateAttributeNotes({ envRoot, process, selected: selectedProcesses }, ({ lists, notes }) =>
+        lists.reduce((counted, list) => countUses(counted, list.level, countAttributeUses(processScripts, list)), notes),
+      );
+      if (saved === null) {
+        log(output, `Skipping ${process}: no readable attributes.json. Run 'BML: Fetch Commerce Attributes' first.`);
         continue;
       }
-      const processAttrs = JSON.parse(readFileSync(attrsPath, "utf8")) as ProcessAttributesFile;
-      const mdPath = join(metaDir, "common-variables.md");
-      const existing = existsSync(mdPath) ? readFileSync(mdPath, "utf8") : null;
-      // Only this process's own scripts: attributes of the same name in another process are different attributes.
-      const processScripts = scripts.filter((s) => s.process !== undefined && isSameProcess(s.process, proc.processVarName));
-      const result = analyzeEnvironmentVariables(processScripts, processAttrs, existing, systemAttributes);
-      await writeTextFile(mdPath, renderCommonVariablesMarkdown(result));
-      summaries.push(`${proc.processVarName} (${result.header.length} header, ${result.line.length} line)`);
+      const used = (level: AttributeLevel): number => saved.notes[level]?.uses?.size ?? 0;
+      summaries.push(`${process} (${used("header")} header, ${used("line")} line)`);
     }
 
     const libCount = await generateLibraryDirectory(envRoot, label, output, selectedProcesses);
