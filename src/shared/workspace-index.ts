@@ -31,6 +31,11 @@ const ATTRIBUTES_FILE_RE = /^(.+)\/metadata\/([^/]+)\/attributes\.json$/i;
 const SYSTEM_ATTRIBUTES_FILE_RE = /^(.+)\/metadata\/system-attributes\.json$/i;
 const DATA_TABLES_FILE_RE = /^(.+)\/metadata\/dataTables\.json$/i;
 
+/** True for `<environment>/metadata/<process>/attributes.json`. */
+export function isAttributesFilePath(path: string): boolean {
+  return ATTRIBUTES_FILE_RE.test(normalizePath(path));
+}
+
 function parseProcessAttributesJson(text: string): ProcessAttributesFile | null {
   try {
     const parsed = JSON.parse(text) as Partial<ProcessAttributesFile>;
@@ -278,6 +283,27 @@ export class WorkspaceIndex {
     }
     this.attributeCache.set(key, result);
     return result;
+  }
+
+  /** The saved attributes.json that an entry of `commerceAttributes(fromPath)` comes from. */
+  attributesFilePath(fromPath: string, processVarName: string): string | undefined {
+    const root = this.rootOf(fromPath);
+    return this.allAttributeFiles().find((f) => f.root === root && f.file.processVarName === processVarName)?.path;
+  }
+
+  /**
+   * The line version (`_l`) of a header attribute (`_t`), or the other way round: in the same process and, apart from the
+   * ending, with exactly the same BML name.
+   */
+  matchingAttribute(fromPath: string, entry: CommerceAttributeEntry): CommerceAttributeEntry | undefined {
+    if (entry.scope === "systemAttributes") return undefined;
+    const isHeader = entry.scope === "mainDocAttributes";
+    const [ending, otherEnding] = isHeader ? ["_t", "_l"] : ["_l", "_t"];
+    const name = entry.attribute.variableName;
+    if (!name.endsWith(ending)) return undefined;
+    const otherName = name.slice(0, -ending.length) + otherEnding;
+    const otherScope = isHeader ? "subDocAttributes" : "mainDocAttributes";
+    return this.commerceAttributes(fromPath).find((e) => e.scope === otherScope && e.processVarName === entry.processVarName && e.attribute.variableName === otherName);
   }
 
   lookupCommerceAttribute(

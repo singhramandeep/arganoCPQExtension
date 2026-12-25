@@ -30,6 +30,8 @@ function attributeHoverMarkdown(ctx: ScriptContext, entry: CommerceAttributeEntr
     users: attributeUsers(ctx.index, ctx.path, name),
     alsoInOtherScope: ctx.index.commerceAttributes(ctx.path).some((e) => e.attribute.variableName === name && e.scope !== entry.scope),
     scriptPath: ctx.path,
+    match: ctx.index.matchingAttribute(ctx.path, entry),
+    attributesFile: ctx.index.attributesFilePath(ctx.path, entry.processVarName),
   });
 }
 
