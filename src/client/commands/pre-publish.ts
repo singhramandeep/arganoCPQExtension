@@ -1,17 +1,16 @@
 // "BML: Pre-Publish Check" - audits modified (or active) BML files for publish readiness.
 
-import { dirname } from "node:path";
 import * as vscode from "vscode";
 import { findLoopStringConcats } from "../../shared/code-transforms.ts";
 import { calculateComplexity } from "../../shared/complexity.ts";
 import type { Diagnostic } from "../../shared/diagnostics.ts";
 import { parse } from "../../shared/parser.ts";
-import { auditScriptForPublish } from "../../shared/pre-publish.ts";
+import { auditScriptForPublish, prePublishSummary } from "../../shared/pre-publish.ts";
 import type { PrePublishIssue } from "../../shared/pre-publish.ts";
 import { activePrints } from "../../shared/debug-prints.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, readTextFile } from "../files.ts";
-import { loadRuleSettingsFor } from "../rule-settings.ts";
+import { scriptRules } from "../script-rules.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
 
@@ -46,34 +45,28 @@ export async function prePublishCheckCommand(service: EnvironmentService, output
   }
 
   const allIssues: PrePublishIssue[] = [];
+  let leftOutCount = 0;
   for (const filePath of targets) {
+    const { rules, isLeftOut } = scriptRules(filePath, output);
+    if (isLeftOut) {
+      leftOutCount++;
+      continue;
+    }
     const source = await readLiveOrDisk(filePath);
     if (source === null) continue;
     const parsed = parse(source);
     const metrics = calculateComplexity(parsed.program, source);
     const validationStatus = await tracker.statusForPath(filePath);
     const diagnostics = quickDiagnosticsForAudit(source);
-    const workspaceRoot = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(filePath))?.uri.fsPath ?? dirname(filePath);
-    const rules = loadRuleSettingsFor(filePath, workspaceRoot, (path, error) => log(output, `Ignoring invalid ${path}`, error));
     const suppress = { comments: parsed.comments, rules };
     allIssues.push(...auditScriptForPublish({ filePath, source, validationStatus, diagnostics, metrics, suppress }));
   }
 
-  const errors = allIssues.filter((i) => i.severity === "error");
-  const warnings = allIssues.filter((i) => i.severity === "warning");
-
-  const lines = [
-    `Pre-Publish Check (${targets.length} file(s)): ${errors.length} error(s), ${warnings.length} warning(s)`,
-    ...allIssues.map((i) => `  [${i.severity.toUpperCase()}] ${i.filePath} (${i.rule}): ${i.message}`),
-  ];
-  log(output, lines.join("\n"));
+  const { passed, message } = prePublishSummary(targets.length - leftOutCount, leftOutCount, allIssues);
+  log(output, [message, ...allIssues.map((i) => `  [${i.severity.toUpperCase()}] ${i.filePath} (${i.rule}): ${i.message}`)].join("\n"));
   output.show(true);
 
-  if (errors.length === 0 && warnings.length === 0) {
-    void vscode.window.showInformationMessage(`Pre-Publish Check passed for ${targets.length} file(s). Ready to publish.`);
-  } else {
-    void vscode.window.showWarningMessage(
-      `Pre-Publish Check found ${errors.length} error(s) and ${warnings.length} warning(s) across ${targets.length} file(s). See Argano BML output.`,
-    );
-  }
+  const pointer = allIssues.length > 0 ? " See Argano BML output." : "";
+  if (passed) void vscode.window.showInformationMessage(message);
+  else void vscode.window.showWarningMessage(`${message}${pointer}`);
 }

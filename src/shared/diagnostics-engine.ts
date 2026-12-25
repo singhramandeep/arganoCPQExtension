@@ -48,6 +48,9 @@ export function diagnose(input: ScriptContextInput): Diagnostic[] {
   if (input.index.isUnselected(input.path)) return [{ code: "process-not-selected", severity: "warning", message: PROCESS_NOT_SELECTED_MESSAGE, start: 0, end: Math.min(1, input.index.text(input.path)?.length ?? 0) }];
   const ctx = createScriptContext(input);
   if (ctx === undefined) return [];
-  const raw = RULES.flatMap((rule) => rule(ctx));
-  return applySuppressions(raw, ctx.source, ctx.parsed.comments, ctx.index.ruleSettings(ctx.path)).sort((a, b) => a.start - b.start || a.end - b.end);
+  const leftOut = ctx.index.isLeftOut(ctx.path);
+  const raw = (leftOut ? [syntaxRule] : RULES).flatMap((rule) => rule(ctx));
+  const reported = applySuppressions(raw, ctx.source, ctx.parsed.comments, ctx.index.ruleSettings(ctx.path));
+  // The comments of a Left-out file (`//VERIFY_VARIABLE`, unknown rules in `//bml-ignore`) report nothing either.
+  return (leftOut ? reported.filter((d) => d.code === "syntax") : reported).sort((a, b) => a.start - b.start || a.end - b.end);
 }

@@ -17,8 +17,9 @@ import { parse } from "./parser.ts";
 import type { ParseResult } from "./parser.ts";
 import { classifyScriptFile, environmentRoot, isInsideEnvironment, normalizePath } from "./pathing.ts";
 import type { ScriptKind, ScriptLocation } from "./pathing.ts";
-import { mergeRuleSettings, parseRuleSettings, RULES_FILE } from "./suppressions.ts";
-import type { RuleSettings } from "./suppressions.ts";
+import { mergeRuleSettings, parseRulesFile, RULES_FILE } from "./suppressions.ts";
+import type { RuleSettings, RulesFile } from "./suppressions.ts";
+import { isLeftOut } from "./left-out-files.ts";
 import { isBmlPath } from "./file-kinds.ts";
 import { isInUnselectedProcess, isSameProcess } from "./selected-processes.ts";
 
@@ -68,7 +69,7 @@ export class WorkspaceIndex {
   private readonly scripts = new Map<string, ScriptEntry>();
   private readonly attributesFiles = new Map<string, { root: string; file: ProcessAttributesFile; text: string }>();
   private readonly dataTablesFiles = new Map<string, { root: string; file: DataTablesFile; text: string }>();
-  private readonly ruleFiles = new Map<string, RuleSettings>();
+  private readonly ruleFiles = new Map<string, RulesFile>();
   private markerDirs = new Set<string>();
   private selections: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
@@ -100,7 +101,7 @@ export class WorkspaceIndex {
   upsertFile(rawPath: string, text: string): void {
     const path = normalizePath(rawPath);
     if (path.endsWith(`/${RULES_FILE}`)) {
-      const parsed = parseRuleSettings(text);
+      const parsed = parseRulesFile(text);
       const dir = path.slice(0, -RULES_FILE.length - 1);
       if (parsed === null) this.ruleFiles.delete(dir);
       else this.ruleFiles.set(dir, parsed);
@@ -211,8 +212,13 @@ export class WorkspaceIndex {
     const applicable = [...this.ruleFiles.entries()]
       .filter(([dir]) => path.startsWith(`${dir}/`))
       .sort(([a], [b]) => a.length - b.length)
-      .map(([, settings]) => settings);
+      .map(([, file]) => file.rules);
     return mergeRuleSettings(applicable);
+  }
+
+  /** True for a Left-out file: only its syntax errors are reported. */
+  isLeftOut(path: string): boolean {
+    return isLeftOut(path, [...this.ruleFiles].map(([folder, { leftOut }]) => ({ folder, leftOut })));
   }
 
   /** Finds the script `util.<name>` / `commerce.<name>` refers to for code in `fromPath`, within its environment. */

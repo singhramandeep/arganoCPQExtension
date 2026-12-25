@@ -19,16 +19,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Reads `{ "rules": { "<code>": "off" | "<severity>" } }`; null when the file is not valid JSON of that shape. */
-export function parseRuleSettings(text: string): RuleSettings | null {
+export interface RulesFile {
+  rules: RuleSettings;
+  /** The Left-out files, for `isLeftOut`. */
+  leftOut: readonly string[];
+}
+
+/**
+ * Reads `{ "rules": { "<code>": "off" | "<severity>" }, "leftOut": ["<path>"] }`, where either part may be missing;
+ * null when the file is not valid JSON of that shape.
+ */
+export function parseRulesFile(text: string): RulesFile | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
     return null;
   }
-  if (!isRecord(parsed) || !isRecord(parsed.rules)) return null;
-  return Object.fromEntries(Object.entries(parsed.rules).filter(([, v]) => typeof v === "string" && SETTINGS.has(v))) as RuleSettings;
+  if (!isRecord(parsed) || (parsed.rules === undefined && parsed.leftOut === undefined)) return null;
+  const { rules = {}, leftOut = [] } = parsed;
+  if (!isRecord(rules) || !Array.isArray(leftOut)) return null;
+  return {
+    rules: Object.fromEntries(Object.entries(rules).filter(([, v]) => typeof v === "string" && SETTINGS.has(v))) as RuleSettings,
+    leftOut: leftOut.filter((entry) => typeof entry === "string"),
+  };
 }
 
 /** Later settings win, so pass them from the outermost folder to the innermost. */

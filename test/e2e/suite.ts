@@ -1,7 +1,7 @@
 // Runs inside the VS Code extension host (see scripts/e2e.mjs). Plain assertions, no test framework.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { webviewPages } from "./webview-text.ts";
@@ -284,6 +284,20 @@ export async function run(): Promise<void> {
     } finally {
       await settings.update("customers", undefined, vscode.ConfigurationTarget.Global);
     }
+  });
+
+  await check("an open file is checked again when it is left out in the rules file, and when it is included again", async () => {
+    const rules = join(root, "acme/dev/.bmlrules.json");
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(caller));
+    const reportsWarnings = (): boolean => vscode.languages.getDiagnostics(caller).some((d) => d.code === "unresolved-library");
+    await until("the warnings of the open file", () => (reportsWarnings() ? true : undefined));
+    try {
+      writeFileSync(rules, JSON.stringify({ leftOut: ["developerTools/bmlLibrary/caller/"] }));
+      await until("the warnings to go when the file is left out", () => (reportsWarnings() ? undefined : true));
+    } finally {
+      rmSync(rules, { force: true });
+    }
+    await until("the warnings to come back", () => (reportsWarnings() ? true : undefined));
   });
 
   await check("opening a second BML with preview disabled keeps the first file's markers", async () => {

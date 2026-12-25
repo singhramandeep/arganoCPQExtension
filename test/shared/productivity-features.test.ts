@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parse } from "../../src/shared/parser.ts";
 import { calculateComplexity, MAX_CYCLOMATIC_COMPLEXITY } from "../../src/shared/complexity.ts";
 import { commentAllPrintStatements, convertAssignToStringBuilder, findLoopStringConcats } from "../../src/shared/code-transforms.ts";
-import { auditScriptForPublish } from "../../src/shared/pre-publish.ts";
+import { auditScriptForPublish, prePublishSummary } from "../../src/shared/pre-publish.ts";
 import { quickFixesFor } from "../../src/shared/quick-fixes.ts";
 
 test("calculateComplexity computes cyclomatic complexity, nesting depth, and bmql-in-loop", () => {
@@ -117,6 +117,17 @@ test("auditScriptForPublish respects //bml-ignore lines and rules turned off in 
     suppress: { comments: parse(source).comments, rules: { "high-complexity": "off" } },
   });
   assert.deepEqual(issues, []);
+});
+
+test("the pre-publish summary counts left-out files, and does not pass when all are left out", () => {
+  const issue = { filePath: "/ws/a.bml", severity: "warning" as const, rule: "print-statement", message: "m" };
+  assert.deepEqual(prePublishSummary(2, 0, []), { passed: true, message: "Pre-Publish Check passed for 2 file(s). Ready to publish." });
+  assert.deepEqual(prePublishSummary(2, 1, []), { passed: true, message: "Pre-Publish Check passed for 2 file(s). Ready to publish. 1 left-out file was skipped." });
+  assert.deepEqual(prePublishSummary(1, 3, [issue]), {
+    passed: false,
+    message: "Pre-Publish Check found 0 error(s) and 1 warning(s) across 1 file(s). 3 left-out files were skipped.",
+  });
+  assert.deepEqual(prePublishSummary(0, 2, []), { passed: false, message: "Pre-Publish Check did not check anything: every file to check is left out of the checks (2 left-out files)." });
 });
 
 test("quickFixesFor offers fixes for print-statement and string-concat-in-loop", () => {
