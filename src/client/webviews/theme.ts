@@ -55,7 +55,7 @@ input[readonly] { background: none; }
 
 /* Layout */
 .part { padding: 24px 0; border-top: 1px solid var(--line); }
-main > .part:first-child, main > div:first-child > .part:first-child, .lead + .part { border-top: 0; padding-top: 0; }
+main > .part:first-child, main > div:first-child > .part:first-child, main > form:first-child > .part:first-child, .lead + .part { border-top: 0; padding-top: 0; }
 p + .part, .facts + .part, ul + .part { margin-top: 16px; }
 .head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .head h2, .head p { margin: 0; }
@@ -84,6 +84,7 @@ tbody tr:last-child td, .rows > li:last-child { border-bottom: 0; }
 .band { color: var(--band-text); background: var(--band); padding: 16px 24px; }
 .band.prod { background: var(--band-prod); }
 .band > div { max-width: 872px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+.band:has(+ main.wide) > div { max-width: none; }
 .band p { margin: 2px 0 0; } .band :focus-visible { outline-color: var(--band-text); }
 .band select { width: auto; max-width: 100%; }
 .vscode-high-contrast .band, .vscode-high-contrast-light .band { color: var(--text); background: var(--back); border-bottom: 2px solid var(--vscode-contrastBorder); }

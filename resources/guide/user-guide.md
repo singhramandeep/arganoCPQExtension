@@ -498,6 +498,9 @@ Use this checklist to explore or verify every feature in the extension after ins
   - Click **Commerce Attributes** in the Argano CPQ Explorer. **Expect:** a table with the key attributes first and then the most used. Type a **User Description** and choose **To top** on a row: both are in `common-variables.md` at once.
   - Tick **WRONG** on an attribute that a script uses. **Expect:** completion no longer offers it and the script gets a `wrong-attribute` warning.
 
+![Attributes panel](images/attributes-panel.png)
+
+
 ### 2. Core BML Editing & Language Intelligence
 - **Syntax Highlighting & Snippets**:
   - Open any `.bml` file; verify the bottom-right language indicator says **BML**. Type `for` or `bmql` and accept a snippet.
