@@ -37,6 +37,12 @@ test("a commerce model marks the entries the code uses and offers the rest of at
   assert.equal(model.attributesKnown, true);
 });
 
+test("an attribute with the name of a parameter is not marked as used when the script assigns that name", () => {
+  const meta = commerceMeta({ parameters: [{ name: "currency_t", type: "String" }], mainDocAttributes: ["currency_t", "orderType_t"] });
+  const model = buildMetaPanelModel({ meta, kind: "commerce", source: 'currency_t = "EUR";\norderType_t = currency_t;\nreturn "";', knownAttributes: KNOWN, libraries: [] });
+  assert.deepEqual(section(model, "mainDocAttributes").entries, [{ name: "currency_t", used: false }, { name: "orderType_t", used: true }]);
+});
+
 test("the header dropdown never offers _document_number", () => {
   const model = buildMetaPanelModel({ meta: commerceMeta(), kind: "commerce", source: "", knownAttributes: KNOWN, libraries: [] });
   assert.deepEqual(section(model, "mainDocAttributes").choices, ["_shared_attr", "currency_t", "orderType_t"]);

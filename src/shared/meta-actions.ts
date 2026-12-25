@@ -16,6 +16,8 @@ export interface BuildMetadataInput {
   variableName: string;
   source: string;
   knownAttributes?: KnownCommerceAttributes;
+  /** Parameters the existing Meta file declares; the header may not have them. */
+  declaredParameters?: readonly MetaParameter[];
 }
 
 export { LINE_ONLY_ATTRIBUTES };
@@ -33,7 +35,7 @@ export function attributeReads(program: Program, parameters: readonly MetaParame
   }
   walk(program, (node) => {
     if (node.kind === "Assign" && node.target.kind === "Identifier") {
-      bare.add(node.target.name);
+      if (!paramNames.has(node.target.name)) bare.add(node.target.name);
     } else if (node.kind === "Member" && node.object.kind === "Identifier" && node.object.name !== "util" && node.object.name !== "commerce") {
       onLine.add(node.property.name);
     }
@@ -74,7 +76,7 @@ export function buildMetadata(input: BuildMetadataInput): ScriptMeta {
   const parameters = header.parameters ?? (input.kind === "util" ? suggestParameters(program).map((name) => ({ name, type: "String" })) : []);
   const derived = syncDerivedFields({ ...template, parameters, returnType: returnTypeFor(header.returnType ?? template.returnType, parsed, header.parameters ?? []) }, program);
   if (input.kind === "commerce") {
-    const attrs = collectCommerceAttributeNames(program, parameters, input.knownAttributes);
+    const attrs = collectCommerceAttributeNames(program, [...parameters, ...(input.declaredParameters ?? [])], input.knownAttributes);
     const merged: ScriptMeta = {
       ...derived,
       mainDocAttributes: union(derived.mainDocAttributes, attrs.mainDocAttributes),
@@ -169,9 +171,8 @@ export function regenerateMetaText(
   variableName: string,
   knownAttributes?: KnownCommerceAttributes,
 ): string {
-  const fresh = buildMetadata({ kind, variableName, source, knownAttributes });
-  if (existingText === null) return serializeMeta(fresh);
-  const { meta: existing } = parseMeta(existingText);
+  const existing = existingText === null ? null : parseMeta(existingText).meta;
+  const fresh = buildMetadata({ kind, variableName, source, knownAttributes, declaredParameters: existing?.parameters });
   if (existing === null) return serializeMeta(fresh);
   const parsed = parse(source);
   const existingParams = new Map(existing.parameters.map((p) => [p.name, p]));

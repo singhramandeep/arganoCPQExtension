@@ -56,6 +56,24 @@ test("syncMetaText is additive: it adds missing libraries and attributes and nev
   assert.deepEqual(result?.attributes, ["_company_name"]);
 });
 
+const WITH_PARAMETER = { name: "calc", variableName: "calc", description: "", returnType: "String", parameters: [{ name: "price_t", type: "String" }], libraryFunctions: [], mainDocAttributes: [], subDocAttributes: [], systemAttributes: [] };
+const PRICE_AND_TOTAL = { mainDoc: new Set(["price_t", "total_t"]), subDoc: new Set<string>() };
+
+test("a parameter with the name of an attribute is not added to the lists when the script assigns it", () => {
+  const source = 'price_t = "2";\ntotal_t = price_t;\nreturn total_t;\n';
+  const synced = parseMeta(syncMetaText(serializeMeta(WITH_PARAMETER), source, PRICE_AND_TOTAL)!).meta!;
+  assert.deepEqual(synced.mainDocAttributes, ["total_t"]);
+  const listed = serializeMeta({ ...WITH_PARAMETER, mainDocAttributes: ["price_t", "total_t"] });
+  assert.equal(syncMetaText(listed, source, PRICE_AND_TOTAL), null, "a name that is already listed stays");
+});
+
+test("Regenerate does not add a parameter of the existing Meta file to the attribute lists", () => {
+  for (const source of ['price_t = "2";\nreturn price_t;\n', "return price_t;\n"]) {
+    const text = regenerateMetaText(serializeMeta(WITH_PARAMETER), source, "commerce", "calc", PRICE_AND_TOTAL);
+    assert.deepEqual(parseMeta(text).meta!.mainDocAttributes, [], source);
+  }
+});
+
 test("syncMetaText returns null when nothing changes or the meta is invalid", () => {
   const meta = serializeMeta({ ...createMetaTemplate("util", "a", "A") });
   assert.equal(syncMetaText(meta, "return \"\";\n"), null);
