@@ -7,6 +7,7 @@ import { countLines, librarySummaryMode } from "../../shared/library-directory.t
 import { parse } from "../../shared/parser.ts";
 import { buildRegeneratePrompt, extractRegeneratedCode, regenerateConsentText } from "../../shared/regenerate-code.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
+import { withLogLine } from "../author.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf } from "../files.ts";
 import { chooseModel, completeWithModel, explainNoModel } from "../lm-models.ts";
@@ -114,7 +115,7 @@ async function previewAndApply(
   const action = await vscode.window.showInformationMessage(`Regenerated ${fileName}${warning}. Apply to file (unsaved)?`, "Apply to file (unsaved)", "Discard");
   if (action === "Apply to file (unsaved)") {
     const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(doc.uri));
-    await replaceActiveBml(editor, result.rewritten);
+    await replaceActiveBml(editor, withLogLine(result.rewritten, "Rewritten by Regenerate Code"));
     log(output, `Applied regenerated code (unsaved) to ${doc.uri.fsPath}`);
   }
   provider.delete(previewUri);

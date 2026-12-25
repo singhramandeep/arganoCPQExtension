@@ -16,7 +16,7 @@ test("variable names must be identifiers and not reserved words", () => {
 });
 
 test("a new util library lands in developerTools/bmlLibrary", () => {
-  const files = libraryFiles({ kind: "util", root: "/ws/Acme/DEV", varName: "calcTotal", displayName: "Calc Total", description: "Calculates quote total", authorName: "Jane", createdDate: "2026-12-21" });
+  const files = libraryFiles({ kind: "util", root: "/ws/Acme/DEV", varName: "calcTotal", displayName: "Calc Total", description: "Calculates quote total", authorName: "Jane", now: new Date(2026, 11, 21) });
   assert.equal(files.codePath, "/ws/Acme/DEV/developerTools/bmlLibrary/calcTotal/calcTotal.bml");
   assert.equal(files.metaPath, "/ws/Acme/DEV/developerTools/bmlLibrary/calcTotal/calcTotal-meta.json");
   assert.equal(classifyScriptFile(files.codePath)?.location.kind, "util");
@@ -26,8 +26,8 @@ test("a new util library lands in developerTools/bmlLibrary", () => {
   assert.equal(meta?.description, "Calculates quote total");
   assert.deepEqual(meta?.attributes, []);
   assert.match(files.codeText, /Description: Calculates quote total/);
-  assert.match(files.codeText, /Author: Jane/);
-  assert.match(files.codeText, /Created: 2026-12-21/);
+  assert.match(files.codeText, /^\/\*+\nLibrary: +Calc Total \(calcTotal\)\nAuthor: +Jane\nDate: +21\/12\/2026 /);
+  assert.match(files.codeText, /Log: +21\/12\/2026 +Jane +Initial creation/);
 });
 
 test("a new commerce library lands in its process and level with _c suffix", () => {

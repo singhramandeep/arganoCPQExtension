@@ -991,7 +991,7 @@
         "command": "argano.bml.newLibrary",
         "key": "ctrl+n",
         "mac": "cmd+n",
-        "when": "editorLangId == bml || focusedView == argano.bml.explorer"
+        "when": "editorLangId == bml || focusedView =~ /^argano\\.bml\\./ || ((activeWebviewPanelId =~ /^argano\\.bml\\./ || activeCustomEditorId == argano.bml.metadataEditor) && !sideBarFocus && !auxiliaryBarFocus && !panelFocus)"
       },
       {
         "command": "argano.bml.validateOnServer",

@@ -106,7 +106,8 @@ test("a review with no rewrite is never reported as applied", () => {
 });
 
 test("marking a review applied records when", () => {
-  const applied = markApplied(entry(), "2026-12-19T07:00:00.000Z");
+  const applied = markApplied(entry(), "2026-12-19T07:00:00.000Z", "/* log line */\nreturn 1;\n");
+  assert.equal(reviewState(applied, "/* log line */\nreturn 1;\n"), "applied");
   assert.equal(applied.appliedAt, "2026-12-19T07:00:00.000Z");
 });
 

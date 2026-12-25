@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_OPTIONS, readDiagnosticOptions } from "../../src/shared/options.ts";
 
@@ -243,4 +243,23 @@ test("the number pattern accepts .01 and rejects digits inside identifiers", () 
   const grammar = readJson("resources/bml.tmLanguage.json");
   const regex = new RegExp(grammar.repository.numbers.match, "g");
   assert.deepEqual("x = .01 + 2.5 + a1 + 7".match(regex), [".01", "2.5", "7"]);
+});
+
+test("Ctrl+N opens New Library from every Argano list and page, and keeps its normal job elsewhere", () => {
+  const { keybindings, views, customEditors } = manifest.contributes;
+  const when: string = keybindings.find((k: { command: string }) => k.command === "argano.bml.newLibrary").when;
+  const patternAfter = (key: string): RegExp => new RegExp(new RegExp(`${key} =~ /(.+?)/(?: |\\))`).exec(when)?.[1] ?? "no pattern");
+  const listIds = Object.values(views as Record<string, { id: string }[]>).flat().map((v) => v.id);
+  for (const id of listIds) assert.match(id, patternAfter("focusedView"));
+  const client = new URL("../../src/client/", import.meta.url);
+  const pageIds = readdirSync(client, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".ts"))
+    .map((file) => readFileSync(new URL(file.replaceAll("\\", "/"), client), "utf8"))
+    .filter((text) => text.includes("createWebviewPanel("))
+    .flatMap((text) => [...text.matchAll(/(?:createWebviewPanel\(\s*|VIEW_TYPE = )"([^"]+)"/g)].map((m) => m[1]));
+  assert.ok(pageIds.length >= 7, `found only ${pageIds.join(", ")}`);
+  for (const id of pageIds) assert.match(id, patternAfter("activeWebviewPanelId"));
+  for (const editor of customEditors) assert.ok(when.includes(`activeCustomEditorId == ${editor.viewType}`), editor.viewType);
+  // A page can stay the active editor while the File Explorer or the terminal has the focus.
+  for (const place of ["sideBarFocus", "auxiliaryBarFocus", "panelFocus"]) assert.ok(when.includes(`!${place}`));
 });

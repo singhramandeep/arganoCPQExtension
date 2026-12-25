@@ -8,6 +8,7 @@ import type { Environment } from "../../shared/environments.ts";
 import { libraryFiles, normalizeLibraryVarName, validateVariableName } from "../../shared/new-library.ts";
 import type { NewLibraryPreset } from "../../shared/new-library.ts";
 import type { ScriptKind } from "../../shared/pathing.ts";
+import { authorName } from "../author.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, writeTextFile } from "../files.ts";
 import { pickProcess } from "./pick-process.ts";
@@ -105,9 +106,7 @@ export async function newLibrary(service: EnvironmentService, output: vscode.Out
     validateInput: (v) => (v.trim() === "" ? "A description is required." : null),
   });
   if (description === undefined) return;
-  const authorName = vscode.workspace.getConfiguration("argano.bml").get<string>("authorName", "").trim();
-  const createdDate = new Date().toISOString().slice(0, 10);
-  const files = libraryFiles({ kind, root: target.root, varName, displayName: displayName.trim(), description: description.trim(), authorName, createdDate, process });
+  const files = libraryFiles({ kind, root: target.root, varName, displayName: displayName.trim(), description: description.trim(), authorName: authorName(), process });
   try {
     if (await fileExists(vscode.Uri.file(files.codePath))) {
       void vscode.window.showErrorMessage(`${varName} already exists in this environment.`);

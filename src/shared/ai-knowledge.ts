@@ -87,12 +87,9 @@ export function composeAiRules(
     .replace(VS_CODE_LOOKUP_NOTES, "")
     .replace(VS_CODE_TOOLS_LINE, "");
   const author = authorName.trim();
-  const authorNote = author !== "" ? `\n\n## Author comment\nWhen creating or editing a \`.bml\` file, include \`* Author: ${author}\` inside the top header comment block.` : "";
+  const authorNote = author !== "" ? `\n\n## Author name\nIn the library header of a \`.bml\` file and its \`Log:\` lines, the author is \`${author}\`.` : "";
   if (!includePromptComment) return `${base}${authorNote}`;
-  const cleanPrompt = keepToolNotes
-    ? stripFrontmatter(promptRules)
-    : stripFrontmatter(promptRules).replace(/ If `authorName` is configured in `#bmlSettings`, also include `\* Author: <authorName>` at the top of that comment block\./, "");
-  return `${base}\n\n${cleanPrompt}${authorNote}`;
+  return `${base}\n\n${stripFrontmatter(promptRules)}${authorNote}`;
 }
 
 const ATTRIBUTE_LOOKUP_BANNER = [

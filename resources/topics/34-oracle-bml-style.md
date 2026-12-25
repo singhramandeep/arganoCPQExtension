@@ -4,21 +4,21 @@ tags: oracle style readability header comment section indentation braces naming 
 From Oracle's "BML Coding Best Practices". Team rules on top of these: `32-coding-standards.md`.
 
 ## Header comment
-Every script starts with a header: name, location in CPQ, parameters and return type, a short description, cautions for editors, and a change history.
+Every new script starts with the library header. **BML: New Library** writes it.
 ```bml
-/*
- * Name:        calculateLineDiscounts_c
- * Location:    Commerce > Transaction > Library Functions
- * Parameters:  none
- * Returns:     String (attribute update string)
- * Description: Sets netPrice_l on each root line from the discount table.
- * Cautions:    Runs on every save; keep it fast.
- * History:
- *   Name        Date        Comments
- *   J. Doe      2026-01-15  Created
- */
+/************************************************************************************************************
+Library:     <library name> (<variable name>)
+Author:      <author>
+Date:        <DD/MM/YYYY> <HH:MM> <time zone>
+Description: <what the script does>
+Log:         <DD/MM/YYYY>    <author>    Initial creation
+             <DD/MM/YYYY>    <author>    <what changed>
+ ***********************************************************************************************************/
 ```
-Keep the Oracle auto-generated header, if present, at the very top; the prompt history block goes right below it (see `bml-prompt-comment.instructions.md`).
+- The last `Log:` line says what changed most recently. Add one line for each change and keep the earlier ones.
+- Say in the description what a caller or editor must know, such as that the script runs on every save.
+- Parameters and the return type are in the `-meta.json`, not in the header.
+- Keep the Oracle auto-generated header, if present, at the very top. The prompt history block goes right below the library header (see `bml-prompt-comment.instructions.md`).
 
 ## Sections
 - Mark **major** sections with a short comment (what the block does), like chapters: constants, variables, lookups, line loop, result. Mark secondary sections the same way, with the comment on its own line directly above the sub-block.

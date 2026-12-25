@@ -101,7 +101,7 @@ function rewriteRules(everyLines: number, standalone = false): string {
     ...(standalone ? [] : ['- If there are no negatives, set "negatives" to [] and "rewrite" to null. Do not rewrite code that has nothing to fix.']),
     "- Change only what a negative covers. The rewrite must keep the same behaviour, the same parameters and the same return type.",
     "- Add no new `util.` or `commerce.` calls and no new attributes. If a fix would change behaviour, report it as a negative and leave the code as it is.",
-    "- Keep the header comment (the first /* ... */ block) unchanged.",
+    "- Keep the header comment (every comment above the first line of code) unchanged.",
     KEEP_PRINTS_RULE,
     `- ${commentRule(everyLines)}`,
     `- ${codeField} has no line numbers. It must compile on Oracle CPQ; follow the BML rules in the topics.`,
