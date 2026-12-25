@@ -106,7 +106,7 @@ function seedUserSettings() {
   write(userData, "User/settings.json", JSON.stringify(settings, null, 2));
 }
 
-async function cdp(method, params = {}, targetFilter) {
+async function connect(targetFilter) {
   const targets = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
   const target = targets.find((t) => t.type === "page" && targetFilter(t));
   if (target === undefined) throw new Error(`No window found. Targets: ${targets.map((t) => `${t.type}:${t.url}`).join(", ")}`);
@@ -115,22 +115,38 @@ async function cdp(method, params = {}, targetFilter) {
     socket.addEventListener("open", open, { once: true });
     socket.addEventListener("error", () => fail(new Error("DevTools socket failed")), { once: true });
   });
-  try {
-    return await new Promise((done, fail) => {
-      socket.addEventListener("message", (event) => {
-        const message = JSON.parse(event.data);
-        if (message.id !== 1) return;
-        if (message.error !== undefined) fail(new Error(message.error.message));
-        else done(message.result);
-      });
-      socket.send(JSON.stringify({ id: 1, method, params }));
+  return socket;
+}
+
+/** Sends one command; use a socket for one command only. */
+function send(socket, method, params) {
+  return new Promise((done, fail) => {
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      if (message.id !== 1) return;
+      if (message.error !== undefined) fail(new Error(message.error.message));
+      else done(message.result);
     });
+    socket.send(JSON.stringify({ id: 1, method, params }));
+  });
+}
+
+async function cdp(method, params = {}, targetFilter) {
+  const socket = await connect(targetFilter);
+  try {
+    return await send(socket, method, params);
   } finally {
     socket.close();
   }
 }
 
 const isWorkbench = (target) => /workbench/.test(target.url);
+
+/** The same picture size on every screen. It lasts as long as the socket, so the socket stays open until VS Code closes. */
+async function fixWindowSize() {
+  await send(await connect(isWorkbench), "Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1.5, mobile: false });
+  await sleep(1500);
+}
 
 /** Centre of the n-th row of the sidebar tree, in CSS pixels. */
 async function rowCentre(index) {
@@ -171,6 +187,7 @@ async function serveRequests(isFinished) {
       done.add(file);
       const name = file.slice(0, -4);
       try {
+        if (done.size === 1) await fixWindowSize();
         await capture(name);
       } catch (error) {
         console.error(`  FAILED ${name}: ${error.message}`);

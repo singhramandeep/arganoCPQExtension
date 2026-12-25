@@ -1,8 +1,8 @@
 // Runs inside the VS Code extension host (see scripts/screenshots.mjs). Puts VS Code into each state the guide shows
 // and asks the outer script to capture the window.
 
-import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 
 const signalDir = process.env.BML_SHOT_DIR ?? "";
@@ -234,6 +234,18 @@ async function settingsShot(): Promise<void> {
   await cleanUp();
 }
 
+/** Adds its own script, and runs last, so that the script is not in the other pictures. */
+async function skippedChecksShot(): Promise<void> {
+  const margin = library("DEV", "margin").fsPath;
+  mkdirSync(dirname(margin), { recursive: true });
+  writeFileSync(margin.replace(/\.bml$/, "-meta.json"), JSON.stringify({ name: "margin", variableName: "margin", description: "Works out the margin.", libraryFunctions: [], returnType: "Float", parameters: [] }, null, 2));
+  writeFileSync(margin, "cost = 10.0; //bml-ignore undefined-variable\ntotal = cost * rebate; //VERIFY_VARIABLE\nreturn total;\n");
+  await sleep(3000);
+  await cmd("argano.bml.showSkippedChecks", { customerName: "Acme", environmentName: "DEV" });
+  await shot("skipped-checks", 2500);
+  await cleanUp();
+}
+
 export async function run(): Promise<void> {
   await vscode.extensions.getExtension("argano.argano-oracle-cpq-bml")?.activate();
   await cmd("workbench.action.closeAuxiliaryBar");
@@ -260,4 +272,5 @@ export async function run(): Promise<void> {
   await explorerShot();
   await prompt("get-started", "argano.bml.getStarted");
   await settingsShot();
+  await skippedChecksShot();
 }
