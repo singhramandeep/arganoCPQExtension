@@ -26,6 +26,8 @@ import { SEMANTIC_TOKEN_MODIFIERS, SEMANTIC_TOKEN_TYPES, semanticTokenEncoding }
 import { NOT_RENAMABLE_MESSAGE } from "../shared/features/navigation.ts";
 import { parseCustomers } from "../shared/environments.ts";
 import { readDiagnosticOptions } from "../shared/options.ts";
+import { SKIPPED_CHECKS_REQUEST } from "../shared/skipped-checks.ts";
+import type { SkippedChecksParams } from "../shared/skipped-checks.ts";
 import { quickFixesFor } from "../shared/quick-fixes.ts";
 import { fromLspDiagnostic, pathToUri, toCompletionItem, toLspDiagnostic, toLspInlayHint, toLspLocation, toLspSignatureHelp, toRange, uriToPath } from "./convert.ts";
 import { LanguageService } from "./language-service.ts";
@@ -40,6 +42,8 @@ const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
 let service: LanguageService;
 let loader: WorkspaceLoader;
+/** Resolves when the settings are read: until then it is not known which commerce processes are selected. */
+let settingsRead: Promise<void> = Promise.resolve();
 let validateTimer: ReturnType<typeof setTimeout> | undefined;
 
 function readJson<T>(path: string): T {
@@ -116,7 +120,7 @@ connection.onInitialize((params: InitializeParams): InitializeResult => {
 
 connection.onInitialized(() => {
   void connection.client.register(DidChangeConfigurationNotification.type, undefined);
-  void refreshSettings();
+  settingsRead = refreshSettings();
 });
 
 documents.onDidChangeContent((event) => {
@@ -135,7 +139,9 @@ documents.onDidClose((event) => {
   }
 });
 
-connection.onDidChangeConfiguration(() => void refreshSettings());
+connection.onDidChangeConfiguration(() => {
+  settingsRead = refreshSettings();
+});
 
 connection.onDidChangeWatchedFiles((event) => {
   const changed = event.changes
@@ -338,6 +344,11 @@ function toSymbolInformation(item: WorkspaceSymbolItem): SymbolInformation {
     location: { uri: pathToFileURL(item.path).toString(), range: { start: position, end: position } },
   };
 }
+
+connection.onRequest(SKIPPED_CHECKS_REQUEST, async ({ folder }: SkippedChecksParams) => {
+  await settingsRead;
+  return service.skippedChecks(folder);
+});
 
 connection.onWorkspaceSymbol((params) => workspaceSymbols(service.index, { query: params.query, activePath }).map(toSymbolInformation));
 

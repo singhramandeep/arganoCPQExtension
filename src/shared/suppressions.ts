@@ -50,7 +50,9 @@ export function mergeRuleSettings(list: readonly RuleSettings[]): RuleSettings {
   return Object.assign({}, ...list) as RuleSettings;
 }
 
-interface LineDirectives {
+/** What the comments of one script say per line; lines are zero-based. */
+export interface LineDirectives {
+  /** The rule codes of each `//bml-ignore`, unknown ones included. */
   ignored: Map<number, Set<string>>;
   verify: Map<number, Comment>;
   unknown: Diagnostic[];
@@ -62,7 +64,8 @@ export function ignoredCodesOf(commentText: string): string[] | null {
   return ignore === null ? null : ignore[1].split(/[\s,]+/).filter((c) => c !== "");
 }
 
-function readDirectives(comments: readonly Comment[], lineStarts: readonly number[]): LineDirectives {
+/** The only code that reads `//bml-ignore` and `//VERIFY_VARIABLE`, so the same text inside a string never counts. */
+export function readDirectives(comments: readonly Comment[], lineStarts: readonly number[]): LineDirectives {
   const directives: LineDirectives = { ignored: new Map(), verify: new Map(), unknown: [] };
   for (const comment of comments) {
     if (comment.block) continue;
@@ -76,6 +79,15 @@ function readDirectives(comments: readonly Comment[], lineStarts: readonly numbe
     }
   }
   return directives;
+}
+
+/** The unknown names on each line that has a `//VERIFY_VARIABLE`, each name once. */
+export function unverifiedNames(diagnostics: readonly Diagnostic[], lineStarts: readonly number[], verify: ReadonlyMap<number, Comment>): Map<number, string[]> {
+  const names = new Map<number, Set<string>>([...verify.keys()].map((line) => [line, new Set()]));
+  for (const { code, data, start } of diagnostics) {
+    if (VERIFIABLE.has(code) && data?.name !== undefined) names.get(lineOf(lineStarts, start))?.add(data.name);
+  }
+  return new Map([...names].map(([line, found]) => [line, [...found]]));
 }
 
 function verifyDiagnostic(comment: Comment, lineStart: number, names: string[]): Diagnostic {
@@ -95,14 +107,12 @@ function verifyDiagnostic(comment: Comment, lineStart: number, names: string[]):
 export function applySuppressions(diagnostics: readonly Diagnostic[], source: string, comments: readonly Comment[], rules: RuleSettings): Diagnostic[] {
   const lineStarts = buildLineStarts(source);
   const { ignored, verify, unknown } = readDirectives(comments, lineStarts);
-  const verifiedNames = new Map<number, string[]>([...verify.keys()].map((line) => [line, []]));
-  const kept: Diagnostic[] = [];
-  for (const d of diagnostics) {
+  const names = unverifiedNames(diagnostics, lineStarts, verify);
+  const kept = diagnostics.filter((d) => {
     const line = lineOf(lineStarts, d.start);
-    if (VERIFIABLE.has(d.code) && verifiedNames.has(line)) verifiedNames.get(line)?.push(d.data?.name ?? "");
-    else if (!(ignored.get(line)?.has(d.code) ?? false)) kept.push(d);
-  }
-  for (const [line, comment] of verify) kept.push(verifyDiagnostic(comment, lineStarts[line], verifiedNames.get(line)?.filter((n) => n !== "") ?? []));
+    return !(VERIFIABLE.has(d.code) && verify.has(line)) && !(ignored.get(line)?.has(d.code) ?? false);
+  });
+  for (const [line, comment] of verify) kept.push(verifyDiagnostic(comment, lineStarts[line], names.get(line) ?? []));
   return [...kept, ...unknown].flatMap((d) => {
     const setting = rules[d.code];
     if (setting === "off") return [];

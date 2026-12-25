@@ -51,7 +51,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/regenerate-code.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/docs.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/regenerate-code.ts", "client/commands/skipped-checks.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/docs.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");
@@ -208,6 +208,13 @@ test("Leave Out of Checks and Include in Checks are offered for scripts and fold
     assert.deepEqual(rowsWith(id), ["bmlScript"]);
     assert.equal(whenIn("commandPalette", id), "editorLangId == bml");
   }
+});
+
+test("Show Skipped Checks is in the Command Palette everywhere and on an environment row of the Explorer", () => {
+  const { commands, menus } = manifest.contributes;
+  assert.equal(commands.find((c: { command: string }) => c.command === "argano.bml.showSkippedChecks")?.title, "Show Skipped Checks");
+  assert.deepEqual(rowsWith("showSkippedChecks"), ["bmlEnvironment"]);
+  assert.ok(!menus.commandPalette.some((m: { command: string }) => m.command === "argano.bml.showSkippedChecks"), "an entry there would limit it");
 });
 
 test("the BML menu of a folder has only the commands that work on a folder", () => {

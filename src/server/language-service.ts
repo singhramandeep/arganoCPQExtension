@@ -18,6 +18,8 @@ import { duplicateDeclarationEdit } from "../shared/duplicate-declaration-fix.ts
 import type { FixEdit } from "../shared/duplicate-declaration-fix.ts";
 import { ignoreEditFor } from "../shared/ignore-fix.ts";
 import type { IgnoreEdit } from "../shared/ignore-fix.ts";
+import { skippedChecks } from "../shared/skipped-checks.ts";
+import type { SkippedChecks } from "../shared/skipped-checks.ts";
 import { inlayHintsIn } from "../shared/features/inlay-hints.ts";
 import type { InlayHint } from "../shared/features/inlay-hints.ts";
 import type { Hover } from "../shared/features/hover.ts";
@@ -49,6 +51,11 @@ export class LanguageService {
 
   diagnostics(path: string): Diagnostic[] {
     return diagnose({ path, index: this.index, catalog: this.catalog, options: this.options });
+  }
+
+  /** The Ignored warnings and Unverified variables of the environment in `folder`. */
+  skippedChecks(folder: string): SkippedChecks {
+    return skippedChecks({ folder, index: this.index, catalog: this.catalog, options: this.options });
   }
 
   completion(path: string, offset: number): CompletionEntry[] {

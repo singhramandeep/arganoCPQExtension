@@ -1,16 +1,16 @@
 // Opens a webview for one Data table: schema from metadata/dataTables.json, script usage, and Reanalyze table on demand.
 
 import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { dataTableDetailViewModel, dataTablesMetadataStatus } from "../../shared/data-tables-explorer.ts";
-import { normalizePath } from "../../shared/pathing.ts";
 import { csvToXlsx } from "../../shared/xlsx-writer.ts";
 import { exportDataTableCsv } from "../cpq-api.ts";
 import { loadDataTableUsage } from "../data-table-usage-store.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
+import { openScriptAtLine } from "../open-script.ts";
 import { dataTableHtml } from "../webviews/data-table-html.ts";
 import { resolvePassword } from "./download.ts";
 import { reanalyzeTable } from "./reanalyze-table.ts";
@@ -35,25 +35,6 @@ function loadTable(envPath: string, tableName: string, output: vscode.OutputChan
   if (status.status !== "ok") return null;
   const table = status.file.tables.find((t) => t.name === tableName);
   return table === undefined ? null : { ...table, columnsAt: table.columnsAt ?? status.file.fetchedAt };
-}
-
-async function openScriptAtLine(envPath: string, relativePath: string, line: number, output: vscode.OutputChannel): Promise<void> {
-  const root = normalizePath(resolve(envPath));
-  const target = normalizePath(resolve(envPath, relativePath));
-  if (!target.startsWith(`${root}/`)) {
-    log(output, `Refused to open path outside environment: ${relativePath}`);
-    return;
-  }
-  try {
-    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(resolve(envPath, relativePath)));
-    const editor = await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One });
-    const zeroLine = Math.max(0, Math.min(line - 1, doc.lineCount - 1));
-    const pos = new vscode.Position(zeroLine, 0);
-    editor.selection = new vscode.Selection(pos, pos);
-    editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
-  } catch (error) {
-    log(output, `Could not open script ${relativePath}`, error);
-  }
 }
 
 interface DataTableWebviewMessage {

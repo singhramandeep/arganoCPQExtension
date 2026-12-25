@@ -1,0 +1,27 @@
+// Opens a script at a line, for the links in the extension's pages.
+
+import { resolve } from "node:path";
+import * as vscode from "vscode";
+import { normalizePath } from "../shared/pathing.ts";
+import { log } from "./files.ts";
+
+/** Opens a script that a page names by its path in the environment folder. A path outside that folder is refused. */
+export async function openScriptAtLine(envPath: string, relativePath: string, line: number, output: vscode.OutputChannel): Promise<void> {
+  const root = normalizePath(resolve(envPath));
+  const target = normalizePath(resolve(envPath, relativePath));
+  if (!target.startsWith(`${root}/`)) {
+    log(output, `Refused to open path outside environment: ${relativePath}`);
+    return;
+  }
+  try {
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(resolve(envPath, relativePath)));
+    const editor = await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One });
+    const zeroLine = Math.max(0, Math.min(line - 1, doc.lineCount - 1));
+    const pos = new vscode.Position(zeroLine, 0);
+    editor.selection = new vscode.Selection(pos, pos);
+    editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
+  } catch (error) {
+    log(output, `Could not open script ${relativePath}`, error);
+    void vscode.window.showWarningMessage(`Could not open ${relativePath}. It may have been moved or deleted.`);
+  }
+}

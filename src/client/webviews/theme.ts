@@ -74,6 +74,7 @@ p + .part, .facts + .part, ul + .part { margin-top: 16px; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); }
 th { font-weight: 600; color: var(--soft); }
+tr[data-path] { cursor: pointer; }
 .rows { list-style: none; margin: 0 0 12px; padding: 0; }
 .rows > li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; min-height: 36px; margin: 0; padding: 4px 0; max-width: none; border-bottom: 1px solid var(--line); }
 tbody tr:last-child td, .rows > li:last-child { border-bottom: 0; }

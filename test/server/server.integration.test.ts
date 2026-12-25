@@ -10,6 +10,8 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { StreamMessageReader, StreamMessageWriter, createMessageConnection } from "vscode-jsonrpc/node";
 import type { MessageConnection } from "vscode-jsonrpc/node";
+import { SKIPPED_CHECKS_REQUEST } from "../../src/shared/skipped-checks.ts";
+import type { SkippedChecks } from "../../src/shared/skipped-checks.ts";
 
 const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
 let server: ChildProcess;
@@ -157,6 +159,19 @@ test("renaming a local variable edits every use", async () => {
   const uri = await open(join(workspace, "acme/dev/developerTools/bmlLibrary/caller/ren.bml"), "total = 1;\nreturn total;\n");
   const edit = (await connection.sendRequest("textDocument/rename", { textDocument: { uri }, position: { line: 0, character: 2 }, newName: "sum" })) as { changes: Record<string, unknown[]> };
   assert.equal(edit.changes[uri].length, 2);
+});
+
+test("the skipped checks list uses the unsaved text of an open editor, then the file again", async () => {
+  const code = 'print "a"; //bml-ignore print-statement\n';
+  const path = write("other/dev/developerTools/bmlLibrary/skip/skip.bml", code);
+  const list = async (): Promise<{ path: string; line: number }[]> => {
+    const answer = (await connection.sendRequest(SKIPPED_CHECKS_REQUEST, { folder: join(workspace, "other/dev") })) as SkippedChecks;
+    return answer.ignoredWarnings.map((r) => ({ path: r.path, line: r.line }));
+  };
+  const uri = await open(path, `\n\n${code}`);
+  assert.deepEqual(await list(), [{ path: "developerTools/bmlLibrary/skip/skip.bml", line: 3 }]);
+  await connection.sendNotification("textDocument/didClose", { textDocument: { uri } });
+  assert.deepEqual(await list(), [{ path: "developerTools/bmlLibrary/skip/skip.bml", line: 1 }]);
 });
 
 test("closing an editor without saving drops its unsaved text from the index (REVIEW.md B8)", async () => {

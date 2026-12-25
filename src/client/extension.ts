@@ -39,6 +39,7 @@ import { includeInChecksCommand, leaveOutOfChecksCommand } from "./commands/left
 import type { LeftOutSource } from "./commands/left-out.ts";
 import { registerLegend } from "./commands/legend.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
+import { registerSkippedChecks } from "./commands/skipped-checks.ts";
 import { newLibrary } from "./commands/new-library.ts";
 import { selectOccurrences } from "./commands/select-occurrences.ts";
 import { prePublishCheckCommand } from "./commands/pre-publish.ts";
@@ -108,6 +109,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerTopicsBrowser(context, resources, output);
   registerFunctionDocs(context, resources, output);
   registerLegend(context);
+  registerSkippedChecks(context, { service: environments, output, server: client });
   registerCurrentFileProblems(context);
   registerServerActionButtons(context);
   registerScriptReview(context, environments, output);
