@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commerceProcesses, libraryFiles, libraryPresetForGroup, normalizeLibraryVarName, validateVariableName } from "../../src/shared/new-library.ts";
+import { commerceProcesses, libraryFiles, libraryPresetForGroup, normalizeLibraryVarName, suggestVariableName, validateVariableName } from "../../src/shared/new-library.ts";
 import { classifyScriptFile } from "../../src/shared/pathing.ts";
 import { parseMeta } from "../../src/shared/meta.ts";
 import { WorkspaceIndex } from "../../src/shared/workspace-index.ts";
@@ -89,4 +89,10 @@ test("commerceProcesses lists the processes of one environment", () => {
   mk("/ws/a/dev", "other", "y");
   mk("/ws/a/test", "elsewhere", "z");
   assert.deepEqual(commerceProcesses(index, "/ws/a/dev"), ["oraclecpqo", "other"]);
+});
+
+test("the variable name is suggested from the library name", () => {
+  const suggested = (name: string) => suggestVariableName("util", name);
+  assert.deepEqual(["Calc Line Total", "ERP price-sync", "calcTotal", "2nd try", "Prüfe Preis", " ", "!!"].map(suggested), ["calcLineTotal", "erpPriceSync", "calcTotal", "ndTry", "prufePreis", "", ""]);
+  assert.equal(suggestVariableName("commerce", "Calc Total"), "calcTotal_c");
 });

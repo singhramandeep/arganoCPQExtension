@@ -1,4 +1,4 @@
-// Asks which commerce process a new or moved Commerce library belongs to.
+// Asks which commerce process a moved Commerce library belongs to, and lists them for the New Library page.
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -13,24 +13,27 @@ export function processFolders(root: string): string[] {
   return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : [];
 }
 
-/** Offers only the selected processes. Until a selection is saved, also the ones on disk. Does not ask when there is only one. */
-export async function pickProcess(root: string, env?: Environment): Promise<string | undefined> {
+export interface ProcessOption {
+  name: string;
+  label: string;
+  isDefault: boolean;
+}
+
+/** Only the selected processes, the default one first. Until a selection is saved, also the ones on disk. Never empty. */
+export function processOptions(root: string, env?: Environment): ProcessOption[] {
   const configured = env === undefined ? [] : commerceProcessesOf(env);
-  const defaultProc = env === undefined ? undefined : defaultCommerceProcess(env).processVarName;
-  const items = configured.map((p) => ({
-    label: p.label ? `${p.label} (${p.processVarName})` : p.processVarName,
-    description: p.processVarName === defaultProc ? "Default" : "",
-    proc: p.processVarName,
-  }));
+  const defaultProcess = env === undefined ? undefined : defaultCommerceProcess(env).processVarName;
+  const options = configured.map((p) => ({ name: p.processVarName, label: p.label ? `${p.label} (${p.processVarName})` : p.processVarName, isDefault: p.processVarName === defaultProcess }));
   if (selectedProcessesOf(env) === null) {
-    for (const name of processFolders(root)) if (!items.some((i) => i.proc === name)) items.push({ label: name, description: "", proc: name });
+    for (const name of processFolders(root)) if (!options.some((o) => o.name === name)) options.push({ name, label: name, isDefault: false });
   }
-  items.sort((a, b) => (a.proc === defaultProc ? -1 : b.proc === defaultProc ? 1 : a.label.localeCompare(b.label)));
-  if (items.length === 1) return items[0].proc;
-  if (items.length > 1) return (await vscode.window.showQuickPick(items, { title: "Commerce process (transaction level)" }))?.proc;
-  return vscode.window.showInputBox({
-    title: "Commerce process folder name",
-    value: DEFAULT_COMMERCE_PROCESS.processVarName,
-    validateInput: (v) => (v.trim() === "" ? "Required." : null),
-  });
+  if (options.length === 0) options.push({ name: DEFAULT_COMMERCE_PROCESS.processVarName, label: DEFAULT_COMMERCE_PROCESS.processVarName, isDefault: true });
+  return options.sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.label.localeCompare(b.label));
+}
+
+/** Does not ask when there is only one. */
+export async function pickProcess(root: string, env?: Environment): Promise<string | undefined> {
+  const items = processOptions(root, env).map((o) => ({ label: o.label, description: o.isDefault ? "Default" : "", process: o.name }));
+  if (items.length === 1) return items[0].process;
+  return (await vscode.window.showQuickPick(items, { title: "Commerce process (transaction level)" }))?.process;
 }

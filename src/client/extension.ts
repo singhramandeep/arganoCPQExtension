@@ -35,6 +35,7 @@ import { registerFunctionDocs } from "./commands/open-function-doc.ts";
 import { openUserGuide } from "./commands/guide.ts";
 import { registerLegend } from "./commands/legend.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
+import { AiDescriptions } from "./ai-description.ts";
 import { newLibrary } from "./commands/new-library.ts";
 import { selectOccurrences } from "./commands/select-occurrences.ts";
 import { prePublishCheckCommand } from "./commands/pre-publish.ts";
@@ -86,6 +87,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const environments = new EnvironmentService(context.secrets, output);
   const validationTracker = new ValidationTracker(context.workspaceState, environments);
   const serverDeps = { service: environments, output, diagnostics: validateDiagnostics, statusBar: validationStatus, tracker: validationTracker };
+  const aiDescriptions = new AiDescriptions(context.workspaceState, context.globalState, output);
+  const publishDeps = { ...serverDeps, aiDescriptions };
   const resources = context.asAbsolutePath("resources");
   client = startLanguageClient(context, output);
   registerActiveEditorSync(context, client, output);
@@ -187,7 +190,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (isBmlPath(document.uri.fsPath) || isMetaPath(document.uri.fsPath)) recountTreeSoon();
     }),
     vscode.commands.registerCommand(SHOW_VALIDATION_OUTPUT_CMD, () => output.show(true)),
-    vscode.commands.registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary(environments, output, libraryPresetForGroup(node))),
+    vscode.commands.registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary({ service: environments, output, aiDescriptions }, libraryPresetForGroup(node))),
     vscode.commands.registerCommand("argano.bml.selectOccurrences", () => selectOccurrences()),
     vscode.commands.registerCommand("argano.bml.manageEnvironments", (row?: { customerName?: string; environmentName?: string }) => manageEnvironments(context, environments, output, row)),
     vscode.commands.registerCommand("argano.bml.copyVariableName", copyRowName),
@@ -237,8 +240,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.syncAiRules", () => syncAiRulesCommand(context, output)),
     vscode.commands.registerCommand("argano.bml.setupClaudeCode", () => setupClaudeCodeCommand(context, output)),
     vscode.commands.registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),
-    vscode.commands.registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", serverDeps, uri)),
-    vscode.commands.registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", serverDeps, uri)),
+    vscode.commands.registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", publishDeps, uri)),
+    vscode.commands.registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", publishDeps, uri)),
     vscode.commands.registerCommand("argano.bml.createDeveloperDocument", (source?: vscode.Uri | { path?: string }) => createDeveloperDocumentCommand({ service: environments, output, state: context.globalState }, source)),
     vscode.commands.registerCommand("argano.bml.openOnServer", (source?: vscode.Uri | { path?: string }) => openOnServerCommand(linkDeps, source)),
     vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),

@@ -6,7 +6,7 @@ import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-const NAMES = ["window", "workspace", "commands", "languages", "env", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "ViewColumn", "lm", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "Range", "WorkspaceEdit"];
+const NAMES = ["window", "workspace", "commands", "languages", "env", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "ViewColumn", "lm", "extensions", "LanguageModelChatMessage", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "Range", "WorkspaceEdit"];
 registerHooks({
   resolve: (specifier, context, next) => (specifier === "vscode" ? { url: "stub:vscode", shortCircuit: true } : next(specifier, context)),
   load: (url, context, next) =>
@@ -22,8 +22,21 @@ process.on("exit", () => rmSync(root, { recursive: true, force: true }));
 const row = (processVarName: string) => ({ processVarName, transactionVarName: "transaction", transactionLineVarName: "transactionLine" });
 const uri = (fsPath: string) => ({ fsPath, scheme: "file" });
 
+/** A webview page the extension opened. `send` posts a message as the page script would. */
+export interface OpenPage {
+  viewType: string;
+  title: string;
+  html: () => string;
+  posted: unknown[];
+  send: (message: unknown) => Promise<void>;
+  isOpen: boolean;
+  shown: number;
+}
+
+export const setting = (key: string): unknown => settings[key];
+
 /** What the user saw and did. `reset()` empties it. */
-export const seen = { messages: [] as string[], logs: [] as string[], clipboard: "", commands: [] as unknown[][], cancel: undefined as (() => void) | undefined };
+export const seen = { messages: [] as string[], logs: [] as string[], clipboard: "", commands: [] as unknown[][], opened: [] as string[], pages: [] as OpenPage[], pick: undefined as string | undefined, accept: undefined as string | undefined, aiMode: "never", reply: undefined as string | Error | undefined, prompts: [] as string[], cancel: undefined as (() => void) | undefined };
 
 const registered = new Map<string, (...args: unknown[]) => unknown>();
 let settings: Record<string, unknown> = {};
@@ -31,7 +44,7 @@ let settings: Record<string, unknown> = {};
 export function reset(): void {
   rmSync(env, { recursive: true, force: true });
   mkdirSync(env, { recursive: true });
-  Object.assign(seen, { messages: [], logs: [], clipboard: "", commands: [], cancel: undefined });
+  Object.assign(seen, { messages: [], logs: [], clipboard: "", commands: [], opened: [], pages: [], pick: undefined, accept: undefined, aiMode: "never", reply: undefined, prompts: [], cancel: undefined });
   settings = { customers: [{ name: "Acme", environments: [{ name: "DEV", type: "non-prod", url: "https://dev.example.com", username: "u", commerceProcesses: [row("alpha"), row("gamma")] }] }] };
 }
 
@@ -57,19 +70,57 @@ function filesBelow(dir: string): string[] {
     withProgress: (_options: unknown, run: (progress: unknown, token: unknown) => unknown) =>
       run({ report: () => undefined }, { onCancellationRequested: (listener: () => void) => { seen.cancel = listener; return { dispose: () => undefined }; }, isCancellationRequested: false }),
     showErrorMessage: say,
-    showInformationMessage: say,
+    showInformationMessage: async (text: string, ...rest: unknown[]) => {
+      seen.messages.push(text);
+      return rest.find((r) => r !== undefined && r === seen.accept);
+    },
     showWarningMessage: async (text: string) => {
       seen.messages.push(text);
       return text.startsWith("Existing files") ? "Overwrite" : undefined;
     },
     setStatusBarMessage: (text: string) => void seen.messages.push(text),
     showInputBox: async () => undefined,
+    showQuickPick: async (items: { label: string }[]) => items.find((i) => seen.pick !== undefined && i.label.includes(seen.pick)),
+    showTextDocument: async (document: { uri: { fsPath: string } }) => void seen.opened.push(document.uri.fsPath),
+    createWebviewPanel: (viewType: string, title: string) => {
+      let listener: (message: unknown) => unknown = () => undefined;
+      const closed: (() => void)[] = [];
+      const page: OpenPage = {
+        viewType,
+        title,
+        html: () => panel.webview.html,
+        posted: [],
+        send: async (message) => void (await listener(message)),
+        isOpen: true,
+        shown: 1,
+      };
+      const panel = {
+        title,
+        webview: {
+          html: "",
+          cspSource: "c",
+          postMessage: async (message: unknown) => void page.posted.push(message),
+          onDidReceiveMessage: (run: typeof listener) => {
+            listener = run;
+            return { dispose: () => undefined };
+          },
+        },
+        onDidDispose: (run: () => void) => void closed.push(run),
+        reveal: () => void page.shown++,
+        dispose: () => {
+          page.isOpen = false;
+          for (const run of closed) run();
+        },
+      };
+      seen.pages.push(page);
+      return panel;
+    },
   },
   workspace: {
     workspaceFolders: [{ uri: uri(root) }],
     textDocuments: [],
     onDidSaveTextDocument: () => ({ dispose: () => undefined }),
-    getConfiguration: () => ({ get: (key: string, fallback?: unknown) => settings[key] ?? fallback, inspect: () => ({ globalValue: "never" }) }),
+    getConfiguration: () => ({ update: async (key: string, value: unknown) => void (settings[key] = value), get: (key: string, fallback?: unknown) => settings[key] ?? fallback, inspect: () => ({ globalValue: seen.aiMode }) }),
     getWorkspaceFolder: () => ({ uri: uri(root) }),
     findFiles: async () => filesBelow(root).filter((p) => /[\\/]metadata[\\/]/.test(p)).map(uri),
     openTextDocument: async (u: { fsPath: string }) => ({ uri: u, getText: () => readFileSync(u.fsPath, "utf8"), lineCount: readFileSync(u.fsPath, "utf8").split("\n").length, save: async () => true }),
@@ -117,8 +168,11 @@ function filesBelow(dir: string): string[] {
   ProgressLocation: { Notification: 1 },
   ConfigurationTarget: { Global: 1 },
   StatusBarAlignment: { Left: 1 },
-  ViewColumn: { One: 1, Beside: -2 },
-  lm: undefined,
+  ViewColumn: { One: 1, Active: -1, Beside: -2 },
+  // One model that answers with `seen.reply`; without a reply there is no model.
+  lm: { selectChatModels: async () => (seen.reply === undefined ? [] : [{ id: "m", name: "Model", vendor: "v", family: "f", sendRequest: async (messages: unknown[]) => { seen.prompts.push(String(messages[0])); if (seen.reply instanceof Error) throw seen.reply; return { text: [seen.reply] }; } }]) },
+  extensions: { getExtension: () => undefined },
+  LanguageModelChatMessage: { User: (text: string) => text },
   TreeItem: class {
     label: string;
     collapsibleState: number;

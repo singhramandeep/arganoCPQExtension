@@ -65,6 +65,53 @@ export function validateVariableName(name: string): string | null {
   return null;
 }
 
+/** What the New Library page holds. `ownVarName`: the user typed the variable name, so it no longer follows the library name. */
+export interface NewLibraryForm {
+  kind: ScriptKind;
+  /** `<customer> / <environment>`; empty when no environment has a folder. */
+  environment: string;
+  process: string;
+  name: string;
+  description: string;
+  aiDescription: boolean;
+  varName: string;
+  ownVarName: boolean;
+  author: string;
+}
+
+export interface NewLibraryProblem {
+  field: keyof NewLibraryForm;
+  message: string;
+}
+
+/** Reads what the page posted. A value that is missing or of the wrong type stays as it was. */
+export function readNewLibraryForm(raw: unknown, current: NewLibraryForm): NewLibraryForm {
+  if (typeof raw !== "object" || raw === null) return current;
+  const next: Record<string, unknown> = { ...current };
+  for (const [key, value] of Object.entries(raw)) if (key in current && typeof value === typeof next[key]) next[key] = value;
+  if (next.kind !== "util" && next.kind !== "commerce") next.kind = current.kind;
+  return next as unknown as NewLibraryForm;
+}
+
+/** `Calc Line Total` gives `calcLineTotal`, or `calcLineTotal_c` for a Commerce library. */
+export function suggestVariableName(kind: ScriptKind, libraryName: string): string {
+  const words = libraryName.normalize("NFD").replace(/\p{M}/gu, "").split(/[^A-Za-z0-9]+/).filter((w) => w !== "");
+  const joined = words
+    .map((word, i) => (i > 0 ? word[0].toUpperCase() + word.slice(1) : word === word.toUpperCase() ? word.toLowerCase() : word[0].toLowerCase() + word.slice(1)))
+    .join("")
+    .replace(/^\d+/, "");
+  return joined === "" ? "" : normalizeLibraryVarName(kind, joined);
+}
+
+/** The first thing the user has to correct, in the order of the page. */
+export function newLibraryProblem(form: NewLibraryForm): NewLibraryProblem | null {
+  if (form.name.trim() === "") return { field: "name", message: "Enter a library name." };
+  if (form.description.trim() === "") return { field: "description", message: "Enter a description." };
+  const varNameError = validateVariableName(form.varName.trim());
+  if (varNameError !== null) return { field: "varName", message: varNameError };
+  return form.author.trim() === "" ? { field: "author", message: "Enter your name as the author." } : null;
+}
+
 export function normalizeLibraryVarName(kind: ScriptKind, varName: string): string {
   return kind === "commerce" && !varName.endsWith("_c") ? `${varName}_c` : varName;
 }
