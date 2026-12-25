@@ -10,7 +10,7 @@ Sorted on 2026-12-25 against version 0.1.102. The items are grouped in batches, 
 
 | Batch | Items | Needs from you before it starts |
 | --- | --- | --- |
-| **A. Explorer** | #4, #9, #10, #11, #12, #36, #45 | Nothing |
+| **A. Explorer** | #4, #9, #10, #11, #12, #36, #45, #48 | Nothing |
 | **B. Libraries and metadata** | #1, #5, #7, #16, #38 | For #1: where the focus was, and what opened |
 | **C. Editor checks** | #15, #22, #23, #24 | Nothing |
 | **D. Scripts and the CPQ server** | #29, #6, #25, #37, #26, #27, #47 | Time to test on a non-production site |
@@ -42,6 +42,13 @@ Sorted on 2026-12-25 against version 0.1.102. The items are grouped in batches, 
 **#36 Show what the status colours mean.** Size S. A legend for the script colours and marks (added in 0.1.96), shown when you click the top node of the tree.
 
 **#45 Show which data table indexes are used.** Size M. Colour each index of a data table in the tree: green when a `bmql` query uses it in a `WHERE` clause, red when none does, with the number of queries in the tooltip. Details: [TODO/DataTableIndex.md](TODO/DataTableIndex.md).
+
+**#48 Mark large data tables.** Size M. More than 5,000 records counts as large.
+
+- **Fetch Data Tables** also reads the number of records of each table.
+- The tree shows the size and another icon. A large table with a missing index needs attention first, in the tree and in the report.
+- One **Reanalyze table** button on the table page: columns and indexes, number of records, and every query in the BML files.
+- The AI tool returns the number of records, and the AI rules say to filter a large table on an indexed column.
 
 ## B. Libraries and metadata
 
@@ -155,7 +162,8 @@ The endpoints come from your notes and have not been checked against Oracle's do
 - `argano_bml_find_data_table` also searches these descriptions. When two tables fit equally well, AI asks.
 - The table page shows the description, with **Edit** and a button to write it again with AI. The user's own text is never replaced by a fetch or a new analysis.
 - Only new or changed tables are analysed again.
-- To decide: what may go to the model. (a) names, columns and query usage; (b) also a summary made on the PC without real values (suggested); (c) also sample rows, after consent for that environment.
+- The table page shows when the AI description was last updated, and its button updates the description of that table only.
+- Decided on 2026-12-25: only table and column names, types and how the queries use them go to the model. No records.
 
 ## G. AI and updates
 

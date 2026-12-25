@@ -100,8 +100,19 @@ The folder for one **Environment** of one **Customer**. References never resolve
 A CPQ admin table with a name, columns and keys or indexes. Its schema is cached per **Environment** and used for validation and hover.
 _Avoid_: datatable, DB table
 
+**Data table folder**:
+The folder that CPQ keeps a **Data table** in. Every table is in exactly one; `_default` holds the tables that nobody moved.
+_Avoid_: table group, category
+
 **Data table usage**:
-A per-**Environment** index of which **Scripts** (and **Loose scripts**) query each **Data table** via BMQL, the queries and line numbers where each table appears, and which `WHERE` columns lack an index or key.
+A per-**Environment** index of which **Scripts** (and **Loose scripts**) query each **Data table** via BMQL, the queries and line numbers where each table appears, and which **Indexes** are used, unused or missing.
+
+**Index**:
+A **Data table** column that CPQ keeps ready for fast filtering. It is *used* when a query filters on it in its `WHERE` clause, *unused* when none does, and *not certain* when a query builds its `WHERE` clause while it runs or the scripts were never analysed. A `WHERE` column that is not an index is a *missing index*. A key column is not an index.
+
+**Large table**:
+A **Data table** with more than 5,000 records, where a missing index makes queries slow.
+_Avoid_: big table, heavy table
 
 ## CPQ server
 
