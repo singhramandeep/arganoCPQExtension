@@ -29,6 +29,7 @@ import { metadataFileDescription, metadataFiles } from "../shared/metadata-files
 import { INDEX_STATES } from "../shared/index-states.ts";
 import { loadDataTableUsage } from "./data-table-usage-store.ts";
 import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
+import { scriptTargetOf } from "../shared/pathing.ts";
 import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
 import { processFolders } from "./commands/pick-process.ts";
 import type { EnvironmentService } from "./environment-service.ts";
@@ -414,7 +415,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       if (decoration !== undefined) item.contextValue = decoration.contextValue;
       if (node.groupKind === "commerceAttributes") item.command = openAttributes(node);
     } else if (node.kind === "script" && node.path !== undefined) {
-      item.contextValue = "bmlScript";
+      item.contextValue = scriptTargetOf(node.path)?.kind === "util" ? "bmlUtilScript" : "bmlScript";
       item.iconPath = new vscode.ThemeIcon("file-code");
       item.resourceUri = vscode.Uri.file(node.path);
       item.description = withProblemBadge(node.description, problemBadgeCount(diagnosticsOf(node.path)));

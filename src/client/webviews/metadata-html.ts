@@ -176,6 +176,7 @@ document.addEventListener('click', (e) => {
   if (action === 'copy-link') navigator.clipboard.writeText(button.dataset.url).then(() => status('Link copied.'), () => status('Could not copy the link.', true));
   if (action === 'generate') { if (typedIn && typedIn.isConnected) saveField(typedIn); post({ type: 'generate' }); }
   if (action === 'open-text') post({ type: 'openText' });
+  if (action === 'get-latest') { if (typedIn && typedIn.isConnected) saveField(typedIn); post({ type: 'getLatest' }); }
   if (action === 'leave-out') post({ type: 'leaveOut' });
   if (action === 'include') post({ type: 'include' });
 });
@@ -189,7 +190,7 @@ function topBar(text: string, link: ServerLink | null | undefined, actions = "")
 export function metadataFormHtml(input: MetadataFormInput): string {
   const { meta, kind, codePath, model, aiSummary, link, isLeftOut, place } = input;
   const about = `<p class="soft">${kind === "util" ? "Util" : "Commerce"} library metadata. Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`;
-  const body = `${topBar(about, link, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button><span class="bar" id="checks">${checksButtonHtml(isLeftOut)}</span>`)}
+  const body = `${topBar(about, link, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button>${kind === "util" ? '<button type="button" data-action="get-latest">Get Latest from CPQ</button>' : ""}<span class="bar" id="checks">${checksButtonHtml(isLeftOut)}</span>`)}
 <p id="status" class="soft" role="status"></p>
 ${fieldsHtml(meta, aiSummary)}
 <div id="lists" data-script="${escapeHtml(codePath)}">${metadataListsHtml({ kind, model })}</div>`;

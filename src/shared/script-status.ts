@@ -15,8 +15,11 @@ interface Confirmed {
 export interface ScriptRecord {
   version: 2;
   envName: string;
-  /** The text CPQ had when it was downloaded, or the last one deployed from here. Missing for a new script. */
-  server?: Confirmed & { from: "download" | "deploy" };
+  /**
+   * The text CPQ had when it was downloaded, or the last one deployed from here. Missing for a new script.
+   * `alone`: only this script was fetched, so it says nothing about the other scripts of the environment.
+   */
+  server?: Confirmed & { from: "download" | "deploy"; alone?: true };
   /** Saved to CPQ after `server` and not deployed yet. */
   saved?: Confirmed;
   validated?: Confirmed;
@@ -70,8 +73,8 @@ export function scriptHashes(bmlText: string, metaText: string | null): string[]
 }
 
 /** A downloaded file is what CPQ has, so nothing older counts. */
-export function afterDownload(hash: string, at: string, envName: string): ScriptRecord {
-  return { version: 2, envName, server: { hash, at, from: "download" } };
+export function afterDownload(hash: string, at: string, envName: string, alone = false): ScriptRecord {
+  return { version: 2, envName, server: { hash, at, from: "download", ...(alone ? { alone } : {}) } };
 }
 
 /** For a script that the newest download of its environment does not have. One that was only saved keeps its status. */

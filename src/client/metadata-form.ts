@@ -78,6 +78,8 @@ async function applyMessage(target: ScriptTarget, message: MetadataFormMessage, 
       return void (await vscode.commands.executeCommand(COMMANDS.generateMetadata, target.codePath));
     case "openText":
       return void (await vscode.commands.executeCommand("vscode.openWith", metaUri, "default"));
+    case "getLatest":
+      return void (await vscode.commands.executeCommand(COMMANDS.getLatest, vscode.Uri.file(target.codePath)));
     case "leaveOut":
       return void (await vscode.commands.executeCommand(COMMANDS.leaveOutOfChecks, vscode.Uri.file(target.codePath)));
     case "include":

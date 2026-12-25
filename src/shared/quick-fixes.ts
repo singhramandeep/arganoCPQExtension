@@ -20,6 +20,7 @@ export const COMMANDS = {
   convertAllStringConcats: "argano.bml.convertAllStringConcats",
   markVariableVerified: "argano.bml.markVariableVerified",
   leaveOutOfChecks: "argano.bml.leaveOutOfChecks",
+  getLatest: "argano.bml.getLatestFromServer",
   includeInChecks: "argano.bml.includeInChecks",
 } as const;
 

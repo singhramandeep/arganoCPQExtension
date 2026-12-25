@@ -110,6 +110,19 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     this.notifyAllChanged();
   }
 
+  /** Records that one script was fetched; `text` is null when CPQ no longer has it. It says nothing about the other scripts. */
+  async recordDownloadedScript(bmlPath: string, text: { bml: string; meta: string | null } | null, envName: string): Promise<void> {
+    const key = normalizePath(bmlPath);
+    const known = this.records.get(key);
+    if (text !== null) {
+      const meta = text.meta ?? (await diskText(metaPathOf(bmlPath)));
+      this.setRecord(key, afterDownload(scriptHashes(text.bml, meta)[0], new Date().toISOString(), envName, !this.isDownloaded(bmlPath)));
+    } else if (known !== undefined) this.records.set(key, afterMissingFromDownload(known));
+    await this.store();
+    this.recordEmitter.fire();
+    this.notifyFileChanged(bmlPath);
+  }
+
   async recordResult(sent: SentResult): Promise<void> {
     const { bmlPath, bmlText, metaText, ...result } = sent;
     const key = normalizePath(bmlPath);
@@ -136,6 +149,12 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     const record = this.records.get(normalizePath(bmlPath));
     const status = await this.statusOf(bmlPath, record);
     return status === null ? "unknown" : validationStatusOf(status, record);
+  }
+
+  /** Whether the script, unsaved typing included, differs from what CPQ is known to have. True as well when that is not known. */
+  async hasLocalChanges(bmlPath: string): Promise<boolean> {
+    const status = await this.statusOf(bmlPath, this.records.get(normalizePath(bmlPath)));
+    return status !== null && !status.onServer;
   }
 
   /** Whether CPQ has this script, from what this computer downloaded and sent. */
@@ -220,7 +239,7 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   private setRecord(key: string, record: ScriptRecord): void {
     this.records.set(key, record);
     // A record of 0.1.95 or earlier that was only validated has an empty hash: that is no proof of a download.
-    const root = record.server?.from === "download" && record.server.hash !== "" ? environmentRootOf(key) : null;
+    const root = record.server?.from === "download" && record.server.hash !== "" && record.server.alone !== true ? environmentRootOf(key) : null;
     if (root !== null) this.downloadedRoots.add(root);
   }
 

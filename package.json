@@ -475,6 +475,12 @@
         "icon": "$(link-external)"
       },
       {
+        "command": "argano.bml.getLatestFromServer",
+        "title": "Get Latest from CPQ",
+        "category": "BML",
+        "icon": "$(cloud-download)"
+      },
+      {
         "command": "argano.bml.selectOccurrences",
         "title": "Select All Occurrences of Variable",
         "category": "BML"
@@ -710,6 +716,11 @@
       ],
       "view/item/context": [
         {
+          "command": "argano.bml.getLatestFromServer",
+          "when": "view == argano.bml.explorer && viewItem == bmlUtilScript",
+          "group": "navigation"
+        },
+        {
           "command": "argano.bml.openAttributesPanel",
           "when": "view == argano.bml.explorer && viewItem =~ /^(commerceAttributesGroup|bmlAttributeList)$/",
           "group": "1_open@1"
@@ -731,12 +742,12 @@
         },
         {
           "command": "argano.bml.openOnServer",
-          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
           "group": "navigation"
         },
         {
           "command": "argano.bml.createDeveloperDocument",
-          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
           "group": "navigation"
         },
         {
@@ -746,7 +757,7 @@
         },
         {
           "command": "argano.bml.copyVariableName",
-          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlAttribute)",
+          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript || viewItem == bmlAttribute)",
           "group": "5_copy@1"
         },
         {
@@ -756,17 +767,17 @@
         },
         {
           "command": "argano.bml.revealScript",
-          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
           "group": "5_copy@2"
         },
         {
           "command": "argano.bml.leaveOutOfChecks",
-          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
           "group": "6_checks@1"
         },
         {
           "command": "argano.bml.includeInChecks",
-          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
           "group": "6_checks@2"
         },
         {
@@ -776,7 +787,7 @@
         },
         {
           "command": "argano.bml.generateOrUpdateMetadata",
-          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
           "group": "navigation"
         }
       ],
@@ -919,6 +930,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "argano.bml.getLatestFromServer",
+          "when": "editorLangId == bml"
+        },
         {
           "command": "argano.bml.leaveOutOfChecks",
           "when": "editorLangId == bml"

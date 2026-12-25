@@ -30,7 +30,7 @@ import { chooseModel, completeWithModel } from "./lm-models.ts";
 import type { LmChatModel } from "./lm-models.ts";
 
 const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
-const DIRECTORY_FILE = "library-directory.md";
+export const DIRECTORY_FILE = "library-directory.md";
 const CONCURRENCY = 5;
 
 interface DiscoveredLibrary {
@@ -168,11 +168,13 @@ async function summarizeWithLm(
   }
 }
 
+/** With `onlyKey` (from `directoryKey`) only that library can get a new summary; a changed one of the others waits for the next full update. */
 export async function generateLibraryDirectory(
   envRoot: string,
   label: string,
   output: vscode.OutputChannel,
   selected: SelectedProcesses,
+  onlyKey?: string,
 ): Promise<number> {
   const libraries = discoverLibraries(envRoot, selected);
   const dirPath = join(envRoot, "metadata", DIRECTORY_FILE);
@@ -183,6 +185,7 @@ export async function generateLibraryDirectory(
   const { callsMap, calledByMap } = buildCallGraph(libraries);
   // Ask (or check the setting) only when some script has no up-to-date summary, so unchanged environments never prompt.
   const pendingCount = libraries.filter((lib) => {
+    if (onlyKey !== undefined && lib.key !== onlyKey) return false;
     const prev = existing.get(lib.key);
     return !(prev && prev.hash === hashScriptInputs(lib.bmlText, lib.metaText) && prev.summary);
   }).length;
@@ -203,15 +206,17 @@ export async function generateLibraryDirectory(
           if (i >= libraries.length) return;
           const lib = libraries[i];
           const parsed = lib.metaText ? parseMeta(lib.metaText).meta : null;
-          const hash = hashScriptInputs(lib.bmlText, lib.metaText);
           const prev = existing.get(lib.key);
+          const isLeftForLater = onlyKey !== undefined && lib.key !== onlyKey;
+          // Keeping the old hash (or none) is what makes the next full update write the summary.
+          const hash = isLeftForLater ? (prev?.hash ?? "") : hashScriptInputs(lib.bmlText, lib.metaText);
 
           let summary: string;
           if (prev && prev.hash === hash && prev.summary) {
             summary = prev.summary;
             reusedCount++;
           } else {
-            const ai = model ? await summarizeWithLm(model, lib.variableName, parsed?.description ?? "", lib.bmlText, token, output) : null;
+            const ai = model && !isLeftForLater ? await summarizeWithLm(model, lib.variableName, parsed?.description ?? "", lib.bmlText, token, output) : null;
             if (ai) aiCount++;
             summary = ai ?? staticSummaryForScript(parsed, lib.bmlText);
           }

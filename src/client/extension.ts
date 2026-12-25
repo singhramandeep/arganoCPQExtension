@@ -13,6 +13,7 @@ import type { BmlTreeNode } from "./bml-tree-view.ts";
 import { registerMetadataEditor } from "./metadata-editor.ts";
 import { createDeveloperDocumentCommand } from "./commands/developer-document.ts";
 import { openOnServerCommand } from "./server-link.ts";
+import { registerGetLatest } from "./commands/get-latest.ts";
 import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
@@ -111,6 +112,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerOpenCreatedBml(context, output);
   registerClaudeCode(context, { ...knowledgeToolHandlers(context.asAbsolutePath("resources"), environments), ...agentToolHandlers(serverDeps) }, output);
   const linkDeps = { service: environments, tracker: validationTracker };
+  registerGetLatest(context, { ...linkDeps, output });
   registerMetadataEditor(context, output, linkDeps);
   registerMetadataPanel(context, output, linkDeps);
   registerOnboarding(context, environments, output);

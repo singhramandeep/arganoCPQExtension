@@ -134,10 +134,11 @@ function rowsWith(command: string): string[] {
 }
 
 test("the copy, reveal and environment entries show only on the right rows of the Explorer", () => {
-  assert.deepEqual(rowsWith("copyVariableName"), ["bmlScript", "bmlAttribute"]);
+  assert.deepEqual(rowsWith("copyVariableName"), ["bmlScript", "bmlUtilScript", "bmlAttribute"]);
   assert.deepEqual(rowsWith("copyName"), ["bmlDataTable", "bmlDataTableIndex"]);
-  assert.deepEqual(rowsWith("generateOrUpdateMetadata"), ["bmlScript"]);
-  assert.deepEqual(rowsWith("revealScript"), ["bmlScript"]);
+  assert.deepEqual(rowsWith("generateOrUpdateMetadata"), ["bmlScript", "bmlUtilScript"]);
+  assert.deepEqual(rowsWith("getLatestFromServer"), ["bmlUtilScript"]);
+  assert.deepEqual(rowsWith("revealScript"), ["bmlScript", "bmlUtilScript"]);
   assert.deepEqual(rowsWith("manageEnvironments"), ["bmlEnvironment"]);
 });
 
@@ -205,7 +206,7 @@ test("Leave Out of Checks and Include in Checks are offered for scripts and fold
   for (const [id, title] of [["leaveOutOfChecks", "Leave Out of Checks"], ["includeInChecks", "Include in Checks"]]) {
     assert.equal(commands.find((c: { command: string }) => c.command === `argano.bml.${id}`)?.title, title);
     assert.equal(whenIn("argano.bml.contextMenu", id), "resourceExtname == .bml || editorLangId == bml || explorerResourceIsFolder");
-    assert.deepEqual(rowsWith(id), ["bmlScript"]);
+    assert.deepEqual(rowsWith(id), ["bmlScript", "bmlUtilScript"]);
     assert.equal(whenIn("commandPalette", id), "editorLangId == bml");
   }
 });
