@@ -28,6 +28,8 @@ function seedWorkspace() {
   write(`${lib}/selectme/selectme.bml`, "total = p + 1;\nreturn total + p;\n");
   write(`${lib}/selectme/selectme-meta.json`, meta("selectme", [{ name: "p", type: "Integer" }]));
   write(`${lib}/messy/messy.bml`, "x=1;y=2;\n");
+  write(`${lib}/twice/twice.bml`, 'headers = dict("string");\ncount = 1;\nheaders = dict("string");\nput(headers, "a", "b");\nreturn string(count);\n');
+  write(`${lib}/twice/twice-meta.json`, meta("twice"));
   write(`${lib}/nometa/nometa.bml`, "return price * 2;\n");
   write(
     "acme/dev/metadata/oraclecpqo/attributes.json",

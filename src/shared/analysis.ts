@@ -125,6 +125,17 @@ export function assignedNames(program: Program): Set<string> {
   return names;
 }
 
+/** `wanted`, or `wanted2`, `wanted3` and so on when the script already has that name. */
+export function freeName(program: Program, wanted: string): string {
+  const taken = new Set<string>();
+  walk(program, (node) => {
+    if (node.kind === "Identifier") taken.add(node.name);
+  });
+  let name = wanted;
+  for (let n = 2; taken.has(name); n++) name = `${wanted}${n}`;
+  return name;
+}
+
 interface NameBinding {
   name: string;
   /** Offset from which the name is available (must be strictly before a read). */

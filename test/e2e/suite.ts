@@ -201,6 +201,23 @@ export async function run(): Promise<void> {
     assert.doesNotMatch(meta.getText(), /"name"\s*:\s*"p"/);
   });
 
+  await check("the duplicate declaration quick fix removes the first line, and one undo brings it back", async () => {
+    const script = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/twice/twice.bml"));
+    const doc = await vscode.workspace.openTextDocument(script);
+    await vscode.window.showTextDocument(doc);
+    const before = doc.getText();
+    const warning = () => vscode.languages.getDiagnostics(script).find((d) => d.code === "duplicate-declaration");
+    const found = await until("the duplicate declaration warning", warning);
+    const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>("vscode.executeCodeActionProvider", script, found.range);
+    const fix = actions.find((a) => a.title.startsWith("Remove the first declaration of 'headers'"));
+    assert.ok(fix?.edit, "expected the quick fix with its edit");
+    assert.ok(await vscode.workspace.applyEdit(fix.edit), "the edit applied");
+    assert.equal(doc.getText(), before.slice(before.indexOf("\n") + 1));
+    await until("the warning to go", () => (warning() === undefined ? true : undefined));
+    await vscode.commands.executeCommand("undo");
+    assert.equal(doc.getText(), before);
+  });
+
   await check("the function documentation opens in one reused tab", async () => {
     const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith("argano.bml.functionDocs"));
     for (const [page, title] of [[{}, "Inbuilt Functions"], [{ folder: "Date" }, "Date"], [{ fn: "adddays" }, "adddays"]] as const) {

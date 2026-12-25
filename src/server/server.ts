@@ -264,6 +264,23 @@ function ignoreActionsFor(diagnostics: readonly LspDiagnostic[], document: TextD
   });
 }
 
+/** An edit and not a command, so one undo brings the line back and the file is not saved. */
+function duplicateDeclarationActionsFor(diagnostics: readonly LspDiagnostic[], document: TextDocument, path: string): CodeAction[] {
+  return diagnostics.flatMap((d): CodeAction[] => {
+    const found = fromLspDiagnostic(d);
+    const edit = service.duplicateDeclarationEdit(path, found);
+    if (edit === null) return [];
+    return [
+      {
+        title: `Remove the first declaration of '${found.data?.name}' (line ${found.data?.line})`,
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [d],
+        edit: { changes: { [document.uri]: [{ range: toRange(document, edit.start, edit.end), newText: edit.newText }] } },
+      },
+    ];
+  });
+}
+
 connection.onCodeAction((params) =>
   withDocument(params.textDocument.uri, [], (document, path) => [
     ...params.context.diagnostics.flatMap((d): CodeAction[] =>
@@ -274,6 +291,7 @@ connection.onCodeAction((params) =>
         command: { title: fix.title, command: fix.command, arguments: fix.args },
       })),
     ),
+    ...duplicateDeclarationActionsFor(params.context.diagnostics, document, path),
     ...ignoreActionsFor(params.context.diagnostics, document, path),
   ]),
 );
