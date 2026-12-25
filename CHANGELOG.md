@@ -5,6 +5,16 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.104 (2026-12-25)
+
+- **Attribute hover shows more** (#15): Required, Last Modified, the menu options (10 at most, with a link to the rest) and the matching `_t` or `_l` attribute, in code and in return strings. Completion shows Required and Last Modified. Run **Fetch Commerce Attributes** again to get Required, and after that **Fetch Commerce Attribute Details**, because fetching the attributes replaces the file and its menu options.
+- **Names that are not found** (#15): the hover now says so instead of calling the name a local variable. In a commerce library it says to check the spelling or fetch the attributes again, with a link that uses the script's own environment. In a Util library it says that the name is not a parameter and that quote attributes cannot be read. When the attributes were never fetched, it says that instead.
+- **Local variables and parameters** (#15): the hover on a local variable shows its type when it is certain, its first value, a link to the line and the number of assignments. Loop variables and parameters are explained too.
+- **BML: Show Skipped Checks** (#22): one page with the ignored warnings and unverified variables of an environment. A click opens the script at that line, and `//bml-ignore` comments that are no longer needed are marked.
+- **Leave Out of Checks** (#23): right-click a `.bml` file or folder to see only its syntax errors, and **Include in Checks** to bring the warnings back. The extension keeps the list under `leftOut` in `.bmlrules.json`, with your other settings, and you can also edit it by hand. The Pre-Publish Check skips left-out files and says how many, and the AI diagnostics tool says that a file is left out.
+- **Quick fix for a duplicate declaration** (#24): the light bulb removes the first one when that cannot change what the script does. The warning now also suggests a name for the second object.
+- A name repeated on one line now shows once in the `//VERIFY_VARIABLE` message, and a data table page says so when a script was moved or deleted.
+
 ## 0.1.103 (2026-12-25)
 
 - **Data tables in folders**: the Explorer groups data tables by their folder in CPQ, `_default` first, with the number of tables and a warning mark on a folder that needs attention. Open a table to see its indexes: green is used, red is unused, grey is not certain (the tooltip says why), orange is missing. The tooltip has the number of queries.

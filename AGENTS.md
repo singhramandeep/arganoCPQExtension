@@ -55,6 +55,16 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Legend (0.1.103): `src/client/webviews/legend-html.ts` takes every row from the module that decides it (`statusLegend`, `markLegend`, `INDEX_STATES`, `TABLE_LOOKS`). Add a new state or colour there, never in the page.
 
+- Duplicate declaration fix (0.1.104): `src/shared/rules/duplicate-declaration.ts` alone decides whether the first declaration can be removed, and any doubt means no fix. `src/shared/duplicate-declaration-fix.ts` only works out which characters go, and only for the exact text that was judged. It is an edit from the server, never a command that saves.
+
+- Left-out files (0.1.104): `src/shared/left-out-files.ts` alone decides whether a script is left out and by which entries (`index.isLeftOut` in the server, `scriptRules` in the client). The lists of all rules files above a script are added together, unlike `rules`. Only the `syntax` code reports in such a file; Validate, Save, Deploy and Script status never look at it. `src/shared/left-out-edit.ts` alone decides how the `leftOut` lists change: never change a rules file that `parseRulesFile` rejects, and never delete one.
+
+- Hover links (0.1.104): a command behind a link must be in `HOVER_COMMANDS` (`src/shared/features/hover-commands.ts`), and links are written with `commandLink`. A fetch link passes `{ scriptPath }`; the client looks up the environment. The `_t`/`_l` match is decided only by `matchingAttribute` in `src/shared/workspace-index.ts`.
+
+- Names that are not found (0.1.104): `src/shared/features/not-found-docs.ts` holds the hover texts. They must agree with `undefinedVariableRule` in `src/shared/rules/variables.ts`; a test compares them.
+
+- Skipped checks page (0.1.104): `src/shared/skipped-checks.ts` alone makes the rows and decides "no longer needed"; a new rule that can be turned off or needs metadata must be added to `rulesNotJudged` there. Comments are read only by `readDirectives` (`src/shared/suppressions.ts`). The rows hold customer code: never write them to a file or log, or give them to an AI tool.
+
 - "Never used" checks (0.1.102): use `usedVariableNames` (`src/shared/analysis.ts`), never `readIdentifiers` alone, because a `bmql` query reads variables as `$name`.
 
 - Script review (0.1.72): pure logic in `src/shared/script-review*.ts`, client in `src/client/script-review*.ts`, the shared model picker in `src/client/lm-models.ts`. Code goes to a model only through `chooseModel` (setting `argano.bml.ai.scriptReview`, user-level, separate from `librarySummaries`). Apply never saves and never runs on its own. The compile check uses `validateScriptText` (read-only, non-prod, saved password, never a prompt). Saved reviews hold customer code (`metadata/script-reviews.json`, ADR 0009): keep the hook, glob and rule-text protections, and never let an AI tool read it.
