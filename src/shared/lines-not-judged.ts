@@ -9,7 +9,7 @@ import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
 import { hasRuntimeWhere } from "./bmql-where.ts";
 import { parseBmqlQuery } from "./bmql.ts";
 import { lineOf } from "./lines.ts";
-import { returnStringWrites } from "./return-strings.ts";
+import { returnStringWrites, uncertainReturnStrings } from "./return-strings.ts";
 import { expressionTypes } from "./return-type.ts";
 import { firstUse } from "./rules/attribute-lists.ts";
 import { RECORD_GETTERS, resultsetLoops, resultsetQueries } from "./rules/bmql-resultset.ts";
@@ -105,8 +105,16 @@ function noteAttributes(ctx: ScriptContext, note: Note): void {
   for (const name of ATTRIBUTE_LISTS.flatMap((list) => ctx.meta?.[list] ?? [])) {
     if (!isKnown(name)) note(firstUse(ctx, name), "misplaced-attribute");
   }
+}
+
+function noteReturnStrings(ctx: ScriptContext, note: Note): void {
+  if (ctx.kind !== "commerce") return;
+  const uncertain = uncertainReturnStrings(ctx.program);
+  for (const statement of uncertain) note(statement, "return-string-scope", "return-string-overwritten");
   for (const write of returnStringWrites(ctx.program)) {
     if (!declaredIn(ctx, write.name, "header") && !declaredIn(ctx, write.name, "line")) note(write, "return-string-scope");
+    // One that is not certain can set the same attribute again.
+    if (uncertain.length > 0) note(write, "return-string-overwritten");
   }
 }
 
@@ -116,6 +124,6 @@ export function linesNotJudged(ctx: ScriptContext, lineStarts: readonly number[]
   const note: Note = ({ start, end }, ...rules) => {
     for (let line = lineOf(lineStarts, start); line <= lineOf(lineStarts, end); line++) for (const rule of rules) found.add(`${line} ${rule}`);
   };
-  for (const noteIn of [noteFunctions, noteLibraries, noteQueries, noteLoops, noteAttributes]) noteIn(ctx, note);
+  for (const noteIn of [noteFunctions, noteLibraries, noteQueries, noteLoops, noteAttributes, noteReturnStrings]) noteIn(ctx, note);
   return found;
 }

@@ -51,7 +51,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/regenerate-code.ts", "client/commands/skipped-checks.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/docs.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/regenerate-code.ts", "client/commands/skipped-checks.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/hover-commands.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");

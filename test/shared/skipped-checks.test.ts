@@ -1,6 +1,8 @@
 // The list behind "BML: Show Skipped Checks": scripts of one Environment in, rows out.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { diagnose } from "../../src/shared/diagnostics-engine.ts";
+import { DIAGNOSTIC_CODES } from "../../src/shared/diagnostics.ts";
 import { DEFAULT_OPTIONS } from "../../src/shared/options.ts";
 import type { DiagnosticOptions } from "../../src/shared/options.ts";
 import { skippedChecks } from "../../src/shared/skipped-checks.ts";
@@ -70,9 +72,16 @@ test("an ignored warning is not marked when the rule had nothing to judge with",
   assert.deepEqual(ignored(list(util("calc", 'x = 1; //bml-ignore print-statement\ny = ;\nreturn string(x);\n'))), ["calc.bml:1 print-statement -"]);
 });
 
-/** The rule and mark of the ignored warnings of a commerce script, with saved tables and attributes. */
-function marksOf(code: string, { meta = {}, fetched = true, others = [] }: { meta?: Record<string, unknown>; fetched?: boolean; others?: TestScript[] } = {}): string[] {
-  const path = commercePath("quote");
+interface MarkSetup {
+  meta?: Record<string, unknown>;
+  fetched?: boolean;
+  others?: TestScript[];
+  options?: DiagnosticOptions;
+  path?: string;
+}
+const QUOTE = commercePath("quote");
+/** One script, a commerce library unless it has another path, with saved tables and attributes. */
+function savedIndex(code: string, { meta = {}, fetched = true, others = [], path = QUOTE }: MarkSetup): WorkspaceIndex {
   const index = buildIndex([{ path, code, meta: metaJson("quote", meta) }, ...others]);
   const column = (name: string, isIndexed: boolean) => ({ name, type: "String", description: "", key: false, index: isIndexed, order: null });
   const tables = [{ name: "Rates", description: "", isLive: true, folder: null, columns: [column("Region", true), column("Price", false)] }];
@@ -80,10 +89,13 @@ function marksOf(code: string, { meta = {}, fetched = true, others = [] }: { met
   const attribute = (variableName: string) => ({ variableName, label: "", description: "", userDefault: null, type: "Text", usageType: "General", dateModified: null });
   const attributes = { processVarName: "proc", transactionVarName: "transaction", transactionLineVarName: "transactionLine", transaction: [attribute("total_t"), attribute("_customer_id")], transactionLine: [attribute("price_l")] };
   if (fetched) index.upsertFile(`${ROOT}/metadata/proc/attributes.json`, JSON.stringify(attributes));
-  return ignored(listOf(index)).map((row) => row.split(" ").slice(1).join(" "));
+  return index;
 }
+/** The rule and mark of the ignored warnings of that script. */
+const marksOf = (code: string, setup: MarkSetup = {}): string[] => ignored(listOf(savedIndex(code, setup), setup.options)).map((row) => row.split(" ").slice(1).join(" "));
+const reportedRules = (code: string, setup: MarkSetup): string[] => diagnose({ path: setup.path ?? QUOTE, index: savedIndex(code, setup), catalog, options: setup.options ?? DEFAULT_OPTIONS }).map((d) => d.code);
 /** One line with a comment for one rule: is it marked as no longer needed? */
-const isMarked = (line: string, rule: string, setup: Parameters<typeof marksOf>[1] & { before?: string; after?: string } = {}): boolean => {
+const isMarked = (line: string, rule: string, setup: MarkSetup & { before?: string; after?: string } = {}): boolean => {
   const [row] = marksOf(`${setup.before ?? ""}${line} //bml-ignore ${rule}\n${setup.after ?? ""}return "";\n`, setup);
   assert.ok(row.startsWith(`${rule} `), row);
   return row.endsWith(" not-needed");
@@ -154,6 +166,18 @@ test("an attribute that the saved attributes do not have cannot be judged", () =
   assert.equal(isMarked("margin = 1;", "undefined-attribute"), true);
 });
 
+test("a return string whose attribute name is made while the script runs cannot be judged", () => {
+  const lines = ['x = "1~" + name + "~a|";', 'x = "1~total" + ending + "~a|";', 'x = string(number) + "~" + name + "~a|";', 'sbappend(x, "1~", name, "~a|");', 'sbappend(x, line._document_number, "~", name, "~a|");', 'sbappend(x, number, "~total_t~a|");', 'x = "1~total_t~a|1~" + name + "~b|";'];
+  for (const rule of ["return-string-scope", "return-string-overwritten"]) {
+    for (const line of lines) assert.equal(isMarked(line, rule), false, `${rule}: ${line}`);
+    for (const line of ['x = "1~total_t~" + value + "|";', 'sbappend(x, "1~total_t~", value, "|");', 'parts = split(text, "~");', "x = 1;"]) assert.equal(isMarked(line, rule), true, `${rule}: ${line}`);
+  }
+  const known = 'x = "1~total_t~a|";';
+  const later = 'y = "1~" + name + "~b|";\n';
+  assert.equal(isMarked(known, "return-string-overwritten", { after: later }), false, "the later one can set the same attribute");
+  assert.equal(isMarked(known, "return-string-scope", { after: later }), true, "the scope of this one is certain");
+});
+
 test("a missing return is judged only when the Meta file has a return type", () => {
   assert.equal(isMarked("x = 1;", "missing-return", { meta: { returnType: "" } }), false);
   assert.equal(isMarked("x = 1;", "missing-return"), true);
@@ -192,4 +216,65 @@ test("it covers the Util libraries, selected processes and loose scripts of this
   assert.deepEqual(covered(index), [...expected.slice(0, 3), "old/copy.bml", expected[3]], "an environment without a marker file");
   index.setMarkerDirs([ROOT, `${ROOT}/old`]);
   assert.deepEqual(covered(index), expected, "with one, and another environment inside it");
+});
+
+/** Rules that can judge every script on this page, so their silence always means that the comment is not needed. */
+const ALWAYS_JUDGED: Record<string, string> = {
+  syntax: "comes from the parser, which reads every script",
+  "invalid-metadata": "looks only at the Meta file itself",
+  "missing-metadata": "looks only for the Meta file",
+  "not-library-script": "looks only at the path",
+  "process-not-selected": "scripts of such a process are never on the page",
+  "unknown-function": "the catalog of built-in functions is part of the extension",
+  "print-statement": "the page always runs it, whatever the setting is",
+  "debug-text-collected": "looks only at the code",
+  "string-concat-in-loop": "looks only at the code",
+  "string-concat-append": "looks only at the code",
+  "high-complexity": "looks only at the code",
+  "deep-nesting": "looks only at the code",
+  "large-script": "looks only at the code",
+  "bmql-in-loop": "looks only at the code",
+  "verify-variable": "a //bml-ignore cannot hide it, so a comment for it never does anything",
+  "unknown-ignore-rule": "a //bml-ignore cannot hide it, so a comment for it never does anything",
+};
+
+const query = 'r = bmql("SELECT Price FROM Costs WHERE $clause");';
+/** For every other rule, a line that it cannot judge, so its silence there says nothing. */
+const CANNOT_JUDGE: Record<string, [line: string, setup?: Parameters<typeof isMarked>[2]]> = {
+  "undocumented-syntax": ["x = 1;", { options: { ...DEFAULT_OPTIONS, undocumentedSyntax: false } }],
+  "wrong-arg-count": ["x = nosuchfunction(1);"],
+  "deprecated-function": ["x = nosuchfunction(1);"],
+  "undefined-variable": ["x = 1;", { options: { ...DEFAULT_OPTIONS, commerceUndefinedAttributes: false } }],
+  "undefined-attribute": ["x = 1;", { fetched: false }],
+  "unused-variable": ["x = 1;", { options: only({ unusedVariable: false }) }],
+  "duplicate-declaration": ["x = 1;", { options: only({ duplicateDeclaration: false }) }],
+  "misplaced-attribute": ["x = 1;", { fetched: false }],
+  "missing-transaction-prefix": ["x = _region_id;"],
+  "unresolved-library": ["x = util.helper(1);", { path: `${ROOT}/loose.bml` }],
+  "undeclared-library": ["x = util.helper(1);"],
+  "library-arg-count": ["x = util.helper(1);"],
+  "missing-return": ["x = 1;", { meta: { returnType: "" } }],
+  "unreachable-code": ["x = 1;", { options: only({ unreachableCode: false }) }],
+  "json-array-loop": ["for item in items {", { after: "}\n" }],
+  "unknown-data-table": ["r = bmql(sql);"],
+  "unknown-data-table-column": [query],
+  "unindexed-where-column": [query],
+  "bmql-get-unselected-column": ["p = get(rec, name);", { before: "for rec in r {\n", after: "}\n" }],
+  "bmql-duplicate-column": ["r = bmql(sql);"],
+  "bmql-unused-select-column": ["r = bmql(sql);"],
+  "return-string-scope": ['x = "1~" + name + "~a|";'],
+  "return-string-overwritten": ['x = "1~" + name + "~a|";'],
+};
+
+test("every rule is either always judged, for a reason, or known to be silent where it cannot judge", () => {
+  const add = "Handle it in rulesNotJudged or lines-not-judged.ts and add a line to CANNOT_JUDGE, or add it to ALWAYS_JUDGED with the reason.";
+  for (const rule of DIAGNOSTIC_CODES) {
+    assert.ok(rule in ALWAYS_JUDGED !== rule in CANNOT_JUDGE, `'${rule}' must be in exactly one of the two lists. ${add}`);
+    if (rule in ALWAYS_JUDGED) continue;
+    const [line, setup] = CANNOT_JUDGE[rule];
+    assert.equal(isMarked(line, rule, setup), false, `'${rule}' is marked as no longer needed on a line that it cannot judge. ${add}`);
+    const { before = "", after = "" } = setup ?? {};
+    assert.ok(!reportedRules(`${before}${line}\n${after}return "";\n`, setup ?? {}).includes(rule), `the example for '${rule}' must be a line where it reports nothing`);
+  }
+  for (const rule of [...Object.keys(ALWAYS_JUDGED), ...Object.keys(CANNOT_JUDGE)]) assert.ok(DIAGNOSTIC_CODES.includes(rule), `'${rule}' is no longer a rule`);
 });

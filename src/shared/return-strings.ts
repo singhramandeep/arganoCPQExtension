@@ -85,6 +85,29 @@ export function returnStringWrites(program: Program): ReturnStringWrite[] {
   return writes.sort((a, b) => a.start - b.start);
 }
 
+const SIMPLE_STATEMENTS: ReadonlySet<AstNode["kind"]> = new Set(["Assign", "ExpressionStatement", "Print", "Return"]);
+
+/**
+ * The statements with return-string text in which `returnStringWrites` may miss a write, because the attribute name or the
+ * document number is not in one string: `"1~" + name + "~"`. Any `~` that is not part of a known write counts.
+ */
+export function uncertainReturnStrings(program: Program): { start: number; end: number }[] {
+  const writes = returnStringWrites(program);
+  const statements: Statement[] = [];
+  const found = new Set<Statement>();
+  walk(program, (node, parent) => {
+    if (SIMPLE_STATEMENTS.has(node.kind)) statements.push(node as Statement);
+    // An argument of another call is not return-string text, such as the separator of split(text, "~").
+    if (node.kind !== "String" || (parent?.kind === "Call" && !isSbappend(parent))) return;
+    const write = writes.find((w) => node.start < w.start && w.end < node.end);
+    // After a known write, a next record starts with `|`.
+    const isCertain = write === undefined ? !node.value.includes("~") : !/\|.*~/s.test(node.value);
+    const statement = isCertain ? undefined : statements.filter((s) => s.start <= node.start && node.end <= s.end).at(-1);
+    if (statement !== undefined) found.add(statement);
+  });
+  return [...found];
+}
+
 /** The return-string write whose attribute name covers `offset`, if any. */
 export function returnStringWriteAt(program: Program, offset: number): ReturnStringWrite | undefined {
   return returnStringWrites(program).find((w) => w.start <= offset && offset <= w.end);
