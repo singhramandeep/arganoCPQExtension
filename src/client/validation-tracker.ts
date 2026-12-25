@@ -73,6 +73,7 @@ async function diskStamp(path: string): Promise<string> {
 export class ValidationTracker implements vscode.FileDecorationProvider, vscode.CodeLensProvider, vscode.Disposable {
   private readonly decorationEmitter = new vscode.EventEmitter<vscode.Uri | vscode.Uri[] | undefined>();
   private readonly codeLensEmitter = new vscode.EventEmitter<void>();
+  private readonly recordEmitter = new vscode.EventEmitter<void>();
   private readonly records = new Map<string, ScriptRecord>();
   /** Environment folders whose code was downloaded on this computer. */
   private readonly downloadedRoots = new Set<string>();
@@ -84,6 +85,8 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   private readonly service: Pick<EnvironmentService, "detect" | "isUnselected">;
 
   readonly onDidChangeFileDecorations = this.decorationEmitter.event;
+  /** A download, Validate, Save or Deploy changed the stored status. It never fires while the user types. */
+  readonly onDidChangeRecords = this.recordEmitter.event;
   readonly onDidChangeCodeLenses = this.codeLensEmitter.event;
 
   constructor(workspaceState: vscode.Memento, service: Pick<EnvironmentService, "detect" | "isUnselected">) {
@@ -112,6 +115,7 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     this.downloadedRoots.add(root);
     await this.store();
     // All files: a download also changes what a script without a record means.
+    this.recordEmitter.fire();
     this.notifyAllChanged();
   }
 
@@ -120,6 +124,7 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     const key = normalizePath(bmlPath);
     this.setRecord(key, afterResult(this.records.get(key), { ...result, hashes: scriptHashes(bmlText, metaText), at: new Date().toISOString() }));
     await this.store();
+    this.recordEmitter.fire();
     this.notifyFileChanged(bmlPath);
   }
 
@@ -208,6 +213,7 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
 
   dispose(): void {
     this.decorationEmitter.dispose();
+    this.recordEmitter.dispose();
     this.codeLensEmitter.dispose();
   }
 

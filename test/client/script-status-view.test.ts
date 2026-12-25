@@ -241,8 +241,8 @@ test("the Explorer shows the status in words with a coloured icon, and counts wh
   };
   const bml = child("BML", child("DEV", child("Acme")));
   const utilGroup = child("Util Libraries", bml);
-  assert.equal((await tree.getTreeItem(utilGroup)).description, "1 not deployed");
-  assert.equal((await tree.getTreeItem(child("alpha", child("Commerce", bml)))).description, undefined);
+  assert.equal((await tree.getTreeItem(utilGroup)).description, "2 scripts · 2 lines · 1 not deployed");
+  assert.equal((await tree.getTreeItem(child("alpha", child("Commerce", bml)))).description, "1 script · 1 line");
   const changed = await tree.getTreeItem(child("changed", utilGroup));
   assert.equal(changed.description, "Saved to CPQ, not deployed");
   assert.equal((changed.iconPath as unknown as { color: ThemeColor }).color.id, "charts.purple");

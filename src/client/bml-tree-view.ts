@@ -33,6 +33,9 @@ import { processFolders } from "./commands/pick-process.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { bundledFunctionGroups } from "./commands/open-function-doc.ts";
 import { log } from "./files.ts";
+import { ScriptSizes } from "./script-sizes.ts";
+import { addSizes, sizeText, sizeTooltip } from "../shared/script-size.ts";
+import type { ScriptsSummary } from "../shared/script-size.ts";
 import { statusThemeColor } from "./validation-tracker.ts";
 import type { ValidationTracker } from "./validation-tracker.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
@@ -268,6 +271,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   private readonly output: vscode.OutputChannel;
   private readonly resources: string;
   private readonly statuses: Pick<ValidationTracker, "shownStatus">;
+  private readonly sizes = new ScriptSizes();
+  /** Counts per environment and process, kept until the next full refresh, so typing never reads the scripts again. */
+  private readonly summaries = new Map<string, Promise<ScriptsSummary>>();
   private attributesSortMode: AttributeSortMode = "name";
   readonly onDidChangeTreeData = this.emitter.event;
 
@@ -278,7 +284,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     this.output = output;
   }
 
-  refresh(): void {
+  /** `keepCounts` only paints the rows again, for changes while the user types. */
+  refresh({ keepCounts = false } = {}): void {
+    if (!keepCounts) this.summaries.clear();
     this.emitter.fire(undefined);
   }
 
@@ -296,12 +304,55 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         item.description = withProblemBadge(status.words, problemBadgeCount(diagnosticsOf(node.path)));
         item.tooltip = status.tooltip;
       }
-    } else if (node.kind === "group" && node.envPath !== undefined && (node.groupKind === "util" || node.groupKind === "commerceProcess")) {
-      const statuses = await Promise.all(scriptsOf(node.envPath, node.processVarName).map((s) => this.statuses.shownStatus(s.path)));
-      const waiting = statuses.filter((s) => s?.undeployed).length;
-      if (waiting > 0) item.description = [node.description, `${waiting} not deployed`].filter((part) => part !== undefined && part !== "").join(" · ");
+      const size = await this.sizes.of(node.path);
+      if (size !== null) item.tooltip = [item.tooltip, sizeTooltip(size)].filter((part) => part !== undefined).join("\n");
+      return item;
+    }
+    const summary = await this.summaryOf(node);
+    if (summary !== null && summary.scripts > 0) {
+      item.description = [node.description, sizeText(summary)].filter((part) => part !== undefined && part !== "").join(" · ");
+      item.tooltip = `${sizeText(summary)}\n${sizeTooltip(summary.size)}`;
     }
     return item;
+  }
+
+  /** The scripts below an environment, BML, Util Libraries, Commerce or process row, as the Explorer shows them; null for any other row. */
+  private async summaryOf(node: BmlTreeNode): Promise<ScriptsSummary | null> {
+    const { envPath } = node;
+    if (envPath === undefined) return null;
+    const one = (process: string | undefined): Promise<ScriptsSummary> => this.summaryOfFolder(envPath, process);
+    const processes = (): Promise<ScriptsSummary>[] => this.libraryProcesses(node).map((p) => one(p.name));
+    let parts: Promise<ScriptsSummary>[];
+    if (node.kind === "environment" || (node.kind === "group" && node.groupKind === "bml")) parts = [one(undefined), ...processes()];
+    else if (node.kind !== "group") return null;
+    else if (node.groupKind === "commerce") parts = processes();
+    else if (node.groupKind === "util") parts = [one(undefined)];
+    else if (node.groupKind === "commerceProcess") parts = [one(node.processVarName)];
+    else return null;
+    const found = await Promise.all(parts);
+    return {
+      scripts: found.reduce((sum, s) => sum + s.scripts, 0),
+      undeployed: found.reduce((sum, s) => sum + s.undeployed, 0),
+      size: addSizes(found.map((s) => s.size)),
+    };
+  }
+
+  /** The scripts of a process, or the util libraries without one. */
+  private summaryOfFolder(envPath: string, process: string | undefined): Promise<ScriptsSummary> {
+    const key = `${envPath}|${process ?? ""}`;
+    const known = this.summaries.get(key);
+    if (known !== undefined) return known;
+    const read = async (): Promise<ScriptsSummary> => {
+      const scripts = scriptsOf(envPath, process);
+      const [statuses, sizes] = await Promise.all([
+        Promise.all(scripts.map((s) => this.statuses.shownStatus(s.path))),
+        Promise.all(scripts.map((s) => this.sizes.of(s.path))),
+      ]);
+      return { scripts: scripts.length, undeployed: statuses.filter((s) => s?.undeployed).length, size: addSizes(sizes.filter((s) => s !== null)) };
+    };
+    const summary = read();
+    this.summaries.set(key, summary);
+    return summary;
   }
 
   private itemOf(node: BmlTreeNode): vscode.TreeItem {
