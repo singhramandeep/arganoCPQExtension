@@ -171,6 +171,23 @@ export function isAssignedBefore(program: Program, name: string, offset: number)
   return list.some((b) => b.start < offset && b.scopeStart <= offset && offset < b.scopeEnd);
 }
 
+/** The variables that text names as `$name`, the way a `bmql` query reads them. */
+export function variablesInText(text: string): string[] {
+  return [...text.matchAll(/\$([A-Za-z_]\w*)/g)].map((match) => match[1]);
+}
+
+/**
+ * The names of all variables a script uses, for "never used" checks: the ones the code reads, and the ones a string names as `$name`.
+ * Every string counts, not only the text of a `bmql` call, because a query can take its WHERE clause from a variable.
+ */
+export function usedVariableNames(program: Program): Set<string> {
+  const names = new Set(readIdentifiers(program).map((id) => id.name));
+  walk(program, (node) => {
+    if (node.kind === "String") for (const name of variablesInText(node.value)) names.add(name);
+  });
+  return names;
+}
+
 /** Identifier nodes that are read as variables (not assigned, not called, not a member property or library prefix). */
 export function readIdentifiers(program: Program): Identifier[] {
   return readIdentifiersIn(program);

@@ -5,6 +5,11 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.102 (2026-12-25)
+
+- **Variables used only in a query count as used**: a variable that only a `bmql` query reads, such as `$region`, was reported as unused, and **BML: Comment Out Unused Variables** commented it out, which broke the query. A name written as `$name` in any text of the script now counts as a use, also when the query text is built in a variable first.
+- **The Claude Code hook no longer blocks commands that only mention a customer script**: writing a file, a commit message, a search for a file name or a list of files is allowed. Commands that read customer scripts, saved reviews or developer documents stay blocked, unless you named or opened the script. When the hook cannot be sure, for example because the command also runs a shell script or uses `$(...)`, it still blocks. It cannot look inside a Python or Node program that a command writes and then runs.
+
 ## 0.1.101 (2026-12-24)
 
 - **BML: Create Developer Document**: an AI model explains one script for a developer who takes it over. The Markdown document has an overview, a table of attributes, data tables and calls, every part of the code with a short explanation, links between the parts, and the watch-outs. Start it from the Command Palette, the **BML** right-click menu, or a script in the Argano CPQ Explorer.

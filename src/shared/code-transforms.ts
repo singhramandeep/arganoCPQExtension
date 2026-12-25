@@ -1,7 +1,7 @@
 // Pure source-code transforms for BML quick fixes and bulk refactoring commands.
 
 import { activePrints } from "./debug-prints.ts";
-import { childrenOf, readIdentifiers, walk } from "./analysis.ts";
+import { childrenOf, usedVariableNames, walk } from "./analysis.ts";
 import type { AstNode } from "./analysis.ts";
 import type { AssignStatement, Expression, ForStatement, Program, WhileStatement } from "./ast.ts";
 import { parse } from "./parser.ts";
@@ -379,7 +379,7 @@ function containsCall(expr: Expression): boolean {
  */
 export function commentUnusedVariables(source: string): { text: string; count: number; skippedCalls: number } {
   const program = parse(source).program;
-  const reads = new Set(readIdentifiers(program).map((id) => id.name));
+  const reads = usedVariableNames(program);
   const spans: { start: number; end: number }[] = [];
   let skippedCalls = 0;
   walk(program, (node) => {

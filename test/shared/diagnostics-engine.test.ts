@@ -157,6 +157,12 @@ test("unused variables are tagged as unnecessary hints", () => {
   assert.equal(result[0]?.tag, "unnecessary");
 });
 
+test("a variable read only inside a bmql query is not reported as unused (#39)", () => {
+  const code = 'region = "EMEA";\nrows = bmql("SELECT Price FROM Prices WHERE Region = $region");\nreturn "";\n';
+  const unused = run({ path: utilPath("calc"), code, meta: metaJson("calc") }).filter((d) => d.code === "unused-variable");
+  assert.deepEqual(unused.map((d) => d.message), ["'rows' is assigned but never used"]);
+});
+
 test("commerce scripts flag unknown names by default when metadata exists, unless turned off", () => {
   const script = { path: commercePath("step"), code: "return customerName;\n", meta: metaJson("step", { mainDocAttributes: [], subDocAttributes: [], systemAttributes: [] }) };
   const result = run(script);

@@ -1,0 +1,175 @@
+// The Claude Code hook must tell a command that only mentions customer code from one that reads it (#40). Made-up names only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { decide } from "../../src/shared/claude-hook-policy.ts";
+
+const FOLDER = "Widgets/DEV/developerTools/bmlLibrary/fetchToken";
+const SCRIPT = `${FOLDER}/fetchToken.bml`;
+const DOCUMENT = "Widgets/DEV/bml-developer-docs/quote/fetchToken.md";
+const verdict = (tool: string, command: string): string | null =>
+  decide({ tool_name: tool, tool_input: { command }, cwd: "C:\\work\\acme" }, () => [], (dir) => !/[\\/](src|test)$/.test(dir), () => [DOCUMENT]);
+
+const MENTIONS: Record<string, string[]> = {
+  Bash: [
+    `cat > test/a.test.ts <<'E'\nconst p = "${SCRIPT}"; // script-reviews.json, bml-developer-docs/quote\nE\nnpm test`,
+    `cat > a.ts <<'E'\n// ${SCRIPT}\nE\ngrep -n 'the source text' a.ts`,
+    `cat <<EOF > notes.md\n${SCRIPT}\nEOF`,
+    `git commit -m "$(cat <<'EOF'\nThe hook allows ${SCRIPT}\nEOF\n)"`,
+    `git commit -F - <<'EOF'\ncat ${SCRIPT}\nEOF`,
+    `git commit -m "Read ${SCRIPT} and script-reviews.json" && git log | head -3`,
+    `gh issue create --title "cat fetchToken.bml" --body "type metadata/script-reviews.json"`,
+    `cat > a.ts <<'E'\n// ${SCRIPT}\nE\nnode --test a.ts 2>&1 | tail -5`,
+    `grep -rn "fetchToken.bml" src | head -5`,
+    `grep -rn "fetchToken.bml" . --include=*.ts`,
+    `cat src/a.ts | grep -n "a|fetchToken.bml"`,
+    `grep -rn -A 3 script-reviews.json src`,
+    `rg -n 'bml-developer-docs' src`,
+    `sed -i 's/fetchToken.bml/other/' src/a.ts`,
+    `echo "see fetchToken.bml"; head -5 README.md`,
+    `ls -la "${SCRIPT}" | head -5`,
+    `find . -name "*.bml" | head -5`,
+    `git add ${SCRIPT} && git status | tail -3`,
+    `git add ${SCRIPT} && git diff --stat --cached | tail -3`,
+    `cat > a.ts <<'E'\n// ${SCRIPT}\nE\nD=1 timeout 60 node a.ts`,
+  ],
+  PowerShell: [
+    `@'\ntype ${SCRIPT}\n'@ | Set-Content notes.md`,
+    `git commit -m @'\ntype ${SCRIPT}\n'@`,
+    `Select-String -Pattern "fetchToken.bml" -Path src/a.ts`,
+  ],
+};
+
+const READS: Record<string, string[]> = {
+  Bash: [
+    // The text is not only written, or is used afterwards.
+    `cat > a.txt <<'E'\nhello\nE\ncat ${SCRIPT}`,
+    `cat > a.txt <<E\n$(cat ${SCRIPT})\nE`,
+    `cat ${SCRIPT} - > a.txt <<'E'\nhello\nE`,
+    `bash <<'E'\ncat ${SCRIPT}\nE`,
+    `cat <<'E' | bash\ncat ${SCRIPT}\nE`,
+    `cat > a.sh <<'E'\ncat ${SCRIPT}\nE\nbash a.sh`,
+    `cat > run <<'E'\ncat ${SCRIPT}\nE\nsource run`,
+    `cat > run <<'E'\ncat ${SCRIPT}\nE\nchmod +x run; ./run`,
+    `cat > q.sed <<'E'\nr ${SCRIPT}\nE\nsed -f q.sed a.txt`,
+    `cat > Makefile <<'E'\nall:\n\tcat ${SCRIPT}\nE\nmake`,
+    `cat > l <<'E'\n${SCRIPT}\nE\ncat $(head -1 l)`,
+    `cat $(cat <<'E'\n${SCRIPT}\nE\n)`,
+    `python - <<'E'\nprint(open("${SCRIPT}").read()) # cat\nE`,
+    `git commit -m "$(cat ${SCRIPT})"`,
+    `git commit -m "x" && cat ${SCRIPT}`,
+    `cat > q.awk <<'E'\nBEGIN { while ((getline l < "${SCRIPT}") > 0) print l }\nE\nawk -f q.awk`,
+    `cat > run <<'E'\ncat ${SCRIPT}\nE\ndash run`,
+    `echo "cat ${SCRIPT}" > run; npm exec -c "sh run" | head`,
+    `echo "cat ${SCRIPT}" > run; npx -c "sh run" | head`,
+    `echo "cat ${SCRIPT}" > run; sed '1e sh run' a.txt`,
+    `find . -name "*.bml" | sed 's/.*/cat "&"/e'`,
+    `ls ${SCRIPT} | head; node -e "require('fs').readdirSync('${FOLDER}')"`,
+    `find . -name "*.bml" > l.txt && python3 -c "for f in open('l.txt'): print(open(f.strip()).read())" | head`,
+    // Searches in the folder of a script.
+    ...["rg --hidden urldata", "rg --no-heading urldata", "rg --no-ignore -n urldata", "rg -e urldata", "rg urldata", "rg -t json urldata", "rg -n -t md urldata", "rg -M 200 urldata", "rg -M200 urldata", "rg -j 4 urldata", "rg urldata -M 200", "rg \"urldata\" -t json", "rg -r x urldata", "rg -E utf8 urldata", "grep -rn -e urldata", "grep -rn --color urldata", "grep -rn --exclude-dir node_modules urldata", "grep -d recurse -n urldata Widgets"].map(
+      (search) => `find Widgets -name "*.bml" | head; ${search}`,
+    ),
+    `ls ${SCRIPT} | grep -rn urldata`,
+    `ls ${SCRIPT} && grep -rn "" ${FOLDER}`,
+    `ls ${SCRIPT} && rg "" ${FOLDER}`,
+    `ls ${SCRIPT} && cd ${FOLDER} && grep -rn "" .`,
+    `ls ${SCRIPT} && cd src && grep -rn "" ../${FOLDER}`,
+    `find Widgets -name "*.bml" | head; grep -rn "urldata" Widgets/DEV/developerTools`,
+    `ls metadata/script-reviews.json; grep -rn "x" metadata`,
+    `grep -rn "fetchToken.bml" ${FOLDER}`,
+    `D=${FOLDER}; ls ${SCRIPT}; grep -rn "" $D`,
+    // Searches in the script itself.
+    `grep -n "x" ${SCRIPT}`,
+    `grep -n 3 ${SCRIPT}`,
+    `grep -e x ${SCRIPT}`,
+    `grep -f ${SCRIPT} notes.md`,
+    `grep --regexp=x ${SCRIPT}`,
+    `grep -c "" ${SCRIPT}`,
+    `grep -hn --color=never "a" "${SCRIPT}"`,
+    `git grep -n x ${SCRIPT}`,
+    `rg -g "*.bml" urldata`,
+    `grep -r "x" --include=*.bml .`,
+    `grep -r "fetchToken.bml" --include=*.bml .`,
+    `sed -n 's/x/y/p' ${SCRIPT}`,
+    `sed 'r ${SCRIPT}' a.txt`,
+    // Printed names that something opens.
+    `echo "${SCRIPT}" | xargs cat`,
+    `echo "${SCRIPT}" > list; xargs cat < list`,
+    `echo "${SCRIPT}" > list; read f < list; cat $f`,
+    `echo "${SCRIPT}" > list; tar cf - -T list | strings`,
+    `echo "cat ${SCRIPT}" > run; ./run`,
+    `F=$(echo "${SCRIPT}"); cat $F`,
+    `F=${SCRIPT}; ls $F; cat $F`,
+    `ls ${SCRIPT} && cat ${SCRIPT}`,
+    `ls ${SCRIPT} && cat $_`,
+    `ls ${SCRIPT}; cat "${SCRIPT}" | head`,
+    `git status; head ${SCRIPT}`,
+    `echo "a" "b"; cat ${SCRIPT}`,
+    `echo hi && sed -n 1,20p ${SCRIPT}`,
+    `ls Widgets/*.bml | xargs head`,
+    `ls Widgets/*.bml | while read f; do cat $f; done`,
+    `find . -name "*.bml" | while IFS= read -r f; do cat "$f"; done`,
+    `for f in $(ls Widgets/*.bml); do cat $f; done`,
+    `for f in $(find . -name "*.bml" | head -5); do cat "$f"; done`,
+    `find . -name "*.bml" -exec cat {} +`,
+    `find . -name "*.bml" | xargs cat`,
+    `find . | grep "fetchToken.bml" | xargs cat`,
+    `cat $(find . -name "*.bml" | head -1)`,
+    `cat $(find . -name script-reviews.json | head -1)`,
+    `cat $(find . | grep "fetchToken.bml" | head -1)`,
+    `F=$(find . -name "fetchToken.bml" | head -1); cat "$F"`,
+    `head -50 $(git ls-files '*.bml' | head -5)`,
+    `grep -n "urldata" $(find . -name "*.bml" | head -20)`,
+    `mapfile -t F < <(find . -name "*.bml" | sort); head -20 "\${F[@]}"`,
+    `find . -name "*.bml" > files.txt; cat $(head -1 files.txt)`,
+    `cd ${FOLDER} && ls *.bml && cat *`,
+    `ls ${SCRIPT} && cat ${FOLDER}/*`,
+    `ls metadata/script-reviews.json && head -c 2000 metadata/script*`,
+    `ls ${SCRIPT} && cat ${FOLDER}/fetchToken.{bml,txt}`,
+    `ls ${SCRIPT}; cd ${FOLDER}; cat fetchToken.b[m]l`,
+    `ls ${SCRIPT} # don't stop\ncat ${FOLDER}/* # it's fine`,
+    `find . -name "*.bml" | python3 -c "import sys; [print(open(l.strip()).read()) for l in sys.stdin]" | head`,
+    `find . -name "*.bml" | awk '{system("cat " $0)}'`,
+    `find . -name "*.bml" | zip x.zip -@ && unzip -p x.zip | head`,
+    `find . -name "*.bml" | cpio -o | strings`,
+    `find . -name "*.bml" | cat | wc --files0-from=-`,
+    // Git commands that print the contents.
+    `git commit -am "Update fetchToken.bml" && git show | head -60`,
+    `git commit -m "Update ${SCRIPT}" && git log -1 -p | head`,
+    `git show -m "HEAD:${SCRIPT}" | head`,
+    `git add ${SCRIPT} && git commit -m "x" && git log -u -1 | head`,
+    `git add ${SCRIPT} && git commit -m "x" && git format-patch -1 --stdout | head`,
+    `git add ${SCRIPT} && git commit --dry-run -v | head`,
+    `git add ${SCRIPT}; gh pr diff | head`,
+    `git add ${SCRIPT} && git diff --cached | head -80`,
+    `git status ${SCRIPT}; git diff | head -80`,
+    `git add -p ${SCRIPT} | head`,
+    `git add ${SCRIPT} && git diff --stat -p | head`,
+    `git add ${SCRIPT} && git show --stat "HEAD:${SCRIPT}" | head`,
+    `echo "${SCRIPT}" > l; time xargs cat l`,
+    `echo "cat ${SCRIPT}" > run; timeout 5 ./run`,
+    `git status -v ${SCRIPT} | cat`,
+    // Plain reads.
+    `bash -c "cat ${SCRIPT}"`,
+    `cat metadata/script-reviews.json`,
+    `echo x; cat metadata/*`,
+    `cat ${DOCUMENT}`,
+  ],
+  PowerShell: [
+    `ls ${SCRIPT} | cat`,
+    "Get-ChildItem *.bml | Get-Content",
+    `Select-String -Pattern "x" -Path ${SCRIPT}`,
+    `@'\ncat ${SCRIPT}\n'@ | iex`,
+    `@'\n${SCRIPT}\n'@ | Set-Content l.txt; Get-Content (Get-Content l.txt)`,
+    `@'\n${SCRIPT}\n'@ | Set-Content l.txt; $n = gc l.txt; gc $n`,
+    `@'\n${SCRIPT}\n'@ | Set-Content l.txt; gc l.txt | Get-Item | gc`,
+    `@'\n${SCRIPT}\n'@ | Set-Content l.txt; Get-Content l.txt | % { Get-Content $_ }`,
+  ],
+};
+
+for (const [tool, commands] of Object.entries(MENTIONS)) {
+  for (const command of commands) test(`${tool}, only a mention: ${JSON.stringify(command)}`, () => assert.equal(verdict(tool, command), null));
+}
+for (const [tool, commands] of Object.entries(READS)) {
+  for (const command of commands) test(`${tool}, a read: ${JSON.stringify(command)}`, () => assert.match(String(verdict(tool, command)), /Blocked/));
+}

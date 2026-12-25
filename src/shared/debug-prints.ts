@@ -1,7 +1,7 @@
 // Which prints of a script can run, and debug text that is collected instead of printed. A print behind a DEBUG Print
 // Switch that is off is harmless, so it is not reported; collecting debug text is, also when the switch is off.
 
-import { childrenOf, walk } from "./analysis.ts";
+import { childrenOf, variablesInText, walk } from "./analysis.ts";
 import type { AstNode } from "./analysis.ts";
 import type { AssignStatement, CallExpression, Expression, PrintStatement, Program } from "./ast.ts";
 
@@ -103,7 +103,7 @@ function variableUsage(program: Program): Map<string, Usage> {
     }
     if (node.kind === "String") {
       // A bmql query reads variables as $name.
-      if (reading === "code") for (const [, name] of node.value.matchAll(/\$(\w+)/g)) usageOf(name).otherReads++;
+      if (reading === "code") for (const name of variablesInText(node.value)) usageOf(name).otherReads++;
       return;
     }
     if (node.kind === "Assign" && node.target.kind === "Identifier") {

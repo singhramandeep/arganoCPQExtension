@@ -2,7 +2,7 @@
 // The model only says where each segment starts and what it does. The code, the links and the dependencies table are made here,
 // so no line of code can be changed, left out or shown twice.
 
-import { assignedNames, directCalls, libraryCalls, readIdentifiers, walk } from "./analysis.ts";
+import { assignedNames, directCalls, libraryCalls, readIdentifiers, variablesInText, walk } from "./analysis.ts";
 import { isSystemAttribute } from "./attribute-lists.ts";
 import type { KnownCommerceAttributes } from "./attribute-lists.ts";
 import { analyzeBmqlSql, extractBmqlQueries } from "./data-table-usage.ts";
@@ -152,8 +152,6 @@ export interface ScriptFacts {
 }
 
 const EXTERNAL_CALL = /^(urldata|urlmultipart|sendemail|sendmail|invoke$)/i;
-/** `$name` in a `bmql` query reads the variable or attribute of that name. */
-const QUERY_VARIABLE = /\$([A-Za-z_]\w*)/g;
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 
@@ -165,7 +163,7 @@ export function scriptFacts(input: { code: string; meta: ScriptMeta | null; know
   const assigned = assignedNames(program);
   const own = new Set(parameters.map((p) => p.name));
   const queries = extractBmqlQueries(program, code).map((q) => q.sql);
-  const read = [...readIdentifiers(program).map((id) => id.name), ...queries.flatMap((sql) => [...sql.matchAll(QUERY_VARIABLE)].map((m) => m[1]))];
+  const read = [...readIdentifiers(program).map((id) => id.name), ...queries.flatMap((sql) => variablesInText(sql))];
   const declared = new Set([...(meta?.mainDocAttributes ?? []), ...(meta?.systemAttributes ?? []), ...(meta?.attributes ?? [])]);
   const isSystem = (name: string): boolean => isSystemAttribute(name, known);
   // NON_PARAMETER_NAMES holds lower-case names, such as `transactionline`.

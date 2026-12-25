@@ -5,6 +5,7 @@
 // (`<ide_opened_file>`), the main agent named it in a subagent's task, or the AI created or edited it itself.
 // Its own `-meta.json` follows the script. Everything else in the CPQ layout is denied, with the reason sent back to the AI.
 
+import { withoutMentions } from "./command-mentions.ts";
 import { DOCUMENT_FOLDER } from "./pathing.ts";
 
 const CPQ_SEGMENTS = /[\\/](commercedocuments|commerceanddocuments|developertools|configuration|processdefinition)[\\/]/i;
@@ -148,6 +149,7 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
   const tool = String(input.tool_name ?? "");
   const args = input.tool_input ?? {};
   const cwd = String(input.cwd ?? "");
+  const reachesCustomerCode = (dir: string): boolean => isCustomerCode(`${dir}/x.bml`) || /[\\/]metadata([\\/]|$)/i.test(dir) || holdsCustomerCode(dir);
   const isNamed = (path: string): boolean => allowedScripts(transcriptLines()).has(scriptName(path));
   const allowedPath = (path: string): boolean => !isCustomerCode(path) || isNamed(path);
   const opensDocument = (glob: string, dir: string): boolean => !documentsReached(glob, documentsBelow(dir)).every(isNamed);
@@ -170,7 +172,7 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
     return isCustomerCode(`${path}/x.bml`) || holdsCustomerCode(path) ? DENY_REASON : null;
   }
   if (tool === "Bash" || tool === "PowerShell") {
-    const command = typeof args.command === "string" ? args.command : "";
+    const command = typeof args.command === "string" ? withoutMentions(args.command, tool, { cwd, reachesCustomerCode }) : "";
     if (READ_COMMAND.test(command) && (/script-reviews\.json/i.test(command) || /metadata[\\/]+\*/i.test(command))) return REVIEW_DENY_REASON;
     if (READ_COMMAND.test(command)) {
       // The folder's name alone is not a read: it counts as a full path, or where the folder is really there.

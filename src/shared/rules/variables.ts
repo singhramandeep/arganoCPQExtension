@@ -1,4 +1,4 @@
-import { assignedNames, isAssignedBefore, readIdentifiers, walk } from "../analysis.ts";
+import { assignedNames, isAssignedBefore, readIdentifiers, usedVariableNames, walk } from "../analysis.ts";
 import type { Identifier } from "../ast.ts";
 import { LINE_ONLY_ATTRIBUTES } from "../attributes.ts";
 import type { Diagnostic, Severity } from "../diagnostics.ts";
@@ -156,7 +156,7 @@ export function undefinedVariableRule(ctx: ScriptContext): Diagnostic[] {
 /** Variables that are assigned but never read. */
 export function unusedVariableRule(ctx: ScriptContext): Diagnostic[] {
   if (!ctx.options.standards.unusedVariable) return [];
-  const reads = new Set(readIdentifiers(ctx.program).map((id) => id.name));
+  const reads = usedVariableNames(ctx.program);
   const reported = new Set<string>();
   const result: Diagnostic[] = [];
   walk(ctx.program, (node) => {

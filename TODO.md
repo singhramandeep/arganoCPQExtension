@@ -1,6 +1,6 @@
 # TODO
 
-Sorted on 2026-12-25 against version 0.1.101. The items are grouped in batches, so that each batch is planned, built, tested and released once.
+Sorted on 2026-12-25 against version 0.1.102. The items are grouped in batches, so that each batch is planned, built, tested and released once.
 
 - **Size:** S = small, M = medium, L = large.
 - **Codes** such as S4 or C1 point to `REVIEW.md` (S) and `CAPABILITIES.md` (A to E), which have more detail.
@@ -12,14 +12,14 @@ Sorted on 2026-12-25 against version 0.1.101. The items are grouped in batches, 
 | --- | --- | --- |
 | **A. Explorer** | #4, #9, #10, #11, #12, #36, #45 | Nothing |
 | **B. Libraries and metadata** | #1, #5, #7, #16, #38 | For #1: where the focus was, and what opened |
-| **C. Editor checks** | #39, #40, #15, #22, #23, #24 | Nothing |
+| **C. Editor checks** | #15, #22, #23, #24 | Nothing |
 | **D. Scripts and the CPQ server** | #29, #6, #25, #37, #26, #27 | Time to test on a non-production site |
 | **E. Deployment tasks** | #41, #42, #43, #44 | Time to test on a non-production site |
 | **F. Tables and attributes** | #14, #17, #18 | A site with configuration attributes |
 | **G. AI and updates** | #30, #32, #33, #34 | Nothing |
 | **One at a time** | #8, #13, #19, #20, #28, #35 | Each is large or changes many files |
 
-**Do first:** #39 and #40 as one bug-fix release, because #39 can break a working script. Then batch A.
+**Do first:** batch A.
 
 **To start a batch**, open a new chat and type `/grill-with-docs batch A in TODO.md`.
 
@@ -78,10 +78,6 @@ Log:         <DD/MM/YYYY>    <author>    Initial creation
 **#38 Most used attributes first in the Metadata panel.** Size S. The dropdowns for header, line and system attributes are alphabetical today. Sort them by how often the environment uses them, like `common-variables.md`.
 
 ## C. Editor checks
-
-**#39 Comment Out Unused Variables can break a query.** Size S, bug. A variable used only inside a `bmql` query, such as `$region`, counts as unused and is commented out.
-
-**#40 The Claude Code hook blocks harmless commands.** Size S, bug. It stops a command that only mentions a protected file or folder. Customer scripts must stay protected.
 
 **#15 Richer attribute hover.** Size S–M.
 

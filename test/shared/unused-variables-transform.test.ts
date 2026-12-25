@@ -32,3 +32,15 @@ test("handles multiple unused assignments including indented ones", () => {
   assert.equal(result.count, 2);
   assert.equal(result.text, "if (true) {\n  // a = 10;\n  // b = 20;\n}\nreturn 0;\n");
 });
+
+test("a variable read only inside a bmql query is used (#39)", () => {
+  const source = 'region = "EMEA";\nunused = "x";\nrows = bmql("SELECT Price FROM Prices WHERE Region = $region");\nreturn rows;\n';
+  const result = commentUnusedVariables(source);
+  assert.equal(result.count, 1);
+  assert.equal(result.text, source.replace("unused =", "// unused ="));
+});
+
+test("a variable named in query text that is built first is used, but only by its whole name (#39)", () => {
+  const source = 'minPrice = 5;\nmin = 1;\nwhereClause = "Price >= $minPrice";\nrows = bmql("SELECT Price FROM Prices WHERE $whereClause");\nreturn rows;\n';
+  assert.equal(commentUnusedVariables(source).text, source.replace("min = 1", "// min = 1"));
+});
