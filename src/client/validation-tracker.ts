@@ -4,7 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import * as vscode from "vscode";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 import { normalizePath } from "../shared/pathing.ts";
-import { afterDownload, afterMissingFromDownload, afterResult, isLostByDownload, isUndeployed, migrateRecord, presentStatus, scriptHashes, scriptStatus, serverPresence, validationStatusOf } from "../shared/script-status.ts";
+import { afterDownload, afterMissingFromDownload, afterResult, isLostByDownload, isUndeployed, migrateRecord, presentStatus, scriptHashes, scriptStatus, serverPresence, STATUS_THEME_COLORS, validationStatusOf } from "../shared/script-status.ts";
 import type { ActionResult, FileValidationStatus, ScriptRecord, ScriptStatus, ServerPresence, StatusColor, StatusPresentation } from "../shared/script-status.ts";
 import { processOfPath } from "../shared/selected-processes.ts";
 import { cpqRelativePath, environmentRootOf } from "../shared/validate.ts";
@@ -16,17 +16,8 @@ const DOWNLOADED_KEY = "argano.bml.downloadedEnvironments";
 /** How long to trust which environment a folder belongs to: long enough for one refresh of the Explorer. */
 const FOLDER_CACHE_MS = 2000;
 
-const THEME_COLORS: Readonly<Record<StatusColor, string>> = {
-  orange: "charts.orange",
-  red: "charts.red",
-  blue: "charts.blue",
-  purple: "charts.purple",
-  green: "charts.green",
-  grey: "disabledForeground",
-};
-
 export function statusThemeColor(color: StatusColor): vscode.ThemeColor {
-  return new vscode.ThemeColor(THEME_COLORS[color]);
+  return new vscode.ThemeColor(STATUS_THEME_COLORS[color]);
 }
 
 /** One script's status, ready to show. */

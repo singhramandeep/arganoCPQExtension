@@ -15,12 +15,12 @@ export type DataTablesMetadataStatus =
 
 export type DataTableTreeSeverity = "error" | "warning" | "muted" | "none";
 
-/** Icon and theme colour of a table row. The legend shows them too. */
-export const TABLE_LOOKS: Readonly<Record<DataTableTreeSeverity, { icon: string; color?: string }>> = {
-  error: { icon: "warning", color: "errorForeground" },
-  warning: { icon: "warning", color: "list.warningForeground" },
-  muted: { icon: "symbol-ruler", color: "disabledForeground" },
-  none: { icon: "symbol-ruler" },
+/** Icon, theme colour and meaning of a table row, for the tree and the legend. */
+export const TABLE_LOOKS: Readonly<Record<DataTableTreeSeverity, { icon: "warning" | "symbol-ruler"; color?: string; meaning: string }>> = {
+  error: { icon: "warning", color: "errorForeground", meaning: "Has undeployed changes" },
+  warning: { icon: "warning", color: "list.warningForeground", meaning: "Has a missing index. A folder shows this mark when one of its tables needs attention." },
+  muted: { icon: "symbol-ruler", color: "disabledForeground", meaning: "No script uses it" },
+  none: { icon: "symbol-ruler", meaning: "Nothing to report" },
 };
 
 export const LARGE_TABLE_ICON = "database";

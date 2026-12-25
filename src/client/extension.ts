@@ -33,6 +33,7 @@ import { openDataTableCommand } from "./commands/open-data-table.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { registerFunctionDocs } from "./commands/open-function-doc.ts";
 import { openUserGuide } from "./commands/guide.ts";
+import { registerLegend } from "./commands/legend.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
 import { newLibrary } from "./commands/new-library.ts";
 import { selectOccurrences } from "./commands/select-occurrences.ts";
@@ -105,6 +106,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);
   registerFunctionDocs(context, resources, output);
+  registerLegend(context);
   registerCurrentFileProblems(context);
   registerServerActionButtons(context);
   registerScriptReview(context, environments, output);

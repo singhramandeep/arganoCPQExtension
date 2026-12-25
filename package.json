@@ -313,6 +313,12 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.showLegend",
+        "title": "Show Legend",
+        "category": "BML",
+        "icon": "$(info)"
+      },
+      {
         "command": "argano.bml.refreshExplorer",
         "title": "Refresh Argano BML Explorer",
         "category": "BML",
@@ -660,6 +666,11 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "argano.bml.showLegend",
+          "when": "view == argano.bml.explorer",
+          "group": "navigation@1"
+        },
         {
           "command": "argano.bml.manageEnvironments",
           "when": "view == argano.bml.explorer",
