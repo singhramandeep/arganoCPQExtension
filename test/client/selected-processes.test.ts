@@ -188,7 +188,7 @@ test("the Explorer shows BML > Commerce > process > libraries, and attributes un
     }
     return tree.getChildren(node);
   };
-  assert.deepEqual(labels(open("Acme", "DEV")), ["BML", "Data Tables", "Commerce Attributes"]);
+  assert.deepEqual(labels(open("Acme", "DEV")), ["BML", "Data Tables", "Commerce Attributes", "Metadata Files"]);
   assert.deepEqual(labels(open("Acme", "DEV", "BML")), ["Util Libraries", "Commerce", "Inbuilt Functions"]);
   assert.equal(open("Acme", "DEV", "BML", "Inbuilt Functions").length, 16);
   const dateNodes = open("Acme", "DEV", "BML", "Inbuilt Functions", "Date");

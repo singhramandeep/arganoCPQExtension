@@ -1,19 +1,19 @@
-// Opens a webview for one Data table: schema from metadata/dataTables.json, script usage, and row count on demand.
+// Opens a webview for one Data table: schema from metadata/dataTables.json, script usage, and Reanalyze table on demand.
 
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
-import { parseDataTablesJson, withRowCount } from "../../shared/data-tables.ts";
 import { dataTableDetailViewModel, dataTablesMetadataStatus } from "../../shared/data-tables-explorer.ts";
 import { normalizePath } from "../../shared/pathing.ts";
 import { csvToXlsx } from "../../shared/xlsx-writer.ts";
-import { exportDataTableCsv, fetchDataTableRowCount } from "../cpq-api.ts";
-import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
+import { exportDataTableCsv } from "../cpq-api.ts";
+import { loadDataTableUsage } from "../data-table-usage-store.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { log, writeTextFile } from "../files.ts";
+import { log } from "../files.ts";
 import { dataTableHtml } from "../webviews/data-table-html.ts";
 import { resolvePassword } from "./download.ts";
+import { reanalyzeTable } from "./reanalyze-table.ts";
 
 export interface OpenDataTableArgs {
   customer: string;
@@ -33,22 +33,8 @@ function loadTable(envPath: string, tableName: string, output: vscode.OutputChan
   }
   const status = dataTablesMetadataStatus(text);
   if (status.status !== "ok") return null;
-  return status.file.tables.find((t) => t.name === tableName) ?? null;
-}
-
-/** Keeps the count in dataTables.json so the editor hover can show it without calling CPQ. */
-async function saveRowCount(envPath: string, tableName: string, count: number, output: vscode.OutputChannel): Promise<void> {
-  const path = join(envPath, "metadata", "dataTables.json");
-  try {
-    const file = parseDataTablesJson(readFileSync(path, "utf8"));
-    if (file === null) {
-      log(output, `Row count for ${tableName} not saved: ${path} is not valid`);
-      return;
-    }
-    await writeTextFile(path, `${JSON.stringify(withRowCount(file, tableName, count, new Date().toISOString()), null, 2)}\n`);
-  } catch (error) {
-    log(output, `Could not save the row count for ${tableName} to ${path}`, error);
-  }
+  const table = status.file.tables.find((t) => t.name === tableName);
+  return table === undefined ? null : { ...table, columnsAt: table.columnsAt ?? status.file.fetchedAt };
 }
 
 async function openScriptAtLine(envPath: string, relativePath: string, line: number, output: vscode.OutputChannel): Promise<void> {
@@ -133,7 +119,7 @@ export async function openDataTableCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
   args: OpenDataTableArgs,
-  onUsageRefreshed?: () => void,
+  onReanalyzed?: () => void,
 ): Promise<void> {
   const table = loadTable(args.envPath, args.tableName, output);
   if (table === null) {
@@ -150,11 +136,15 @@ export async function openDataTableCommand(
     { enableScripts: true },
   );
 
-  const render = (usageFile = loadDataTableUsage(args.envPath, output, service.selectedProcesses(join(args.envPath, "metadata", "dataTables.json")))) => {
-    const model = dataTableDetailViewModel(table, usageFile);
+  const processes = () => service.selectedProcesses(join(args.envPath, "metadata", "dataTables.json"));
+  let old: string[] = [];
+  let closed = false;
+  const render = () => {
+    const model = dataTableDetailViewModel(loadTable(args.envPath, args.tableName, output) ?? table, loadDataTableUsage(args.envPath, output, processes()));
     const type = service.findEnvironment(args.customer, args.environmentName)?.environment.type;
     panel.webview.html = dataTableHtml({
       model,
+      old,
       place: type === undefined ? null : { customer: args.customer, environment: args.environmentName, type },
       nonce: randomBytes(16).toString("hex"),
       cspSource: panel.webview.cspSource,
@@ -162,22 +152,27 @@ export async function openDataTableCommand(
   };
   render();
   const settingChanges = vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argano.bml.customers") && render());
-  panel.onDidDispose(() => settingChanges.dispose());
+  panel.onDidDispose(() => {
+    closed = true;
+    settingChanges.dispose();
+  });
 
   panel.webview.onDidReceiveMessage(async (message: DataTableWebviewMessage) => {
     if (message.type === "openScript" && typeof message.relativePath === "string") {
       await openScriptAtLine(args.envPath, message.relativePath, typeof message.line === "number" ? message.line : 1, output);
       return;
     }
-    if (message.type === "refreshUsage") {
+    if (message.type === "reanalyze") {
       try {
-        const fresh = await scanAndSaveDataTableUsage(args.envPath, output, true, service.selectedProcesses(join(args.envPath, "metadata", "dataTables.json")));
-        render(fresh);
-        onUsageRefreshed?.();
+        const selected = service.findEnvironment(args.customer, args.environmentName);
+        const password = selected === null ? null : await resolvePassword(service, selected);
+        old = await reanalyzeTable(output, args, { selected, password, processes: processes() });
       } catch (error) {
-        log(output, `Data table usage refresh failed for ${args.tableName}`, error);
-        render();
+        log(output, `Reanalyze table ${args.tableName} failed`, error);
+        void vscode.window.showErrorMessage(`Could not reanalyze ${args.tableName}: ${error instanceof Error ? error.message : String(error)}`);
       }
+      if (!closed) render();
+      onReanalyzed?.();
       return;
     }
     if (message.type === "exportCsv") {
@@ -187,26 +182,6 @@ export async function openDataTableCommand(
     if (message.type === "exportXlsx") {
       await exportTable(service, output, args, "xlsx");
       return;
-    }
-    if (message.type !== "refreshRowCount") return;
-    const selected = service.findEnvironment(args.customer, args.environmentName);
-    if (selected === null) {
-      void panel.webview.postMessage({ type: "rowCountError", message: "Environment is no longer configured." });
-      return;
-    }
-    try {
-      const password = await resolvePassword(service, selected);
-      if (password === null) {
-        void panel.webview.postMessage({ type: "rowCountError", message: "Password required to load row count." });
-        return;
-      }
-      const count = await fetchDataTableRowCount(selected.environment, password, args.tableName);
-      void panel.webview.postMessage({ type: "rowCount", count });
-      await saveRowCount(args.envPath, args.tableName, count, output);
-    } catch (error) {
-      const text = error instanceof Error ? error.message : String(error);
-      log(output, `Row count for ${args.tableName} failed`, error);
-      void panel.webview.postMessage({ type: "rowCountError", message: text });
     }
   });
 }

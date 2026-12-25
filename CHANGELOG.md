@@ -5,6 +5,21 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.103 (2026-12-25)
+
+- **Data tables in folders**: the Explorer groups data tables by their folder in CPQ, `_default` first, with the number of tables and a warning mark on a folder that needs attention. Open a table to see its indexes: green is used, red is unused, grey is not certain (the tooltip says why), orange is missing. The tooltip has the number of queries.
+- **More missing-index warnings**: a key column no longer counts as an index. A query that filters on a column that is only a key is now reported, in the editor, the hover, the table page, the Explorer and the report. You can see new warnings for scripts that did not change.
+- **Large data tables**: tables with more than 5,000 records have their own icon and show the number. **Fetch Data Tables** now also reads the number of records of every table. A large table with a missing index comes first in its folder and in the report.
+- **Reanalyze table**: one button on the table page reads the columns, the indexes and the number of records again and checks your scripts. It replaces **Scan scripts** and **Refresh row count**. Without a connection it still checks your scripts and says which parts are old. Opening the page no longer calls CPQ.
+- **Data tables report**: used, unused, not certain and missing indexes for each table, the free index places (5 per table), and a **Fix first** section. The PDF has the same sections as the Markdown file.
+- **AI**: assistants filter on an index, always on a large table, and tell you which column needs one. The data table tool returns the number of records.
+- **Script and line counts**: the environment, BML, Util Libraries, Commerce and process rows show for example `42 scripts · 12,480 lines · 3 not deployed`. The tooltip splits the lines into code, comment and blank, also for one script. The message after a download names the number of BML scripts.
+- **BML: Show Legend**: an information button in the Explorer's title bar explains every colour, mark and icon in words.
+- **Manage Customer Environments is always near**: a gear button in the Explorer's title bar, a right-click on an environment, and the item in the bottom bar, which now stays visible when no script is open.
+- **Metadata Files**: each environment lists its library directory, system attributes and common variables. A click opens the file as text. A missing file says which setup step creates it.
+- **Right-click menu**: copy the variable name of a script or attribute, copy the name of a data table or index, and show a script in File Explorer.
+- **BML: Generate / Update Metadata**: one command, also a button in the Metadata panel, creates the metadata file or updates it. It replaces **Generate Metadata File** and **Regenerate Metadata File**; shortcuts for those still work. A metadata file that cannot be read is no longer overwritten.
+
 ## 0.1.102 (2026-12-25)
 
 - **Variables used only in a query count as used**: a variable that only a `bmql` query reads, such as `$region`, was reported as unused, and **BML: Comment Out Unused Variables** commented it out, which broke the query. A name written as `$name` in any text of the script now counts as a use, also when the query text is built in a variable first.

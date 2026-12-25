@@ -154,7 +154,7 @@ async function dataTableTool(service: EnvironmentService, input: ToolInput): Pro
   const file = parseDataTablesJson((await readText(found.env.dataTables)) ?? "");
   if (file === null) return "No dataTables.json. Ask the user to run BML: Fetch Data Tables.";
   const matches = searchDataTables(file, query);
-  return json({ query, matches, note: matches.length === 0 ? "No data table matches. Ask the user for the table name." : "Use table and column names exactly in bmql()." });
+  return json({ query, matches, note: matches.length === 0 ? "No data table matches. Ask the user for the table name." : "Use table and column names exactly in bmql(). Filter on a column with index: true, always when largeTable is true. If none fits, tell the user which column needs an index." });
 }
 
 /** Opens the file if no editor has it (the language server only checks open documents) and waits for its diagnostics. */

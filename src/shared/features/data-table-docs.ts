@@ -29,7 +29,7 @@ function summaryLines(table: ParsedDataTable): string {
   const keys = table.columns.filter((c) => c.key).map((c) => inlineCode(c.name));
   if (keys.length > 0) lines.push(`- **Keys**: ${keys.join(", ")}`);
   const indexed = table.columns.filter((c) => c.index).map((c) => inlineCode(c.name));
-  lines.push(indexed.length > 0 ? `- **Indexes**: ${indexed.join(", ")}` : keys.length > 0 ? "- **Indexes**: none" : "- No indexed or key columns: every `bmql` lookup scans the table.");
+  lines.push(indexed.length > 0 ? `- **Indexes**: ${indexed.join(", ")}` : "- **Indexes**: none, so every `bmql` lookup scans the table.");
   return lines.join("\n");
 }
 
@@ -52,7 +52,7 @@ export function dataTableMarkdown(table: ParsedDataTable, info: DataTableHoverIn
   if (table.description !== "") parts.push(escapeMarkdown(table.description));
   if (info.unindexedWhere !== undefined && info.unindexedWhere.length > 0) {
     const names = info.unindexedWhere.map((n) => inlineCode(n)).join(", ");
-    parts.push(`**Warning**: this query's WHERE filters on ${names}, which is not indexed (nor a key); expect slow table scans.`);
+    parts.push(`**Warning**: this query's WHERE filters on ${names}, which is not indexed; expect slow table scans.`);
   }
   if (table.columns.length > 0) parts.push(columnsTable(table.columns));
   if (info.users !== undefined && info.users.length > 0) parts.push(`Used by ${info.users.length} script${info.users.length === 1 ? "" : "s"}: ${scriptLinks(info.users)}`);

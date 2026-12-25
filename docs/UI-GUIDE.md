@@ -27,6 +27,7 @@ From `html.ts`:
 | `facts(rows)` | Label and value pairs |
 | `table(columns, rows)` | A table that scrolls sideways when narrow |
 | `bullets(items)` | A list of plain text |
+| `swatch(themeColor)` | A dot in a VS Code theme colour, with the name of the colour beside it |
 
 Classes from `theme.ts`: `fields`, `group` and `field` (form; `group` is one of several alike), `add` (one field with a button), `choices` and `choice` (tick list), `rows` (list with an action on the right), `param` (name, type and button in a line), `steps` with `dot`, `done` and `now` (ordered track), `finds` with `severity` (review findings), `bar` (buttons in a line), `tag`, `soft`, `error`, `warning`.
 

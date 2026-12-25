@@ -24,6 +24,7 @@ import { commentAllPrintsCommand, commentUnusedVariablesCommand, registerCodeAct
 import { registerRegenerateCode } from "./commands/regenerate-code.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
+import { copyRowName, revealScript } from "./commands/explorer-names.ts";
 import { fetchSystemAttributesCommand } from "./commands/fetch-system-attributes.ts";
 import { fetchCommerceAttributeDetailsCommand, fetchCommerceAttributesCommand } from "./commands/fetch-attributes.ts";
 import { fetchDataTablesCommand } from "./commands/fetch-data-tables.ts";
@@ -32,6 +33,7 @@ import { openDataTableCommand } from "./commands/open-data-table.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { registerFunctionDocs } from "./commands/open-function-doc.ts";
 import { openUserGuide } from "./commands/guide.ts";
+import { registerLegend } from "./commands/legend.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
 import { newLibrary } from "./commands/new-library.ts";
 import { selectOccurrences } from "./commands/select-occurrences.ts";
@@ -45,7 +47,7 @@ import { registerScriptReview } from "./script-review.ts";
 import { registerLanguageStatus } from "./language-status-item.ts";
 import { ValidationTracker } from "./validation-tracker.ts";
 import { SerialQueue } from "../shared/auto-validate.ts";
-import { isBmlPath } from "../shared/file-kinds.ts";
+import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 import { libraryPresetForGroup } from "../shared/new-library.ts";
 import type { LibraryGroupNode } from "../shared/new-library.ts";
 import { registerActiveEditorSync } from "./active-editor-sync.ts";
@@ -104,6 +106,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);
   registerFunctionDocs(context, resources, output);
+  registerLegend(context);
   registerCurrentFileProblems(context);
   registerServerActionButtons(context);
   registerScriptReview(context, environments, output);
@@ -129,14 +132,26 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   void checkBmlAssociations(output);
   const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker);
+  let countsChanged = false;
   let treeTimer: ReturnType<typeof setTimeout> | undefined;
   const refreshTreeSoon = (): void => {
     if (treeTimer !== undefined) clearTimeout(treeTimer);
-    treeTimer = setTimeout(() => treeProvider.refresh(), 200);
+    treeTimer = setTimeout(() => {
+      treeProvider.refresh({ keepCounts: !countsChanged });
+      countsChanged = false;
+    }, 200);
+  };
+  // After a save, a download or a change outside the editor. Typing only paints the rows again.
+  const recountTreeSoon = (): void => {
+    countsChanged = true;
+    refreshTreeSoon();
   };
   // Only repaints the Script status after changes made outside the editor, such as by an AI assistant or git. It never validates (REVIEW.md B1).
   const scriptWatcher = vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json}");
-  const repaint = (uri: vscode.Uri): void => validationTracker.notifyFileChanged(uri.fsPath);
+  const repaint = (uri: vscode.Uri): void => {
+    validationTracker.notifyFileChanged(uri.fsPath);
+    recountTreeSoon();
+  };
   context.subscriptions.push(
     output,
     validateDiagnostics,
@@ -145,7 +160,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerTreeDataProvider("argano.bml.explorer", treeProvider),
     vscode.commands.registerCommand("argano.bml.refreshExplorer", () => treeProvider.refresh()),
     // Every status change also refreshes the tree.
-    vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration("argano.bml.customers") && validationTracker.notifyAllChanged()),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (!e.affectsConfiguration("argano.bml.customers")) return;
+      validationTracker.notifyAllChanged();
+      recountTreeSoon();
+    }),
+    validationTracker.onDidChangeRecords(recountTreeSoon),
     vscode.languages.onDidChangeDiagnostics(refreshTreeSoon),
     validationTracker.onDidChangeFileDecorations(refreshTreeSoon),
     { dispose: () => clearTimeout(treeTimer) },
@@ -164,11 +184,15 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.workspace.onDidSaveTextDocument((document) => {
       validationTracker.notifyFileChanged(document.uri.fsPath);
+      if (isBmlPath(document.uri.fsPath) || isMetaPath(document.uri.fsPath)) recountTreeSoon();
     }),
     vscode.commands.registerCommand(SHOW_VALIDATION_OUTPUT_CMD, () => output.show(true)),
     vscode.commands.registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary(environments, output, libraryPresetForGroup(node))),
     vscode.commands.registerCommand("argano.bml.selectOccurrences", () => selectOccurrences()),
-    vscode.commands.registerCommand("argano.bml.manageEnvironments", () => manageEnvironments(context, environments, output)),
+    vscode.commands.registerCommand("argano.bml.manageEnvironments", (row?: { customerName?: string; environmentName?: string }) => manageEnvironments(context, environments, output, row)),
+    vscode.commands.registerCommand("argano.bml.copyVariableName", copyRowName),
+    vscode.commands.registerCommand("argano.bml.copyName", copyRowName),
+    vscode.commands.registerCommand("argano.bml.revealScript", revealScript),
     vscode.commands.registerCommand("argano.bml.downloadEnvironment", async (preselected?: unknown) => {
       const ok = await downloadEnvironmentCode(environments, output, preselected, validationTracker);
       treeProvider.refresh();
@@ -201,6 +225,8 @@ export function activate(context: vscode.ExtensionContext): void {
         ? { customer: node.customerName, environmentName: node.environmentName }
         : undefined;
       await generateDataTablesReportCommand(environments, output, preselected);
+      // The report can save new record counts and a new scan.
+      treeProvider.refresh();
     }),
     vscode.commands.registerCommand("argano.bml.moveToLibrary", (uri?: vscode.Uri) => moveToCpqLibraryCommand(environments, output, uri)),
     vscode.commands.registerCommand("argano.bml.analyzeCode", async (preselected?: unknown) => {

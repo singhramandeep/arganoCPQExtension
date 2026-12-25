@@ -51,7 +51,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/regenerate-code.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/docs.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/regenerate-code.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/docs.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");
@@ -67,6 +67,8 @@ test("the command palette hides exactly the agreed commands and keeps them regis
   assert.deepEqual(hidden, [
     "argano.bml.analyzeCode",
     "argano.bml.convertSelectionToStringBuilder",
+    "argano.bml.copyName",
+    "argano.bml.copyVariableName",
     "argano.bml.deployToServer",
     "argano.bml.downloadEnvironment",
     "argano.bml.fetchAttributeDetails",
@@ -83,6 +85,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.prePublishCheck",
     "argano.bml.refreshExplorer",
     "argano.bml.regenerateMetadata",
+    "argano.bml.revealScript",
     "argano.bml.saveToServer",
     "argano.bml.toggleAttributesSort",
     "argano.bml.validateOnServer",
@@ -115,11 +118,41 @@ test("every command hidden from the palette still has another entry point", () =
     "argano.bml.openTopic": "BML Topics sidebar view",
     "argano.bml.openFunctionDoc": "Explorer tree Inbuilt Functions and hover link",
     "argano.bml.generateMetadata": "missing-metadata quick fix",
+    "argano.bml.regenerateMetadata": "shortcuts made before Generate / Update Metadata replaced it",
   };
   const hidden = menus.commandPalette.filter((m: { when?: string }) => m.when === "false").map((m: { command: string }) => m.command);
   for (const command of hidden) {
     assert.ok(fromMenusOrKeys.has(command) || command in fromCode, `${command} is hidden from the palette and has no other entry point`);
   }
+});
+
+/** The kinds of row in the Argano CPQ Explorer that show a command on a right-click. */
+function rowsWith(command: string): string[] {
+  const entry = manifest.contributes.menus["view/item/context"].find((m: { command: string }) => m.command === `argano.bml.${command}`);
+  assert.match(entry?.when ?? "", /^view == argano\.bml\.explorer && /);
+  return [...entry.when.matchAll(/viewItem == (\w+)/g)].map((m: RegExpMatchArray) => m[1]);
+}
+
+test("the copy, reveal and environment entries show only on the right rows of the Explorer", () => {
+  assert.deepEqual(rowsWith("copyVariableName"), ["bmlScript", "bmlAttribute"]);
+  assert.deepEqual(rowsWith("copyName"), ["bmlDataTable", "bmlDataTableIndex"]);
+  assert.deepEqual(rowsWith("generateOrUpdateMetadata"), ["bmlScript"]);
+  assert.deepEqual(rowsWith("revealScript"), ["bmlScript"]);
+  assert.deepEqual(rowsWith("manageEnvironments"), ["bmlEnvironment"]);
+});
+
+test("the title bar of the Explorer has the legend, environments and refresh buttons, in that order", () => {
+  const buttons = manifest.contributes.menus["view/title"].filter((m: { when: string }) => m.when === "view == argano.bml.explorer");
+  assert.deepEqual(buttons.map((m: { command: string; group: string }) => [m.command, m.group]), [["argano.bml.showLegend", "navigation@1"], ["argano.bml.manageEnvironments", "navigation@2"], ["argano.bml.refreshExplorer", "navigation@3"]]);
+  assert.equal(manifest.contributes.commands.find((c: { command: string }) => c.command === "argano.bml.showLegend").icon, "$(info)");
+});
+
+test("the gear button is in the title bar of the Explorer only", () => {
+  const { menus, commands } = manifest.contributes;
+  const titles = menus["view/title"].filter((m: { command: string }) => m.command === "argano.bml.manageEnvironments");
+  assert.deepEqual(titles.map((m: { when: string }) => m.when), ["view == argano.bml.explorer"]);
+  assert.ok(!menus["editor/title"].some((m: { command: string }) => m.command === "argano.bml.manageEnvironments"));
+  assert.equal(commands.find((c: { command: string }) => c.command === "argano.bml.manageEnvironments").icon, "$(gear)");
 });
 
 test("the Problems in Current File view sits in the Argano CPQ container", () => {
@@ -138,18 +171,18 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     "argano.bml.convertSelectionToStringBuilder",
     "argano.bml.createDeveloperDocument",
     "argano.bml.deployToServer",
+    "argano.bml.generateOrUpdateMetadata",
     "argano.bml.markVariableVerified",
     "argano.bml.moveToLibrary",
     "argano.bml.openOnServer",
     "argano.bml.prePublishCheck",
     "argano.bml.regenerateCode",
-    "argano.bml.regenerateMetadata",
     "argano.bml.reviewScript",
     "argano.bml.saveToServer",
     "argano.bml.selectOccurrences",
     "argano.bml.validateOnServer",
   ]);
-  for (const command of ["argano.bml.commentAllPrints", "argano.bml.commentUnusedVariables", "argano.bml.convertAllStringConcats", "argano.bml.regenerateCode"]) {
+  for (const command of ["argano.bml.commentAllPrints", "argano.bml.commentUnusedVariables", "argano.bml.convertAllStringConcats", "argano.bml.regenerateCode", "argano.bml.generateOrUpdateMetadata"]) {
     const entry = menus["argano.bml.contextMenu"].find((m: { command: string }) => m.command === command);
     assert.ok(entry?.when?.includes("resourceExtname == .bml"), `${command} must appear in explorer right-click for .bml files`);
   }

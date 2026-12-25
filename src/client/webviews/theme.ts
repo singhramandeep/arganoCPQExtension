@@ -67,6 +67,10 @@ p + .part, .facts + .part, ul + .part { margin-top: 16px; }
 .note > :last-child { margin-bottom: 0; }
 .note.ok strong { color: var(--ok); } .note.warning { color: inherit; } .note.warning strong { color: var(--warning); } .note.error { color: inherit; } .note.error strong { color: var(--error); }
 .scroll { overflow-x: auto; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: currentColor; vertical-align: -1px; }
+.swatch.orange { color: var(--vscode-charts-orange); } .swatch.red { color: var(--vscode-charts-red); } .swatch.blue { color: var(--vscode-charts-blue); }
+.swatch.purple { color: var(--vscode-charts-purple); } .swatch.green { color: var(--vscode-charts-green); } .swatch.grey { color: var(--vscode-disabledForeground); }
+.swatch.alert { color: var(--vscode-errorForeground); } .swatch.caution { color: var(--vscode-list-warningForeground); }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); }
 th { font-weight: 600; color: var(--soft); }

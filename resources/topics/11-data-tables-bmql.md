@@ -12,7 +12,8 @@ Syntax: `bmql(sqlQuery [, contextOverride [, fieldMap]])` returns a RecordSet to
 
 ## Rules
 - **Bind values with `$variable`** in the query string (variables and attributes, including system attributes, can be bound). Never concatenate values into the query: Oracle forbids building queries dynamically for security; only `$` values and the `fieldMap` WHERE clause below are allowed.
-- Use exact table and column names from `<customer>/<environment>/metadata/dataTables.json`; never invent them. Prefer filtering on `key` or `index` columns.
+- Use exact table and column names from `<customer>/<environment>/metadata/dataTables.json`; never invent them.
+- **Filter on an indexed column** (`index: true` in `dataTables.json`), and always on a large table. A key column is not an index. If no indexed column fits the query, tell the user which column needs an index instead of leaving the slow query unmentioned. See **Indexes and large tables** below.
 - **List the columns you need** instead of `SELECT *` (less data, clearer). `SELECT *` is supported.
 - Read values with `get(row, "Col")` (String), or typed `getint`, `getfloat`, `getboolean`, `getdate`.
 - Operators: `=`, `<>`, `<`, `>`, `<=`, `>=`, `LIKE`, `NOT LIKE`, `IN`, `NOT IN`, `IS NULL`, `IS NOT NULL`, `AND`, `OR`. Use parentheses to control `AND`/`OR` precedence.
@@ -27,6 +28,12 @@ Syntax: `bmql(sqlQuery [, contextOverride [, fieldMap]])` returns a RecordSet to
 - Errors: `haserror(rows)` and `getmessage(rows)`.
 - To assign a record set inside branches, start with `rows = recordset();`.
 - Never call bmql inside a line loop (`31-debug-performance.md`).
+
+## Indexes and large tables
+- A `WHERE` on a column without an index scans the whole table.
+- A table can have at most **5 indexes** (Oracle's 18B release note), so only the columns that most queries filter on should have one.
+- A table with more than **5,000 records** is a large table: every query on it needs a `WHERE` on an indexed column.
+- An index is added in CPQ by an administrator, not from BML.
 
 ## One query for all lines
 ```bml

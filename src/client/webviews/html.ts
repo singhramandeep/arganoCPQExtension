@@ -68,6 +68,24 @@ export function table(columns: readonly string[], rows: readonly string[]): stri
   return `<div class="scroll"><table><thead><tr>${columns.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 
+/** The theme colours a page can show, by VS Code's name: class in theme.ts and word. */
+const SWATCHES: Readonly<Record<string, [name: string, word: string]>> = {
+  "charts.orange": ["orange", "Orange"],
+  "charts.red": ["red", "Red"],
+  "charts.blue": ["blue", "Blue"],
+  "charts.purple": ["purple", "Purple"],
+  "charts.green": ["green", "Green"],
+  disabledForeground: ["grey", "Grey"],
+  errorForeground: ["alert", "Red"],
+  "list.warningForeground": ["caution", "Orange"],
+};
+
+/** A dot in a theme colour with the name of the colour beside it, so nobody depends on the colour alone. */
+export function swatch(themeColor: string | undefined): string {
+  const known = themeColor === undefined ? undefined : SWATCHES[themeColor];
+  return known === undefined ? "No colour" : `<span class="swatch ${known[0]}"></span> ${known[1]}`;
+}
+
 /** Plain text items. */
 export function bullets(items: readonly string[]): string {
   return `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;

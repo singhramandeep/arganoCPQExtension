@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.102",
+  "version": "0.1.103",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -201,8 +201,8 @@
         "displayName": "Find BML Data Table",
         "toolReferenceName": "bmlDataTable",
         "canBeReferencedInPrompt": true,
-        "userDescription": "Find a data table and its columns.",
-        "modelDescription": "Looks up data tables in the environment's dataTables.json. An exact table name returns that table with all columns (name, type, key, description); other words return the best matching tables. Call it before writing bmql() so table and column names are exact.",
+        "userDescription": "Find a data table, its columns, indexes and number of records.",
+        "modelDescription": "Looks up data tables in the environment's dataTables.json. An exact table name returns that table with all columns (name, type, key, index, description), its number of records (or 'not known') with the date it was counted, and largeTable when it has more than 5,000; other words return the best matching tables. Call it before writing bmql() so table and column names are exact, and filter on a column with index: true, always on a large table.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -313,6 +313,12 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.showLegend",
+        "title": "Show Legend",
+        "category": "BML",
+        "icon": "$(info)"
+      },
+      {
         "command": "argano.bml.refreshExplorer",
         "title": "Refresh Argano BML Explorer",
         "category": "BML",
@@ -321,6 +327,21 @@
       {
         "command": "argano.bml.openExplorerScript",
         "title": "Open Script from Explorer",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.copyVariableName",
+        "title": "Copy Variable Name",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.copyName",
+        "title": "Copy Name",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.revealScript",
+        "title": "Reveal in File Explorer",
         "category": "BML"
       },
       {
@@ -334,6 +355,11 @@
         "title": "Open Metadata UI",
         "category": "BML",
         "icon": "$(preview)"
+      },
+      {
+        "command": "argano.bml.generateOrUpdateMetadata",
+        "title": "Generate / Update Metadata",
+        "category": "BML"
       },
       {
         "command": "argano.bml.generateMetadata",
@@ -358,7 +384,8 @@
       {
         "command": "argano.bml.manageEnvironments",
         "title": "Manage Customer Environments",
-        "category": "BML"
+        "category": "BML",
+        "icon": "$(gear)"
       },
       {
         "command": "argano.bml.downloadEnvironment",
@@ -645,9 +672,19 @@
     "menus": {
       "view/title": [
         {
+          "command": "argano.bml.showLegend",
+          "when": "view == argano.bml.explorer",
+          "group": "navigation@1"
+        },
+        {
+          "command": "argano.bml.manageEnvironments",
+          "when": "view == argano.bml.explorer",
+          "group": "navigation@2"
+        },
+        {
           "command": "argano.bml.refreshExplorer",
           "when": "view == argano.bml.explorer",
-          "group": "navigation"
+          "group": "navigation@3"
         }
       ],
       "view/item/context": [
@@ -673,6 +710,31 @@
         },
         {
           "command": "argano.bml.createDeveloperDocument",
+          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "group": "navigation"
+        },
+        {
+          "command": "argano.bml.manageEnvironments",
+          "when": "view == argano.bml.explorer && viewItem == bmlEnvironment",
+          "group": "navigation"
+        },
+        {
+          "command": "argano.bml.copyVariableName",
+          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlAttribute)",
+          "group": "5_copy@1"
+        },
+        {
+          "command": "argano.bml.copyName",
+          "when": "view == argano.bml.explorer && (viewItem == bmlDataTable || viewItem == bmlDataTableIndex)",
+          "group": "5_copy@1"
+        },
+        {
+          "command": "argano.bml.revealScript",
+          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "group": "5_copy@2"
+        },
+        {
+          "command": "argano.bml.generateOrUpdateMetadata",
           "when": "view == argano.bml.explorer && viewItem == bmlScript",
           "group": "navigation"
         }
@@ -728,7 +790,7 @@
           "group": "2_files@1"
         },
         {
-          "command": "argano.bml.regenerateMetadata",
+          "command": "argano.bml.generateOrUpdateMetadata",
           "when": "resourceExtname == .bml || editorLangId == bml",
           "group": "2_files@2"
         },
@@ -806,6 +868,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "argano.bml.generateOrUpdateMetadata",
+          "when": "editorLangId == bml"
+        },
         {
           "command": "argano.bml.openOnServer",
           "when": "editorLangId == bml"
@@ -904,6 +970,18 @@
         },
         {
           "command": "argano.bml.regenerateMetadata",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.copyVariableName",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.copyName",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.revealScript",
           "when": "false"
         }
       ]

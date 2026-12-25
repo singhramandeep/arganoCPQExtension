@@ -1,11 +1,11 @@
 // Runs inside the VS Code extension host (see scripts/e2e.mjs). Plain assertions, no test framework.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 
-const COMMANDS = ["newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "editMetadata", "generateMetadata", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews"].map((c) => `argano.bml.${c}`);
+const COMMANDS = ["newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews"].map((c) => `argano.bml.${c}`);
 
 async function until<T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs = 20000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -189,6 +189,79 @@ export async function run(): Promise<void> {
       await vscode.commands.executeCommand("argano.bml.openFunctionDoc", page);
       await until(`the ${title} page`, () => (tabs()[0]?.label === title ? true : undefined));
       assert.equal(tabs().length, 1);
+    }
+  });
+
+  await check("Generate / Update Metadata creates a metadata file and then updates it", async () => {
+    const script = join(root, "acme/dev/developerTools/bmlLibrary/fresh/fresh.bml");
+    mkdirSync(dirname(script), { recursive: true });
+    writeFileSync(script, "return 1;\n");
+    const metaPath = script.replace(/\.bml$/, "-meta.json");
+    await vscode.commands.executeCommand("argano.bml.generateOrUpdateMetadata", { path: script });
+    const created = JSON.parse(readFileSync(metaPath, "utf8"));
+    assert.equal(created.variableName, "fresh");
+    writeFileSync(metaPath, JSON.stringify({ ...created, description: "By hand.", libraryFunctions: [] }));
+    writeFileSync(script, 'x = util.helper("a");\nreturn x;\n');
+    await until("the changed files in VS Code", async () => {
+      const [code, meta] = await Promise.all([script, metaPath].map((p) => vscode.workspace.openTextDocument(vscode.Uri.file(p))));
+      return code.getText().includes("util.helper") && meta.getText().includes("By hand.") ? true : undefined;
+    });
+    await vscode.commands.executeCommand("argano.bml.generateOrUpdateMetadata", vscode.Uri.file(script));
+    const updated = JSON.parse(readFileSync(metaPath, "utf8"));
+    assert.deepEqual([updated.description, updated.libraryFunctions], ["By hand.", ["util.helper"]]);
+  });
+
+  await check("the copy commands put the name of a row on the clipboard", async () => {
+    const before = await vscode.env.clipboard.readText();
+    await vscode.env.clipboard.writeText("probe");
+    if ((await vscode.env.clipboard.readText()) !== "probe") {
+      // A locked computer or a remote session has no clipboard. The unit tests in explorer-tree.test.ts still check the names.
+      console.log("  SKIPPED - this computer has no clipboard now, so copying was not checked");
+      return;
+    }
+    try {
+      await vscode.commands.executeCommand("argano.bml.copyVariableName", { kind: "script", label: "caller" });
+      assert.equal(await vscode.env.clipboard.readText(), "caller");
+      await vscode.commands.executeCommand("argano.bml.copyName", { kind: "dataTable", label: "Part_Rates" });
+      assert.equal(await vscode.env.clipboard.readText(), "Part_Rates");
+    } finally {
+      await vscode.env.clipboard.writeText(before);
+    }
+  });
+
+  await check("the legend opens in one reused tab", async () => {
+    const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith("argano.bml.legend"));
+    await vscode.commands.executeCommand("argano.bml.showLegend");
+    await until("the legend", () => (tabs().length === 1 ? true : undefined));
+    await vscode.commands.executeCommand("argano.bml.showLegend");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(tabs().length, 1);
+  });
+
+  await check("a metadata file opens as text, also when Markdown opens as a preview", async () => {
+    const file = join(root, "acme/dev/metadata/library-directory.md");
+    writeFileSync(file, "# Libraries\n");
+    const settings = vscode.workspace.getConfiguration("workbench");
+    await settings.update("editorAssociations", { "*.md": "vscode.markdown.preview.editor" }, vscode.ConfigurationTarget.Global);
+    try {
+      // The command and arguments of the row in the Explorer (test/client/explorer-tree.test.ts checks them).
+      await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(file), "default");
+      const input = await until("the metadata file", () => vscode.window.tabGroups.activeTabGroup.activeTab?.input);
+      assert.ok(input instanceof vscode.TabInputText, "expected the text editor");
+      assert.equal(input.uri.fsPath.toLowerCase(), file.toLowerCase());
+    } finally {
+      await settings.update("editorAssociations", undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
+
+  await check("a right-click on an environment opens Manage Customer Environments", async () => {
+    const settings = vscode.workspace.getConfiguration("argano.bml");
+    await settings.update("customers", [{ name: "acme", environments: [{ name: "dev", type: "non-prod", url: "https://dev.example.com", username: "u" }] }], vscode.ConfigurationTarget.Global);
+    try {
+      await vscode.commands.executeCommand("argano.bml.manageEnvironments", { customerName: "acme", environmentName: "dev" });
+      await until("the environments page", () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith("argano.bml.environments")));
+    } finally {
+      await settings.update("customers", undefined, vscode.ConfigurationTarget.Global);
     }
   });
 

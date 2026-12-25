@@ -139,14 +139,40 @@ export interface StatusPresentation {
   tooltip: string;
 }
 
-const STAGES: Readonly<Record<ScriptStage, { suffix: string; color: StatusColor; words: string }>> = {
-  unknown: { suffix: "?", color: "grey", words: "Status not known" },
-  notValidated: { suffix: "", color: "orange", words: "Not validated" },
-  failed: { suffix: "!", color: "red", words: "Validation failed" },
-  validated: { suffix: "V", color: "blue", words: "Validated, not saved to CPQ" },
-  saved: { suffix: "S", color: "purple", words: "Saved to CPQ, not deployed" },
-  downloaded: { suffix: "✓", color: "green", words: "Same as CPQ" },
-  deployed: { suffix: "✓", color: "green", words: "Deployed" },
+/** The VS Code theme colour of each status colour. */
+export const STATUS_THEME_COLORS: Readonly<Record<StatusColor, string>> = {
+  orange: "charts.orange",
+  red: "charts.red",
+  blue: "charts.blue",
+  purple: "charts.purple",
+  green: "charts.green",
+  grey: "disabledForeground",
+};
+
+const SUFFIXES = {
+  V: "CPQ validated this text.",
+  S: "Saved to CPQ.",
+  "!": "The last Validate, Save or Deploy of this text failed.",
+  "✓": "CPQ has exactly this text, and nothing waits to be deployed.",
+  "?": "Not known, because the code of this environment was not downloaded on this computer.",
+} as const;
+
+interface Stage {
+  suffix: keyof typeof SUFFIXES | "";
+  color: StatusColor;
+  words: string;
+  /** What the legend says about it. */
+  meaning: string;
+}
+
+const STAGES: Readonly<Record<ScriptStage, Stage>> = {
+  notValidated: { suffix: "", color: "orange", words: "Not validated", meaning: "This text was not checked by CPQ yet." },
+  failed: { suffix: "!", color: "red", words: "Validation failed", meaning: "CPQ refused this text. The tooltip says why." },
+  validated: { suffix: "V", color: "blue", words: "Validated, not saved to CPQ", meaning: "CPQ accepts this text, but does not have it yet." },
+  saved: { suffix: "S", color: "purple", words: "Saved to CPQ, not deployed", meaning: "CPQ has this text, but does not use it until you deploy." },
+  downloaded: { suffix: "✓", color: "green", words: "Same as CPQ", meaning: "Not changed since the download." },
+  deployed: { suffix: "✓", color: "green", words: "Deployed", meaning: "This text was deployed from this computer." },
+  unknown: { suffix: "?", color: "grey", words: "Status not known", meaning: "Download the code of the environment to see the status." },
 };
 const FAILED_WORDS: Readonly<Record<ServerAction, string>> = { validate: "Validation failed", save: "Save to CPQ failed", deploy: "Deploy failed" };
 
@@ -157,9 +183,9 @@ export function formatTimestamp(iso: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-const ORIGINS: Readonly<Record<ScriptOrigin, { mark: string; words: string }>> = {
-  new: { mark: "N", words: "New script: " },
-  modified: { mark: "M", words: "Modified script: " },
+const ORIGINS: Readonly<Record<ScriptOrigin, { mark: string; words: string; meaning?: string }>> = {
+  new: { mark: "N", words: "New script: ", meaning: "New: created here and not deployed yet." },
+  modified: { mark: "M", words: "Modified script: ", meaning: "Modified: changed since it was downloaded or deployed." },
   unchanged: { mark: "", words: "" },
   unknown: { mark: "", words: "" },
 };
@@ -178,6 +204,30 @@ export function presentStatus(status: ScriptStatus, record: ScriptRecord | undef
   const { suffix, color } = STAGES[stage];
   const words = failure === undefined ? STAGES[stage].words : FAILED_WORDS[failure.action];
   return { mark: `${ORIGINS[origin].mark}${suffix}`, color, words, tooltip: tooltipOf(status, words, record) };
+}
+
+export interface StatusLegendRow {
+  marks: string[];
+  color: StatusColor;
+  words: string[];
+  meaning: string;
+}
+
+/** Every status with the marks it can have, for the legend. */
+export function statusLegend(): StatusLegendRow[] {
+  return (Object.keys(STAGES) as ScriptStage[]).map((stage) => {
+    const { suffix, color, words, meaning } = STAGES[stage];
+    // What CPQ has is neither new nor modified, and without a download that is not known.
+    const alone = suffix === "✓" || suffix === "?";
+    const origins = alone ? [""] : [ORIGINS.new.mark, ORIGINS.modified.mark, ...(suffix === "" ? [] : [""])];
+    return { marks: origins.map((origin) => `${origin}${suffix}`), color, words: stage === "failed" ? Object.values(FAILED_WORDS) : [words], meaning };
+  });
+}
+
+/** What each letter or sign of a mark means, for the legend. */
+export function markLegend(): { mark: string; meaning: string }[] {
+  const origins = Object.values(ORIGINS).flatMap(({ mark, meaning }) => (meaning === undefined ? [] : [{ mark, meaning }]));
+  return [...origins, ...Object.entries(SUFFIXES).map(([mark, meaning]) => ({ mark, meaning }))];
 }
 
 function tooltipOf(status: ScriptStatus, words: string, record: ScriptRecord | undefined): string {

@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { parseDataTablesJson, withRowCount } from "../../shared/data-tables.ts";
+import { parseDataTablesJson } from "../../shared/data-tables.ts";
 import { computeMissingIndexes, lookupDataTableUsage } from "../../shared/data-table-usage.ts";
 import {
   buildDataTablesReport,
@@ -11,11 +11,11 @@ import {
   renderDataTablesReportPdf,
 } from "../../shared/data-tables-report.ts";
 import { environmentFolderName } from "../../shared/environments.ts";
-import { fetchDataTableRowCount } from "../cpq-api.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
+import { updateRecordCounts } from "../record-counts.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 
 function formatLocalTimestamp(date: Date): string {
@@ -57,11 +57,12 @@ async function runDataTablesReport(
     return;
   }
 
-  let dtFile = parseDataTablesJson(readFileSync(dtPath, "utf8"));
+  const dtFile = parseDataTablesJson(readFileSync(dtPath, "utf8"));
   if (dtFile === null) {
     void vscode.window.showErrorMessage(`metadata/dataTables.json for ${label} could not be parsed.`);
     return;
   }
+  let counted = dtFile;
 
   let usageFile = loadDataTableUsage(envRoot, output, selectedProcessesOf(selected.environment));
   if (usageFile === null) {
@@ -90,20 +91,14 @@ async function runDataTablesReport(
         async (progress, token) => {
           const controller = new AbortController();
           token.onCancellationRequested(() => controller.abort());
-          for (let i = 0; i < targets.length; i++) {
-            if (token.isCancellationRequested) break;
-            const tbl = targets[i];
-            progress.report({ message: `${tbl.name} (${i + 1}/${targets.length})` });
-            try {
-              const count = await fetchDataTableRowCount(selected.environment, password, tbl.name, controller.signal);
-              dtFile = withRowCount(dtFile!, tbl.name, count, new Date().toISOString());
-            } catch (error) {
-              log(output, `Row count for ${tbl.name} failed`, error);
-            }
-          }
+          ({ file: counted } = await updateRecordCounts(selected.environment, password, counted, targets.map((t) => t.name), {
+            signal: controller.signal,
+            onProgress: (done, name) => progress.report({ message: `${name} (${done}/${targets.length})` }),
+            onError: (name, error) => log(output, `Number of records of ${name} not read`, error),
+          }));
         },
       );
-      await writeTextFile(dtPath, `${JSON.stringify(dtFile, null, 2)}\n`);
+      await writeTextFile(dtPath, `${JSON.stringify(counted, null, 2)}\n`);
     }
   }
 
@@ -112,7 +107,7 @@ async function runDataTablesReport(
     environment: label,
     authorName,
     generatedAt: formatLocalTimestamp(new Date()),
-    tables: dtFile.tables,
+    tables: counted.tables,
     usageFile,
   });
 
