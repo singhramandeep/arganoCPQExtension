@@ -1,6 +1,6 @@
 # Spec: Batch C, Editor checks
 
-Status: ready-for-agent. Kept as a local file by user decision (2026-12-25), not as a GitHub issue.
+Status: built. Changed on 2026-12-26 by the user's later answers: see "Later additions" at the end; they win over the text above them. Kept as a local file by user decision (2026-12-25), not as a GitHub issue.
 Items from `TODO.md`: #15, #22, #23, #24. Branch: `batch/editor-checks`, made from `main` at 0.1.103 or later. Terms are those of `GLOSSARY.md`.
 
 ## Problem Statement
@@ -168,3 +168,12 @@ By hand at the end: the look of a hover with all facts, the page in a light, dar
 - Tickets: `.scratch/batch-c-editor-checks/issues/`, 01 to 07.
 - Release as one version, with batch mode from `AGENTS.md`. Update the hover, ignoring and Pre-Publish parts of the user guide, `README.md` where needed, and add the shared "left out" rule to `AGENTS.md`.
 - The repository is public: use made-up names in tests, tickets and commit messages.
+
+## Later additions (user decisions, 2026-12-26)
+
+1. The Metadata panel has a button **Leave Out of Checks** / **Include in Checks**.
+2. A Left-out file says "not checked" beside its name in the Argano CPQ Explorer and in the language status.
+3. The attribute hover shows the User Description, or the description from CPQ when there is none, and a link **Show in Attributes panel**.
+4. The Skipped checks page has one button on each row: it removes that rule from the comment, or marks the variable as verified. It changes one line in the editor and never saves.
+5. The page has a third section with what the rules files turn off: rules set to `off`, and Left-out files and folders.
+6. A second quick fix for a Duplicate declaration asks for a new name for the second object, and changes the second declaration and every later use. It is not offered when a later use could mean either object. A name that the Script, its parameters or its attributes already use is refused with a message. It never saves.

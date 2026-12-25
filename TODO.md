@@ -16,7 +16,7 @@ Sorted on 2026-12-26 against version 0.1.105. The items are grouped in batches, 
 | **G. AI and updates** | #30, #32, #33, #34 | Nothing |
 | **One at a time** | #8, #13, #19, #20, #28, #35 | Each is large or changes many files |
 
-**Do first:** batch D. Its small items (#29, #6, #47) come first; #26 and #27 use the newer endpoints that #47 checks for.
+**Do first:** batch D.
 
 **To start a batch**, open a new chat and type `/grill-with-docs batch D in TODO.md`.
 
@@ -133,6 +133,7 @@ The endpoints come from your notes and have not been checked against Oracle's do
 | [DeveloperDocument.md](TODO/DeveloperDocument.md) | Shipped in 0.1.101. Can be deleted |
 | [BatchB-Libraries-spec.md](TODO/BatchB-Libraries-spec.md) | Built in 0.1.104: #1, #5, #7, #16, #38 |
 | [DataTableIndex.md](TODO/DataTableIndex.md) | Done in 0.1.103 |
+| [BatchC-EditorChecks-spec.md](TODO/BatchC-EditorChecks-spec.md) | Built in 0.1.105: #15, #22, #23, #24 |
 
 ## Later
 
