@@ -79,7 +79,7 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Script review (0.1.72): pure logic in `src/shared/script-review*.ts`, client in `src/client/script-review*.ts`, the shared model picker in `src/client/lm-models.ts`. Code goes to a model only through `chooseModel` (setting `argano.bml.ai.scriptReview`, user-level, separate from `librarySummaries`). Apply never saves and never runs on its own. The compile check uses `validateScriptText` (read-only, non-prod, saved password, never a prompt). Saved reviews hold customer code (`metadata/script-reviews.json`, ADR 0009): keep the hook, glob and rule-text protections, and never let an AI tool read it.
 
-- REST version (0.1.106): `cpqRestBase` in `src/shared/environments.ts` alone writes `/rest/vNN`, from the environment's `restVersion`. Every URL builder in `cpq-api.ts` takes the environment, never a version. Only `fetchCommerceProcesses` tries other versions; a command never changes the version while it runs.
+- REST version (0.1.106): `cpqRestBase` in `src/shared/environments.ts` alone writes `/rest/vNN`, from the environment's `restVersion`. Every URL builder in `cpq-api.ts` takes the environment, never a version. Only `fetchCommerceProcesses` tries other versions; a command never changes the version while it runs. The search stops at 401, 403, 407, 429, 502, 503 and 504, which say nothing about the version (user decision, 2026-12-26).
 
 - Get Latest from CPQ (0.1.106): `src/shared/latest-library.ts` decides whether to replace, to ask or to do nothing. It reads the full download (`adminMeta`), because the answer of Oracle's endpoint for one library is not a Meta file. The status of a script fetched alone has `server.alone`, so its environment does not count as downloaded.
 

@@ -46,6 +46,7 @@ Both need a non-production site. Without them the extension works as described i
 
 - A `wrong-attribute` warning can appear on ordinary text such as `print "Cost: $bad_t"`.
 - The AI attribute search fails when a notes file cannot be read.
+- Duplicated code from 0.1.106: `downloadAdminMeta` and `postAdminMetaAction` in `cpq-api.ts` have their own copy of the token refresh in `requestAuthed`; `messageOf`, the progress with Cancel (`withCancel` in `environments.ts`) and the check for a zip are each written more than once in the new commands.
 
 ## F1. What AI knows about a customer
 
