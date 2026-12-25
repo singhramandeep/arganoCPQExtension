@@ -6,7 +6,7 @@ Run steps 1-6 in order after every code change, without asking first. Commit, pu
 
 1. **README**: when the change is user-visible (commands, menus, keybindings, settings, features, install or upgrade steps), update `README.md` so every affected section matches the new behaviour. Internal-only changes (refactors, tests, agent docs) skip this step. Done when no README line contradicts the change.
 2. **Version & CHANGELOG**: for every new feature or bug fix, bump the patch version in `package.json` and add a matching `## <version> (<date>)` entry at the top of `CHANGELOG.md`.
-3. **Tests**: `npm test` passes, then `npm run e2e` (starts VS Code with the extension; slow the first time, it downloads VS Code into `.vscode-test/`).
+3. **Tests**: `npm test` passes, then `npm run e2e` (starts VS Code with the extension; slow the first time, it downloads VS Code into `.vscode-test/`). `node --use-system-ca scripts/e2e.mjs cpq` runs only the checks against the fake CPQ server.
 4. **Code review**: run the `/code-review` skill with fixed point `origin/main`. Spec source: the change's `CHANGELOG.md` entry plus the user's request. Done when both the Standards and Spec reports are shown to the user.
 5. **Findings**: fix clear bugs in the change itself without asking, and report them. For every other finding, ask the user which ones to fix. Repeat steps 3–4 for the fixes.
 6. **Package, install and report**: for every new feature or bug fix, move the previous `.vsix` files from the project root into `releases/` (git-ignored), run `npm run package` to build `argano-oracle-cpq-bml-<version>.vsix` and deploy it to VS Code with `code --install-extension argano-oracle-cpq-bml-<version>.vsix --force`. Then give the user the new version number and the path of the `.vsix` in chat, and remind them to reload VS Code.
@@ -78,6 +78,16 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 - "Never used" checks (0.1.102): use `usedVariableNames` (`src/shared/analysis.ts`), never `readIdentifiers` alone, because a `bmql` query reads variables as `$name`.
 
 - Script review (0.1.72): pure logic in `src/shared/script-review*.ts`, client in `src/client/script-review*.ts`, the shared model picker in `src/client/lm-models.ts`. Code goes to a model only through `chooseModel` (setting `argano.bml.ai.scriptReview`, user-level, separate from `librarySummaries`). Apply never saves and never runs on its own. The compile check uses `validateScriptText` (read-only, non-prod, saved password, never a prompt). Saved reviews hold customer code (`metadata/script-reviews.json`, ADR 0009): keep the hook, glob and rule-text protections, and never let an AI tool read it.
+
+- REST version (0.1.106): `cpqRestBase` in `src/shared/environments.ts` alone writes `/rest/vNN`, from the environment's `restVersion`. Every URL builder in `cpq-api.ts` takes the environment, never a version. Only `fetchCommerceProcesses` tries other versions; a command never changes the version while it runs.
+
+- Get Latest from CPQ (0.1.106): `src/shared/latest-library.ts` decides whether to replace, to ask or to do nothing. It reads the full download (`adminMeta`), because the answer of Oracle's endpoint for one library is not a Meta file. The status of a script fetched alone has `server.alone`, so its environment does not count as downloaded.
+
+- CPQ tasks (0.1.106): `src/shared/cpq-tasks.ts` reads the answers and decides outcome, order and words; an unknown status is running, never finished. Tasks are read only after a click, kept in memory (`src/client/cpq-tasks.ts`), and never written to the workspace or given to an AI tool: logs can hold customer data.
+
+- Commerce operations (0.1.106): never on production, with no setting for it (user decision, 2026-12-26, TODO #48). `canRunCommerceOperation` in `src/shared/commerce-operations.ts` alone decides that, for the menu and for the command, which reads the environment from the settings, never from the row. No AI tool, key or Command Palette entry starts one. Never send the request a second time.
+
+- Global storage (0.1.106): use `steadyState(context.globalState)` (`src/client/steady-state.ts`) where a value is read again soon after it was written. VS Code sends each change back about 0.1 seconds later, over newer ones.
 
 - Attribute lists (0.1.90): `src/shared/attribute-lists.ts` alone decides the `-meta.json` list and the BML name of an attribute. System means "in `metadata/system-attributes.json`" or `_system_*`, never `usageType` (ADR 0010). Header names that start with `_` get the main document prefix. Return strings keep the `attributes.json` spelling. Keep `bml.instructions.md` and `03-meta-json.md` in agreement (a test checks).
 

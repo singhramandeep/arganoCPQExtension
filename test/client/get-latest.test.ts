@@ -182,6 +182,39 @@ test("typing that is not saved counts as a local change and is replaced in the e
   assert.equal(read(TAX), 'return "new";\n');
 });
 
+test("open editors show the new text at once, also a Meta file that saving the script updates, so the next run asks nothing", async () => {
+  await downloaded();
+  // VS Code notices a change on disk only after a moment; until then an open document keeps its text.
+  const shown: Record<string, string> = { [TAX]: read(TAX), [META]: read(META) };
+  const docOf = (relative: string, onSave: () => void): Doc => ({
+    uri: { fsPath: join(env, relative), scheme: "file" },
+    isDirty: false,
+    lineCount: 2,
+    getText: () => shown[relative],
+    save: async () => {
+      writeFileSync(join(env, relative), shown[relative]);
+      onSave();
+      return true;
+    },
+  });
+  const docs = [docOf(META, () => undefined), docOf(TAX, () => (shown[META] = "{ updated on save }"))];
+  stub.workspace.textDocuments = docs;
+  stub.workspace.openTextDocument = async (uri) => docs.find((doc) => doc.uri.fsPath === uri.fsPath) ?? openTextDocument(uri);
+  stub.workspace.applyEdit = async (edit) => {
+    shown[edit.path.endsWith(".bml") ? TAX : META] = edit.text;
+    return true;
+  };
+  for (const text of ['return "new";\n', 'return "newer";\n']) {
+    cpqHas({ [META]: meta("New."), [TAX]: text });
+    seen.messages.length = 0;
+    await run();
+    assert.deepEqual(seen.messages, ["tax is now the version of Acme / DEV."]);
+    assert.deepEqual(shown, { [TAX]: text, [META]: meta("New.") });
+    assert.deepEqual([read(TAX), read(META)], [text, meta("New.")]);
+    assert.equal(await words(TAX), "Same as CPQ");
+  }
+});
+
 test("a library that CPQ no longer has is reported and stays as it is", async () => {
   await downloaded();
   cpqHas({ [OTHER]: "return 1;\n" });

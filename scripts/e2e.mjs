@@ -1,24 +1,26 @@
 // Runs the extension inside a real VS Code (downloaded on first use). Run: node --use-system-ca scripts/e2e.mjs
+// Each part runs in a VS Code with its own profile and workspace. To run one: scripts/e2e.mjs cpq
+// "scripts/e2e.mjs cpq cpq cpq" runs it three times at once, to find a check that fails only sometimes.
+// The editor part runs alone: its suggestion lists need the keyboard focus, which a second window can take.
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { runTests } from "@vscode/test-electron";
+import { downloadAndUnzipVSCode, runTests } from "@vscode/test-electron";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const workspace = mkdtempSync(join(tmpdir(), "bml-e2e-"));
+const PARTS = ["editor", "cpq"];
 
-function write(relative, text) {
-  const full = join(workspace, relative);
-  mkdirSync(dirname(full), { recursive: true });
-  writeFileSync(full, text);
-}
-
-function seedWorkspace() {
+function seedWorkspace(workspace) {
+  const write = (relative, text) => {
+    const full = join(workspace, relative);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, text);
+  };
   const lib = "acme/dev/developerTools/bmlLibrary";
   const meta = (name, parameters = []) => JSON.stringify({ name, variableName: name, description: "Formats.", libraryFunctions: [], returnType: "String", parameters });
   write(`${lib}/helper/helper.bml`, "return p;\n");
@@ -71,18 +73,55 @@ async function freePort() {
   return port;
 }
 
+/** VS Code can hold a file of its profile for a moment after it closed. What stays is in the temporary folder. */
+function removeFolder(folder) {
+  try {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  } catch (error) {
+    console.log(`Could not remove ${folder}: ${error.code}`);
+  }
+}
+
+async function runPart(part, vscodeExecutablePath) {
+  const workspace = mkdtempSync(join(tmpdir(), `bml-e2e-${part}-`));
+  // A profile of its own: VS Code refuses a second instance on one profile, also while the first one is still closing.
+  const profile = mkdtempSync(join(tmpdir(), "bml-e2e-profile-"));
+  // Menus drawn by VS Code can be read in a test. Changing this later restarts the window.
+  mkdirSync(join(profile, "User"));
+  writeFileSync(join(profile, "User/settings.json"), JSON.stringify({ "window.menuStyle": "custom" }));
+  const report = join(profile, "report.txt");
+  writeFileSync(report, "");
+  try {
+    seedWorkspace(workspace);
+    const debugPort = await freePort();
+    await runTests({
+      vscodeExecutablePath,
+      extensionDevelopmentPath: root,
+      extensionTestsPath: join(root, "dist-test/suite.cjs"),
+      extensionTestsEnv: { BML_E2E_DEBUG_PORT: String(debugPort), BML_E2E_PART: part, BML_E2E_REPORT: report },
+      launchArgs: [workspace, "--disable-extensions", "--disable-workspace-trust", `--user-data-dir=${profile}`, `--remote-debugging-port=${debugPort}`],
+    });
+  } finally {
+    console.log(`\ne2e ${part}:\n${readFileSync(report, "utf8")}`);
+    for (const folder of [workspace, profile]) removeFolder(folder);
+  }
+}
+
+const chosen = process.argv.slice(2);
+const unknown = chosen.find((part) => !PARTS.includes(part));
+if (unknown !== undefined) throw new Error(`Unknown part ${unknown}: use ${PARTS.join(" or ")}`);
+const parts = chosen.length === 0 ? PARTS : chosen;
 try {
-  seedWorkspace();
-  const debugPort = await freePort();
   await build({ entryPoints: [join(root, "test/e2e/suite.ts")], outfile: join(root, "dist-test/suite.cjs"), bundle: true, platform: "node", format: "cjs", external: ["vscode"], logLevel: "error" });
   execFileSync(process.execPath, [join(root, "scripts/build.mjs")], { cwd: root, stdio: "inherit" });
-  await runTests({
-    extensionDevelopmentPath: root,
-    extensionTestsPath: join(root, "dist-test/suite.cjs"),
-    extensionTestsEnv: { BML_E2E_DEBUG_PORT: String(debugPort) },
-    launchArgs: [workspace, "--disable-extensions", "--disable-workspace-trust", `--remote-debugging-port=${debugPort}`],
-  });
+  const vscodeExecutablePath = await downloadAndUnzipVSCode();
+  const results = [];
+  for (const together of [...parts.filter((p) => p === "editor").map((p) => [p]), parts.filter((p) => p !== "editor")]) {
+    const ended = await Promise.allSettled(together.map((part) => runPart(part, vscodeExecutablePath)));
+    ended.forEach((result, i) => results.push(`e2e ${together[i]}: ${result.status === "fulfilled" ? "passed" : `FAILED (${result.reason})`}`));
+    if (ended.some((result) => result.status === "rejected")) process.exitCode = 1;
+  }
+  console.log(results.join("\n"));
 } finally {
-  rmSync(workspace, { recursive: true, force: true });
   rmSync(join(root, "dist-test"), { recursive: true, force: true });
 }

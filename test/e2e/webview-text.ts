@@ -8,11 +8,13 @@ interface Target {
 
 const HTML = `document.getElementById("active-frame")?.contentDocument?.body?.innerHTML ?? ""`;
 
+const evaluate = (target: Target, expression: string): Promise<string> => send(target, "Runtime.evaluate", { expression, returnByValue: true });
+
 /** Empty when the page is gone: VS Code can replace a page between the list and the connection. Callers try again. */
-function evaluate(target: Target, expression: string): Promise<string> {
+function send(target: Target, method: string, params: object): Promise<string> {
   return new Promise((done) => {
     const socket = new WebSocket(target.webSocketDebuggerUrl);
-    socket.addEventListener("open", () => socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression, returnByValue: true } })));
+    socket.addEventListener("open", () => socket.send(JSON.stringify({ id: 1, method, params })));
     socket.addEventListener("error", () => done(""));
     socket.addEventListener("close", () => done(""));
     socket.addEventListener("message", (event) => {
@@ -24,11 +26,19 @@ function evaluate(target: Target, expression: string): Promise<string> {
   });
 }
 
-async function pageTargets(): Promise<Target[]> {
+async function allTargets(): Promise<Target[]> {
   const port = process.env.BML_E2E_DEBUG_PORT;
   if (port === undefined) throw new Error("BML_E2E_DEBUG_PORT is not set; run npm run e2e");
-  const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Target[];
-  return targets.filter((t) => t.url.startsWith("vscode-webview://"));
+  return (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Target[];
+}
+
+const pageTargets = async (): Promise<Target[]> => (await allTargets()).filter((t) => t.url.startsWith("vscode-webview://"));
+
+/** The window of VS Code itself. */
+async function workbench(): Promise<Target> {
+  const target = (await allTargets()).find((t) => t.type === "page" && t.url.includes("workbench"));
+  if (target === undefined) throw new Error("The VS Code window was not found");
+  return target;
 }
 
 /** The HTML of every webview page that is open now. */
@@ -46,4 +56,45 @@ export async function inWebview(selector: string, script: string): Promise<true 
 /** Clicks the first element that matches in the open pages; fails when no page has one. */
 export async function clickInPage(selector: string): Promise<void> {
   if ((await inWebview(selector, `doc.querySelector(${JSON.stringify(selector)}).click()`)) === undefined) throw new Error(`No open page has ${selector}`);
+}
+
+/** The text of the Explorer rows that are on the screen. */
+export async function workbenchText(): Promise<string> {
+  return evaluate(await workbench(), `[...document.querySelectorAll(".pane-body .monaco-list-row")].map((r) => r.textContent).join("\\n")`);
+}
+
+/** Right-clicks a row, reads the menu and closes it again. Undefined when there is no menu yet. */
+export async function menuOfRow(name: string): Promise<string[] | undefined> {
+  if ((await clickRow(name, "menu")) === undefined) return undefined;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const target = await workbench();
+  const labels = await evaluate(target, `[...document.querySelectorAll(".context-view")].filter((v) => v.style.display !== "none").flatMap((v) => [...v.querySelectorAll(".monaco-menu .action-label:not(.separator)")]).map((a) => a.textContent).join("\\n")`);
+  for (const type of ["keyDown", "keyUp"]) await send(target, "Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  return labels === "" ? undefined : labels.split("\n");
+}
+
+/** Finds the row of a tree by its name and uses the mouse on it. Undefined when the row is not on the screen, or not open, yet. */
+export async function clickRow(name: string, action: "expand" | "click" | "menu" | "find"): Promise<true | undefined> {
+  const target = await workbench();
+  const find = `(() => {
+    const row = [...document.querySelectorAll(".pane-body .monaco-list-row")].find((r) => r.querySelector(".label-name")?.textContent === ${JSON.stringify(name)});
+    if (!row) return "";
+    const box = row.getBoundingClientRect();
+    return JSON.stringify({ x: box.left + Math.min(60, box.width / 2), y: box.top + box.height / 2, open: row.getAttribute("aria-expanded") === "true" });
+  })()`;
+  const found = await evaluate(target, find);
+  if (found === "") return undefined;
+  const { x, y, open } = JSON.parse(found) as { x: number; y: number; open: boolean };
+  if (action === "find" || (action === "expand" && open)) return true;
+  const button = action === "menu" ? "right" : "left";
+  for (const type of ["mousePressed", "mouseReleased"]) await send(target, "Input.dispatchMouseEvent", { type, x, y, button, clickCount: 1 });
+  return action === "expand" ? undefined : true;
+}
+
+/** Turns the mouse wheel over the Explorer; a row outside the visible part is not in the page. */
+export async function scrollExplorer(deltaY: number): Promise<undefined> {
+  const target = await workbench();
+  const box = await evaluate(target, `(() => { const b = document.querySelector(".pane-body .monaco-list")?.getBoundingClientRect(); return b ? JSON.stringify({ x: b.left + 40, y: b.top + b.height / 2 }) : ""; })()`);
+  if (box !== "") await send(target, "Input.dispatchMouseEvent", { type: "mouseWheel", ...(JSON.parse(box) as object), deltaX: 0, deltaY });
+  return undefined;
 }

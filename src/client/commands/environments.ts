@@ -17,6 +17,8 @@ import { ENVIRONMENT_ACTION_COMMANDS } from "../environment-actions.ts";
 import type { EnvironmentAction } from "../environment-actions.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
+import { steadyState } from "../steady-state.ts";
+import type { State } from "../steady-state.ts";
 import { environmentsHtml } from "../webviews/environments-html.ts";
 import type { EnvironmentsView } from "../webviews/environments-html.ts";
 import { loadSystemAttributes } from "../attribute-notes-store.ts";
@@ -105,14 +107,14 @@ class EnvironmentsPanel {
   private readonly panel: vscode.WebviewPanel;
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
-  private readonly state: vscode.Memento;
+  private readonly state: State;
   private view: EnvironmentsView;
   /** True while a save or a process request runs, so a second click cannot start another. */
   private busy = false;
   /** Why the process list of an environment could not be loaded, by environment key; kept until it loads. */
   private readonly listErrors = new Map<string, string>();
 
-  constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel, state: vscode.Memento) {
+  constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel, state: State) {
     this.panel = panel;
     this.service = service;
     this.output = output;
@@ -473,7 +475,7 @@ class EnvironmentsPanel {
 /** `row`: the environment row of the Explorer to open; without it the page opens on the last one used. */
 export async function manageEnvironments(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel, row?: { customerName?: string; environmentName?: string }): Promise<void> {
   const panel = vscode.window.createWebviewPanel("argano.bml.environments", "Customer environments", vscode.ViewColumn.Active, { enableScripts: true });
-  const page = new EnvironmentsPanel(panel, service, output, context.globalState);
+  const page = new EnvironmentsPanel(panel, service, output, steadyState(context.globalState));
   panel.webview.onDidReceiveMessage((message: Message) => page.handle(message), undefined, context.subscriptions);
   if (row?.customerName !== undefined && row.environmentName !== undefined) await page.select(row.customerName, row.environmentName);
   await page.render();

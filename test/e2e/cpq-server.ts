@@ -1,0 +1,233 @@
+// Checks of the commands that call CPQ, against a fake CPQ server on this computer. VS Code refuses real dialogs in
+// tests, so the questions are answered in place of the user; everything else is the real extension and the real Explorer.
+
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { dirname, join } from "node:path";
+import * as vscode from "vscode";
+import { createZip } from "../../src/shared/zip.ts";
+import { clickInPage, clickRow, inWebview, menuOfRow, scrollExplorer, webviewPages, workbenchText } from "./webview-text.ts";
+
+type Check = (name: string, run: () => Promise<void>) => Promise<void>;
+type Until = <T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs?: number) => Promise<T>;
+
+const PASSWORD = "e2e-only";
+const REST = "/rest/v18";
+const LIBRARIES = "developerTools/bmlLibrary";
+/** Different in every run, because VS Code keeps the last deployment between runs. */
+const FIRST_TASK = Math.floor(Date.now() / 1000);
+
+const libraryMeta = (name: string): string => JSON.stringify({ name, variableName: name, description: "From CPQ.", libraryFunctions: [], returnType: "String", parameters: [] });
+
+/** A site that knows only `v18`. It refuses other versions with 404 and other passwords with 401, like CPQ. */
+class FakeCpq {
+  readonly requests: string[] = [];
+  readonly posts: { path: string; body: unknown }[] = [];
+  code = 'return "one";\n';
+  private readonly looks = new Map<number, number>();
+  private readonly server = createServer((request, response) => void this.answer(request, response));
+
+  async start(): Promise<string> {
+    this.server.listen(0, "127.0.0.1");
+    await once(this.server, "listening");
+    return `http://localhost:${(this.server.address() as AddressInfo).port}`;
+  }
+
+  stop(): void {
+    this.server.closeAllConnections();
+    this.server.close();
+  }
+
+  private async answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const path = decodeURIComponent(request.url ?? "");
+    this.requests.push(`${request.method} ${path}`);
+    let body = "";
+    for await (const chunk of request) body += String(chunk);
+    const send = (status: number, type: string, data: string | Uint8Array): void => void response.writeHead(status, { "content-type": type }).end(data);
+    const json = (value: unknown, status = 200): void => send(status, "application/json", JSON.stringify(value));
+    if (!path.startsWith(`${REST}/`)) return json({ message: "Not found" }, 404);
+    const login = Buffer.from((request.headers.authorization ?? "").replace("Basic ", ""), "base64").toString();
+    if (login !== `tester:${PASSWORD}`) return json({ message: "Unauthorized" }, 401);
+    const route = path.slice(REST.length);
+    if (request.method === "POST") {
+      this.posts.push({ path: route, body: JSON.parse(body) });
+      return route === "/commerceProcessSetups/oraclecpqo/deploymentCenter/actions" ? json({ taskId: FIRST_TASK + this.posts.length }, 201) : json({}, 404);
+    }
+    if (route === "/migrationResources") return json({ items: [{ category: "COMMERCE", children: [{ variableName: "oraclecpqo", name: "Quote" }] }] });
+    if (route === "/commerceProcesses/oraclecpqo/documents") return json({ items: [{ variableName: "transaction", type: { lookupCode: 0 } }, { variableName: "transactionLine", type: { lookupCode: 1 } }] });
+    if (route === "/adminMeta") return send(200, "application/zip", this.download());
+    if (route.startsWith("/tasks?")) return json({ items: Array.from({ length: 12 }, (_, i) => this.exportTask(i + 1)) });
+    if (route.startsWith("/migrationTasks?")) return json({ items: [{ taskId: 501, description: "Package 1", status: "Successful", date: "2026-12-24T14:41:23Z", taskCategory: { value: 19, displayValue: "Migrate" }, categories: { items: [{ categoryLabel: "Commerce", status: "Successful" }] } }] });
+    if (route === "/tasks/12/files/run.log") return send(200, "text/plain", "12 rows exported\n");
+    const taskId = Number(/^\/tasks\/(\d+)$/.exec(route)?.[1]);
+    return taskId > FIRST_TASK ? json(this.deployment(taskId)) : json({ message: "Not found" }, 404);
+  }
+
+  private exportTask(id: number): object {
+    return { id, name: `Export ${id}`, category: { lookupCode: "26", displayValue: "Data Table Export" }, status: "Completed", dateModified: `2026-12-${String(id).padStart(2, "0")}T10:00:00Z`, files: [{ name: "run.log", type: "text/plain" }] };
+  }
+
+  /** Waits in the queue at the first look, and is completed at the second one. */
+  private deployment(id: number): object {
+    const look = (this.looks.get(id) ?? 0) + 1;
+    this.looks.set(id, look);
+    return look === 1 ? { id, status: "Pending" } : { id, status: "Completed", executionTime: "2026-12-26T10:00:00Z", dateModified: "2026-12-26T10:06:00Z" };
+  }
+
+  private download(): Uint8Array<ArrayBuffer> {
+    const files = { tax: this.code, other: 'return "other on CPQ";\n' };
+    const entries = Object.entries(files).flatMap(([name, code]) => [[`${LIBRARIES}/${name}/${name}.bml`, code], [`${LIBRARIES}/${name}/${name}-meta.json`, libraryMeta(name)]]);
+    return new Uint8Array(createZip(entries.map(([path, text]) => ({ path, data: new TextEncoder().encode(text) }))));
+  }
+}
+
+const titleOf = (button: unknown): string => (typeof button === "string" ? button : ((button as { title?: string } | undefined)?.title ?? ""));
+
+/** Answers the questions of the extension from `answers`, in order, and keeps every message. */
+function answerDialogs() {
+  const { showWarningMessage, showInformationMessage, showErrorMessage } = vscode.window;
+  const said = { messages: [] as string[], questions: [] as string[], answers: [] as string[] };
+  const say = async (text: string, ...rest: unknown[]): Promise<unknown> => {
+    said.messages.push(text);
+    const buttons = rest.flat().filter((r) => titleOf(r) !== "");
+    if (buttons.length === 0) return undefined;
+    said.questions.push(text);
+    const answer = said.answers.shift();
+    return buttons.find((b) => titleOf(b) === answer);
+  };
+  Object.assign(vscode.window, { showWarningMessage: say, showInformationMessage: say, showErrorMessage: say });
+  return { said, restore: () => void Object.assign(vscode.window, { showWarningMessage, showInformationMessage, showErrorMessage }) };
+}
+
+const run = (command: string, ...args: unknown[]): Thenable<unknown> => vscode.commands.executeCommand(command, ...args);
+
+export async function cpqServerChecks(root: string, check: Check, until: Until, report: (line: string) => void): Promise<void> {
+  const cpq = new FakeCpq();
+  const url = await cpq.start();
+  const bml = vscode.workspace.getConfiguration("argano.bml");
+  const environment = { name: "site", type: "non-prod", url, username: "tester", commerceProcesses: [{ processVarName: "oraclecpqo", transactionVarName: "transaction", transactionLineVarName: "transactionLine", isDefault: true }] };
+  const setEnvironment = (more: object): Thenable<void> => bml.update("customers", [{ name: "acme", environments: [{ ...environment, ...more }] }], vscode.ConfigurationTarget.Global);
+  const savedVersion = (): number | undefined => vscode.workspace.getConfiguration("argano.bml").get<{ environments: { restVersion?: number }[] }[]>("customers")?.[0]?.environments[0]?.restVersion;
+  const site = join(root, "acme/site");
+  const script = (name: string): string => join(site, LIBRARIES, name, `${name}.bml`);
+  const textOf = (path: string): string => readFileSync(path, "utf8");
+  const put = (path: string, text: string): void => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  };
+  const { said, restore } = answerDialogs();
+  const row = { customerName: "acme", environmentName: "site", processVarName: "oraclecpqo" };
+  try {
+    for (const name of ["tax", "other"]) {
+      put(script(name), 'return "local";\n');
+      put(join(site, LIBRARIES, name, `${name}-meta.json`), libraryMeta(name));
+    }
+    put(join(site, "commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/total/total.bml"), 'return "";\n');
+    await setEnvironment({});
+
+    await check("saving the connection finds the REST version of a site without v19, and shows it", async () => {
+      await run("argano.bml.manageEnvironments", { customerName: "acme", environmentName: "site" });
+      await until("the connection to be open for editing", async () => {
+        if (await inWebview('[data-field="password"]', `doc.querySelector('[data-field="password"]').value = ${JSON.stringify(PASSWORD)}`)) return true;
+        await inWebview('[data-action="editConnection"]', `doc.querySelector('[data-action="editConnection"]').click()`);
+        return undefined;
+      });
+      await clickInPage('[data-action="saveEnvironment"]');
+      await until("the REST version in the settings", () => (savedVersion() === 18 ? true : undefined));
+      await until("the REST version on the page", async () => ((await webviewPages()).some((p) => /REST version<\/\w+>\s*<\w+>v18</.test(p)) ? true : undefined));
+      assert.deepEqual(cpq.requests.slice(0, 2), ["GET /rest/v19/migrationResources", "GET /rest/v18/migrationResources"]);
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("Get Latest from CPQ replaces one library, and asks before it replaces local changes", async () => {
+      const tax = { kind: "script", path: script("tax") };
+      said.answers.push("Replace");
+      await run("argano.bml.getLatestFromServer", tax);
+      assert.equal(textOf(tax.path), cpq.code);
+      assert.equal(textOf(script("other")), 'return "local";\n', "the other library stays");
+
+      cpq.code = 'return "two";\n';
+      said.questions.length = 0;
+      await run("argano.bml.getLatestFromServer", tax);
+      assert.equal(textOf(tax.path), cpq.code);
+      assert.deepEqual(said.questions, [], "no question without local changes");
+
+      cpq.code = 'return "three";\n';
+      put(tax.path, 'return "mine";\n');
+      await until("VS Code to notice the change on disk", () => (vscode.workspace.textDocuments.some((d) => d.uri.fsPath.endsWith("tax.bml") && !d.getText().includes("mine")) ? undefined : true));
+      said.answers.push("Show Differences", "Keep Mine");
+      await run("argano.bml.getLatestFromServer", tax);
+      assert.equal(said.questions.length, 2);
+      assert.equal(textOf(tax.path), 'return "mine";\n');
+      const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+      assert.ok(input instanceof vscode.TabInputTextDiff, "a comparison is open");
+      const fromCpq = [input.original, input.modified].find((uri) => uri.scheme !== "file");
+      assert.ok(fromCpq);
+      assert.equal((await vscode.workspace.openTextDocument(fromCpq)).getText(), cpq.code);
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("the Explorer fetches the tasks after a click, shows ten of a category and opens a text log", async () => {
+      const before = cpq.requests.length;
+      await run("argano.bml.explorer.focus");
+      for (const name of ["acme", "site", "Tasks"]) await until(`the open row ${name}`, () => clickRow(name, "expand"));
+      await until("the Fetch Tasks row", () => clickRow("Fetch Tasks", "find"));
+      assert.equal(cpq.requests.slice(before).filter((r) => /tasks/i.test(r)).length, 0, "nothing is read before the click");
+      await until("a click on Fetch Tasks", () => clickRow("Fetch Tasks", "click"));
+      await until("the category of the migrations", () => clickRow("Migration: Migrate", "find"));
+      await until("the category of the tasks", () => clickRow("Data Table Export", "expand"));
+      assert.match(await workbenchText(), /Tasksas of \d\d:\d\d/);
+      await until("the newest task", () => clickRow("Export 12", "expand"));
+      await until("a click on the log", () => clickRow("run.log", "click"));
+      const log = await until("the log in a tab", () => vscode.workspace.textDocuments.find((d) => d.uri.scheme === "argano-bml-task-file"));
+      assert.equal(log.getText(), "12 rows exported\n");
+      await until("Show more after ten tasks", async () => (await clickRow("Show more", "click")) ?? scrollExplorer(60));
+      await until("the oldest task", async () => (await clickRow("Export 1", "find")) ?? scrollExplorer(60));
+      assert.equal(cpq.posts.length, 0);
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("Deploy Process asks once, follows the task through the queue and shows the date on the process row", async () => {
+      await until("the BML row", async () => (await clickRow("BML", "expand")) ?? scrollExplorer(-2000));
+      await until("the Commerce row", () => clickRow("Commerce", "expand"));
+      assert.deepEqual(await until("the menu of the process", () => menuOfRow("oraclecpqo")), ["New Library", "Commerce Operations"]);
+      said.questions.length = 0;
+      await run("argano.bml.deployProcess", row);
+      assert.equal(cpq.posts.length, 0, "nothing is sent without an answer");
+      assert.deepEqual(said.questions, ["Deploy the whole commerce process oraclecpqo on acme / site?"]);
+      said.answers.push("Deploy Process");
+      await run("argano.bml.deployProcess", row);
+      assert.deepEqual(cpq.posts.map((p) => p.body), [{ category: "DEPLOY_PROCESS", sendEmail: false }]);
+      assert.equal(said.messages.at(-1), "oraclecpqo on acme / site is deployed.");
+      await until("the deployment on the row", async () => (/deployed from here .*, 6 min/.test(await workbenchText()) ? true : undefined));
+      said.answers.push("Repopulate Column Data");
+      await run("argano.bml.repopulateColumnData", row);
+      assert.deepEqual(cpq.posts.at(-1)?.body, { category: "REPOPULATE_COLUMN_DATA", sendEmail: false });
+      assert.equal(said.messages.at(-1), "oraclecpqo on acme / site has new column data.");
+    });
+
+    await check("production has no Commerce Operations, and both commands refuse", async () => {
+      const sent = cpq.requests.length;
+      await setEnvironment({ type: "prod", restVersion: 18 });
+      await until("the row of the production environment", async () => ((await workbenchText()).includes("sitePROD") ? true : undefined));
+      assert.deepEqual(await until("the menu of the process", () => menuOfRow("oraclecpqo")), ["New Library"]);
+      for (const command of ["deployProcess", "repopulateColumnData"]) {
+        await run(`argano.bml.${command}`, row);
+        assert.match(said.messages.at(-1) ?? "", /not available for production/);
+      }
+      assert.equal(cpq.requests.length, sent, "CPQ is not called");
+    });
+  } catch (error) {
+    report(`  messages before the failure:\n    ${said.messages.slice(-5).join("\n    ")}\n  requests:\n    ${cpq.requests.slice(-5).join("\n    ")}\n  rows:\n${await workbenchText()}\n  pages:\n${(await webviewPages()).map((p) => p.replace(/<(style|script)[\s\S]*?<\/\1>|<[^>]+>/g, " ").replace(/\s+/g, " ")).join("\n")}`);
+    throw error;
+  } finally {
+    restore();
+    cpq.stop();
+    await bml.update("customers", undefined, vscode.ConfigurationTarget.Global);
+    await run("workbench.action.closeAllEditors");
+  }
+}

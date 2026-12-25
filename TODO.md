@@ -1,96 +1,51 @@
 # TODO
 
-Sorted on 2026-12-26 against version 0.1.105. The items are grouped in batches, so that each batch is planned, built, tested and released once.
+Sorted on 2026-12-26 against version 0.1.106. The items are grouped in batches, so that each batch is planned, built, tested and released once.
 
 - **Size:** S = small, M = medium, L = large.
-- **Codes** such as S4 or C1 point to `REVIEW.md` (S) and `CAPABILITIES.md` (A to E), which have more detail. Batch names (D1 to H1) are not these codes: where a `CAPABILITIES.md` code looks the same, the file name is written with it.
+- **Codes** such as S4 or C1 point to `REVIEW.md` (S) and `CAPABILITIES.md` (A to E), which have more detail. Batch names (F1 to H1) are not these codes: where a `CAPABILITIES.md` code looks the same, the file name is written with it.
 - Item numbers never change. When an item ships, delete it here. `CHANGELOG.md` keeps the history.
 
 ## Batches
 
-Chosen on 2026-12-26: 12 items in five batches, built in this order. Everything else is under **Parked**.
+Chosen on 2026-12-26: 6 items in three batches, built in this order. Batches D1 and E1 shipped in 0.1.106. Everything else is under **Parked**.
 
 | Batch | Items, in build order | Why together | Needs from you |
 | --- | --- | --- | --- |
-| **D1. Util libraries and the REST version** | #47, #37 | #47 changes the address of every CPQ request, so it goes first | Time to test on a non-production site |
-| **E1. Deployment tasks** | #41, #42, #43, #44 | #42 and #44 need the task list of #41 | Time to test on a non-production site |
 | **F1. What AI knows about a customer** | #30, #46, #17 | All three add customer information for AI, and are set up in Manage Customer Environments | A site with configuration attributes, for #17 only |
 | **G1. Selected customer** | #13 | Alone: it changes the Explorer and the search, and nothing else needs it | Nothing |
 | **H1. Quality score and Workbench** | #20, #19 | The Workbench can show the scores, so the score goes first. Both are large: build H1 last | Nothing |
 
-**Do first:** batch D1.
+**Do first:** batch F1.
 
-**To start a batch**, open a new chat and type `/grill-with-docs batch D1 in TODO.md`.
+**To start a batch**, open a new chat and type `/grill-with-docs batch F1 in TODO.md`.
 
 If there is no site with configuration attributes when batch F1 starts, park #17 and build the other two.
 
 ## Checks by hand that are still open
 
-Nothing in 0.1.103 to 0.1.105 has been tested on a real CPQ site yet.
+Nothing in 0.1.103 to 0.1.106 has been tested on a real CPQ site yet.
 
 - **0.1.103:** Fetch Data Tables, Reanalyze table and the index colours.
 - **0.1.104:** the User Descriptions typed earlier in the `.md` files, an AI description at the first Save, and a `WRONG` mark.
 - **0.1.105:** Fetch Commerce Attributes brings `required`, shown in the hover.
+- **0.1.106, on a non-production site:**
+  - Select **Refresh list** in Manage Customer Environments: the REST version is shown without "not confirmed".
+  - **Get Latest from CPQ** on a Util library that has a saved change which is not deployed: does the script get that change?
+  - **Fetch Tasks**: the statuses, dates and categories look right, and a log and a zip can be opened.
+  - **Deploy Process...** and **Repopulate Column Data...** on a process where that does no harm. Compare the date and the duration with the CPQ site.
+
+## Tests that can make 0.1.106 better
+
+Both need a non-production site. Without them the extension works as described in `CHANGELOG.md`.
+
+- **Last deployment by anyone (#44).** Deploy a process in the CPQ admin pages, note its task number, open `<site>/rest/v19/tasks/<number>` and note `category`, `status` and the date fields. Then check whether `/tasks` accepts that category number in `q`. Oracle documents only 13, 17, 26, 51 and 52. If it does, and the task names its process, the Explorer can show the newest deployment by anyone instead of only the ones started from this computer.
+- **A faster Get Latest from CPQ (#37).** It downloads the code of the whole site to read one library. Compare `GET /bml/library/functions/{namespace.variableName}` with a full download: the code, the Meta file and the name of a library in a folder. If they can be made the same, use that endpoint.
 
 ## Small points left from the reviews
 
 - A `wrong-attribute` warning can appear on ordinary text such as `print "Cost: $bad_t"`.
 - The AI attribute search fails when a notes file cannot be read.
-
-## D1. Util libraries and the REST version
-
-Planned on 2026-12-26. #26 and #29 were moved to **Parked**.
-
-**#47 Find the REST API version of a site.** Size S–M. Use the version that works instead of a fixed `v19`.
-
-- Order: `v19`, then `v18` down to `v14`, then `v20` to `v24`. The first one that works is used, so a site with `v19` gets no extra requests.
-- The test is the request that loads the commerce processes after a save. A version counts only when it returns a readable process list. `/metadata-catalog` is not used: Oracle's endpoint list does not have it.
-- Only the address of the chosen platform is tested (`/rest` or `/cpq/rest`). If nothing works, the message suggests checking the platform and URL.
-- Stop at the first 401 and say the login failed, so that repeated tries cannot lock the account.
-- When no version is confirmed: keep the one found earlier, or `v19`, and say on the page that it is not confirmed. The environment is still saved.
-- Kept as an optional `restVersion` on the environment in the settings, and shown in Manage Customer Environments. Tested again when the URL, platform or login changes, and on **Refresh list**. Until then, existing environments stay on `v19`.
-- The version never changes in the middle of a command. The message of a 404 adds: "If this happens for every request, use **Refresh list** in Manage Customer Environments".
-
-**#37 Get the latest version of one Util library.** Size M. The command is **Get Latest from CPQ**, in the right-click menu of a Util library in the Explorer and as a button in the Metadata panel. Util libraries only, not Commerce libraries.
-
-- **Test first, on a non-production site:** take a library with a saved change that is not deployed, and compare [`GET /bml/library/functions/{namespace.variableName}`](https://docs.oracle.com/en/cloud/saas/configure-price-quote/cxcpq/op-rest-v19-bml-library-functions-namespace-variablename-get.html) with a full download: the code, the Meta file and the name of a library in a folder.
-- When they can be made the same, use that endpoint. When they cannot, fetch the full download and write only that library.
-- Only libraries that are already in the Explorer, one at a time. Also allowed on production, because it only reads.
-- Local changes not saved to CPQ, also those not saved in the editor: ask **Show Differences**, **Replace** or **Cancel**. Without local changes, replace straight away.
-- **Show Differences** opens a read-only comparison, of the Meta file when only that differs, and offers **Replace** or **Keep Mine**.
-- When the library is no longer on CPQ, say so and leave the local files alone.
-- Afterwards, set the status and colour as after a normal download, and update the library directory and the data table usage from the local files.
-- The AI summary is written again only when the version from CPQ differs from the local one, and only for that library. It follows `argano.bml.ai.librarySummaries`, as after a full download. Other libraries keep their summary, also when they have local changes.
-
-## E1. Deployment tasks
-
-Planned on 2026-12-26. Build it after D1. The endpoints were checked against Oracle's v19 documentation, not on a site.
-
-**Test first, on a non-production site:** deploy a process in the CPQ admin pages, note its task number, and open `<site>/rest/v19/tasks/<number>`. Note the category number, then check that `/tasks` accepts it in `q`. Oracle documents only 13, 17 and 26 (data table import, deploy, export) and 51 and 52 (migration import, export).
-
-**#41 Task list in the Explorer.** Size M. A **Tasks** row per environment, with the tasks of `GET /rest/v19/tasks` and `GET /rest/v19/migrationTasks` grouped by category, newest first. A migration task opens to show its parts.
-
-- Loaded only by **Fetch Tasks** or Refresh, with the time it was read. Kept in memory only.
-- The newest 10 per category, with a **Show more** row.
-- Read-only: no cancel and no delete. Also allowed on production, like #42 and #44.
-- No AI tool lists tasks, reads task files or starts an operation (#41 to #44).
-
-**#42 Download the file of a task.** Size S. The files are listed under their task. A text log opens in a read-only tab; a zip asks where to save it. Needs #41.
-
-**#43 Commerce operations.** Size M. A **Commerce Operations** submenu on a commerce process, with **Deploy Process...** and **Repopulate Column Data...**. Each runs alone.
-
-- Never on production: the submenu is not shown, the command refuses, and there is no setting for it (see #48).
-- One confirmation, which says that the whole process is affected and that local changes not saved to CPQ are not included. No schedule and no email.
-- A second operation on the same process is allowed: CPQ puts it in its queue, and the notification shows that it waits.
-- The status of the scripts does not change, because the extension cannot know which ones went live.
-- A progress notification follows the task to its end. To stop watching does not cancel it on CPQ.
-- [`POST /rest/v19/commerceProcessSetups/{processVarName}/deploymentCenter/actions`](https://docs.oracle.com/en/cloud/saas/configure-price-quote/cxcpq/op-rest-v19-commerceprocesssetups-processvarname-deploymentcenter-actions-post.html), with `category` `DEPLOY_PROCESS` or `REPOPULATE_COLUMN_DATA`. It returns a task number.
-
-**#44 Last deployment.** Size S–M. Show when a process was last deployed and how long it took. Needs #41 and the test above.
-
-- When the task list returns commerce deployments: the newest completed one.
-- When it does not: only the deployments started from the extension on this computer, with a label that says so. The last one per process and environment is kept in VS Code's own storage, not in the workspace.
-- Shown as grey text on the commerce process row ("deployed 24 Dec 14:32, 6 min"), with details in the tooltip, after **Fetch Tasks** or a deployment from the extension. Without clear start and end times, only the date.
 
 ## F1. What AI knows about a customer
 

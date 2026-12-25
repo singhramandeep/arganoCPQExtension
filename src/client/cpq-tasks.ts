@@ -7,6 +7,8 @@ import { groupTasks, TASKS_SHOWN } from "../shared/cpq-tasks.ts";
 import type { CpqTask, TaskGroup } from "../shared/cpq-tasks.ts";
 import type { Environment } from "../shared/environments.ts";
 import { cpqRestBase } from "../shared/environments.ts";
+import { steadyState } from "./steady-state.ts";
+import type { State } from "./steady-state.ts";
 
 const LAST_DEPLOYMENTS_KEY = "argano.bml.lastProcessDeployments";
 
@@ -30,11 +32,11 @@ export class CpqTaskStore implements vscode.Disposable {
   private readonly fetched = new Map<string, FetchedTasks>();
   /** How many tasks are shown, per list and category; `TASKS_SHOWN` when missing. */
   private readonly shown = new Map<string, number>();
-  private readonly state: vscode.Memento;
+  private readonly state: State;
   readonly onDidChange = this.emitter.event;
 
   constructor(globalState: vscode.Memento) {
-    this.state = globalState;
+    this.state = steadyState(globalState);
   }
 
   tasksOf(owner: TaskOwner): FetchedTasks | undefined {

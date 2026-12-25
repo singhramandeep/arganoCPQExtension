@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import * as vscode from "vscode";
-import { libraryInDownload, latestDecision, differentPart } from "../../shared/latest-library.ts";
+import { libraryInDownload, latestDecision, differentPart, sameText } from "../../shared/latest-library.ts";
 import type { DownloadedLibrary } from "../../shared/latest-library.ts";
 import { directoryKey } from "../../shared/library-directory.ts";
 import { normalizePath, scriptTargetOf } from "../../shared/pathing.ts";
@@ -88,19 +88,31 @@ async function askToReplace(library: Library, local: { bml: string; meta: string
   return (await vscode.window.showInformationMessage(`Replace ${name} with the version from ${label}?`, "Replace", "Keep Mine")) === "Replace";
 }
 
-/** Writes the files as a download does. Unsaved typing is replaced first, so that no editor keeps text that is no longer on disk. */
+interface NewFile {
+  uri: vscode.Uri;
+  data: Uint8Array;
+}
+
+/** Gives open files their new text, because VS Code notices a change on disk only later, and never while there is unsaved typing. */
+async function replaceInEditors(files: readonly NewFile[]): Promise<void> {
+  for (const { uri, data } of files) {
+    const key = normalizePath(uri.fsPath).toLowerCase();
+    const text = new TextDecoder().decode(data);
+    const open = vscode.workspace.textDocuments.find((doc) => doc.uri.scheme === "file" && normalizePath(doc.uri.fsPath).toLowerCase() === key);
+    if (open === undefined || (!open.isDirty && sameText(open.getText(), text))) continue;
+    await replaceTextFile(uri.fsPath, text);
+    if (open.isDirty) throw new Error(`Could not save ${uri.fsPath}. Save or close it, then try again.`);
+  }
+}
+
+/** Writes the files as a download does. */
 async function writeLibrary({ root, codePath }: Library, cpq: DownloadedLibrary<ZipFileEntry>): Promise<void> {
-  const files = cpq.files.map((file) => ({ uri: vscode.Uri.file(join(root, ...file.path.split("/"))), data: file.data }));
+  const files = cpq.files.map((file): NewFile => ({ uri: vscode.Uri.file(join(root, ...file.path.split("/"))), data: file.data }));
   await whilePublishing(codePath, async () => {
-    for (const { uri, data } of files) {
-      const key = normalizePath(uri.fsPath).toLowerCase();
-      const unsaved = vscode.workspace.textDocuments.find((doc) => doc.isDirty && normalizePath(doc.uri.fsPath).toLowerCase() === key);
-      if (unsaved === undefined) continue;
-      await replaceTextFile(uri.fsPath, new TextDecoder().decode(data));
-      if (unsaved.isDirty) throw new Error(`Could not save ${uri.fsPath}. Save or close it, then try again.`);
-    }
-    // Saving can start a metadata update; it must not run after the Meta file of CPQ is written.
+    await replaceInEditors(files);
+    // Saving the script can update its Meta file, on disk and in the editor. That must not be what stays.
     await metadataSynced(codePath);
+    await replaceInEditors(files);
     for (const { uri, data } of files) await vscode.workspace.fs.writeFile(uri, data);
   });
 }

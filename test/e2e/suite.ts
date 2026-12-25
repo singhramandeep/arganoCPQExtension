@@ -1,12 +1,13 @@
 // Runs inside the VS Code extension host (see scripts/e2e.mjs). Plain assertions, no test framework.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
+import { cpqServerChecks } from "./cpq-server.ts";
 import { clickInPage, inWebview, webviewPages } from "./webview-text.ts";
 
-const COMMANDS = ["newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "openAttributesPanel", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews", "leaveOutOfChecks", "includeInChecks", "showSkippedChecks"].map((c) => `argano.bml.${c}`);
+const COMMANDS = ["newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "openAttributesPanel", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews", "leaveOutOfChecks", "includeInChecks", "showSkippedChecks", "getLatestFromServer", "fetchTasks", "deployProcess", "repopulateColumnData"].map((c) => `argano.bml.${c}`);
 
 async function until<T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs = 20000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -18,12 +19,31 @@ async function until<T>(description: string, probe: () => T | undefined | Promis
   }
 }
 
+/** Into a file that scripts/e2e.mjs shows: VS Code closes right after a failure, and then text on the console can be lost. */
+function report(line: string): void {
+  appendFileSync(process.env.BML_E2E_REPORT ?? "", `${line}\n`);
+}
+
 async function check(name: string, run: () => Promise<void>): Promise<void> {
-  await run();
-  console.log(`  ok - ${name}`);
+  try {
+    await run();
+  } catch (error) {
+    report(`  not ok - ${name}`);
+    throw error;
+  }
+  report(`  ok - ${name}`);
 }
 
 export async function run(): Promise<void> {
+  try {
+    await runChecks();
+  } catch (error) {
+    report(`${error instanceof Error ? error.stack : String(error)}`);
+    throw error;
+  }
+}
+
+async function runChecks(): Promise<void> {
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   assert.ok(root, "a workspace folder is open");
   const extension = vscode.extensions.getExtension("argano.argano-oracle-cpq-bml");
@@ -34,6 +54,8 @@ export async function run(): Promise<void> {
     const registered = new Set(await vscode.commands.getCommands(true));
     for (const command of COMMANDS) assert.ok(registered.has(command), `${command} is missing`);
   });
+
+  if (process.env.BML_E2E_PART === "cpq") return cpqServerChecks(root, check, until, report);
 
   const caller = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/caller/caller.bml"));
   const document = await vscode.workspace.openTextDocument(caller);

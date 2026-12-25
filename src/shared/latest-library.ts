@@ -32,7 +32,7 @@ export function libraryInDownload<T extends { path: string; data: Uint8Array }>(
 }
 
 /** Line endings do not count: a download can have other ones than an edited file. */
-function sameText(a: string, b: string): boolean {
+export function sameText(a: string, b: string): boolean {
   return a.replace(/\r\n/g, "\n") === b.replace(/\r\n/g, "\n");
 }
 

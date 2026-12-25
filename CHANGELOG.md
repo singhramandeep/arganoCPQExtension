@@ -5,6 +5,16 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.106 (2026-12-26)
+
+- **The REST version of a site** (#47): the extension now finds the version of the CPQ REST API that a site supports, instead of always using `v19`. It tries `v19`, then `v18` to `v14`, then `v20` to `v24` when you save the connection or select **Refresh list** in **BML: Manage Customer Environments**, and shows the version there. Existing environments stay on `v19` until then. A refused login is tried only once, and a "not found" error now says what to check.
+- **BML: Get Latest from CPQ** (#37): right-click a Util library, or use the button in its Metadata panel, to replace only that library with the version CPQ has. With local changes it asks first and can show the differences. An AI summary is written again only when the library was different.
+- **BML: Fetch Tasks** (#41): a new **Tasks** row in the Explorer lists the data table imports, exports and deploys and the migrations of a site, the newest 10 of each category, with **Show more**. It is read only when you click, and nothing is written to the workspace.
+- **Files of a task** (#42): click a file under its task. A text log opens in a read-only tab, and a zip asks where to save it.
+- **Commerce Operations** (#43): right-click a commerce process of a test environment for **Deploy Process...** or **Repopulate Column Data...**. Each asks once and follows the task on CPQ to its end. They are never available for production, and AI tools cannot start them.
+- **Last deployment** (#44): the commerce process row shows when the process was last deployed from this computer and how long it took. Deployments made on the CPQ site or by other people are not known to the extension.
+- Manage Customer Environments could show the state from before the last save for a moment, for example an empty process list on a fast connection.
+
 ## 0.1.105 (2026-12-26)
 
 - **Attribute hover shows more** (#15): Required, Last Modified, the menu options (10 at most, with a link to the rest) and the matching `_t` or `_l` attribute, in code and in return strings. It also says when an attribute, or the matching one, is marked as `WRONG` in the Attributes panel. The text is your User Description when there is one, and **Show in Attributes panel** opens the panel at that attribute. Completion shows Required and Last Modified. Run **Fetch Commerce Attributes** again to get Required, and after that **Fetch Commerce Attribute Details**, because fetching the attributes replaces the file and its menu options.
