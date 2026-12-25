@@ -1,12 +1,15 @@
 // Data table page: main actions and missing indexes first, then facts, columns and the scripts with their queries.
 
+import { recordCountText } from "../../shared/data-tables-explorer.ts";
 import type { DataTableDetailViewModel } from "../../shared/data-tables-explorer.ts";
 import type { DataTableScriptUsage } from "../../shared/data-table-usage.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
-import { escapeHtml, facts, lead, note, page, part, table } from "./html.ts";
+import { bullets, escapeHtml, facts, lead, note, page, part, table } from "./html.ts";
 
 export interface DataTableHtmlInput {
   model: DataTableDetailViewModel;
+  /** The parts that the last Reanalyze table could not read again, with the reason. */
+  old: readonly string[];
   /** Null when the environment is not in the settings any more. */
   place: EnvironmentPlace | null;
   nonce: string;
@@ -36,41 +39,33 @@ function scriptItem(s: DataTableScriptUsage): string {
 function usagePart(model: DataTableDetailViewModel): string {
   const analyzed = model.usageStatus === "ok";
   let body = `<ul class="rows">${model.usedInScripts.map(scriptItem).join("")}</ul>`;
-  if (!analyzed) body = `<p class="soft">Not analyzed yet. Select <strong>Scan scripts</strong>, or run <strong>BML: Analyze Code</strong>.</p>`;
+  if (!analyzed) body = `<p class="soft">Not analyzed yet. Select <strong>Reanalyze table</strong>.</p>`;
   else if (model.usedInScripts.length === 0) body = `<p class="soft">No BML scripts in this environment query this table.</p>`;
-  return part(analyzed ? `Used in ${count(model.usedInScripts.length, "script")}` : "Used in scripts", body, `<button type="button" id="refresh-usage">Scan scripts</button>`);
+  return part(analyzed ? `Used in ${count(model.usedInScripts.length, "script")}` : "Used in scripts", body);
 }
 
 function missingIndexNote(model: DataTableDetailViewModel): string {
   if (model.missingIndexes.length === 0) return "";
-  const items = model.missingIndexes.map((m) => `<li><code>${escapeHtml(m.column)}</code>: ${count(m.scripts.length, "script")} (${escapeHtml(m.scripts.join(", "))})</li>`);
+  const items = model.missingIndexes.map((m) => `<li><code>${escapeHtml(m.column)}</code>: ${m.queries === 1 ? "1 query" : `${m.queries} queries`} in ${count(m.scripts.length, "script")} (${escapeHtml(m.scripts.join(", "))})</li>`);
   return note(`<p><strong>Missing index on ${count(model.missingIndexes.length, "column")}.</strong> These scripts filter on it, so their queries can be slow.</p><ul>${items.join("")}</ul>`, "warning");
+}
+
+function oldPartsNote(old: readonly string[]): string {
+  if (old.length === 0) return "";
+  return note(`<p><strong>These parts are old.</strong> They could not be read from CPQ again. Your scripts were checked.</p>${bullets(old)}`, "warning");
 }
 
 const SCRIPT = `
 const vscode = acquireVsCodeApi();
-const countEl = document.getElementById('row-count');
-const errEl = document.getElementById('row-count-error');
-const btn = document.getElementById('refresh-rows');
+const reanalyzeBtn = document.getElementById('reanalyze');
 const exportCsvBtn = document.getElementById('export-csv');
 const exportXlsxBtn = document.getElementById('export-xlsx');
-const refreshUsageBtn = document.getElementById('refresh-usage');
-
-function setBusy(busy) {
-  btn.disabled = busy;
-  btn.textContent = busy ? 'Loading…' : 'Refresh row count';
-}
-btn.addEventListener('click', () => {
-  errEl.textContent = '';
-  setBusy(true);
-  vscode.postMessage({ type: 'refreshRowCount' });
-});
 exportCsvBtn.addEventListener('click', () => vscode.postMessage({ type: 'exportCsv' }));
 exportXlsxBtn.addEventListener('click', () => vscode.postMessage({ type: 'exportXlsx' }));
-refreshUsageBtn.addEventListener('click', () => {
-  refreshUsageBtn.disabled = true;
-  refreshUsageBtn.textContent = 'Scanning…';
-  vscode.postMessage({ type: 'refreshUsage' });
+reanalyzeBtn.addEventListener('click', () => {
+  reanalyzeBtn.disabled = true;
+  reanalyzeBtn.textContent = 'Reanalyzing…';
+  vscode.postMessage({ type: 'reanalyze' });
 });
 for (const link of document.querySelectorAll('.script-link')) {
   link.addEventListener('click', (e) => {
@@ -82,17 +77,6 @@ for (const link of document.querySelectorAll('.script-link')) {
     });
   });
 }
-window.addEventListener('message', (event) => {
-  const msg = event.data;
-  if (msg.type === 'rowCount') {
-    setBusy(false);
-    countEl.textContent = String(msg.count);
-  } else if (msg.type === 'rowCountError') {
-    setBusy(false);
-    errEl.textContent = msg.message || 'Failed to load row count';
-  }
-});
-vscode.postMessage({ type: 'refreshRowCount' });
 `;
 
 function columnRow(c: DataTableDetailViewModel["columns"][number]): string {
@@ -107,11 +91,13 @@ export function dataTableHtml(input: DataTableHtmlInput): string {
   const text = (value: string | null): string => escapeHtml(value ?? "");
   const body = `${lead(
     `<p>${escapeHtml(model.description !== "" ? model.description : "Data table")}</p>`,
-    `<button type="button" id="export-csv">Download CSV</button><button type="button" id="export-xlsx">Download Excel</button><button type="button" id="refresh-rows">Refresh row count</button>`,
+    `<button type="button" id="export-csv">Download CSV</button><button type="button" id="export-xlsx">Download Excel</button><button type="button" class="primary" id="reanalyze">Reanalyze table</button>`,
   )}
+${oldPartsNote(input.old)}
 ${missingIndexNote(model)}
 ${facts([
-    ["Rows", '<span id="row-count">…</span> <span id="row-count-error" class="error" role="status"></span>'],
+    ["Records", escapeHtml(recordCountText(model))],
+    ["Last analyzed", model.analyzedAt === null ? "Never" : `${escapeHtml(model.analyzedAt.slice(0, 16).replace("T", " "))} UTC`],
     ["State", `${escapeHtml(model.state)}${deployed === "" ? "" : `, ${deployed}`}`],
     ["Deployed", text(model.deployedDate)],
     ["Last modified", text(model.dateModified)],

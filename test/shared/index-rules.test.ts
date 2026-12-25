@@ -38,7 +38,7 @@ function missingAccordingTo(column: string): Record<string, boolean> {
   index.upsertFile(PATH, code);
   const ctx = createScriptContext({ path: PATH, index, catalog, options: DEFAULT_OPTIONS });
   assert.ok(ctx !== undefined);
-  const page = dataTableHtml({ model: dataTableDetailViewModel(TABLE, usageFile), place: null, nonce: "n", cspSource: "c" });
+  const page = dataTableHtml({ model: dataTableDetailViewModel(TABLE, usageFile), old: [], place: null, nonce: "n", cspSource: "c" });
   return {
     tree: JSON.stringify(dataTablesExplorerChildren({ status: "ok", file: FILE }, usageFile)).includes("missing"),
     page: page.includes("Missing index on"),

@@ -74,6 +74,8 @@ export interface DataTableDetailViewModel {
   state: "Live" | "Standard";
   deployLabel: "" | "Deployed" | "Has undeployed changes";
   columnCount: number;
+  rowCount?: number;
+  rowCountAt?: string;
   deployedDate: string | null;
   dateModified: string | null;
   dateCreated: string | null;
@@ -206,6 +208,7 @@ export function dataTableDetailViewModel(
     state: table.isLive ? "Live" : "Standard",
     deployLabel: deployLabel(table),
     columnCount: table.columns.length,
+    ...(table.rowCount === undefined ? {} : { rowCount: table.rowCount, rowCountAt: table.rowCountAt }),
     deployedDate: table.deployedDate ?? null,
     dateModified: table.dateModified ?? null,
     dateCreated: table.dateCreated ?? null,

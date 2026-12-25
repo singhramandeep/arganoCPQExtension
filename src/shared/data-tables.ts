@@ -19,7 +19,9 @@ export interface ParsedDataTable {
   dateCreated?: string | null;
   folder: string | null;
   columns: ParsedDataTableColumn[];
-  /** Row count saved by Open Data Table, with the time it was read. */
+  /** When Reanalyze table read the columns; without it they are as old as the file. */
+  columnsAt?: string;
+  /** Number of records, with the time CPQ counted them. */
   rowCount?: number;
   rowCountAt?: string;
 }
@@ -75,6 +77,13 @@ function compareColumns(a: ParsedDataTableColumn, b: ParsedDataTableColumn): num
   return a.name.localeCompare(b.name);
 }
 
+function parseColumns(rawFields: readonly unknown[]): ParsedDataTableColumn[] {
+  return rawFields
+    .map(parseDataTableFieldItem)
+    .filter((c): c is ParsedDataTableColumn => c !== null)
+    .sort(compareColumns);
+}
+
 export function buildDataTablesFile(
   environment: string,
   rawTables: readonly unknown[],
@@ -85,11 +94,7 @@ export function buildDataTablesFile(
   for (const raw of rawTables) {
     const table = parseDataTableItem(raw);
     if (table === null) continue;
-    const rawFields = rawFieldsByTable.get(table.name) ?? [];
-    table.columns = rawFields
-      .map(parseDataTableFieldItem)
-      .filter((c): c is ParsedDataTableColumn => c !== null)
-      .sort(compareColumns);
+    table.columns = parseColumns(rawFieldsByTable.get(table.name) ?? []);
     tables.push(table);
   }
   tables.sort((a, b) => a.name.localeCompare(b.name));
@@ -100,6 +105,11 @@ const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowe
 
 export function withRowCount(file: DataTablesFile, tableName: string, rowCount: number, at: string): DataTablesFile {
   return { ...file, tables: file.tables.map((t) => (sameName(t.name, tableName) ? { ...t, rowCount, rowCountAt: at } : t)) };
+}
+
+/** Replaces the columns of one table with what CPQ returned for it. */
+export function withColumns(file: DataTablesFile, tableName: string, rawFields: readonly unknown[], at: string): DataTablesFile {
+  return { ...file, tables: file.tables.map((t) => (sameName(t.name, tableName) ? { ...t, columns: parseColumns(rawFields), columnsAt: at } : t)) };
 }
 
 /** Keeps the saved row counts of `previous` on the matching tables of a fresh fetch. */
@@ -135,6 +145,7 @@ function parseStoredDataTable(raw: unknown): ParsedDataTable | null {
   if (dateModified !== null || raw.dateModified === null) table.dateModified = dateModified;
   const dateCreated = optionalString(raw.dateCreated);
   if (dateCreated !== null || raw.dateCreated === null) table.dateCreated = dateCreated;
+  if (typeof raw.columnsAt === "string") table.columnsAt = raw.columnsAt;
   if (typeof raw.rowCount === "number" && Number.isFinite(raw.rowCount)) table.rowCount = raw.rowCount;
   if (typeof raw.rowCountAt === "string") table.rowCountAt = raw.rowCountAt;
   return table;
