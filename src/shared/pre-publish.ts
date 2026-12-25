@@ -2,6 +2,7 @@
 
 import { MAX_CYCLOMATIC_COMPLEXITY, MAX_LINE_COUNT, MAX_NESTING_DEPTH } from "./complexity.ts";
 import type { ScriptMetrics } from "./complexity.ts";
+import { counted } from "./counted.ts";
 import type { Diagnostic } from "./diagnostics.ts";
 import type { Comment } from "./lexer.ts";
 import { applySuppressions } from "./suppressions.ts";
@@ -77,4 +78,21 @@ export function auditScriptForPublish(input: PrePublishAuditInput): PrePublishIs
   return [...statusIssues(validationStatus, source), ...countedIssues(diagnostics), ...metricIssues(metrics)]
     .filter((issue) => suppress.rules[issue.rule] !== "off")
     .map((issue) => ({ filePath, ...issue }));
+}
+
+export interface PrePublishSummary {
+  /** False also when nothing was checked. */
+  passed: boolean;
+  message: string;
+}
+
+/** The result shown to the user. `checked` does not count the Left-out files, which the check skips. */
+export function prePublishSummary(checked: number, leftOut: number, issues: readonly PrePublishIssue[]): PrePublishSummary {
+  if (checked === 0) {
+    return { passed: false, message: `Pre-Publish Check did not check anything: every file to check is left out of the checks (${counted(leftOut, "left-out file")}).` };
+  }
+  const skipped = leftOut === 0 ? "" : ` ${counted(leftOut, "left-out file was", "left-out files were")} skipped.`;
+  if (issues.length === 0) return { passed: true, message: `Pre-Publish Check passed for ${checked} file(s). Ready to publish.${skipped}` };
+  const errors = issues.filter((i) => i.severity === "error").length;
+  return { passed: false, message: `Pre-Publish Check found ${errors} error(s) and ${issues.length - errors} warning(s) across ${checked} file(s).${skipped}` };
 }

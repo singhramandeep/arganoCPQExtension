@@ -17,6 +17,7 @@ import { librarySignature, parseCommonVariables, parseLibraryDirectory, searchAt
 import { isProcessSelected, isSameProcess, PROCESS_NOT_SELECTED_FOR_AI } from "../shared/selected-processes.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { findMetadataPaths } from "./metadata-files.ts";
+import { scriptRules } from "./script-rules.ts";
 import { validateForAgent } from "./commands/validate.ts";
 import type { ServerActionDeps } from "./commands/validate.ts";
 
@@ -180,7 +181,10 @@ async function freshDiagnostics(uri: vscode.Uri): Promise<readonly vscode.Diagno
   return vscode.languages.getDiagnostics(uri);
 }
 
-async function diagnosticsTool(input: ToolInput): Promise<string> {
+const LEFT_OUT_NOTE =
+  "This file is left out of the checks (leftOut in .bmlrules.json), so only its syntax errors and the results of a server validation are listed. Never report it as free of problems: tell the user that it is left out. Run the validate tool for the server check.";
+
+async function diagnosticsTool(input: ToolInput, output: vscode.OutputChannel): Promise<string> {
   const file = targetFile(input);
   if (file === undefined || !isBmlPath(file)) return "Pass filePath: the .bml script to check.";
   const uri = vscode.Uri.file(file);
@@ -191,6 +195,7 @@ async function diagnosticsTool(input: ToolInput): Promise<string> {
     source: d.source,
     message: d.message,
   }));
+  if (scriptRules(file, output).isLeftOut) return json({ file, leftOut: true, problems, note: LEFT_OUT_NOTE });
   return json({
     file,
     problems,
@@ -217,7 +222,7 @@ export function registerAiTools(context: vscode.ExtensionContext, deps: ServerAc
     lm.registerTool("argano_bml_find_attribute", { invoke: safe((input) => attributeTool(deps.service, input)) }),
     lm.registerTool("argano_bml_find_library", { invoke: safe((input) => librariesTool(deps.service, input)) }),
     lm.registerTool("argano_bml_find_data_table", { invoke: safe((input) => dataTableTool(deps.service, input)) }),
-    lm.registerTool("argano_bml_get_diagnostics", { invoke: safe(diagnosticsTool) }),
+    lm.registerTool("argano_bml_get_diagnostics", { invoke: safe((input) => diagnosticsTool(input, deps.output)) }),
     lm.registerTool("argano_bml_validate", {
       prepareInvocation: ({ input }) => ({
         invocationMessage: "Validating on the CPQ server",
@@ -241,7 +246,7 @@ export function agentToolHandlers(deps: ServerActionDeps): Record<string, (input
     argano_bml_find_attribute: (input) => attributeTool(deps.service, input as ToolInput),
     argano_bml_find_library: (input) => librariesTool(deps.service, input as ToolInput),
     argano_bml_find_data_table: (input) => dataTableTool(deps.service, input as ToolInput),
-    argano_bml_get_diagnostics: (input) => diagnosticsTool(input as ToolInput),
+    argano_bml_get_diagnostics: (input) => diagnosticsTool(input as ToolInput, deps.output),
     argano_bml_validate: async (input) => {
       const file = targetFile(input as ToolInput);
       if (file === undefined || !isBmlPath(file)) return "Pass filePath: the .bml script to validate.";

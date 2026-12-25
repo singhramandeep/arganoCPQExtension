@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { diagnose } from "../../src/shared/diagnostics-engine.ts";
 import { DIAGNOSTIC_CODES } from "../../src/shared/diagnostics.ts";
 import { DEFAULT_OPTIONS } from "../../src/shared/options.ts";
-import { mergeRuleSettings, parseRuleSettings } from "../../src/shared/suppressions.ts";
+import { mergeRuleSettings, parseRulesFile } from "../../src/shared/suppressions.ts";
 import { buildIndex, catalog, metaJson, ROOT, utilPath } from "../helpers/script.ts";
 
 function run(code: string, extraFiles: { path: string; text: string }[] = []) {
@@ -56,8 +56,8 @@ test("the environment .bmlrules.json overrides the workspace one", () => {
 });
 
 test("rule settings parse leniently and merge with the later file winning", () => {
-  assert.deepEqual(parseRuleSettings('{ "rules": { "a": "off", "b": "warning", "c": "loud", "d": 3 } }'), { a: "off", b: "warning" });
-  assert.equal(parseRuleSettings("not json"), null);
+  assert.deepEqual(parseRulesFile('{ "rules": { "a": "off", "b": "warning", "c": "loud", "d": 3 } }')?.rules, { a: "off", b: "warning" });
+  assert.equal(parseRulesFile("not json"), null);
   assert.deepEqual(mergeRuleSettings([{ a: "off", b: "hint" }, { a: "error" }]), { a: "error", b: "hint" });
 });
 

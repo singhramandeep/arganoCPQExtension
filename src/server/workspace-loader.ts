@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { ENV_MARKER, parseMarker } from "../shared/environments.ts";
 import type { Customer, EnvironmentMarker } from "../shared/environments.ts";
 import { normalizePath } from "../shared/pathing.ts";
-import { RULES_FILE, parseRuleSettings } from "../shared/suppressions.ts";
+import { RULES_FILE, parseRulesFile } from "../shared/suppressions.ts";
 import { SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
 import { selectionsByRoot } from "../shared/selected-processes.ts";
 import type { WorkspaceIndex } from "../shared/workspace-index.ts";
@@ -127,7 +127,7 @@ export class WorkspaceLoader {
     try {
       const text = readFileSync(path, "utf8");
       this.index.upsertFile(path, text);
-      if (path.endsWith(RULES_FILE) && parseRuleSettings(text) === null) this.onError(path, new Error(`not a valid ${RULES_FILE}; its rules are ignored`));
+      if (path.endsWith(RULES_FILE) && parseRulesFile(text) === null) this.onError(path, new Error(`not a valid ${RULES_FILE}; it is ignored`));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") this.index.removeFile(path);
       else this.onError(path, error);
