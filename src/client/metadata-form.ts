@@ -14,7 +14,8 @@ import { fileExists, log, metaPathOf, replaceTextFile } from "./files.ts";
 import { readAiSummaryForTarget } from "./library-directory.ts";
 import { trackMetadataSync } from "./metadata-sync.ts";
 import { loadAttributeRows, loadKnownCommerceAttributes, loadLibraries, loadSystemNames } from "./meta-context.ts";
-import { metadataErrorHtml, metadataFormHtml, metadataListsHtml, metadataMissingHtml, serverLinkHtml } from "./webviews/metadata-html.ts";
+import { scriptRules } from "./script-rules.ts";
+import { checksButtonHtml, metadataErrorHtml, metadataFormHtml, metadataListsHtml, metadataMissingHtml, serverLinkHtml } from "./webviews/metadata-html.ts";
 import { serverLinkOf } from "./server-link.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
 import type { MetadataView } from "./webviews/metadata-presenter.ts";
@@ -44,12 +45,13 @@ export async function buildMetadataView(target: ScriptTarget, webview: vscode.We
     loadLibraries(target),
   ]);
   const model = buildMetaPanelModel({ meta, kind: target.kind, source, knownAttributes, systemNames, attributeRows, libraries });
+  const { isLeftOut } = scriptRules(target.codePath, output);
   const aiSummary = readAiSummaryForTarget(target);
   const fields = { name: meta.name, description: meta.description, returnType: meta.returnType, parameters: meta.parameters };
   return {
-    html: metadataFormHtml({ meta, kind: target.kind, codePath: target.codePath, model, aiSummary, link, place, nonce, cspSource }),
+    html: metadataFormHtml({ meta, kind: target.kind, codePath: target.codePath, model, aiSummary, link, isLeftOut, place, nonce, cspSource }),
     place,
-    update: { type: "update", lists: metadataListsHtml({ kind: target.kind, model }), link: serverLinkHtml(link), fields },
+    update: { type: "update", lists: metadataListsHtml({ kind: target.kind, model }), link: serverLinkHtml(link), checks: checksButtonHtml(isLeftOut), fields },
   };
 }
 
@@ -76,6 +78,10 @@ async function applyMessage(target: ScriptTarget, message: MetadataFormMessage, 
       return void (await vscode.commands.executeCommand(COMMANDS.generateMetadata, target.codePath));
     case "openText":
       return void (await vscode.commands.executeCommand("vscode.openWith", metaUri, "default"));
+    case "leaveOut":
+      return void (await vscode.commands.executeCommand("argano.bml.leaveOutOfChecks", vscode.Uri.file(target.codePath)));
+    case "include":
+      return void (await vscode.commands.executeCommand("argano.bml.includeInChecks", vscode.Uri.file(target.codePath)));
     case "setFields":
       return editMeta(target, webview, async (meta) => applyFormFields(meta, message.fields));
     case "add":

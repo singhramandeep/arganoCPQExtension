@@ -44,6 +44,9 @@ function links(markdown: string): { text: string; command: string; args: unknown
   return [...markdown.matchAll(/\[([^\]]+)\]\(command:([\w.]+)\?([^)]*)\)/g)].map(([, text, command, args]) => ({ text, command, args: JSON.parse(decodeURIComponent(args)) as unknown[] }));
 }
 
+/** The links about the attribute itself, without the one to the Attributes panel that every hover ends with. */
+const factLinks = (markdown: string) => links(markdown).filter((l) => l.command !== "argano.bml.openAttributesPanel");
+
 const options = (count: number) => Array.from({ length: count }, (_, i) => ({ value: `V${i + 1}`, displayText: `Label ${i + 1}` }));
 
 test("Required is shown only when it is true", () => {
@@ -72,7 +75,7 @@ test("at most 10 menu options are shown, then the number of the others as a link
   const md = headerHover({ variableName: "size_t", type: "Menu", menuItems: options(13) });
   assert.match(md, /`V10`: Label 10/);
   assert.doesNotMatch(md, /V11/);
-  assert.deepEqual(links(md), [{ text: "and 3 more", command: "argano.bml.openSavedAttribute", args: [{ path: ATTRIBUTES, name: "size_t", scope: "mainDocAttributes" }] }]);
+  assert.deepEqual(factLinks(md), [{ text: "and 3 more", command: "argano.bml.openSavedAttribute", args: [{ path: ATTRIBUTES, name: "size_t", scope: "mainDocAttributes" }] }]);
 });
 
 test("the link to the saved attribute uses the name in attributes.json", () => {
@@ -81,16 +84,26 @@ test("the link to the saved attribute uses the name in attributes.json", () => {
 });
 
 test("a menu attribute whose options were never fetched links to Fetch Commerce Attribute Details for the script", () => {
-  assert.deepEqual(links(headerHover({ variableName: "status_t", type: "Menu" })), [
+  assert.deepEqual(factLinks(headerHover({ variableName: "status_t", type: "Menu" })), [
     { text: "Fetch Commerce Attribute Details", command: "argano.bml.fetchAttributeDetails", args: [{ scriptPath: SCRIPT }] },
   ]);
   assert.doesNotMatch(headerHover({ variableName: "status_t", type: "Text" }), /Menu options|fetchAttributeDetails/);
   assert.doesNotMatch(headerHover({ variableName: "status_t", type: "Menu", menuItems: [] }), /Menu options|fetchAttributeDetails/, "fetched, and CPQ has none");
 });
 
+test("the hover shows the User Description instead of the description from CPQ, and links to the attribute in the panel", () => {
+  const ctx = contextFor("return size_t;\n", { header: [{ variableName: "size_t", description: "From CPQ" }] });
+  const shown = () => hoverAt(ctx, 8)?.markdown ?? "";
+  assert.match(shown(), /From CPQ/);
+  ctx.index.upsertFile(`${ENV}/metadata/oraclecpqo/attribute-notes.json`, JSON.stringify({ header: { attributes: { size_t: { userDescription: "Mine [1]" } } } }));
+  assert.match(shown(), /Mine \\\[1\\\]/);
+  assert.doesNotMatch(shown(), /From CPQ/);
+  assert.deepEqual(links(shown()).at(-1), { text: "Show in Attributes panel", command: "argano.bml.openAttributesPanel", args: [{ scriptPath: SCRIPT, processVarName: "oraclecpqo", scope: "mainDocAttributes", name: "size_t" }] });
+});
+
 test("VS Code trusts every command that these hovers link to", () => {
   const all = [headerHover({ variableName: "a_t", type: "Menu" }), headerHover({ variableName: "a_t", type: "Menu", menuItems: options(11) })].flatMap(links);
-  assert.equal(all.length, 2);
+  assert.equal(all.length, 4);
   for (const { command } of all) assert.ok(HOVER_COMMANDS.includes(command), command);
 });
 

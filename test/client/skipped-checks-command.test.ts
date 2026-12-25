@@ -47,7 +47,7 @@ beforeEach(() => {
   reset();
   panels.forEach((p) => p.close());
   [panels, picks, requests] = [[], [], []];
-  answer = async () => ({ ignoredWarnings: [rowAt(1)], unverifiedVariables: [] });
+  answer = async () => ({ ignoredWarnings: [rowAt(1)], unverifiedVariables: [], turnedOff: [] });
   activeScript(undefined);
   stub.workspace.workspaceFolders = [{ uri: uri(root) }];
   stub.workspace.onDidChangeConfiguration = () => ({ dispose: () => undefined });
@@ -106,7 +106,7 @@ test("it asks when no script is active, and uses the clicked row of the Explorer
 
 test("Refresh reads again, and a failed read keeps the page with its button and says so", async () => {
   await show();
-  answer = async () => ({ ignoredWarnings: [rowAt(1), rowAt(2)], unverifiedVariables: [] });
+  answer = async () => ({ ignoredWarnings: [rowAt(1), rowAt(2)], unverifiedVariables: [], turnedOff: [] });
   await panels[0].send({ type: "refresh" });
   assert.match(panels[0].html, /Ignored warnings \(2\)/);
   answer = () => Promise.reject(new Error("stopped"));
@@ -114,6 +114,14 @@ test("Refresh reads again, and a failed read keeps the page with its button and 
   await panels[0].send({ type: "refresh" });
   assert.match(panels[0].html, /Ignored warnings \(2\)/);
   assert.match(seen.messages.join(), /Could not list the skipped checks/);
+});
+
+test("it opens a rules file above the environment only when the page lists it", async () => {
+  answer = async () => ({ ignoredWarnings: [], unverifiedVariables: [], turnedOff: [{ path: "../../.bmlrules.json", kind: "rule", what: "print-statement" }] });
+  await show();
+  await panels[0].send({ type: "openRulesFile", path: "../../../secret.json" });
+  await panels[0].send({ type: "openRulesFile", path: "../../.bmlrules.json" });
+  assert.deepEqual(seen.commands.filter(([id]) => id === "vscode.open").map(([, u]) => (u as { fsPath: string }).fsPath), [join(root, ".bmlrules.json")]);
 });
 
 test("it opens a script only inside the environment's folder", async () => {

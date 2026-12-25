@@ -40,6 +40,8 @@ import type { ScriptsSummary } from "../shared/script-size.ts";
 import { statusThemeColor } from "./validation-tracker.ts";
 import type { ValidationTracker } from "./validation-tracker.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
+import { NOT_CHECKED } from "../shared/language-status.ts";
+import { scriptRules } from "./script-rules.ts";
 import { problemBadgeCount, withProblemBadge } from "../shared/problems-view.ts";
 import type { ProblemSeverity } from "../shared/problems-view.ts";
 import { OPEN_FUNCTION_DOC_COMMAND } from "../shared/features/hover-commands.ts";
@@ -285,6 +287,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   private attributesSortMode: AttributeSortMode = "name";
   readonly onDidChangeTreeData = this.emitter.event;
 
+  private readonly leftOut = new Map<string, boolean>();
+
   constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string, statuses: Pick<ValidationTracker, "shownStatus">) {
     this.statuses = statuses;
     this.resources = resources;
@@ -312,6 +316,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         item.description = withProblemBadge(status.words, problemBadgeCount(diagnosticsOf(node.path)));
         item.tooltip = status.tooltip;
       }
+      if (this.isLeftOut(node.path)) {
+        item.description = [item.description, NOT_CHECKED].filter((part) => part !== undefined && part !== "").join(" · ");
+        item.tooltip = [item.tooltip, "Not checked: a .bmlrules.json leaves it out, so only syntax errors are shown."].filter((part) => part !== undefined).join("\n");
+      }
       const size = await this.sizes.of(node.path);
       if (size !== null) item.tooltip = [item.tooltip, sizeTooltip(size)].filter((part) => part !== undefined).join("\n");
       return item;
@@ -322,6 +330,18 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.tooltip = `${sizeText(summary)}\n${sizeTooltip(summary.size)}`;
     }
     return item;
+  }
+
+  /** Kept until a rules file changes, because the rows are painted again while the user types. */
+  private isLeftOut(path: string): boolean {
+    const known = this.leftOut.get(path) ?? scriptRules(path, this.output).isLeftOut;
+    this.leftOut.set(path, known);
+    return known;
+  }
+
+  /** After a change of a rules file; the caller refreshes the rows. */
+  forgetRules(): void {
+    this.leftOut.clear();
   }
 
   /** The scripts below an environment, BML, Util Libraries, Commerce or process row, as the Explorer shows them; null for any other row. */

@@ -13,6 +13,16 @@ function hashOf(source: string): string {
   return createHash("sha256").update(source).digest("hex").slice(0, 16);
 }
 
+/** True when `source` is still the text that the rule judged. */
+export function isJudgedText(source: string, judgedText: string | undefined): boolean {
+  return judgedText === hashOf(source);
+}
+
+/** What the rule adds to a warning whose second declaration can get its own name. */
+export function renameData(source: string, secondName: Span, suggestion: string): Record<string, string> {
+  return { renameStart: String(secondName.start), suggestion, judgedText: hashOf(source) };
+}
+
 /** What the rule adds to a warning that has the fix: the statement to delete, and which text it judged. */
 export function removalData(source: string, statement: Span): Record<string, string> {
   return { removeStart: String(statement.start), removeEnd: String(statement.end), judgedText: hashOf(source) };
@@ -32,6 +42,6 @@ function spanToDelete(source: string, { start, end }: Span): Span {
 /** The edit for this warning, or null when it has no fix or `source` is no longer the text that the rule judged. */
 export function duplicateDeclarationEdit(source: string, diagnostic: Pick<Diagnostic, "code" | "data">): FixEdit | null {
   const { removeStart, removeEnd, judgedText } = diagnostic.data ?? {};
-  if (diagnostic.code !== "duplicate-declaration" || removeStart === undefined || judgedText !== hashOf(source)) return null;
+  if (diagnostic.code !== "duplicate-declaration" || removeStart === undefined || !isJudgedText(source, judgedText)) return null;
   return { ...spanToDelete(source, { start: Number(removeStart), end: Number(removeEnd) }), newText: "" };
 }

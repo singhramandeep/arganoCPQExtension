@@ -7,6 +7,7 @@ import { latchClosedByUserAfterDispose } from "../shared/metadata-panel-policy.t
 import { log } from "./files.ts";
 import { buildMetadataView, handleMetadataFormMessage } from "./metadata-form.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
+import { onDidChangeRulesFiles } from "./rules-files.ts";
 import { MetadataFormPresenter, messageTarget } from "./webviews/metadata-presenter.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 
@@ -146,6 +147,7 @@ export function registerMetadataPanel(context: vscode.ExtensionContext, output: 
     watcher,
     // A download, Save or Deploy can give the script its link to the CPQ server.
     deps.tracker.onDidChangeFileDecorations(refresh),
+    onDidChangeRulesFiles(refresh),
     watcher.onDidCreate(refresh),
     watcher.onDidDelete(refresh),
     watcher.onDidChange(refresh),

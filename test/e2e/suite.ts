@@ -386,9 +386,48 @@ export async function run(): Promise<void> {
         return editor?.document === skippedDocument && editor.selection.active.line === 2 ? true : undefined;
       });
       assert.ok(skippedDocument.isDirty, "the page never saves");
+
+      await clickInPage(`${rowAt(3)} button`);
+      await until("the comment to go from the editor", () => (skippedDocument.lineAt(2).text === 'print "a";' ? true : undefined));
+      await until("the page without the row", async () => ((await page())?.includes("Ignored warnings (0)") ? true : undefined));
+      assert.ok(skippedDocument.isDirty, "an action never saves");
+      assert.equal(readFileSync(script, "utf8"), 'return "";\n');
     } finally {
       await settings.update("customers", undefined, vscode.ConfigurationTarget.Global);
       await vscode.window.showTextDocument(skippedDocument);
+      await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+      rmSync(dirname(script), { recursive: true, force: true });
+    }
+  });
+
+  await check("the light bulb gives the second of two declarations its own name, and one undo brings it back", async () => {
+    const script = join(root, "acme/dev/developerTools/bmlLibrary/twoNames/twoNames.bml");
+    mkdirSync(dirname(script), { recursive: true });
+    const code = 'h = dict("string");\nh = dict("string");\nput(h, "a", "b");\nreturn get(h, "a");\n';
+    writeFileSync(script, code);
+    const twice = await vscode.workspace.openTextDocument(script);
+    try {
+      await vscode.window.showTextDocument(twice);
+      const warning = await until("the warning", () => vscode.languages.getDiagnostics(twice.uri).find((d) => d.code === "duplicate-declaration"));
+      const action = await until("the quick fix", async () =>
+        (await vscode.commands.executeCommand<vscode.CodeAction[]>("vscode.executeCodeActionProvider", twice.uri, warning.range)).find((a) => a.title.startsWith("Give the second")),
+      );
+      assert.ok(action.command);
+      const done = Promise.resolve(vscode.commands.executeCommand(action.command.command, ...(action.command.arguments ?? [])));
+      const renamed = code.replace('\nh = dict', '\nh2 = dict').replace("put(h,", "put(h2,").replace("get(h,", "get(h2,");
+      // Accepts the suggested name in the input box.
+      await until("the new name in the editor", async () => {
+        if (twice.getText() === renamed) return true;
+        await vscode.commands.executeCommand("quickInput.accept");
+        return undefined;
+      });
+      await done;
+      assert.equal(readFileSync(script, "utf8"), code, "the fix never saves");
+      await vscode.window.showTextDocument(twice);
+      await vscode.commands.executeCommand("undo");
+      assert.equal(twice.getText(), code);
+    } finally {
+      await vscode.window.showTextDocument(twice);
       await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
       rmSync(dirname(script), { recursive: true, force: true });
     }

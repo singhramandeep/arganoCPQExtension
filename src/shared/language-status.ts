@@ -4,8 +4,11 @@ export const MANAGE_ENVIRONMENTS_COMMAND = "argano.bml.manageEnvironments";
 export const MOVE_TO_LIBRARY_COMMAND = "argano.bml.moveToLibrary";
 
 export type LanguageStatusInput =
-  | { placement: "script"; customer: string; environment: string; prod: boolean }
-  | { placement: "loose" };
+  | { placement: "script"; customer: string; environment: string; prod: boolean; isLeftOut?: boolean }
+  | { placement: "loose"; isLeftOut?: boolean };
+
+/** Beside a script that is left out of the checks, in the Explorer and the language status. */
+export const NOT_CHECKED = "not checked";
 
 export interface LanguageStatus {
   text: string;
@@ -13,7 +16,8 @@ export interface LanguageStatus {
 }
 
 export function languageStatusFor(input: LanguageStatusInput): LanguageStatus {
-  if (input.placement === "loose") return { text: "Move to CPQ library", command: MOVE_TO_LIBRARY_COMMAND };
+  const checks = input.isLeftOut ? ` · ${NOT_CHECKED}` : "";
+  if (input.placement === "loose") return { text: `Move to CPQ library${checks}`, command: MOVE_TO_LIBRARY_COMMAND };
   const prod = input.prod ? " (PROD)" : "";
-  return { text: `${input.customer} / ${input.environment}${prod}`, command: MANAGE_ENVIRONMENTS_COMMAND };
+  return { text: `${input.customer} / ${input.environment}${prod}${checks}`, command: MANAGE_ENVIRONMENTS_COMMAND };
 }

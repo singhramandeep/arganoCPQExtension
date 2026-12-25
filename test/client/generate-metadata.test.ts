@@ -69,7 +69,7 @@ test("text typed in the Metadata panel is saved before the update", async () => 
 
 test("the button in the panel sends the text that is still being typed, then the update", () => {
   const template = createMetaTemplate("util", "calc", "calc");
-  const html = metadataFormHtml({ meta: template, kind: "util", codePath: join(env, CODE), model: buildMetaPanelModel({ meta: template, kind: "util", source: "", libraries: [] }), link: null, place: null, nonce: "n", cspSource: "c" });
+  const html = metadataFormHtml({ meta: template, kind: "util", codePath: join(env, CODE), model: buildMetaPanelModel({ meta: template, kind: "util", source: "", libraries: [] }), link: null, isLeftOut: false, place: null, nonce: "n", cspSource: "c" });
   assert.match(html, /<button type="button" data-action="generate">Generate \/ Update Metadata<\/button>/);
 
   const listeners: Record<string, (event: unknown) => void> = {};

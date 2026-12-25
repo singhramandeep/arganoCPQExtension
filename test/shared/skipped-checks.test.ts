@@ -25,7 +25,7 @@ test("a row has the script, line number, rule and text of the line, and a commen
 
 test("the same text in a string or a block comment never counts", () => {
   const code = 'x = "//bml-ignore print-statement";\ny = "a //VERIFY_VARIABLE";\n/*\n//bml-ignore print-statement\n//VERIFY_VARIABLE\n*/\nreturn x + y;\n';
-  assert.deepEqual(list(util("calc", code)), { ignoredWarnings: [], unverifiedVariables: [] });
+  assert.deepEqual(list(util("calc", code)), { ignoredWarnings: [], unverifiedVariables: [], turnedOff: [] });
 });
 
 test("an ignored warning is no longer needed when the rule reports nothing on that line, and those rows come first", () => {
@@ -35,6 +35,22 @@ test("an ignored warning is no longer needed when the rule reports nothing on th
     "beta.bml:2 print-statement not-needed",
     "alpha.bml:1 print-statement -",
     "beta.bml:1 print-statement -",
+  ]);
+});
+
+test("rules files in and above the environment are listed, without what they say about other folders", () => {
+  const index = buildIndex([util("calc", "return 1;\n")]);
+  const above = ROOT.slice(0, ROOT.lastIndexOf("/"));
+  const envName = ROOT.slice(above.length + 1);
+  index.upsertFile(`${above}/.bmlrules.json`, JSON.stringify({ rules: { "unused-variable": "off", "print-statement": "error" }, leftOut: ["Other/", `${envName}/vendor/`] }));
+  index.upsertFile(`${ROOT}/.bmlrules.json`, JSON.stringify({ leftOut: ["developerTools/bmlLibrary/calc/calc.bml"] }));
+  index.upsertFile(`${ROOT}/developerTools/.bmlrules.json`, JSON.stringify({ rules: { "print-statement": "off" } }));
+  index.upsertFile(`${above}/Other/.bmlrules.json`, JSON.stringify({ rules: { "print-statement": "off" } }));
+  assert.deepEqual(listOf(index).turnedOff, [
+    { path: "../.bmlrules.json", kind: "rule", what: "unused-variable" },
+    { path: "../.bmlrules.json", kind: "leftOut", what: `${envName}/vendor/` },
+    { path: ".bmlrules.json", kind: "leftOut", what: "developerTools/bmlLibrary/calc/calc.bml" },
+    { path: "developerTools/.bmlrules.json", kind: "rule", what: "print-statement" },
   ]);
 });
 

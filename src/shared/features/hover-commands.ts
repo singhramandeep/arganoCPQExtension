@@ -9,6 +9,7 @@ export const FETCH_DATA_TABLES_COMMAND = "argano.bml.fetchDataTables";
 export const FETCH_ATTRIBUTES_COMMAND = "argano.bml.fetchCommerceAttributes";
 export const FETCH_ATTRIBUTE_DETAILS_COMMAND = "argano.bml.fetchAttributeDetails";
 export const OPEN_SAVED_ATTRIBUTE_COMMAND = "argano.bml.openSavedAttribute";
+export const OPEN_ATTRIBUTES_PANEL_COMMAND = "argano.bml.openAttributesPanel";
 export const OPEN_SCRIPT_LINE_COMMAND = "argano.bml.openScriptLine";
 
 export const HOVER_COMMANDS: readonly string[] = [
@@ -16,6 +17,7 @@ export const HOVER_COMMANDS: readonly string[] = [
   FETCH_ATTRIBUTES_COMMAND,
   FETCH_ATTRIBUTE_DETAILS_COMMAND,
   OPEN_SAVED_ATTRIBUTE_COMMAND,
+  OPEN_ATTRIBUTES_PANEL_COMMAND,
   OPEN_SCRIPT_LINE_COMMAND,
   COMMANDS.addAttributeToMeta,
   OPEN_FUNCTION_DOC_COMMAND,
@@ -33,6 +35,13 @@ export interface SavedAttributeArg {
   /** The name in that file, which can differ from the BML name. */
   name: string;
   scope: AttributeListName;
+}
+
+/** Argument of Open Attributes Panel: the list of the attribute, searched for its name. */
+export interface AttributeInPanelArg extends ScriptEnvironmentArg {
+  processVarName: string;
+  scope: AttributeListName;
+  name: string;
 }
 
 export interface ScriptLineArg {

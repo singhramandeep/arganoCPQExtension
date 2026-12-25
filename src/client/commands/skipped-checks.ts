@@ -1,12 +1,15 @@
 // "BML: Show Skipped Checks" - one page per environment with its Ignored warnings and Unverified variables.
-// The language server makes the list, because it has the unsaved text of open editors. The page stays on this PC.
+// The language server makes the list, because it has the unsaved text of open editors. The page stays on this PC. Its actions
+// change one comment in the editor and never save.
 
 import { randomBytes } from "node:crypto";
+import { join } from "node:path";
 import * as vscode from "vscode";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
 import { SKIPPED_CHECKS_REQUEST } from "../../shared/skipped-checks.ts";
 import type { SkippedChecks, SkippedChecksParams } from "../../shared/skipped-checks.ts";
+import { removeIgnoredRule, removeVerifyComment } from "../../shared/skipped-checks-edit.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { openScriptAtLine } from "../open-script.ts";
@@ -54,6 +57,24 @@ interface PageMessage {
   type?: unknown;
   path?: unknown;
   line?: unknown;
+  /** The text of the line as the page shows it. */
+  text?: unknown;
+  rule?: unknown;
+}
+
+/** Takes one comment out of the script, in the editor only, so the user can undo it. Nothing happens when the line is not the one on the page any more. */
+async function editComment(folder: string, { type, path, line, text, rule }: PageMessage, output: vscode.OutputChannel): Promise<void> {
+  if (typeof path !== "string" || typeof line !== "number" || typeof text !== "string") return;
+  const editor = await openScriptAtLine(folder, path, line, output, { preserveFocus: true });
+  if (editor === undefined) return;
+  const { document } = editor;
+  const source = document.getText();
+  const isSameLine = source.split("\n")[line - 1]?.trim() === text;
+  const change = !isSameLine ? null : type === "verify" ? removeVerifyComment(source, line) : removeIgnoredRule(source, line, String(rule));
+  if (change === null) return void vscode.window.showInformationMessage("This line has changed, so nothing was removed. The page now shows the current text.");
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, new vscode.Range(document.positionAt(change.start), document.positionAt(change.end)), change.newText);
+  if (!(await vscode.workspace.applyEdit(edit))) void vscode.window.showErrorMessage("The comment could not be removed. Remove it in the editor.");
 }
 
 export function registerSkippedChecks(context: vscode.ExtensionContext, deps: SkippedChecksDeps): void {
@@ -94,7 +115,13 @@ export function registerSkippedChecks(context: vscode.ExtensionContext, deps: Sk
     });
     panel.webview.onDidReceiveMessage(async (message: PageMessage) => {
       if (message.type === "refresh") await refresh();
-      else if (message.type === "openScript" && typeof message.path === "string") await openScriptAtLine(folder, message.path, typeof message.line === "number" ? message.line : 1, output);
+      else if (message.type === "removeIgnore" || message.type === "verify") {
+        await editComment(folder, message, output);
+        await refresh();
+      } else if (message.type === "openRulesFile" && shown.turnedOff.some((t) => t.path === message.path)) {
+        // The path can be above the environment, so only the files on the page are opened.
+        await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(join(folder, String(message.path))), vscode.ViewColumn.One);
+      } else if (message.type === "openScript" && typeof message.path === "string") await openScriptAtLine(folder, message.path, typeof message.line === "number" ? message.line : 1, output);
     });
     draw();
   };

@@ -7,6 +7,7 @@ import type { ScriptTarget } from "../shared/pathing.ts";
 import { log } from "./files.ts";
 import { buildMetadataView, handleMetadataFormMessage } from "./metadata-form.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
+import { onDidChangeRulesFiles } from "./rules-files.ts";
 import { MetadataFormPresenter } from "./webviews/metadata-presenter.ts";
 import { isMetaPath } from "../shared/file-kinds.ts";
 
@@ -49,11 +50,13 @@ class MetadataEditorProvider implements vscode.CustomTextEditorProvider {
     });
     // A download, Save or Deploy can give the script its link to the CPQ server.
     const statusChanges = this.deps.tracker.onDidChangeFileDecorations(scheduleRender);
+    const rulesChanges = onDidChangeRulesFiles(scheduleRender);
     const settingChanges = vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argano.bml.customers") && scheduleRender());
     panel.onDidDispose(() => {
       clearTimeout(timer);
       changes.dispose();
       statusChanges.dispose();
+      rulesChanges.dispose();
       settingChanges.dispose();
     });
     panel.webview.onDidReceiveMessage((message: unknown) => handleMetadataFormMessage(target, message, panel.webview, this.output, this.deps.service));

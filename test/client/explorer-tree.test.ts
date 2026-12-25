@@ -72,6 +72,16 @@ describe("script and line counts", () => {
     assert.match(one, /3 lines: 1 code, 1 comment, 1 blank\n0 comment blocks/);
   });
 
+  it("are beside 'not checked' on a script that a rules file leaves out", async () => {
+    write(".bmlrules.json", JSON.stringify({ leftOut: [util("one")] }));
+    assert.equal((await item("BML", "Util Libraries", "one")).description, "Same as CPQ · not checked");
+    assert.match(String((await item("BML", "Util Libraries", "one")).tooltip), /Not checked: a \.bmlrules\.json leaves it out/);
+    assert.equal((await item("BML", "Util Libraries", "two")).description, "Same as CPQ");
+    rmSync(join(env, ".bmlrules.json"));
+    tree.forgetRules();
+    assert.equal((await item("BML", "Util Libraries", "one")).description, "Same as CPQ");
+  });
+
   it("change after a full refresh, not when only the rows are painted again", async () => {
     const before = (await item("BML", "Util Libraries")).description;
     write(util("one"), "x = 1;\ny = 2;\nz = 3;\na = 4;\n");

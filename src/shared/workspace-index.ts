@@ -30,6 +30,8 @@ export interface CommerceAttributeEntry extends NamedAttribute {
   processVarName: string;
   /** Marked as wrong in the Attributes panel: still known, so checks work, but never offered. */
   wrong?: true;
+  /** What the user wrote about it in the Attributes panel. */
+  userDescription?: string;
 }
 
 const NOTES_FILE_RE = /^(.+)\/metadata\/(?:([^/]+)\/)?attribute-notes\.json$/i;
@@ -235,6 +237,11 @@ export class WorkspaceIndex {
     return mergeRuleSettings(applicable);
   }
 
+  /** Every rules file that can be read, by its folder. */
+  allRuleFiles(): (RulesFile & { folder: string })[] {
+    return [...this.ruleFiles].map(([folder, file]) => ({ folder, ...file }));
+  }
+
   /** True for a Left-out file: only its syntax errors are reported. */
   isLeftOut(path: string): boolean {
     return isLeftOut(path, [...this.ruleFiles].map(([folder, { leftOut }]) => ({ folder, leftOut })));
@@ -300,7 +307,7 @@ export class WorkspaceIndex {
       const notes = this.attributeNotes(root, processVarName);
       const lists = [...processAttributeLists(file, system ?? null), { level: "system" as const, attributes: splitAttributes(file, system).system.map((attribute) => ({ attribute })) }];
       const entries = lists.flatMap((list) =>
-        attributeRows(list, notes).map((row): CommerceAttributeEntry => ({ ...row.entry, scope: LEVEL_LISTS[list.level], processVarName, ...(row.wrong ? { wrong: true } : {}) })),
+        attributeRows(list, notes).map((row): CommerceAttributeEntry => ({ ...row.entry, scope: LEVEL_LISTS[list.level], processVarName, ...(row.wrong ? { wrong: true } : {}), ...(row.userDescription === "" ? {} : { userDescription: row.userDescription }) })),
       );
       if (isAmbiguous) {
         const isNew = (name: string): boolean => !result.some((e) => e.attribute.variableName === name);

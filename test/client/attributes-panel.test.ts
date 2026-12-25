@@ -56,6 +56,17 @@ describe("Attributes panel", () => {
     assert.equal(seen.pages.length, 1);
   });
 
+  it("opens from a hover link: the environment of the script, the list of the attribute, and its name in the search once", async () => {
+    const scriptPath = join(env, script("alpha", "one_c"));
+    await open({ scriptPath, processVarName: "alpha", scope: "mainDocAttributes", name: "beta_t" });
+    assert.match(page.html(), /<option value="alpha" selected>/);
+    assert.match(page.html(), /id="search" type="search" data-find="beta_t"/);
+    await page.send({ type: "refresh" });
+    assert.doesNotMatch(page.html(), /data-find="/, "typing in the search is not overwritten later");
+    await open({ scriptPath, processVarName: "alpha", scope: "systemAttributes", name: "_system_buyside_id" });
+    assert.match(page.html(), /<option value="" selected>System/);
+  });
+
   it("finds the environment also when its own folder is the open folder", async () => {
     write(".bmlenv.json", JSON.stringify({ customer: "Acme", environment: "DEV", type: "non-prod" }));
     const { workspace } = (globalThis as unknown as { vscodeStub: { workspace: { workspaceFolders: unknown[] } } }).vscodeStub;

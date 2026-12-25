@@ -2,13 +2,14 @@
 // BML has no declaration keyword, so a declaration is one of those calls assigned to a name. Assigning plain values is
 // never a declaration, and the two branches of one if/else are never flagged against each other: only one of them runs.
 // The walk follows statement order and merges the paths of if and loops, so a warning means "unused on some path".
-// This file also decides whether the first declaration can be deleted; the quick fix only does it. Pure.
+// This file also decides whether the first declaration can be deleted, and whether the second one can get its own name;
+// the quick fixes only do it. Pure.
 
 import { freeName, readIdentifiersIn, variablesInText, walk } from "../analysis.ts";
 import type { AstNode } from "../analysis.ts";
 import type { AssignStatement, BlockStatement, Expression, Identifier, IfStatement, Statement } from "../ast.ts";
 import type { Diagnostic } from "../diagnostics.ts";
-import { removalData } from "../duplicate-declaration-fix.ts";
+import { removalData, renameData } from "../duplicate-declaration-fix.ts";
 import { buildLineStarts, lineOf } from "../lines.ts";
 import type { ScriptContext } from "../script-context.ts";
 
@@ -100,15 +101,54 @@ function canRemoveFirst(first: Declaration, second: AssignStatement, name: strin
   return !between.some((node) => mayRead(node, name) || mayLeave(node));
 }
 
+const isInside = (node: AstNode, outer: AstNode): boolean => outer.start <= node.start && node.end <= outer.end;
+
+/**
+ * True when every later use of the name is certain to mean the second object. A use after the block of an if or a loop can
+ * mean either one, and inside a loop so can a read above the second declaration, in the next round. Every doubt means false.
+ */
+function canRenameSecond(target: Identifier, ctx: ScriptContext): boolean {
+  const { name } = target;
+  if (name.startsWith("_") || ctx.index.commerceAttributes(ctx.path).some((e) => e.attribute.variableName === name)) return false;
+  if (ctx.parsed.diagnostics.some((d) => d.code === "syntax")) return false;
+  let blockEnd = Infinity;
+  let loop: AstNode | null = null;
+  walk(ctx.program, (node) => {
+    if (!isInside(target, node)) return;
+    if (node.kind === "Block") blockEnd = Math.min(blockEnd, node.end);
+    if ((node.kind === "For" || node.kind === "While") && (loop === null || node.start < loop.start)) loop = node;
+  });
+  const wanted = name.toLowerCase();
+  let isCertain = true;
+  walk(ctx.program, (node, parent) => {
+    const isLater = node.start >= target.start;
+    if (!isLater && (loop === null || !isInside(node, loop))) return;
+    if (node.kind === "Identifier" && node.name.toLowerCase() === wanted) {
+      const isWrite = parent?.kind === "Assign" && parent.target === node;
+      if (node.name !== name || node.start >= blockEnd || (!isLater && !isWrite)) isCertain = false;
+    }
+    // A query reads variables by the name in its text, which the fix does not change.
+    if (node.kind === "String" && variablesInText(node.value).some((used) => used.toLowerCase() === wanted)) isCertain = false;
+    if (isQueryFromElsewhere(node)) isCertain = false;
+  });
+  return isCertain;
+}
+
 function duplicateDiagnostic(target: Identifier, first: Declaration, removable: boolean, { ctx, lineStarts }: Sink): Diagnostic {
   const line = lineOf(lineStarts, first.statement.start) + 1;
+  const suggestion = freeName(ctx.program, target.name);
   return {
     code: "duplicate-declaration",
     severity: "warning",
-    message: `'${target.name}' is created again before the ${first.creator.name}() on line ${line} is used; keep one of them, or give the second one its own name, such as '${freeName(ctx.program, target.name)}'`,
+    message: `'${target.name}' is created again before the ${first.creator.name}() on line ${line} is used; keep one of them, or give the second one its own name, such as '${suggestion}'`,
     start: target.start,
     end: target.end,
-    data: { name: target.name, line: String(line), ...(removable ? removalData(ctx.source, first.statement) : {}) },
+    data: {
+      name: target.name,
+      line: String(line),
+      ...(removable ? removalData(ctx.source, first.statement) : {}),
+      ...(canRenameSecond(target, ctx) ? renameData(ctx.source, target, suggestion) : {}),
+    },
   };
 }
 

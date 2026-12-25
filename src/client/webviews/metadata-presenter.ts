@@ -9,6 +9,8 @@ export interface MetadataFormUpdate {
   lists: string;
   /** Replaces the page's `#server-link` container. */
   link: string;
+  /** Replaces the page's `#checks` container. */
+  checks: string;
   /** Applied to the fields the user is not editing. */
   fields: FormFields;
 }

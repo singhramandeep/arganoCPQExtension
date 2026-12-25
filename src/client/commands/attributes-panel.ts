@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { attributeRows, copyAttributeNotes, describeAttribute, markAttribute, moveAttribute } from "../../shared/attribute-notes.ts";
 import type { AttributeLevel, AttributeNotes, CopiedNotes, Move } from "../../shared/attribute-notes.ts";
+import type { AttributeInPanelArg } from "../../shared/features/hover-commands.ts";
 import { counted } from "../../shared/counted.ts";
 import { commerceProcessesOf, defaultCommerceProcess } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
@@ -16,12 +17,11 @@ import { attributeRowsHtml, attributesHtml, SYSTEM_LIST } from "../webviews/attr
 import type { AttributeSection } from "../webviews/attributes-html.ts";
 import { resolveSelectedEnvironment } from "./download.ts";
 
-/** What an Explorer row says about the list to open. */
-interface AttributesNode {
+/** What an Explorer row, or the link in a hover, says about the list to open. */
+interface AttributesNode extends Partial<AttributeInPanelArg> {
   kind?: string;
   customerName?: string;
   environmentName?: string;
-  processVarName?: string;
 }
 
 interface Target {
@@ -60,6 +60,8 @@ class AttributesPanel {
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
   private target: Target;
+  /** The attribute to search for when the page is drawn next. After that the page keeps its own search. */
+  private find: string | undefined;
   /** Every list shown so far: a change typed just before the user opened another list still belongs to the old one. */
   private readonly shown = new Map<string, Target>();
 
@@ -72,8 +74,9 @@ class AttributesPanel {
     onShownAgain(panel, () => this.render());
   }
 
-  async show(target: Target): Promise<void> {
+  async show(target: Target, find?: string): Promise<void> {
     this.target = target;
+    this.find = find;
     await this.render();
   }
 
@@ -97,11 +100,13 @@ class AttributesPanel {
       list: target.list,
       sections,
       key: keyOf(target),
+      find: this.find,
       error,
       canCopy: this.otherEnvironments().length > 0,
       nonce: randomBytes(16).toString("hex"),
       cspSource: this.panel.webview.cspSource,
     });
+    this.find = undefined;
   }
 
   private async load(target: Target): Promise<LoadedNotes | null> {
@@ -192,9 +197,9 @@ let open: AttributesPanel | undefined;
 
 export async function openAttributesPanel(service: EnvironmentService, output: vscode.OutputChannel, node?: AttributesNode): Promise<void> {
   const fromNode = node?.customerName !== undefined && node.environmentName !== undefined ? service.findEnvironment(node.customerName, node.environmentName) : null;
-  const selected = fromNode ?? (await resolveSelectedEnvironment(service, output));
+  const selected = fromNode ?? (await resolveSelectedEnvironment(service, output, node?.scriptPath === undefined ? undefined : { scriptPath: node.scriptPath }));
   if (selected === null) return;
-  const list = node?.kind === "attributeSystem" ? SYSTEM_LIST : (node?.processVarName ?? defaultCommerceProcess(selected.environment).processVarName);
+  const list = node?.kind === "attributeSystem" || node?.scope === "systemAttributes" ? SYSTEM_LIST : (node?.processVarName ?? defaultCommerceProcess(selected.environment).processVarName);
   if (open === undefined) {
     const panel = vscode.window.createWebviewPanel("argano.bml.attributes", "Attributes", vscode.ViewColumn.Active, { enableScripts: true });
     panel.onDidDispose(() => {
@@ -202,7 +207,7 @@ export async function openAttributesPanel(service: EnvironmentService, output: v
     });
     open = new AttributesPanel(panel, service, output, { ...selected, list });
   } else open.panel.reveal();
-  await open.show({ ...selected, list });
+  await open.show({ ...selected, list }, node?.name);
 }
 
 /** Shows new use counts after Analyze Code. The page first sends what is being typed, then asks to be drawn again; a hidden page is drawn when it is shown. */

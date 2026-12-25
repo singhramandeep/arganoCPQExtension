@@ -1,6 +1,6 @@
 # TODO
 
-Sorted on 2026-12-25 against version 0.1.104. The items are grouped in batches, so that each batch is planned, built, tested and released once.
+Sorted on 2026-12-26 against version 0.1.105. The items are grouped in batches, so that each batch is planned, built, tested and released once.
 
 - **Size:** S = small, M = medium, L = large.
 - **Codes** such as S4 or C1 point to `REVIEW.md` (S) and `CAPABILITIES.md` (A to E), which have more detail.
@@ -10,32 +10,28 @@ Sorted on 2026-12-25 against version 0.1.104. The items are grouped in batches, 
 
 | Batch | Items | Needs from you before it starts |
 | --- | --- | --- |
-| **C. Editor checks** | #15, #22, #23, #24 | Nothing |
 | **D. Scripts and the CPQ server** | #29, #6, #25, #37, #26, #27, #47 | Time to test on a non-production site |
 | **E. Deployment tasks** | #41, #42, #43, #44 | Time to test on a non-production site |
 | **F. Tables and attributes** | #14, #17, #18, #46 | A site with configuration attributes |
 | **G. AI and updates** | #30, #32, #33, #34 | Nothing |
 | **One at a time** | #8, #13, #19, #20, #28, #35 | Each is large or changes many files |
 
-**Do first:** batch C.
+**Do first:** batch D. Its small items (#29, #6, #47) come first; #26 and #27 use the newer endpoints that #47 checks for.
 
-**To start a batch**, open a new chat and type `/grill-with-docs batch C in TODO.md`.
+**To start a batch**, open a new chat and type `/grill-with-docs batch D in TODO.md`.
 
-## C. Editor checks
+## Checks by hand that are still open
 
-**#15 Richer attribute hover.** Size S–M.
+Nothing in 0.1.103 to 0.1.105 has been tested on a real CPQ site yet.
 
-- Required, read-only, hidden, last modified date, and menu options with their labels, when the API returns them.
-- The matching `_t` or `_l` attribute when both exist.
-- "Not in attributes.json, run Fetch Commerce Attributes" with a link, for attributes that were not found.
-- For parameters and local variables: type, default value and where it is declared.
-- Keep the tooltip readable: decide how much to show, and put the rest behind a link.
+- **0.1.103:** Fetch Data Tables, Reanalyze table and the index colours.
+- **0.1.104:** the User Descriptions typed earlier in the `.md` files, an AI description at the first Save, and a `WRONG` mark.
+- **0.1.105:** Fetch Commerce Attributes brings `required`, shown in the hover.
 
-**#22 Lists of ignored warnings and unverified variables (S11).** Size S–M. One list for `//bml-ignore` comments and one for `//VERIFY_VARIABLE`, across all files.
+## Small points left from the reviews
 
-**#23 Leave files out of the checks.** Size S. For generated or vendor code, so the pre-publish check skips it.
-
-**#24 Quick fix for a duplicate declaration.** Size S–M. Remove the unused first one or rename the second. It deletes code, so it needs a design first.
+- A `wrong-attribute` warning can appear on ordinary text such as `print "Cost: $bad_t"`.
+- The AI attribute search fails when a notes file cannot be read.
 
 ## D. Scripts and the CPQ server
 

@@ -41,6 +41,7 @@ import { includeInChecksCommand, leaveOutOfChecksCommand } from "./commands/left
 import type { LeftOutSource } from "./commands/left-out.ts";
 import { registerLegend } from "./commands/legend.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
+import { registerRenameSecondDeclaration } from "./commands/rename-second-declaration.ts";
 import { registerSkippedChecks } from "./commands/skipped-checks.ts";
 import { AiDescriptions } from "./ai-description.ts";
 import { openAttributesPanel, openForReading, refreshAttributesPanel } from "./commands/attributes-panel.ts";
@@ -54,6 +55,7 @@ import { setCpqRequestLogger } from "./cpq-api.ts";
 import { EnvironmentService, registerEnvironmentStatusBar } from "./environment-service.ts";
 import { registerScriptReview } from "./script-review.ts";
 import { registerLanguageStatus } from "./language-status-item.ts";
+import { onDidChangeRulesFiles, registerRulesFileWatcher } from "./rules-files.ts";
 import { ValidationTracker } from "./validation-tracker.ts";
 import { SerialQueue } from "../shared/auto-validate.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
@@ -101,7 +103,8 @@ export function activate(context: vscode.ExtensionContext): void {
   registerCodeActionCommands(context, output);
   registerRegenerateCode(context, output, environments);
   registerEnvironmentStatusBar(context, environments);
-  registerLanguageStatus(context, environments);
+  registerRulesFileWatcher(context);
+  registerLanguageStatus(context, environments, output);
   registerAiKnowledge(context, environments, output);
   registerAiTools(context, serverDeps);
   registerOpenCreatedBml(context, output);
@@ -116,6 +119,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerFunctionDocs(context, resources, output);
   registerLegend(context);
   registerSkippedChecks(context, { service: environments, output, server: client });
+  registerRenameSecondDeclaration(context, { output, server: client });
   registerCurrentFileProblems(context);
   registerServerActionButtons(context);
   registerScriptReview(context, environments, output);
@@ -175,6 +179,10 @@ export function activate(context: vscode.ExtensionContext): void {
       recountTreeSoon();
     }),
     validationTracker.onDidChangeRecords(recountTreeSoon),
+    onDidChangeRulesFiles(() => {
+      treeProvider.forgetRules();
+      refreshTreeSoon();
+    }),
     vscode.languages.onDidChangeDiagnostics(refreshTreeSoon),
     validationTracker.onDidChangeFileDecorations(refreshTreeSoon),
     { dispose: () => clearTimeout(treeTimer) },

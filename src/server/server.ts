@@ -26,6 +26,9 @@ import { SEMANTIC_TOKEN_MODIFIERS, SEMANTIC_TOKEN_TYPES, semanticTokenEncoding }
 import { NOT_RENAMABLE_MESSAGE } from "../shared/features/navigation.ts";
 import { parseCustomers } from "../shared/environments.ts";
 import { readDiagnosticOptions } from "../shared/options.ts";
+import { isJudgedText } from "../shared/duplicate-declaration-fix.ts";
+import { RENAME_SECOND_COMMAND, RENAME_SECOND_REQUEST } from "../shared/duplicate-declaration-rename.ts";
+import type { RenameSecondArg, RenameSecondParams } from "../shared/duplicate-declaration-rename.ts";
 import { SKIPPED_CHECKS_REQUEST } from "../shared/skipped-checks.ts";
 import type { SkippedChecksParams } from "../shared/skipped-checks.ts";
 import { quickFixesFor } from "../shared/quick-fixes.ts";
@@ -287,6 +290,24 @@ function duplicateDeclarationActionsFor(diagnostics: readonly LspDiagnostic[], d
   });
 }
 
+/** The user types the name, so this one is a command. The client changes the editor and saves nothing. */
+function renameSecondActionsFor(diagnostics: readonly LspDiagnostic[], document: TextDocument): CodeAction[] {
+  return diagnostics.flatMap((d): CodeAction[] => {
+    const { code, data } = fromLspDiagnostic(d);
+    if (code !== "duplicate-declaration" || data?.renameStart === undefined || !isJudgedText(document.getText(), data.judgedText)) return [];
+    const title = `Give the second '${data.name}' its own name...`;
+    const arg: RenameSecondArg = { uri: document.uri, name: data.name, start: Number(data.renameStart), judgedText: data.judgedText, suggestion: data.suggestion };
+    return [{ title, kind: CodeActionKind.QuickFix, diagnostics: [d], command: { title, command: RENAME_SECOND_COMMAND, arguments: [arg] } }];
+  });
+}
+
+connection.onRequest<ReturnType<typeof lspEdits> | string, void>(RENAME_SECOND_REQUEST, ({ uri, ...request }: RenameSecondParams) =>
+  withDocument<ReturnType<typeof lspEdits> | string>(uri, "The script is not open any more.", (document, path) => {
+    const edits = service.renameSecondDeclaration(path, request);
+    return typeof edits === "string" ? edits : lspEdits(document, edits);
+  }),
+);
+
 connection.onCodeAction((params) =>
   withDocument(params.textDocument.uri, [], (document, path) => [
     ...params.context.diagnostics.flatMap((d): CodeAction[] =>
@@ -298,6 +319,7 @@ connection.onCodeAction((params) =>
       })),
     ),
     ...duplicateDeclarationActionsFor(params.context.diagnostics, document, path),
+    ...renameSecondActionsFor(params.context.diagnostics, document),
     ...ignoreActionsFor(params.context.diagnostics, document, path),
   ]),
 );

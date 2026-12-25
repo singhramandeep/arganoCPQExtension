@@ -16,6 +16,8 @@ export interface MetadataFormInput {
   model: MetaPanelModel;
   aiSummary?: string | null;
   link: ServerLink | null;
+  /** The script is left out of the checks. */
+  isLeftOut: boolean;
   place: EnvironmentPlace | null;
   nonce: string;
   cspSource: string;
@@ -85,6 +87,13 @@ export function serverLinkHtml(link: ServerLink | null): string {
   return `<a href="${url}" title="${url}">${escapeHtml(link.label)}</a> <button type="button" data-action="copy-link" data-url="${url}">Copy link</button>`;
 }
 
+/** The button that leaves the script out of the checks, or includes it again. */
+export function checksButtonHtml(isLeftOut: boolean): string {
+  return isLeftOut
+    ? `<button type="button" data-action="include">Include in Checks</button> <span class="soft">Not checked: a rules file leaves this script out.</span>`
+    : `<button type="button" data-action="leave-out">Leave Out of Checks</button>`;
+}
+
 /** For the pages without the form, which has its own handler. */
 const COPY_LINK_SCRIPT = `
 document.querySelector('[data-action="copy-link"]')?.addEventListener('click', (event) => navigator.clipboard.writeText(event.target.dataset.url));`;
@@ -104,6 +113,7 @@ ${model.sections.map(sectionHtml).join("\n")}`;
 const UPDATE_SCRIPT = `
 let pendingAdd = null;
 let shownLink = null;
+let shownChecks = null;
 const editing = (node) => document.hasFocus() && node.contains(document.activeElement);
 const ensureOption = (select, value) => { if (![...select.options].some((o) => o.value === value)) select.add(new Option(value)); select.value = value; };
 const setValue = (id, value) => { const f = el(id); if (!editing(f) && f.value !== value) f.value = value; };
@@ -122,6 +132,7 @@ const applyUpdate = (data) => {
   const typed = [...document.querySelectorAll('#lists input')].map((i) => [i.id, i.value]);
   el('lists').innerHTML = data.lists;
   if (data.link !== shownLink) { shownLink = data.link; el('server-link').innerHTML = data.link; }
+  if (data.checks !== shownChecks) { shownChecks = data.checks; el('checks').innerHTML = data.checks; }
   for (const [id, value] of typed) if (el(id) && id !== 'add-' + pendingAdd) el(id).value = value;
   pendingAdd = null;
   setValue('name', data.fields.name);
@@ -163,6 +174,8 @@ document.addEventListener('click', (e) => {
   if (action === 'copy-link') navigator.clipboard.writeText(button.dataset.url).then(() => status('Link copied.'), () => status('Could not copy the link.', true));
   if (action === 'generate') { if (typedIn && typedIn.isConnected) saveField(typedIn); post({ type: 'generate' }); }
   if (action === 'open-text') post({ type: 'openText' });
+  if (action === 'leave-out') post({ type: 'leaveOut' });
+  if (action === 'include') post({ type: 'include' });
 });
 ${UPDATE_SCRIPT}`;
 
@@ -172,9 +185,9 @@ function topBar(text: string, link: ServerLink | null | undefined, actions = "")
 }
 
 export function metadataFormHtml(input: MetadataFormInput): string {
-  const { meta, kind, codePath, model, aiSummary, link, place } = input;
+  const { meta, kind, codePath, model, aiSummary, link, isLeftOut, place } = input;
   const about = `<p class="soft">${kind === "util" ? "Util" : "Commerce"} library metadata. Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`;
-  const body = `${topBar(about, link, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button>`)}
+  const body = `${topBar(about, link, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button><span class="bar" id="checks">${checksButtonHtml(isLeftOut)}</span>`)}
 <p id="status" class="soft" role="status"></p>
 ${fieldsHtml(meta, aiSummary)}
 <div id="lists" data-script="${escapeHtml(codePath)}">${metadataListsHtml({ kind, model })}</div>`;

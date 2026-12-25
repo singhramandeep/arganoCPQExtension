@@ -11,7 +11,7 @@ import { normalizePath } from "./pathing.ts";
 import { checkScope } from "./rules/variables.ts";
 import { createScriptContext } from "./script-context.ts";
 import type { ScriptContext } from "./script-context.ts";
-import { readDirectives, unverifiedNames } from "./suppressions.ts";
+import { readDirectives, RULES_FILE, unverifiedNames } from "./suppressions.ts";
 import type { WorkspaceIndex } from "./workspace-index.ts";
 
 /** The language server answers this request with `SkippedChecks`: it has the unsaved text of open editors. */
@@ -43,10 +43,20 @@ export interface UnverifiedVariable extends SkippedRow {
   names: string[];
 }
 
+/** One line of a rules file that hides warnings. */
+export interface TurnedOff {
+  /** The rules file, relative to the folder of the environment; it starts with `../` when it is above that folder. */
+  path: string;
+  kind: "rule" | "leftOut";
+  /** The rule code, or the script or folder as the file names it. */
+  what: string;
+}
+
 export interface SkippedChecks {
   /** The ones that are no longer needed come first. */
   ignoredWarnings: IgnoredWarning[];
   unverifiedVariables: UnverifiedVariable[];
+  turnedOff: TurnedOff[];
 }
 
 export interface SkippedChecksInput extends SkippedChecksParams {
@@ -89,7 +99,7 @@ function rulesNotJudged(ctx: ScriptContext): ReadonlySet<string> {
   return new Set(groups.flatMap(([notJudged, rules]) => (notJudged ? rules : [])));
 }
 
-function rowsOf(ctx: ScriptContext, folder: string): SkippedChecks {
+function rowsOf(ctx: ScriptContext, folder: string): Omit<SkippedChecks, "turnedOff"> {
   const lineStarts = buildLineStarts(ctx.source);
   const { ignored, verify } = readDirectives(ctx.parsed.comments, lineStarts);
   if (ignored.size === 0 && verify.size === 0) return { ignoredWarnings: [], unverifiedVariables: [] };
@@ -117,6 +127,27 @@ function rowsOf(ctx: ScriptContext, folder: string): SkippedChecks {
   };
 }
 
+const isAtOrBelow = (path: string, folder: string): boolean => `${path.toLowerCase()}/`.startsWith(`${folder.toLowerCase()}/`);
+
+/** What the rules files in and above the environment turn off. A file above it can also name other environments; those entries are left out here. */
+function turnedOffIn(folder: string, index: WorkspaceIndex): TurnedOff[] {
+  const files = index
+    .allRuleFiles()
+    .filter((f) => (isAtOrBelow(f.folder, folder) && !index.isUnselected(`${f.folder}/${RULES_FILE}`)) || isAtOrBelow(folder, f.folder))
+    .sort((a, b) => a.folder.localeCompare(b.folder));
+  return files.flatMap(({ folder: at, rules, leftOut }) => {
+    const path = `${isAtOrBelow(at, folder) ? at.slice(folder.length + 1) : "../".repeat(folder.slice(at.length + 1).split("/").length).slice(0, -1)}/${RULES_FILE}`.replace(/^\//, "");
+    const concernsFolder = (entry: string): boolean => {
+      const target = `${at}/${entry.replace(/\/$/, "")}`;
+      return isAtOrBelow(target, folder) || (entry.endsWith("/") && isAtOrBelow(folder, target));
+    };
+    return [
+      ...Object.keys(rules).filter((rule) => rules[rule] === "off").sort().map((what): TurnedOff => ({ path, kind: "rule", what })),
+      ...leftOut.filter(concernsFolder).map((what): TurnedOff => ({ path, kind: "leftOut", what })),
+    ];
+  });
+}
+
 export function skippedChecks({ folder: rawFolder, index, catalog, options }: SkippedChecksInput): SkippedChecks {
   const folder = normalizePath(rawFolder);
   const perScript = index
@@ -129,5 +160,6 @@ export function skippedChecks({ folder: rawFolder, index, catalog, options }: Sk
   return {
     ignoredWarnings: [...ignored.filter((w) => w.mark === "not-needed"), ...ignored.filter((w) => w.mark !== "not-needed")],
     unverifiedVariables: perScript.flatMap((s) => s.unverifiedVariables),
+    turnedOff: turnedOffIn(folder, index),
   };
 }

@@ -25,6 +25,8 @@ export interface AttributesPageInput {
   sections: readonly AttributeSection[] | null;
   /** Comes back with every change, so a late one still reaches the list it was made in. */
   key: string;
+  /** The attribute to search for first. */
+  find?: string;
   /** Why the notes cannot be shown. */
   error: string | null;
   canCopy: boolean;
@@ -122,8 +124,11 @@ window.addEventListener('message', (e) => {
 });
 if (el('search')) {
   const state = vscode.getState() || {};
-  el('search').value = state.search || '';
-  if (el('unused')) el('unused').checked = state.unused === true;
+  const { find } = el('search').dataset;
+  el('search').value = find || state.search || '';
+  // The attribute to find must show, also when no script uses it.
+  const isUnused = [...document.querySelectorAll('tr[data-unused]')].some((r) => r.dataset.name === find);
+  if (el('unused')) el('unused').checked = isUnused || state.unused === true;
   filter();
 }
 `;
@@ -141,7 +146,7 @@ export function attributesHtml(input: AttributesPageInput): string {
     const hasUnused = list !== SYSTEM_LIST && sections.every((s) => s.counted);
     const uncounted = sections.some((s) => !s.counted) ? note(`Nothing is known about use yet, so every attribute is shown. Run ${escapeHtml(setupStepTitle("analyzeCode"))} in Manage Customer Environments.`) : "";
     body = `${lead(`<p class="soft">Changes are saved as you make them. A Wrong attribute is no longer offered while you write code or to AI assistants; scripts that use it get a warning.</p>`, input.canCopy ? `<button type="button" data-action="copy">Copy from another environment</button>` : "")}
-${uncounted}<div class="fields" data-key="${escapeHtml(input.key)}"><label class="field">Search<input id="search" type="search" placeholder="Name, label or description"></label></div>
+${uncounted}<div class="fields" data-key="${escapeHtml(input.key)}"><label class="field">Search<input id="search" type="search"${input.find === undefined ? "" : ` data-find="${escapeHtml(input.find)}"`} placeholder="Name, label or description"></label></div>
 ${hasUnused ? `<p><label class="choice"><input id="unused" type="checkbox"> Show attributes that no script uses</label></p>` : ""}
 ${sections.map(section).join("\n")}`;
   }

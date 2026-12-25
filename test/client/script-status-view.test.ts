@@ -35,6 +35,7 @@ class ThemeColor {
   env: { openExternal: async (target: string) => void opened.push(target) },
   workspace: {
     workspaceFolders: [{ uri: uri(root) }],
+    getWorkspaceFolder: () => ({ uri: uri(root) }),
     get textDocuments() {
       return openDocuments;
     },

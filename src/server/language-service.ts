@@ -16,6 +16,8 @@ import type { BmlFoldingRange } from "../shared/features/folding.ts";
 import { hoverAt } from "../shared/features/hover.ts";
 import { duplicateDeclarationEdit } from "../shared/duplicate-declaration-fix.ts";
 import type { FixEdit } from "../shared/duplicate-declaration-fix.ts";
+import { renameSecondEdits } from "../shared/duplicate-declaration-rename.ts";
+import type { RenameSecondParams } from "../shared/duplicate-declaration-rename.ts";
 import { ignoreEditFor } from "../shared/ignore-fix.ts";
 import type { IgnoreEdit } from "../shared/ignore-fix.ts";
 import { skippedChecks } from "../shared/skipped-checks.ts";
@@ -113,6 +115,12 @@ export class LanguageService {
   duplicateDeclarationEdit(path: string, diagnostic: Pick<Diagnostic, "code" | "data">): FixEdit | null {
     const text = this.index.text(path);
     return text === undefined ? null : duplicateDeclarationEdit(text, diagnostic);
+  }
+
+  /** The edits that give the second of two declarations its own name, or why the name cannot be used. */
+  renameSecondDeclaration(path: string, request: Omit<RenameSecondParams, "uri">): FixEdit[] | string {
+    const ctx = this.context(path);
+    return ctx === undefined ? "Script not found." : renameSecondEdits(ctx, request);
   }
 
   ignoreEdit(path: string, line: number, code: string): IgnoreEdit | null {

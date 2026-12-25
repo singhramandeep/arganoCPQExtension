@@ -6,8 +6,8 @@ import type { ParsedMenuItem } from "../attributes.ts";
 import { setupStepTitle } from "../environment-setup.ts";
 import { COMMANDS } from "../quick-fixes.ts";
 import type { CommerceAttributeEntry } from "../workspace-index.ts";
-import { commandLink, FETCH_ATTRIBUTE_DETAILS_COMMAND, OPEN_SAVED_ATTRIBUTE_COMMAND } from "./hover-commands.ts";
-import type { SavedAttributeArg, ScriptEnvironmentArg } from "./hover-commands.ts";
+import { commandLink, FETCH_ATTRIBUTE_DETAILS_COMMAND, OPEN_ATTRIBUTES_PANEL_COMMAND, OPEN_SAVED_ATTRIBUTE_COMMAND } from "./hover-commands.ts";
+import type { AttributeInPanelArg, SavedAttributeArg, ScriptEnvironmentArg } from "./hover-commands.ts";
 import { scriptLinks } from "./links.ts";
 import { codeBlock, escapeMarkdown, inlineCode } from "./markdown.ts";
 
@@ -79,11 +79,16 @@ export function attributeMarkdown(entry: CommerceAttributeEntry, declaredInMeta?
   if (entry.wrong) parts.push(`**${WRONG_MARK}**`);
   const details = detailLines(entry, info.match);
   if (details !== null) parts.push(details);
-  if (attribute.description !== "") parts.push(escapeMarkdown(attribute.description));
+  const description = entry.userDescription ?? attribute.description;
+  if (description !== "") parts.push(escapeMarkdown(description));
   const menu = info.attributesFile === undefined ? null : menuMarkdown(entry, info.attributesFile, info.scriptPath);
   if (menu !== null) parts.push(menu);
   if (declaredInMeta !== undefined) parts.push(declarationLine(entry, declaredInMeta, info.scriptPath));
   if (info.alsoInOtherScope === true) parts.push(`*Also a ${scope === "mainDocAttributes" ? "line" : "header"} attribute with the same name; this hover shows the ${label}.*`);
   if (info.users !== undefined && info.users.length > 0) parts.push(`Used by ${info.users.length} script${info.users.length === 1 ? "" : "s"}: ${scriptLinks(info.users)}`);
+  if (info.scriptPath !== undefined) {
+    const inPanel: AttributeInPanelArg = { scriptPath: info.scriptPath, processVarName: entry.processVarName, scope, name: attribute.variableName };
+    parts.push(commandLink("Show in Attributes panel", OPEN_ATTRIBUTES_PANEL_COMMAND, inPanel));
+  }
   return parts.join("\n\n");
 }

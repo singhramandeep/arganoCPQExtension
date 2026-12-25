@@ -168,7 +168,7 @@ export function removeMetaEntry(meta: ScriptMeta, request: { list: EditableList;
 export type MetadataFormMessage =
   | { type: "add" | "remove"; list: EditableList; name: string }
   | { type: "setFields"; fields: unknown }
-  | { type: "generate" | "openText" };
+  | { type: "generate" | "openText" | "leaveOut" | "include" };
 
 const ALL_EDITABLE_LISTS: ReadonlySet<string> = new Set([...EDITABLE_LISTS.commerce, ...EDITABLE_LISTS.util]);
 
@@ -177,7 +177,7 @@ export function isMetadataFormMessage(value: unknown): value is MetadataFormMess
   if (typeof value !== "object" || value === null) return false;
   const m = value as Record<string, unknown>;
   if (m.type === "add" || m.type === "remove") return typeof m.list === "string" && ALL_EDITABLE_LISTS.has(m.list) && typeof m.name === "string";
-  return m.type === "setFields" || m.type === "generate" || m.type === "openText";
+  return m.type === "setFields" || m.type === "generate" || m.type === "openText" || m.type === "leaveOut" || m.type === "include";
 }
 
 export interface FormFields {

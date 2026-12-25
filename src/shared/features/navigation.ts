@@ -96,6 +96,13 @@ function usedNames(ctx: ScriptContext): Set<string> {
   return names;
 }
 
+/** Why a variable of this script cannot get this name; null when it can. */
+export function newNameProblem(ctx: ScriptContext, newName: string): string | null {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(newName)) return `'${newName}' is not a valid variable name.`;
+  if (isReserved(newName)) return `'${newName}' is a reserved word.`;
+  return usedNames(ctx).has(newName) ? `'${newName}' is already used in this script.` : null;
+}
+
 /** `// PARAM: name` and `// PARAM: name (type)` lines of a script that declares its parameters in its header. */
 function headerParameterEdits(source: string, name: string, newName: string): TextEdit[] {
   const pattern = new RegExp(`^(// PARAM: ?)${name}(?=\\s*(?:\\(|$))`, "gm");
@@ -154,9 +161,8 @@ export interface RenameResult {
 export function renameAt(ctx: ScriptContext, offset: number, newName: string, metaText: string | null): RenameResult | string {
   const target = prepareRename(ctx, offset);
   if (target === null) return NOT_RENAMABLE_MESSAGE;
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(newName)) return `'${newName}' is not a valid variable name.`;
-  if (isReserved(newName)) return `'${newName}' is a reserved word.`;
-  if (newName !== target.placeholder && usedNames(ctx).has(newName)) return `'${newName}' is already used in this script.`;
+  const problem = newName === target.placeholder ? null : newNameProblem(ctx, newName);
+  if (problem !== null) return problem;
   const parameter = isParameter(ctx, target.placeholder);
   if (parameter && ctx.meta !== null && metaText === null) return "The script's -meta.json could not be read, so the parameter was not renamed.";
   const metaEdits = parameter && metaText !== null ? metaParameterEdits(metaText, target.placeholder, newName) : [];
