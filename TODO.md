@@ -13,9 +13,9 @@ Sorted on 2026-12-25 against version 0.1.102. The items are grouped in batches, 
 | **A. Explorer** | #4, #9, #10, #11, #12, #36, #45 | Nothing |
 | **B. Libraries and metadata** | #1, #5, #7, #16, #38 | For #1: where the focus was, and what opened |
 | **C. Editor checks** | #15, #22, #23, #24 | Nothing |
-| **D. Scripts and the CPQ server** | #29, #6, #25, #37, #26, #27 | Time to test on a non-production site |
+| **D. Scripts and the CPQ server** | #29, #6, #25, #37, #26, #27, #47 | Time to test on a non-production site |
 | **E. Deployment tasks** | #41, #42, #43, #44 | Time to test on a non-production site |
-| **F. Tables and attributes** | #14, #17, #18 | A site with configuration attributes |
+| **F. Tables and attributes** | #14, #17, #18, #46 | A site with configuration attributes |
 | **G. AI and updates** | #30, #32, #33, #34 | Nothing |
 | **One at a time** | #8, #13, #19, #20, #28, #35 | Each is large or changes many files |
 
@@ -67,13 +67,17 @@ Log:         <DD/MM/YYYY>    <author>    Initial creation
 - The first log line is added automatically. Later lines are added by the user, or automatically when AI makes the edit.
 - The author in the header should make it possible to find a person's files.
 
-**#7 Panel to edit variable descriptions.** Size M. An easier way to edit the User Descriptions in `common-variables.md`:
+**#7 Attributes panel.** Size M. Today people edit the User Descriptions in the `.md` file by hand.
 
-- Keep the data in a JSON file and edit it in a panel like the Metadata panel, linked from Manage Customer Environments.
-- Let users move key attributes to the top. They stay there after a refresh.
-- `bs_id`, the transaction ID and similar key attributes always stay at the top.
+- A new **Attributes** entry in the Argano CPQ Explorer under each environment (DEV, TEST) opens a panel.
+- One list per commerce process (never combined, ADR 0011), plus the system attributes.
+- It shows what the `.md` file has today: variable name, label, type, description, user description and number of uses.
+- Users edit the User Description there and move attributes up and down. Anything moved up stays there after the next fetch. The rest stay sorted by use.
+- `bs_id`, the transaction ID and similar key attributes start at the top.
+- Edits and order are kept in a JSON file. The `.md` file is created from it, so the AI tools keep working.
+- To confirm: only the User Description and the `WRONG` mark (#16) are editable, because the rest comes from CPQ.
 
-**#16 Small changes to `common-variables.md`.** Size S. Number the rows, and let users mark a row as `WRONG` so the extension and AI ignore it.
+**#16 Row numbers and a `WRONG` mark for attributes.** Size S. Part of the panel in #7: number the rows, and let users mark a row as `WRONG` so the extension and AI ignore it.
 
 **#38 Most used attributes first in the Metadata panel.** Size S. The dropdowns for header, line and system attributes are alphabetical today. Sort them by how often the environment uses them, like `common-variables.md`.
 
@@ -101,11 +105,25 @@ Log:         <DD/MM/YYYY>    <author>    Initial creation
 
 **#25 Show what changed since the last download or deploy (C1).** Size M. Marks beside the changed lines.
 
-**#37 Get the latest version of one script.** Size M. Right-click a script to download only that one from CPQ. Warn before it replaces local changes.
+**#37 Get the latest version of one Util library.** Size M. Util libraries only, not Commerce libraries.
+
+- Right-click a Util library in the Explorer, or use the same button in the Metadata panel.
+- Fetch only that library, not the whole zip, with [`GET /rest/v19/bml/library/functions/{namespace.variableName}`](https://docs.oracle.com/en/cloud/saas/configure-price-quote/cxcpq/op-rest-v19-bml-library-functions-namespace-variablename-get.html). It returns the code, name, description, return type, parameters, libraries and attributes. (`/bml/common/functions/{name}` is for built-in functions and has no code.)
+- Update the `.bml` and the `-meta.json`, and warn before local changes are replaced.
+- Set the file's status and colour afterwards, as after a normal download.
+- To check on a non-production site: whether the API returns the saved or the deployed code, and the name format for a library in a folder.
 
 **#26 Validate and deploy one Util function (S9).** Size M. Uses Oracle's newer endpoints, so nothing else is sent.
 
 **#27 Run a Util function on the server (S3).** Size M. Ask for the parameter values, run it, and show the result and prints.
+
+**#47 Find the REST API version of a site.** Size S–M. Use the version that works instead of a fixed `v19`.
+
+- After the username and password are saved, call `<base>/v<version>/metadata-catalog` from `v24` down to `v14`. The first one that returns 200 with JSON is used for every request to that environment, and is shown to the user.
+- Try `/rest` and `/cpq/rest`. First ask for `v99`, which cannot exist: if it returns 200, the test cannot be trusted for that address.
+- Stop at the first 401 and say the login failed, so that repeated tries cannot lock the account.
+- Fusion environments log in with OAuth, not a username and password.
+- To decide: what to use when no version is confirmed (suggested: `v19`, with a message), and whether to prefer the newest version or the newest one the extension was tested with.
 
 ## E. Deployment tasks
 
@@ -130,6 +148,14 @@ The endpoints come from your notes and have not been checked against Oracle's do
 - `GET /rest/v19/productFamilies/{pf}/attributes`, `.../productLines/{pl}/attributes` and `.../models/{m}/attributes`, with `showParentAttrs=true`.
 
 **#18 Standard or custom attributes.** Size M. Find out which common `_t` and `_l` attributes are standard in CPQ, and add them to topics `06-line-items.md` and `26-system-variables.md`.
+
+**#46 AI descriptions for data tables.** Size M–L. AI should find the right table for a `bmql` query without the user naming it.
+
+- A step in Manage Customer Environments writes a short AI description of each table, from its columns, its kind of data and how existing queries use it.
+- `argano_bml_find_data_table` also searches these descriptions. When two tables fit equally well, AI asks.
+- The table page shows the description, with **Edit** and a button to write it again with AI. The user's own text is never replaced by a fetch or a new analysis.
+- Only new or changed tables are analysed again.
+- To decide: what may go to the model. (a) names, columns and query usage; (b) also a summary made on the PC without real values (suggested); (c) also sample rows, after consent for that environment.
 
 ## G. AI and updates
 
@@ -160,22 +186,6 @@ The endpoints come from your notes and have not been checked against Oracle's do
 
 **#35 Usage figures.** Size L. How often people validate, save and deploy, and how many lines they or AI wrote. Stored on the PC only. Details: [TODO/extensionUsage.md](TODO/extensionUsage.md).
 
-## Needs your explanation
-
-These notes are too short to build. Add a line to each, or delete it.
-
-| Note | Question |
-| --- | --- |
-| "only get the code for the specified commerce action" | Download one action or one process? Since 0.1.92, only the selected processes are kept after a download. |
-| "add a pin based deploy" | Should people type a PIN before a deploy? For production only, or always? |
-| "table description also change" | Which description, and where does it change? |
-| "common variable lists" | Something other than #7 and #16? |
-| "address set issue" | What goes wrong, and in which script? |
-| "also read attributes from setting" | Which setting? |
-| "system attributes are never set, they need to be only read" | Should the editor warn when a script writes to one? |
-| "Add support for metrics API" | Which API, and what should it show? |
-| "version check button, optional on managed services, get claude code" | The extension's version (then it is #34), the CPQ version, or Claude Code's? |
-
 ## Documents in the `TODO/` folder
 
 | File | State |
@@ -190,6 +200,9 @@ These notes are too short to build. Add a line to each, or delete it.
 
 Useful, but nothing depends on them.
 
+- **PIN before a deploy:** research first.
+- **Metrics API:** research first: which API, and what to show.
+- **Warn when a script writes to a system attribute:** needs its own `/grill-with-docs` session. Find out first which ones CPQ lets a script set (0.1.95 made them editable).
 - **Clean up commands:** remove or merge commands nobody uses, check that each one shows only for the right files, and decide whether to hide **Sync AI Rules** in VS Code.
 - **A1b:** list the MCP server in VS Code itself, so more AI tools can use it.
 - **A6 / S5:** an `@bml` chat participant.
