@@ -7,6 +7,7 @@ import type { AttributeListName, NamedAttribute } from "./attribute-lists.ts";
 import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
 import type { ProcessAttributesFile } from "./attributes.ts";
 import type { DataTablesFile } from "./data-tables.ts";
+import { isLargeTable } from "./index-rules.ts";
 import type { ScriptMeta } from "./meta.ts";
 import type { SystemAttribute } from "./system-attributes.ts";
 
@@ -221,7 +222,11 @@ export interface DataTableMatch {
   description: string;
   folder: string | null;
   isLive: boolean;
-  columns: { name: string; type: string; key?: true; description?: string }[];
+  /** How many records CPQ counted, never the records themselves. */
+  records: number | "not known";
+  recordsCountedAt?: string;
+  largeTable?: true;
+  columns: { name: string; type: string; key?: true; index?: true; description?: string }[];
 }
 
 /** Exact table name gives that table; otherwise tables whose name, description or columns match the words. */
@@ -233,7 +238,10 @@ export function searchDataTables(file: DataTablesFile, query: string): DataTable
     description: t.description,
     folder: t.folder,
     isLive: t.isLive,
-    columns: t.columns.map((c) => ({ name: c.name, type: c.type, ...(c.key ? { key: true as const } : {}), ...(c.description !== "" ? { description: c.description } : {}) })),
+    records: t.rowCount ?? "not known",
+    ...(t.rowCount !== undefined && t.rowCountAt !== undefined ? { recordsCountedAt: t.rowCountAt } : {}),
+    ...(isLargeTable(t.rowCount) ? { largeTable: true as const } : {}),
+    columns: t.columns.map((c) => ({ name: c.name, type: c.type, ...(c.key ? { key: true as const } : {}), ...(c.index ? { index: true as const } : {}), ...(c.description !== "" ? { description: c.description } : {}) })),
   });
   const named = file.tables.find((t) => t.name.toLowerCase() === exact);
   if (named !== undefined) return [toMatch(named)];

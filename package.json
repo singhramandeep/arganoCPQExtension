@@ -201,8 +201,8 @@
         "displayName": "Find BML Data Table",
         "toolReferenceName": "bmlDataTable",
         "canBeReferencedInPrompt": true,
-        "userDescription": "Find a data table and its columns.",
-        "modelDescription": "Looks up data tables in the environment's dataTables.json. An exact table name returns that table with all columns (name, type, key, description); other words return the best matching tables. Call it before writing bmql() so table and column names are exact.",
+        "userDescription": "Find a data table, its columns, indexes and number of records.",
+        "modelDescription": "Looks up data tables in the environment's dataTables.json. An exact table name returns that table with all columns (name, type, key, index, description), its number of records (or 'not known') with the date it was counted, and largeTable when it has more than 5,000; other words return the best matching tables. Call it before writing bmql() so table and column names are exact, and filter on a column with index: true, always on a large table.",
         "inputSchema": {
           "type": "object",
           "properties": {

@@ -2,7 +2,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { composeAiRules } from "../../src/shared/ai-knowledge.ts";
 import { analyzeDataTableUsage } from "../../src/shared/data-table-usage.ts";
 import { dataTableDetailViewModel, dataTablesExplorerChildren } from "../../src/shared/data-tables-explorer.ts";
 import { buildDataTablesReport } from "../../src/shared/data-tables-report.ts";
@@ -74,5 +75,28 @@ describe("index limits", () => {
     assert.equal(Number(places?.[1]), MAX_INDEXES_PER_TABLE);
     assert.equal(Number(records?.[1].replace(/,/g, "")), LARGE_TABLE_RECORDS);
     assert.equal(MAX_INDEXES_PER_TABLE, 5);
+  });
+});
+
+describe("AI rules about indexes", () => {
+  const read = (path: string) => readFileSync(new URL(`../../resources/${path}`, import.meta.url), "utf8");
+  const rules = read("ai/bml.instructions.md");
+
+  it("the rules and the topic say to filter on an index, always on a large table, and to name the column that needs one", () => {
+    for (const text of [rules, read("topics/11-data-tables-bmql.md")]) {
+      assert.match(text, /always on a large table/);
+      assert.match(text, /key[`]? column is not an index/i);
+      assert.match(text, /tell the user which column needs an index/);
+    }
+  });
+
+  it("no shipped AI text advises to filter on a key", () => {
+    const files = ["ai", "topics"].flatMap((dir) => readdirSync(new URL(`../../resources/${dir}/`, import.meta.url)).filter((f) => f.endsWith(".md")).map((f) => `${dir}/${f}`));
+    assert.ok(files.length > 30);
+    for (const file of files) assert.doesNotMatch(read(file), /filter(ing)? on (a |an )?`?key`?( column)?s?( or|\b(?! column is))/i, file);
+  });
+
+  it("Cursor, Antigravity and Claude Code get the same rule from the same text", () => {
+    assert.match(composeAiRules(rules, "", false, 3), /always on a large table \(more than 5,000 records/);
   });
 });

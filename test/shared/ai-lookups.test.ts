@@ -136,6 +136,19 @@ test("data tables: exact name returns all columns, words return the best tables"
   assert.equal(searchDataTables(file, "price list")[0].name, "GadgetPrices");
 });
 
+test("a data table match says how many records it has, when they were counted, and which columns are indexed", () => {
+  const table = (name: string, extra: object) => ({ name, description: "", isLive: true, folder: null, columns: [{ name: "code", type: "String", description: "", key: false, index: true, order: 1 }], ...extra });
+  const file = { fetchedAt: "", environment: "DEV", tables: [table("Big", { rowCount: 5001, rowCountAt: "2026-12-20T10:00:00Z" }), table("Small", { rowCount: 5000, rowCountAt: "2026-12-20T10:00:00Z" }), table("Unknown", {})] };
+  const facts = (name: string) => {
+    const { records, recordsCountedAt, largeTable, columns } = searchDataTables(file, name)[0];
+    return { records, recordsCountedAt, largeTable, columns };
+  };
+  const columns = [{ name: "code", type: "String", index: true }];
+  assert.deepEqual(facts("Big"), { records: 5001, recordsCountedAt: "2026-12-20T10:00:00Z", largeTable: true, columns });
+  assert.deepEqual(facts("Small"), { records: 5000, recordsCountedAt: "2026-12-20T10:00:00Z", largeTable: undefined, columns });
+  assert.deepEqual(facts("Unknown"), { records: "not known", recordsCountedAt: undefined, largeTable: undefined, columns });
+});
+
 const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
 
 test("every tool the agent lists is contributed by this extension or is a built-in alias", () => {
