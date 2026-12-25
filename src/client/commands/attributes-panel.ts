@@ -1,13 +1,11 @@
 // "BML: Open Attributes Panel" - User Descriptions, order and Wrong marks of an environment's commerce attributes (ADR 0013).
 
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import * as vscode from "vscode";
 import { attributeRows, copyAttributeNotes, describeAttribute, markAttribute, moveAttribute } from "../../shared/attribute-notes.ts";
 import type { AttributeLevel, AttributeNotes, CopiedNotes, Move } from "../../shared/attribute-notes.ts";
 import { counted } from "../../shared/counted.ts";
-import { commerceProcessesOf, defaultCommerceProcess, environmentFolderName } from "../../shared/environments.ts";
+import { commerceProcessesOf, defaultCommerceProcess } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { isSameProcess, selectedProcessesOf } from "../../shared/selected-processes.ts";
 import { loadAttributeNotes, updateAttributeNotes } from "../attribute-notes-store.ts";
@@ -49,9 +47,10 @@ const isMove = (value: unknown): value is Move => value === "top" || value === "
 const keyOf = ({ customer, environment, list }: Target): string => JSON.stringify([customer, environment.name, list]);
 const textOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-function scopeOf({ customer, environment, list }: Target): NotesScope {
-  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
-  return { envRoot: join(workspace, environmentFolderName(customer), environmentFolderName(environment.name)), process: list === SYSTEM_LIST ? null : list, selected: selectedProcessesOf(environment) };
+/** Null when the environment has no folder on this PC. */
+function scopeOf(service: EnvironmentService, { customer, environment, list }: Target): NotesScope | null {
+  const envRoot = service.environmentFolder(customer, environment.name);
+  return envRoot === null ? null : { envRoot, process: list === SYSTEM_LIST ? null : list, selected: selectedProcessesOf(environment) };
 }
 
 const sectionsOf = ({ lists, notes }: LoadedNotes): AttributeSection[] => lists.map((list) => ({ level: list.level, rows: attributeRows(list, notes), counted: notes[list.level]?.uses !== undefined }));
@@ -83,7 +82,7 @@ class AttributesPanel {
     let sections: AttributeSection[] | null = null;
     let error: string | null = null;
     try {
-      const loaded = await loadAttributeNotes(scopeOf(target));
+      const loaded = await this.load(target);
       sections = loaded === null ? null : sectionsOf(loaded);
     } catch (reason) {
       log(this.output, "Could not read the attribute notes", reason);
@@ -103,6 +102,17 @@ class AttributesPanel {
       nonce: randomBytes(16).toString("hex"),
       cspSource: this.panel.webview.cspSource,
     });
+  }
+
+  private async load(target: Target): Promise<LoadedNotes | null> {
+    const scope = scopeOf(this.service, target);
+    return scope === null ? null : loadAttributeNotes(scope);
+  }
+
+  /** Null when there is nothing to change, because the folder or the attributes are gone. */
+  private async update(target: Target, change: (loaded: LoadedNotes) => AttributeNotes): Promise<LoadedNotes | null> {
+    const scope = scopeOf(this.service, target);
+    return scope === null ? null : updateAttributeNotes(scope, change);
   }
 
   private async handle(message: Message): Promise<void> {
@@ -128,7 +138,7 @@ class AttributesPanel {
   /** Saves a change. After a failure the page is drawn again, so it never shows something that is not saved. */
   private async change(target: Target, apply: (notes: AttributeNotes, loaded: LoadedNotes) => AttributeNotes): Promise<LoadedNotes | null> {
     try {
-      return await updateAttributeNotes(scopeOf(target), (loaded) => apply(loaded.notes, loaded));
+      return await this.update(target, (loaded) => apply(loaded.notes, loaded));
     } catch (error) {
       log(this.output, "Could not save the attribute notes", error);
       void vscode.window.showErrorMessage(`The change was not saved: ${textOf(error)}`);
@@ -144,7 +154,7 @@ class AttributesPanel {
     return others
       .filter((e) => list === SYSTEM_LIST || commerceProcessesOf(e).some((p) => isSameProcess(p.processVarName, list)))
       .map((e) => ({ customer, environment: e, list }))
-      .filter((t) => existsSync(scopeOf(t).envRoot));
+      .filter((t) => scopeOf(this.service, t) !== null);
   }
 
   private async copy(): Promise<void> {
@@ -153,15 +163,15 @@ class AttributesPanel {
     const picked = await vscode.window.showQuickPick(items, { title: "Copy the attribute notes from", placeHolder: "Only what is empty here is filled" });
     if (picked === undefined) return;
     try {
-      const theirs = await loadAttributeNotes(scopeOf(picked.from));
-      const mine = await loadAttributeNotes(scopeOf(target));
+      const theirs = await this.load(picked.from);
+      const mine = await this.load(target);
       if (theirs === null || mine === null) return void vscode.window.showInformationMessage(`The attributes of ${picked.label} are not fetched, so there is nothing to copy.`);
       const copied = copyAttributeNotes(mine.notes, theirs.notes, mine.lists);
       const what = this.summary(copied);
       if (what === "") return void vscode.window.showInformationMessage(`${picked.label} has nothing that is still empty here.`);
       const answer = await vscode.window.showInformationMessage(`Copy ${what} from ${picked.label}?`, { modal: true, detail: "Your own User Descriptions, marks and order stay as they are." }, "Copy");
       if (answer !== "Copy") return;
-      await updateAttributeNotes(scopeOf(target), ({ lists, notes }) => copyAttributeNotes(notes, theirs.notes, lists).notes);
+      await this.update(target, ({ lists, notes }) => copyAttributeNotes(notes, theirs.notes, lists).notes);
       await this.render();
     } catch (error) {
       log(this.output, `Could not copy the attribute notes from ${picked.label}`, error);

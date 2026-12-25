@@ -81,6 +81,8 @@ function rulesNotJudged(ctx: ScriptContext): ReadonlySet<string> {
     [checkScope(ctx) === null, ["undefined-variable", "undefined-attribute"]],
     [!options.bmqlSchema || index.dataTables(path).length === 0, TABLE_RULES],
     [kind === "commerce" && index.knownAttributes(path) === undefined, ATTRIBUTE_RULES],
+    // Only a fetched attribute can be marked as wrong.
+    [index.commerceAttributes(path).length === 0, ["wrong-attribute"]],
     [kind !== null && meta === null, META_RULES],
     [meta?.returnType === "", ["missing-return"]],
   ];

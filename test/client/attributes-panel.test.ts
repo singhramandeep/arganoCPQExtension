@@ -56,6 +56,21 @@ describe("Attributes panel", () => {
     assert.equal(seen.pages.length, 1);
   });
 
+  it("finds the environment also when its own folder is the open folder", async () => {
+    write(".bmlenv.json", JSON.stringify({ customer: "Acme", environment: "DEV", type: "non-prod" }));
+    const { workspace } = (globalThis as unknown as { vscodeStub: { workspace: { workspaceFolders: unknown[] } } }).vscodeStub;
+    const before = workspace.workspaceFolders;
+    workspace.workspaceFolders = [{ uri: { fsPath: env, scheme: "file" } }];
+    try {
+      await open();
+      assert.deepEqual(names(page.html()), ["bs_id", "alfa_t", "beta_t", "qty_l"]);
+      await send("describe", { name: "alfa_t", text: "Mine" });
+      assert.match(read(NOTES), /Mine/);
+    } finally {
+      workspace.workspaceFolders = before;
+    }
+  });
+
   it("saves a User Description, a mark and the order at once, and writes the Markdown again", async () => {
     await open();
     await send("describe", { name: "alfa_t", text: "Mine | yours" });

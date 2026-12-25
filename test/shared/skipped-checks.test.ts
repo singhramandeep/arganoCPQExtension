@@ -178,6 +178,15 @@ test("a return string whose attribute name is made while the script runs cannot 
   assert.equal(isMarked(known, "return-string-scope", { after: later }), true, "the scope of this one is certain");
 });
 
+test("a comment for a Wrong attribute is needed as long as the attribute is marked", () => {
+  const line = "x = total_t; //bml-ignore wrong-attribute\n";
+  const index = savedIndex(line, {});
+  assert.deepEqual(ignored(listOf(index)), ["quote.bml:1 wrong-attribute not-needed"]);
+  index.upsertFile(`${ROOT}/metadata/proc/attribute-notes.json`, JSON.stringify({ header: { attributes: { total_t: { wrong: true } } } }));
+  assert.deepEqual(ignored(listOf(index)), ["quote.bml:1 wrong-attribute -"]);
+  assert.equal(isMarked('x = "1~" + name + "~a|";', "wrong-attribute"), false, "the name is made while the script runs");
+});
+
 test("a missing return is judged only when the Meta file has a return type", () => {
   assert.equal(isMarked("x = 1;", "missing-return", { meta: { returnType: "" } }), false);
   assert.equal(isMarked("x = 1;", "missing-return"), true);
@@ -249,6 +258,7 @@ const CANNOT_JUDGE: Record<string, [line: string, setup?: Parameters<typeof isMa
   "unused-variable": ["x = 1;", { options: only({ unusedVariable: false }) }],
   "duplicate-declaration": ["x = 1;", { options: only({ duplicateDeclaration: false }) }],
   "misplaced-attribute": ["x = 1;", { fetched: false }],
+  "wrong-attribute": ["x = 1;", { fetched: false }],
   "missing-transaction-prefix": ["x = _region_id;"],
   "unresolved-library": ["x = util.helper(1);", { path: `${ROOT}/loose.bml` }],
   "undeclared-library": ["x = util.helper(1);"],

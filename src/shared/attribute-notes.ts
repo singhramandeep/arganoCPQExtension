@@ -10,6 +10,9 @@ import type { SystemAttribute } from "./system-attributes.ts";
 
 export const ATTRIBUTE_NOTES_JSON = "attribute-notes.json";
 
+/** What the warning and the hover say about a Wrong attribute. */
+export const WRONG_MARK = "Marked as wrong in the Attributes panel";
+
 export type AttributeLevel = "header" | "line" | "system";
 const LEVELS: readonly AttributeLevel[] = ["header", "line", "system"];
 export const LEVEL_LISTS: Readonly<Record<AttributeLevel, AttributeListName>> = { header: "mainDocAttributes", line: "subDocAttributes", system: "systemAttributes" };

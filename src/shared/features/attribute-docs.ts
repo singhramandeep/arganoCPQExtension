@@ -1,5 +1,6 @@
 // Markdown for commerce attributes from attributes.json (hover and completion share it).
 
+import { WRONG_MARK } from "../attribute-notes.ts";
 import { isMenuAttribute } from "../attributes-explorer.ts";
 import type { ParsedMenuItem } from "../attributes.ts";
 import { setupStepTitle } from "../environment-setup.ts";
@@ -36,7 +37,7 @@ function detailLines(entry: CommerceAttributeEntry, match: CommerceAttributeEntr
   if (attribute.userDefault !== null && attribute.userDefault !== "") lines.push(`- **Default**: ${inlineCode(attribute.userDefault)}`);
   if (attribute.required === true) lines.push("- **Required**: Yes");
   if (attribute.dateModified) lines.push(`- **Last Modified**: ${escapeMarkdown(attribute.dateModified)}`);
-  if (match !== undefined) lines.push(`- **Matching ${SCOPE_LABELS[match.scope]}**: ${inlineCode(match.attribute.variableName)}`);
+  if (match !== undefined) lines.push(`- **Matching ${SCOPE_LABELS[match.scope]}**: ${inlineCode(match.attribute.variableName)}${match.wrong ? ` (${WRONG_MARK[0].toLowerCase()}${WRONG_MARK.slice(1)})` : ""}`);
   return lines.length > 0 ? lines.join("\n") : null;
 }
 
@@ -75,6 +76,7 @@ export function attributeMarkdown(entry: CommerceAttributeEntry, declaredInMeta?
   const label = SCOPE_LABELS[scope];
   const parts = [codeBlock("bml", `(${label}) ${attribute.variableName}: ${attribute.type ?? "unknown"}`)];
   parts.push(`**${label[0].toUpperCase()}${label.slice(1)}** · process ${inlineCode(entry.processVarName)}`);
+  if (entry.wrong) parts.push(`**${WRONG_MARK}**`);
   const details = detailLines(entry, info.match);
   if (details !== null) parts.push(details);
   if (attribute.description !== "") parts.push(escapeMarkdown(attribute.description));

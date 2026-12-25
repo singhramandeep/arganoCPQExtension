@@ -110,7 +110,7 @@ function noteAttributes(ctx: ScriptContext, note: Note): void {
 function noteReturnStrings(ctx: ScriptContext, note: Note): void {
   if (ctx.kind !== "commerce") return;
   const uncertain = uncertainReturnStrings(ctx.program);
-  for (const statement of uncertain) note(statement, "return-string-scope", "return-string-overwritten");
+  for (const statement of uncertain) note(statement, "return-string-scope", "return-string-overwritten", "wrong-attribute");
   for (const write of returnStringWrites(ctx.program)) {
     if (!declaredIn(ctx, write.name, "header") && !declaredIn(ctx, write.name, "line")) note(write, "return-string-scope");
     // One that is not certain can set the same attribute again.

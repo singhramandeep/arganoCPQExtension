@@ -1,5 +1,6 @@
 import { assignedNames, readIdentifiers, variableSpansInText, walk } from "../analysis.ts";
 import type { AttributeListName } from "../attribute-lists.ts";
+import { WRONG_MARK } from "../attribute-notes.ts";
 import type { Diagnostic } from "../diagnostics.ts";
 import { attributeListOf, returnStringWrites } from "../return-strings.ts";
 import type { ScriptContext } from "../script-context.ts";
@@ -12,7 +13,7 @@ export function wrongAttributeRule(ctx: ScriptContext): Diagnostic[] {
   const check = (name: string, list: AttributeListName, at: { start: number; end: number }, isReturnString = false): void => {
     const nameOf = (e: (typeof wrong)[number]): string => (isReturnString ? (e.dataName ?? e.attribute.variableName) : e.attribute.variableName);
     if (!wrong.some((e) => nameOf(e) === name && (e.scope === list || e.scope === "systemAttributes"))) return;
-    diagnostics.push({ code: "wrong-attribute", severity: "warning", message: `'${name}': Marked as wrong in the Attributes panel`, start: at.start, end: at.end, data: { name } });
+    diagnostics.push({ code: "wrong-attribute", severity: "warning", message: `'${name}': ${WRONG_MARK}`, start: at.start, end: at.end, data: { name } });
   };
   const local = assignedNames(ctx.program);
   const parameters = new Set(ctx.parameterNames ?? []);
@@ -26,8 +27,9 @@ export function wrongAttributeRule(ctx: ScriptContext): Diagnostic[] {
   });
   if (ctx.kind !== "commerce") return diagnostics;
   walk(ctx.program, (node) => {
-    if (node.kind === "Assign" && node.target.kind === "Identifier") check(node.target.name, "mainDocAttributes", node.target);
-    else if (node.kind === "Member" && node.object.kind === "Identifier" && node.object.name !== "util" && node.object.name !== "commerce") check(node.property.name, "subDocAttributes", node.property);
+    if (node.kind === "Assign" && node.target.kind === "Identifier") {
+      if (!parameters.has(node.target.name)) check(node.target.name, "mainDocAttributes", node.target);
+    } else if (node.kind === "Member" && node.object.kind === "Identifier" && node.object.name !== "util" && node.object.name !== "commerce") check(node.property.name, "subDocAttributes", node.property);
   });
   for (const write of returnStringWrites(ctx.program)) check(write.name, attributeListOf(write.scope), write, true);
   return diagnostics;

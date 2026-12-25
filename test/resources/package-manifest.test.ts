@@ -284,6 +284,7 @@ test("Ctrl+N opens New Library from every Argano list and page, and keeps its no
     .filter((text) => text.includes("createWebviewPanel("))
     .flatMap((text) => [...text.matchAll(/(?:createWebviewPanel\(\s*|VIEW_TYPE = )"([^"]+)"/g)].map((m) => m[1]));
   assert.ok(pageIds.length >= 7, `found only ${pageIds.join(", ")}`);
+  for (const id of ["argano.bml.skippedChecks", "argano.bml.attributes", "argano.bml.newLibrary"]) assert.ok(pageIds.includes(id), id);
   for (const id of pageIds) assert.match(id, patternAfter("activeWebviewPanelId"));
   for (const editor of customEditors) assert.ok(when.includes(`activeCustomEditorId == ${editor.viewType}`), editor.viewType);
   // A page can stay the active editor while the File Explorer or the terminal has the focus.

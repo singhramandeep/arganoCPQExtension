@@ -6,6 +6,7 @@ import { knownCommerceAttributesFrom } from "../../src/shared/attribute-lists.ts
 import { attributeRows, processAttributeLists } from "../../src/shared/attribute-notes.ts";
 import { diagnose } from "../../src/shared/diagnostics-engine.ts";
 import { completionsAt } from "../../src/shared/features/completion.ts";
+import { hoverAt } from "../../src/shared/features/hover.ts";
 import { buildMetaPanelModel } from "../../src/shared/meta-panel-model.ts";
 import { createMetaTemplate, serializeMeta } from "../../src/shared/meta.ts";
 import { DEFAULT_OPTIONS } from "../../src/shared/options.ts";
@@ -21,7 +22,7 @@ const FILE = { processVarName: "alpha", transactionVarName: "transaction", trans
 const wrong = { wrong: true };
 const NOTES = { header: { fixed: ["top_t"], attributes: { bad_t: wrong, _transaction_ship_city: wrong } }, line: { attributes: { bad_l: wrong } } };
 
-function context(source: string) {
+function context(source: string, parameters: { name: string; type: string }[] = []) {
   const index = new WorkspaceIndex();
   index.setMarkerDirs([ENV]);
   index.upsertFile(`${ENV}/metadata/alpha/attributes.json`, JSON.stringify(FILE));
@@ -29,7 +30,7 @@ function context(source: string) {
   index.upsertFile(`${ENV}/metadata/alpha/attribute-notes.json`, JSON.stringify(NOTES));
   index.upsertFile(`${ENV}/metadata/attribute-notes.json`, JSON.stringify({ system: { attributes: { _flag: wrong } } }));
   index.upsertFile(`${DIR}/a_c.bml`, source);
-  index.upsertFile(`${DIR}/a_c-meta.json`, serializeMeta({ ...createMetaTemplate("commerce", "a_c", "A"), mainDocAttributes: ["bad_t", "good_t"] }));
+  index.upsertFile(`${DIR}/a_c-meta.json`, serializeMeta({ ...createMetaTemplate("commerce", "a_c", "A"), parameters, mainDocAttributes: ["bad_t", "good_t"] }));
   return { index, catalog, path: `${DIR}/a_c.bml`, options: DEFAULT_OPTIONS };
 }
 const labels = (source: string): string[] => {
@@ -55,6 +56,46 @@ test("a script that uses a Wrong attribute gets a warning at each use", () => {
   const [found] = diagnose(context("x = bad_t;")).filter((d) => d.code === "wrong-attribute");
   assert.equal(found.severity, "warning");
   assert.match(found.message, /Marked as wrong in the Attributes panel/);
+});
+
+const MARK = "**Marked as wrong in the Attributes panel**";
+const hoverOn = (source: string, offset: number, parameters?: { name: string; type: string }[]): string => hoverAt(createScriptContext(context(source, parameters))!, offset + 1)?.markdown ?? "";
+
+test("the hover on a Wrong attribute says so in every place that gets the warning", () => {
+  const sources = [
+    "x = bad_t + good_t;",
+    "bad_t = 1;",
+    "for line in transactionLine { y = line.bad_l; z = line.good_l; }",
+    "if (_flag) { x = _transaction_ship_city; }",
+    'return "1~bad_t~1|" + "1~_ship_city~x|" + "1~good_t~1|" + line._document_number + "~bad_l~2|" + line._document_number + "~good_l~2|";',
+  ];
+  for (const source of sources) {
+    const warned = new Set(diagnose(context(source)).filter((d) => d.code === "wrong-attribute").map((d) => d.start));
+    assert.ok(warned.size > 0, source);
+    for (const { index } of source.matchAll(/\b(?:bad_[tl]|good_[tl]|_flag|_transaction_ship_city|_ship_city)\b/g)) {
+      assert.equal(hoverOn(source, index).includes(MARK), warned.has(index), `${source} at ${index}`);
+    }
+  }
+});
+
+test("the hover says when the matching attribute is a Wrong one", () => {
+  assert.match(hoverOn("x = good_t;", 4), /\*\*Matching line attribute\*\*: `good_l`$/m);
+  assert.match(hoverOn("x = bad_t;", 4), /\*\*Matching line attribute\*\*: `bad_l` \(marked as wrong in the Attributes panel\)$/m);
+});
+
+test("a parameter with the name of a Wrong attribute is not that attribute, also when the script assigns it", () => {
+  const source = "bad_t = 1;\nx = bad_t;";
+  const parameters = [{ name: "bad_t", type: "Integer" }];
+  assert.deepEqual(diagnose(context(source, parameters)).filter((d) => d.code === "wrong-attribute"), []);
+  assert.doesNotMatch(hoverOn(source, 0, parameters), /Marked as wrong/);
+});
+
+test("a Left-out file gets no warning for a Wrong attribute", () => {
+  const input = context("x = bad_t;");
+  input.index.upsertFile(`${ENV}/.bmlrules.json`, JSON.stringify({ leftOut: ["commerceAndDocuments/"] }));
+  assert.deepEqual(diagnose(input), []);
+  input.index.upsertFile(`${ENV}/.bmlrules.json`, JSON.stringify({ leftOut: [], rules: { "wrong-attribute": "error" } }));
+  assert.equal(diagnose(input).find((d) => d.code === "wrong-attribute")?.severity, "error");
 });
 
 test("the warning can be silenced for one line", () => {
