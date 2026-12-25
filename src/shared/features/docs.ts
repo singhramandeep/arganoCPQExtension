@@ -3,15 +3,13 @@
 import type { CatalogFunction } from "../catalog.ts";
 import { functionKey } from "../function-library.ts";
 import type { ScriptEntry } from "../workspace-index.ts";
+import { commandLink, OPEN_FUNCTION_DOC_COMMAND } from "./hover-commands.ts";
 import { codeBlock, escapeMarkdown } from "./markdown.ts";
 
 const MAX_EXAMPLE_LENGTH = 700;
 const MAX_EXAMPLES = 3;
 const MAX_EXAMPLES_LENGTH = 1400;
 const MAX_RULES = 5;
-
-/** Opens the page of one built-in function (registered by the client). */
-export const OPEN_FUNCTION_DOC_COMMAND = "argano.bml.openFunctionDoc";
 
 function code(text: string): string {
   return codeBlock("bml", text);
@@ -38,8 +36,7 @@ export function examplesMarkdown(fn: CatalogFunction): string {
 
 /** For hovers only: the link works where the client trusts the command. */
 export function openDocLink(fn: CatalogFunction): string {
-  const args = encodeURIComponent(JSON.stringify([{ fn: functionKey(fn.entry) }])).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
-  return `[Open full documentation](command:${OPEN_FUNCTION_DOC_COMMAND}?${args})`;
+  return commandLink("Open full documentation", OPEN_FUNCTION_DOC_COMMAND, { fn: functionKey(fn.entry) });
 }
 
 export function functionMarkdown(fn: CatalogFunction): string {

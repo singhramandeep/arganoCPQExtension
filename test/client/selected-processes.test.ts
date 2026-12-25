@@ -1,7 +1,7 @@
 // Drives the real download, Explorer tree, Analyze Code and AI tools with a stand-in for the VS Code API:
 // an environment with two selected processes (alpha, gamma) and one that is not selected (beta).
 import { fileURLToPath } from "node:url";
-import { OPEN_FUNCTION_DOC_COMMAND } from "../../src/shared/features/docs.ts";
+import { OPEN_FUNCTION_DOC_COMMAND } from "../../src/shared/features/hover-commands.ts";
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";

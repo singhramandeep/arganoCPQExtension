@@ -5,7 +5,7 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import { createCatalog } from "../../shared/catalog.ts";
 import type { RawCatalog } from "../../shared/catalog.ts";
-import { OPEN_FUNCTION_DOC_COMMAND } from "../../shared/features/docs.ts";
+import { OPEN_FUNCTION_DOC_COMMAND } from "../../shared/features/hover-commands.ts";
 import { functionKey } from "../../shared/function-library.ts";
 import { exampleItems, parseTopic } from "../../shared/resource-search.ts";
 import type { Example } from "../../shared/resource-search.ts";

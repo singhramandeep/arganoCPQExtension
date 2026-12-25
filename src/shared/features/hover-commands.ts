@@ -2,15 +2,17 @@
 
 import type { AttributeListName } from "../attribute-lists.ts";
 import { COMMANDS } from "../quick-fixes.ts";
-import { OPEN_FUNCTION_DOC_COMMAND } from "./docs.ts";
 
+/** Opens the page of one built-in function (registered by the client). */
+export const OPEN_FUNCTION_DOC_COMMAND = "argano.bml.openFunctionDoc";
+export const FETCH_DATA_TABLES_COMMAND = "argano.bml.fetchDataTables";
 export const FETCH_ATTRIBUTES_COMMAND = "argano.bml.fetchCommerceAttributes";
 export const FETCH_ATTRIBUTE_DETAILS_COMMAND = "argano.bml.fetchAttributeDetails";
 export const OPEN_SAVED_ATTRIBUTE_COMMAND = "argano.bml.openSavedAttribute";
 export const OPEN_SCRIPT_LINE_COMMAND = "argano.bml.openScriptLine";
 
 export const HOVER_COMMANDS: readonly string[] = [
-  "argano.bml.fetchDataTables",
+  FETCH_DATA_TABLES_COMMAND,
   FETCH_ATTRIBUTES_COMMAND,
   FETCH_ATTRIBUTE_DETAILS_COMMAND,
   OPEN_SAVED_ATTRIBUTE_COMMAND,
@@ -21,6 +23,7 @@ export const HOVER_COMMANDS: readonly string[] = [
 
 /** Argument of a fetch command: fetch for the environment that this script belongs to, without asking. */
 export interface ScriptEnvironmentArg {
+  /** For a loose file that uses the saved tables of an environment, the path of those tables. */
   scriptPath: string;
 }
 

@@ -42,7 +42,7 @@ import type { ValidationTracker } from "./validation-tracker.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { problemBadgeCount, withProblemBadge } from "../shared/problems-view.ts";
 import type { ProblemSeverity } from "../shared/problems-view.ts";
-import { OPEN_FUNCTION_DOC_COMMAND } from "../shared/features/docs.ts";
+import { OPEN_FUNCTION_DOC_COMMAND } from "../shared/features/hover-commands.ts";
 import { functionKey, oneLiner } from "../shared/function-library.ts";
 import type { FunctionPageRef } from "../shared/function-library.ts";
 

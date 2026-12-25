@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import type { RawCatalog } from "../../shared/catalog.ts";
-import { OPEN_FUNCTION_DOC_COMMAND } from "../../shared/features/docs.ts";
+import { OPEN_FUNCTION_DOC_COMMAND } from "../../shared/features/hover-commands.ts";
 import { functionGroups } from "../../shared/function-library.ts";
 import type { FunctionGroup, FunctionPageRef } from "../../shared/function-library.ts";
 import { log } from "../files.ts";

@@ -119,8 +119,12 @@ function unindexedWhereColumns(ctx: ScriptContext, table: ParsedDataTable, query
 }
 
 function tableHoverMarkdown(ctx: ScriptContext, table: ParsedDataTable, query: ParsedBmqlQuery, now: number): string {
+  const fetchedAt = ctx.index.dataTablesFile(ctx.path)?.fetchedAt ?? "";
+  // A loose file can borrow the tables of an environment that it is not in.
+  const tablesPath = ctx.index.dataTablesSource(ctx.path)?.path ?? ctx.path;
+  const scriptPath = tablesPath.startsWith(`${ctx.index.rootOf(ctx.path)}/metadata/`) ? ctx.path : tablesPath;
   return dataTableMarkdown(table, {
-    fetchedAt: ctx.index.dataTablesFile(ctx.path)?.fetchedAt,
+    fetched: { at: fetchedAt, environment: { scriptPath } },
     now,
     users: dataTableUsers(ctx.index, ctx.path, table.name),
     unindexedWhere: unindexedWhereColumns(ctx, table, query),

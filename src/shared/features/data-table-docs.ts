@@ -1,6 +1,8 @@
 // Markdown for data tables and their columns (hover and completion share it).
 
 import type { ParsedDataTable, ParsedDataTableColumn } from "../data-tables.ts";
+import { commandLink, FETCH_DATA_TABLES_COMMAND } from "./hover-commands.ts";
+import type { ScriptEnvironmentArg } from "./hover-commands.ts";
 import { scriptLinks } from "./links.ts";
 import { codeBlock, escapeMarkdown, inlineCode } from "./markdown.ts";
 
@@ -10,7 +12,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Extra context the hover has and completion does not. */
 export interface DataTableHoverInfo {
-  fetchedAt?: string;
+  /** When the tables were fetched, and what the link to fetch them again needs. */
+  fetched?: { at: string; environment: ScriptEnvironmentArg };
   now?: number;
   users?: readonly string[];
   unindexedWhere?: readonly string[];
@@ -39,12 +42,12 @@ function columnsTable(columns: readonly ParsedDataTableColumn[]): string {
   return `| Column | Type | Key | Indexed |\n| --- | --- | --- | --- |\n${rows.join("\n")}${more}`;
 }
 
-function freshness(fetchedAt: string, now: number): string {
+function freshness({ at: fetchedAt, environment }: NonNullable<DataTableHoverInfo["fetched"]>, now: number): string {
   const fetched = Date.parse(fetchedAt);
   const line = `**Fetched**: ${escapeMarkdown(fetchedAt.slice(0, 10))}`;
   if (Number.isNaN(fetched) || now - fetched <= STALE_AFTER_DAYS * DAY_MS) return line;
   const days = Math.floor((now - fetched) / DAY_MS);
-  return `${line}. **Stale** (${days} days old): [run Fetch Data Tables](command:argano.bml.fetchDataTables)`;
+  return `${line}. **Stale** (${days} days old): ${commandLink("run Fetch Data Tables", FETCH_DATA_TABLES_COMMAND, environment)}`;
 }
 
 export function dataTableMarkdown(table: ParsedDataTable, info: DataTableHoverInfo = {}): string {
@@ -56,7 +59,7 @@ export function dataTableMarkdown(table: ParsedDataTable, info: DataTableHoverIn
   }
   if (table.columns.length > 0) parts.push(columnsTable(table.columns));
   if (info.users !== undefined && info.users.length > 0) parts.push(`Used by ${info.users.length} script${info.users.length === 1 ? "" : "s"}: ${scriptLinks(info.users)}`);
-  if (info.fetchedAt !== undefined && info.fetchedAt !== "") parts.push(freshness(info.fetchedAt, info.now ?? Date.now()));
+  if (info.fetched !== undefined && info.fetched.at !== "") parts.push(freshness(info.fetched, info.now ?? Date.now()));
   return parts.join("\n\n");
 }
 

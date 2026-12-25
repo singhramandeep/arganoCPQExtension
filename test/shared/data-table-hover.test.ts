@@ -47,6 +47,20 @@ const QUERY = 'rows = bmql("SELECT UnitPrice FROM Pricing_Lookup WHERE UnitPrice
 const tableHover = (code = QUERY, tables?: ParsedDataTable[], now = Date.parse(FETCHED) + DAY) =>
   hoverAt(setup(code, tables), code.indexOf("Pricing_Lookup") + 2, now)?.markdown ?? "";
 
+const fetchLinkArgs = (markdown: string): unknown => JSON.parse(decodeURIComponent(/\[run Fetch Data Tables\]\(command:argano\.bml\.fetchDataTables\?([^)]*)\)/.exec(markdown)?.[1] ?? "null"));
+
+test("a loose file outside every environment, which borrows the only saved tables, links to the environment of those tables", () => {
+  const index = new WorkspaceIndex();
+  index.setMarkerDirs([ENV]);
+  const saved = `${ENV}/metadata/dataTables.json`;
+  index.upsertFile(saved, JSON.stringify({ fetchedAt: FETCHED, environment: "Dev", tables: [table()] }));
+  index.upsertFile("/ws/scratch.bml", QUERY);
+  const ctx = createScriptContext({ path: "/ws/scratch.bml", index, catalog, options: DEFAULT_OPTIONS });
+  assert.ok(ctx !== undefined);
+  const markdown = hoverAt(ctx, QUERY.indexOf("Pricing_Lookup") + 2, Date.parse(FETCHED) + 8 * DAY)?.markdown ?? "";
+  assert.deepEqual(fetchLinkArgs(markdown), [{ scriptPath: saved }]);
+});
+
 test("the table hover lists every column with type, key and indexed flags", () => {
   const md = tableHover();
   assert.match(md, /\| Column \| Type \| Key \| Indexed \|/);
@@ -73,7 +87,7 @@ test("the table hover shows when the metadata was fetched and flags it after 7 d
   assert.doesNotMatch(tableHover(), /Stale/);
   const stale = tableHover(QUERY, undefined, Date.parse(FETCHED) + 8 * DAY);
   assert.match(stale, /Stale/);
-  assert.match(stale, /command:argano\.bml\.fetchDataTables/);
+  assert.deepEqual(fetchLinkArgs(stale), [{ scriptPath: pathOf(ENV, "pricing") }], "the link names the script, so nothing is asked");
 });
 
 test("the table hover shows a cached row count with its date", () => {
