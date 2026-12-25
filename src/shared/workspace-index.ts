@@ -5,6 +5,8 @@ import { libraryCalls } from "./analysis.ts";
 import type { LibraryCall } from "./analysis.ts";
 import { knownCommerceAttributesFrom, splitAttributes } from "./attribute-lists.ts";
 import type { AttributeListName, KnownCommerceAttributes, NamedAttribute } from "./attribute-lists.ts";
+import { attributeRows, LEVEL_LISTS, parseAttributeNotes, processAttributeLists } from "./attribute-notes.ts";
+import type { AttributeNotes } from "./attribute-notes.ts";
 import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
 import { parseSystemAttributesJson } from "./system-attributes.ts";
 import type { SystemAttribute } from "./system-attributes.ts";
@@ -25,8 +27,11 @@ import { isInUnselectedProcess, isSameProcess } from "./selected-processes.ts";
 export interface CommerceAttributeEntry extends NamedAttribute {
   scope: AttributeListName;
   processVarName: string;
+  /** Marked as wrong in the Attributes panel: still known, so checks work, but never offered. */
+  wrong?: true;
 }
 
+const NOTES_FILE_RE = /^(.+)\/metadata\/(?:([^/]+)\/)?attribute-notes\.json$/i;
 const ATTRIBUTES_FILE_RE = /^(.+)\/metadata\/([^/]+)\/attributes\.json$/i;
 const SYSTEM_ATTRIBUTES_FILE_RE = /^(.+)\/metadata\/system-attributes\.json$/i;
 const DATA_TABLES_FILE_RE = /^(.+)\/metadata\/dataTables\.json$/i;
@@ -64,6 +69,7 @@ interface Document {
 export class WorkspaceIndex {
   private readonly documents = new Map<string, Document>();
   private readonly systemAttributeFiles = new Map<string, { root: string; attributes: SystemAttribute[]; text: string }>();
+  private readonly notesFiles = new Map<string, { root: string; process: string | null; notes: AttributeNotes }>();
   private readonly attributeCache = new Map<string, CommerceAttributeEntry[]>();
   private readonly scripts = new Map<string, ScriptEntry>();
   private readonly attributesFiles = new Map<string, { root: string; file: ProcessAttributesFile; text: string }>();
@@ -113,6 +119,13 @@ export class WorkspaceIndex {
       this.attributeCache.clear();
       return;
     }
+    const notesMatch = NOTES_FILE_RE.exec(path);
+    if (notesMatch !== null) {
+      const parsed = parseAttributeNotes(text);
+      if (parsed !== null) this.notesFiles.set(path, { root: normalizePath(notesMatch[1]), process: notesMatch[2] ?? null, notes: parsed });
+      this.attributeCache.clear();
+      return;
+    }
     const systemMatch = SYSTEM_ATTRIBUTES_FILE_RE.exec(path);
     if (systemMatch !== null) {
       const parsed = parseSystemAttributesJson(text);
@@ -144,6 +157,7 @@ export class WorkspaceIndex {
     const path = normalizePath(rawPath);
     this.attributesFiles.delete(path);
     this.systemAttributeFiles.delete(path);
+    this.notesFiles.delete(path);
     this.attributeCache.clear();
     this.dataTablesFiles.delete(path);
     this.documents.delete(path);
@@ -250,8 +264,14 @@ export class WorkspaceIndex {
     return match === undefined ? undefined : knownCommerceAttributesFrom(match.file, this.systemAttributes(fromPath));
   }
 
+  /** The notes of a process together with those of the environment's System attributes. */
+  private attributeNotes(root: string, process: string): AttributeNotes {
+    const own = [...this.notesFiles.values()].filter((f) => f.root === root && (f.process === null || isSameProcess(f.process, process)));
+    return Object.assign({}, ...own.map((f) => f.notes));
+  }
+
   /**
-   * The commerce attributes `fromPath` can use, under their BML names: header, line and system. A script that belongs to
+   * The commerce attributes `fromPath` can use, under their BML names: header, line and system, each in the order of the Attributes panel. A script that belongs to
    * no process gets only the system attributes when the environment has several, because their attributes must not be mixed.
    */
   commerceAttributes(fromPath: string): CommerceAttributeEntry[] {
@@ -265,16 +285,18 @@ export class WorkspaceIndex {
     const files = this.allAttributeFiles().filter((f) => f.root === root && (process === null || isSameProcess(f.file.processVarName, process)));
     const isAmbiguous = process === null && files.length > 1;
     for (const { file } of files) {
-      const split = splitAttributes(file, system);
       const { processVarName } = file;
+      const notes = this.attributeNotes(root, processVarName);
+      const lists = [...processAttributeLists(file, system ?? null), { level: "system" as const, attributes: splitAttributes(file, system).system.map((attribute) => ({ attribute })) }];
+      const entries = lists.flatMap((list) =>
+        attributeRows(list, notes).map((row): CommerceAttributeEntry => ({ ...row.entry, scope: LEVEL_LISTS[list.level], processVarName, ...(row.wrong ? { wrong: true } : {}) })),
+      );
       if (isAmbiguous) {
         const isNew = (name: string): boolean => !result.some((e) => e.attribute.variableName === name);
-        for (const attribute of split.system) if (isNew(attribute.variableName)) result.push({ attribute, scope: "systemAttributes", processVarName });
+        result.push(...entries.filter((e) => e.scope === "systemAttributes" && isNew(e.attribute.variableName)));
         continue;
       }
-      for (const entry of split.header) result.push({ ...entry, scope: "mainDocAttributes", processVarName });
-      for (const entry of split.line) result.push({ ...entry, scope: "subDocAttributes", processVarName });
-      for (const attribute of split.system) result.push({ attribute, scope: "systemAttributes", processVarName });
+      result.push(...entries);
     }
     this.attributeCache.set(key, result);
     return result;

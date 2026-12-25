@@ -62,17 +62,18 @@ function builtinEntries(ctx: ScriptContext): CompletionEntry[] {
   }));
 }
 
+/** Sorted before the attributes, which come in the order of the Attributes panel before everything else. */
 function variableEntries(ctx: ScriptContext): CompletionEntry[] {
   const types = new Map((ctx.meta?.parameters ?? []).map((p) => [p.name, p.type]));
   const names = new Set([...(ctx.parameterNames ?? []), ...assignedNames(ctx.program)]);
-  return [...names].map((name) => ({ label: name, kind: "variable" as const, detail: types.has(name) ? `parameter ${types.get(name)}` : "variable" }));
+  return [...names].map((name) => ({ label: name, kind: "variable" as const, detail: types.has(name) ? `parameter ${types.get(name)}` : "variable", sortText: `0${name}` }));
 }
 
 function commerceAttributeEntries(ctx: ScriptContext, existingNames: ReadonlySet<string>): CompletionEntry[] {
   if (ctx.kind !== "commerce") return [];
   return ctx.index
     .commerceAttributes(ctx.path)
-    .filter((e) => !existingNames.has(e.attribute.variableName))
+    .filter((e) => !e.wrong && !existingNames.has(e.attribute.variableName))
     .map(attributeEntry);
 }
 

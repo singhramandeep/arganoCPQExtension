@@ -25,8 +25,8 @@ const NUMBERED_TYPING = /(?:^|\|)(\d+)~[A-Za-z0-9_]*$/;
 const LINE_TYPING = /^~[A-Za-z0-9_]*$/;
 const TILDE_AFTER_NAME = /^[A-Za-z0-9_]*~/;
 
-/** Completion entry for a commerce attribute from attributes.json, labelled with its scope and type. */
-export function attributeEntry(entry: CommerceAttributeEntry): CompletionEntry {
+/** Completion entry for a commerce attribute from attributes.json, labelled with its scope and type. `position`: its place in the Attributes panel's order. */
+export function attributeEntry(entry: CommerceAttributeEntry, position: number): CompletionEntry {
   const scopeLabel = { mainDocAttributes: "Header", subDocAttributes: "Line", systemAttributes: "System" }[entry.scope];
   const typeLabel = entry.attribute.type ?? "attribute";
   const labelSuffix = entry.attribute.label !== "" ? ` — ${entry.attribute.label}` : "";
@@ -35,6 +35,7 @@ export function attributeEntry(entry: CommerceAttributeEntry): CompletionEntry {
     kind: "variable",
     detail: `${scopeLabel} (${typeLabel})${labelSuffix}`,
     documentation: attributeMarkdown(entry),
+    sortText: `1${String(position).padStart(5, "0")}`,
   };
 }
 
@@ -129,8 +130,9 @@ export function returnStringAttributeCompletions(ctx: ScriptContext, offset: num
   const suffix = TILDE_AFTER_NAME.test(ctx.source.slice(offset, offset + 100)) ? "" : "~";
   return ctx.index
     .returnStringAttributes(ctx.path, list)
-    .map((entry) => {
+    .filter((entry) => !entry.wrong)
+    .map((entry, position) => {
       const name = entry.dataName ?? entry.attribute.variableName;
-      return { ...attributeEntry(entry), label: name, insertText: `${name}${suffix}` };
+      return { ...attributeEntry(entry, position), label: name, insertText: `${name}${suffix}` };
     });
 }

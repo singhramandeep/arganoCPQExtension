@@ -106,6 +106,8 @@ function filesBelow(dir: string): string[] {
           },
         },
         onDidDispose: (run: () => void) => void closed.push(run),
+        visible: true,
+        onDidChangeViewState: () => ({ dispose: () => undefined }),
         reveal: () => void page.shown++,
         dispose: () => {
           page.isOpen = false;

@@ -3,13 +3,17 @@
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { knownCommerceAttributesFrom } from "../shared/attribute-lists.ts";
-import type { KnownCommerceAttributes } from "../shared/attribute-lists.ts";
+import type { AttributeListName, KnownCommerceAttributes } from "../shared/attribute-lists.ts";
+import { attributeRows, LEVEL_LISTS } from "../shared/attribute-notes.ts";
+import type { AttributeRow } from "../shared/attribute-notes.ts";
 import type { ProcessAttributesFile } from "../shared/attributes.ts";
 import { availableLibraries } from "../shared/meta-panel-model.ts";
 import { environmentRoot } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
 import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
 import type { SystemAttribute } from "../shared/system-attributes.ts";
+import type { SelectedProcesses } from "../shared/selected-processes.ts";
+import { loadAttributeNotes } from "./attribute-notes-store.ts";
 import { log, readTextFile } from "./files.ts";
 
 function metadataDirOf(bmlPath: string): string {
@@ -44,6 +48,18 @@ export async function loadKnownCommerceAttributes(
 /** The names of the environment's fetched system attributes; empty until they are fetched. */
 export async function loadSystemNames(codePath: string): Promise<string[]> {
   return ((await readSystemAttributes(metadataDirOf(codePath))) ?? []).map((a) => a.variableName);
+}
+
+/** The attributes of the script's process and the system attributes, as the Attributes panel orders and marks them. */
+export async function loadAttributeRows(target: ScriptTarget, selected: SelectedProcesses, output: vscode.OutputChannel): Promise<Partial<Record<AttributeListName, readonly AttributeRow[]>>> {
+  const envRoot = environmentRoot(target.codePath, new Set());
+  try {
+    const loaded = await Promise.all((target.process === null ? [null] : [target.process, null]).map((process) => loadAttributeNotes({ envRoot, process, selected })));
+    return Object.fromEntries(loaded.flatMap((one) => (one === null ? [] : one.lists.map((list) => [LEVEL_LISTS[list.level], attributeRows(list, one.notes)]))));
+  } catch (error) {
+    log(output, "Could not read the attribute notes; the attribute lists are A-Z", error);
+    return {};
+  }
 }
 
 /** Libraries in the target's environment that it may call, as `util.x` / `commerce.y`. */

@@ -26,6 +26,8 @@ export interface PageInput {
   script: string;
   nonce: string;
   cspSource: string;
+  /** For a table with many columns: the page uses the whole window. */
+  wide?: boolean;
   /** Draws the page blocked: it takes no clicks or typing. */
   inert?: boolean;
 }
@@ -99,6 +101,6 @@ export function page(input: PageInput): string {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${escapeHtml(input.title ?? input.band.title)}</title><style>${THEME}</style></head>
 <body${input.inert === true ? " inert" : ""}>${bandHtml(input.band)}
-<main>${input.body}</main>
+<main${input.wide === true ? ` class="wide"` : ""}>${input.body}</main>
 <script nonce="${input.nonce}">${input.script}</script></body></html>`;
 }

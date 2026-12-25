@@ -129,9 +129,9 @@ describe("Metadata Files", () => {
     for (const process of ["alpha", "beta", "gamma"]) write(`metadata/${process}/common-variables.md`, "x");
     assert.deepEqual(await files(), [
       ["library-directory.md", "", "vscode.openWith"],
-      ["system-attributes.md", "", "vscode.openWith"],
-      ["common-variables.md", "alpha", "vscode.openWith"],
-      ["common-variables.md", "gamma", "vscode.openWith"],
+      ["system-attributes.md", "", "argano.bml.openGeneratedFile"],
+      ["common-variables.md", "alpha", "argano.bml.openGeneratedFile"],
+      ["common-variables.md", "gamma", "argano.bml.openGeneratedFile"],
     ]);
     const [first] = tree.getChildren(open("Acme", "DEV", "Metadata Files"));
     assert.equal((await tree.getTreeItem(first)).command?.arguments?.[1], "default", "the text editor, not a preview");

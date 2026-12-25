@@ -19,7 +19,7 @@ body { margin: 0; padding: 0; color: var(--text); background: var(--back); line-
 body[inert] { opacity: 0.6; }
 button, input, select, textarea { font: inherit; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-main { max-width: 920px; padding: 24px; }
+main { max-width: 920px; padding: 24px; } main.wide { max-width: none; }
 h1 { font-size: 20px; line-height: 1.3; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
 h2 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
 p { margin: 0 0 8px; max-width: 72ch; }
@@ -74,6 +74,7 @@ p + .part, .facts + .part, ul + .part { margin-top: 16px; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); }
 th { font-weight: 600; color: var(--soft); }
+td textarea { min-width: 220px; min-height: 0; } td .bar { flex-wrap: nowrap; } td .bar button { flex: none; }
 .rows { list-style: none; margin: 0 0 12px; padding: 0; }
 .rows > li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; min-height: 36px; margin: 0; padding: 4px 0; max-width: none; border-bottom: 1px solid var(--line); }
 tbody tr:last-child td, .rows > li:last-child { border-bottom: 0; }
