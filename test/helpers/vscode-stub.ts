@@ -61,6 +61,7 @@ function filesBelow(dir: string): string[] {
       seen.messages.push(text);
       return text.startsWith("Existing files") ? "Overwrite" : undefined;
     },
+    setStatusBarMessage: (text: string) => void seen.messages.push(text),
     showInputBox: async () => undefined,
   },
   workspace: {

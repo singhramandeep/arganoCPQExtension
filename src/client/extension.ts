@@ -24,6 +24,7 @@ import { commentAllPrintsCommand, commentUnusedVariablesCommand, registerCodeAct
 import { registerRegenerateCode } from "./commands/regenerate-code.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
+import { copyRowName, revealScript } from "./commands/explorer-names.ts";
 import { fetchSystemAttributesCommand } from "./commands/fetch-system-attributes.ts";
 import { fetchCommerceAttributeDetailsCommand, fetchCommerceAttributesCommand } from "./commands/fetch-attributes.ts";
 import { fetchDataTablesCommand } from "./commands/fetch-data-tables.ts";
@@ -186,7 +187,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(SHOW_VALIDATION_OUTPUT_CMD, () => output.show(true)),
     vscode.commands.registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary(environments, output, libraryPresetForGroup(node))),
     vscode.commands.registerCommand("argano.bml.selectOccurrences", () => selectOccurrences()),
-    vscode.commands.registerCommand("argano.bml.manageEnvironments", () => manageEnvironments(context, environments, output)),
+    vscode.commands.registerCommand("argano.bml.manageEnvironments", (row?: { customerName?: string; environmentName?: string }) => manageEnvironments(context, environments, output, row)),
+    vscode.commands.registerCommand("argano.bml.copyVariableName", copyRowName),
+    vscode.commands.registerCommand("argano.bml.copyName", copyRowName),
+    vscode.commands.registerCommand("argano.bml.revealScript", revealScript),
     vscode.commands.registerCommand("argano.bml.downloadEnvironment", async (preselected?: unknown) => {
       const ok = await downloadEnvironmentCode(environments, output, preselected, validationTracker);
       treeProvider.refresh();

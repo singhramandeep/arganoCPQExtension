@@ -1,5 +1,5 @@
 // Explorer Sidebar Tree View ("Argano CPQ"): Customers -> Environments -> BML (Util Libraries, Commerce -> process, Inbuilt Functions -> type) /
-// Data Tables / Commerce Attributes (-> process). Only selected commerce processes are shown.
+// Data Tables / Commerce Attributes (-> process) / Metadata Files. Only selected commerce processes are shown.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +25,7 @@ import {
   TABLE_LOOKS,
 } from "../shared/data-tables-explorer.ts";
 import type { DataTableIndexNode, DataTableNode } from "../shared/data-tables-explorer.ts";
+import { metadataFileDescription, metadataFiles } from "../shared/metadata-files.ts";
 import { INDEX_STATES } from "../shared/index-states.ts";
 import { loadDataTableUsage } from "./data-table-usage-store.ts";
 import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
@@ -57,7 +58,7 @@ function diagnosticsOf(path: string): { severity: ProblemSeverity }[] {
   return vscode.languages.getDiagnostics(vscode.Uri.file(path)).map((d) => ({ severity: severityOf(d.severity) }));
 }
 
-interface BmlTreeNode {
+export interface BmlTreeNode {
   kind:
     | "customer"
     | "environment"
@@ -78,6 +79,7 @@ interface BmlTreeNode {
     | "attributeType"
     | "attribute"
     | "menuItem"
+    | "metadataFile"
     | "inbuiltFunctions"
     | "functionFolder"
     | "inbuiltFunction";
@@ -88,7 +90,7 @@ interface BmlTreeNode {
   customerName?: string;
   environmentName?: string;
   envPath?: string;
-  groupKind?: "bml" | "util" | "commerce" | "commerceProcess" | "dataTables" | "commerceAttributes";
+  groupKind?: "bml" | "util" | "commerce" | "commerceProcess" | "dataTables" | "commerceAttributes" | "metadataFiles";
   tableName?: string;
   /** The tables of a Data table folder. */
   tables?: DataTableNode[];
@@ -218,6 +220,7 @@ const GROUP_DECORATION: Readonly<Record<NonNullable<BmlTreeNode["groupKind"]>, {
   commerceProcess: { icon: "symbol-namespace", contextValue: "commerceProcessGroup" },
   dataTables: { icon: "table", contextValue: "dataTablesGroup" },
   commerceAttributes: { icon: "symbol-property", contextValue: "commerceAttributesGroup" },
+  metadataFiles: { icon: "book", contextValue: "metadataFilesGroup" },
 };
 
 const FUNCTION_ICONS: Readonly<Partial<Record<BmlTreeNode["kind"], string>>> = {
@@ -367,6 +370,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       node.kind === "invalidAttributes" ||
       node.kind === "notFetchedSystemAttributes" ||
       node.kind === "menuItem" ||
+      node.kind === "metadataFile" ||
       node.kind === "inbuiltFunction" ||
       (node.kind === "attribute" && !expandableAttribute);
     const item = new vscode.TreeItem(
@@ -376,8 +380,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     item.description = node.description;
     if (node.tooltip !== undefined) item.tooltip = node.tooltip;
     if (node.kind === "customer") item.iconPath = new vscode.ThemeIcon("organization");
-    else if (node.kind === "environment") item.iconPath = new vscode.ThemeIcon("server-environment");
-    else if (node.kind === "group") {
+    else if (node.kind === "environment") {
+      item.iconPath = new vscode.ThemeIcon("server-environment");
+      item.contextValue = "bmlEnvironment";
+    } else if (node.kind === "group") {
       const decoration = node.groupKind === undefined ? undefined : GROUP_DECORATION[node.groupKind];
       item.iconPath = new vscode.ThemeIcon(decoration?.icon ?? "folder-library");
       if (decoration !== undefined) item.contextValue = decoration.contextValue;
@@ -421,6 +427,13 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.iconPath = new vscode.ThemeIcon("symbol-type-parameter");
     } else if (node.kind === "attribute") {
       item.iconPath = new vscode.ThemeIcon(expandableAttribute ? "symbol-enum" : "symbol-field");
+      item.contextValue = "bmlAttribute";
+    } else if (node.kind === "metadataFile") {
+      item.iconPath = themeIcon(node.path === undefined ? "circle-slash" : "markdown");
+      // "default" is the text editor, also when the user opens Markdown files as a preview.
+      item.command = node.path === undefined
+        ? { title: "Manage Customer Environments", command: "argano.bml.manageEnvironments", arguments: [{ customerName: node.customerName, environmentName: node.environmentName }] }
+        : { title: "Open Metadata File", command: "vscode.openWith", arguments: [vscode.Uri.file(node.path), "default"] };
     } else if (node.functionPage !== undefined) {
       item.iconPath = new vscode.ThemeIcon(FUNCTION_ICONS[node.kind] ?? "book");
       item.command = { title: "Open Documentation", command: OPEN_FUNCTION_DOC_COMMAND, arguments: [node.functionPage] };
@@ -478,6 +491,14 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
           customerName: element.customerName,
           environmentName: element.environmentName,
           groupKind: "commerceAttributes",
+        },
+        {
+          kind: "group",
+          label: "Metadata Files",
+          envPath: element.envPath,
+          customerName: element.customerName,
+          environmentName: element.environmentName,
+          groupKind: "metadataFiles",
         },
       ];
     }
@@ -547,6 +568,14 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       }
       if (element.groupKind === "commerceAttributes") {
         return this.commerceAttributesChildren(element);
+      }
+      if (element.groupKind === "metadataFiles") {
+        return metadataFiles(this.libraryProcesses(element).map((p) => p.name)).map((file) => {
+          const path = join(envPath, ...file.segments);
+          const exists = existsSync(path);
+          const tooltip = exists ? path : `Run ${setupStepTitle(file.step)} in Manage Customer Environments to create this file.`;
+          return { kind: "metadataFile", label: file.name, description: metadataFileDescription(file, exists), tooltip, ...(exists ? { path } : {}), customerName, environmentName };
+        });
       }
     }
     if (element.kind === "dataTableFolder") {

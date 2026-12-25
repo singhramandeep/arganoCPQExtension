@@ -67,6 +67,8 @@ test("the command palette hides exactly the agreed commands and keeps them regis
   assert.deepEqual(hidden, [
     "argano.bml.analyzeCode",
     "argano.bml.convertSelectionToStringBuilder",
+    "argano.bml.copyName",
+    "argano.bml.copyVariableName",
     "argano.bml.deployToServer",
     "argano.bml.downloadEnvironment",
     "argano.bml.fetchAttributeDetails",
@@ -83,6 +85,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.prePublishCheck",
     "argano.bml.refreshExplorer",
     "argano.bml.regenerateMetadata",
+    "argano.bml.revealScript",
     "argano.bml.saveToServer",
     "argano.bml.toggleAttributesSort",
     "argano.bml.validateOnServer",
@@ -120,6 +123,28 @@ test("every command hidden from the palette still has another entry point", () =
   for (const command of hidden) {
     assert.ok(fromMenusOrKeys.has(command) || command in fromCode, `${command} is hidden from the palette and has no other entry point`);
   }
+});
+
+/** The kinds of row in the Argano CPQ Explorer that show a command on a right-click. */
+function rowsWith(command: string): string[] {
+  const entry = manifest.contributes.menus["view/item/context"].find((m: { command: string }) => m.command === `argano.bml.${command}`);
+  assert.match(entry?.when ?? "", /^view == argano\.bml\.explorer && /);
+  return [...entry.when.matchAll(/viewItem == (\w+)/g)].map((m: RegExpMatchArray) => m[1]);
+}
+
+test("the copy, reveal and environment entries show only on the right rows of the Explorer", () => {
+  assert.deepEqual(rowsWith("copyVariableName"), ["bmlScript", "bmlAttribute"]);
+  assert.deepEqual(rowsWith("copyName"), ["bmlDataTable", "bmlDataTableIndex"]);
+  assert.deepEqual(rowsWith("revealScript"), ["bmlScript"]);
+  assert.deepEqual(rowsWith("manageEnvironments"), ["bmlEnvironment"]);
+});
+
+test("the gear button is in the title bar of the Explorer only", () => {
+  const { menus, commands } = manifest.contributes;
+  const titles = menus["view/title"].filter((m: { command: string }) => m.command === "argano.bml.manageEnvironments");
+  assert.deepEqual(titles.map((m: { when: string }) => m.when), ["view == argano.bml.explorer"]);
+  assert.ok(!menus["editor/title"].some((m: { command: string }) => m.command === "argano.bml.manageEnvironments"));
+  assert.equal(commands.find((c: { command: string }) => c.command === "argano.bml.manageEnvironments").icon, "$(gear)");
 });
 
 test("the Problems in Current File view sits in the Argano CPQ container", () => {

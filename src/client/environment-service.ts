@@ -7,6 +7,7 @@ import { ENV_MARKER, detectEnvironment, environmentKey, parseCustomers, parseMar
 import type { Customer, DetectedEnvironment, Environment, EnvironmentPlace } from "../shared/environments.ts";
 import { isInUnselectedProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
+import { environmentBarItem } from "../shared/environment-bar.ts";
 import { log } from "./files.ts";
 
 const SETTING = "customers";
@@ -112,20 +113,33 @@ export function registerEnvironmentStatusBar(context: vscode.ExtensionContext, s
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   item.command = "argano.bml.manageEnvironments";
   context.subscriptions.push(item);
+  let hasBml = false;
   const refresh = (): void => {
-    const editor = vscode.window.activeTextEditor;
-    const detected = editor?.document.languageId === "bml" ? service.detect(editor.document.uri.fsPath) : null;
-    if (detected === null) {
+    const document = vscode.window.activeTextEditor?.document;
+    const isBml = document?.languageId === "bml";
+    const detected = document !== undefined && isBml ? service.detect(document.uri.fsPath) : null;
+    const open = detected === null ? null : { customer: detected.customer.name, environment: detected.environment.name, type: detected.environment.type, url: detected.environment.url };
+    const shown = environmentBarItem({ open, hasBml: hasBml || isBml, hasCustomers: service.customers().length > 0 });
+    if (shown === null) {
       item.hide();
       return;
     }
-    const prod = detected.environment.type === "prod";
-    item.text = `$(server-environment) ${detected.customer.name} / ${detected.environment.name}${prod ? " (PROD)" : ""}`;
-    item.tooltip = `${detected.environment.url}\nClick to manage environments`;
-    item.backgroundColor = prod ? new vscode.ThemeColor("statusBarItem.errorBackground") : undefined;
+    item.text = shown.text;
+    item.tooltip = shown.tooltip;
+    item.backgroundColor = shown.prod ? new vscode.ThemeColor("statusBarItem.errorBackground") : undefined;
     item.show();
   };
+  const foundBml = (): void => {
+    if (hasBml) return;
+    hasBml = true;
+    refresh();
+  };
+  const bmlFiles = "**/*.bml";
+  const watcher = vscode.workspace.createFileSystemWatcher(bmlFiles, false, true, true);
+  void vscode.workspace.findFiles(bmlFiles, "**/node_modules/**", 1).then((files) => files.length > 0 && foundBml());
   context.subscriptions.push(
+    watcher,
+    watcher.onDidCreate(foundBml),
     vscode.window.onDidChangeActiveTextEditor(refresh),
     vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration(`${SECTION}.${SETTING}`) && refresh()),
   );

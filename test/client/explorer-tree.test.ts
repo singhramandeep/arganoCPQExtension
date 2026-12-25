@@ -6,11 +6,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rmSync } from "node:fs";
 import { env, output, preselected, reset, script, seen, write } from "../helpers/vscode-stub.ts";
+import { serializeSystemAttributes } from "../../src/shared/system-attributes.ts";
 import { createZip } from "../../src/shared/zip.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
 const { downloadEnvironmentCode } = await import("../../src/client/commands/download.ts");
+const { copyRowName, revealScript } = await import("../../src/client/commands/explorer-names.ts");
+const { scanAndSaveDataTableUsage } = await import("../../src/client/data-table-usage-store.ts");
 const { ScriptSizes } = await import("../../src/client/script-sizes.ts");
 
 const service = new EnvironmentService({ get: async () => "secret" } as never, output);
@@ -112,4 +115,82 @@ it("the download message names the number of BML scripts beside the number of fi
     globalThis.fetch = realFetch;
   }
   assert.ok(seen.messages.some((m) => m.startsWith("Downloaded 2 BML scripts (3 files) from Acme / DEV")), seen.messages.join("\n"));
+});
+
+describe("Metadata Files", () => {
+  const files = async (): Promise<[string, unknown, string | undefined][]> => {
+    const items = await Promise.all(tree.getChildren(open("Acme", "DEV", "Metadata Files")).map((n) => tree.getTreeItem(n)));
+    return items.map((i) => [String(i.label), i.description, i.command?.command]);
+  };
+
+  it("lists the library directory, the system attributes and the common variables of each selected process", async () => {
+    write("metadata/library-directory.md", "x");
+    write("metadata/system-attributes.md", "x");
+    for (const process of ["alpha", "beta", "gamma"]) write(`metadata/${process}/common-variables.md`, "x");
+    assert.deepEqual(await files(), [
+      ["library-directory.md", "", "vscode.openWith"],
+      ["system-attributes.md", "", "vscode.openWith"],
+      ["common-variables.md", "alpha", "vscode.openWith"],
+      ["common-variables.md", "gamma", "vscode.openWith"],
+    ]);
+    const [first] = tree.getChildren(open("Acme", "DEV", "Metadata Files"));
+    assert.equal((await tree.getTreeItem(first)).command?.arguments?.[1], "default", "the text editor, not a preview");
+  });
+
+  it("a missing file names the setup step that creates it, and a click opens the settings of the environment", async () => {
+    assert.deepEqual(await files(), [
+      ["library-directory.md", "Not created yet. Step 1: Download code", "argano.bml.manageEnvironments"],
+      ["system-attributes.md", "Not created yet. Step 2: Fetch system attributes", "argano.bml.manageEnvironments"],
+      ["common-variables.md", "alpha · Not created yet. Step 6: Analyze code", "argano.bml.manageEnvironments"],
+      ["common-variables.md", "gamma · Not created yet. Step 6: Analyze code", "argano.bml.manageEnvironments"],
+    ]);
+    const [first] = tree.getChildren(open("Acme", "DEV", "Metadata Files"));
+    assert.deepEqual((await tree.getTreeItem(first)).command?.arguments, [{ customerName: "Acme", environmentName: "DEV" }]);
+  });
+});
+
+describe("copy and reveal", () => {
+  const copied = async (...path: string[]): Promise<[string, string | undefined]> => {
+    const node = open("Acme", "DEV", ...path);
+    await copyRowName(node);
+    return [seen.clipboard, (await tree.getTreeItem(node)).contextValue];
+  };
+
+  it("a script copies its bare name and can be shown in the file manager", async () => {
+    const path = write(script("alpha", "tax_c"), "x = 1;\n");
+    assert.deepEqual(await copied("BML", "Commerce", "alpha", "tax_c"), ["tax_c", "bmlScript"]);
+    await revealScript(open("Acme", "DEV", "BML", "Commerce", "alpha", "tax_c"));
+    assert.deepEqual(seen.commands.map(([command, uri]) => [command, (uri as { fsPath: string }).fsPath]), [["revealFileInOS", path]]);
+  });
+
+  it("an attribute copies its BML name: only a header attribute that starts with _ gets the main document prefix", async () => {
+    const attribute = (variableName: string) => ({ variableName, label: "", description: "", userDefault: null, type: "String", usageType: "Standard", dateModified: null });
+    write("metadata/system-attributes.json", serializeSystemAttributes([{ variableName: "_system_date", label: "", type: "Date" }] as never));
+    write("metadata/alpha/attributes.json", JSON.stringify({ processVarName: "alpha", transactionVarName: "transaction", transactionLineVarName: "transactionLine", transaction: [attribute("_shipTo_t_city"), attribute("total_t")], transactionLine: [attribute("_price_each")] }));
+    const group = ["Commerce Attributes", "alpha"];
+    assert.deepEqual(await copied(...group, "Transaction", "Standard", "String", "_transaction_shipTo_t_city"), ["_transaction_shipTo_t_city", "bmlAttribute"]);
+    assert.equal((await copied(...group, "Transaction", "Standard", "String", "total_t"))[0], "total_t");
+    assert.equal((await copied(...group, "Transaction Line", "Standard", "String", "_price_each"))[0], "_price_each");
+    const [type] = tree.getChildren(open("Acme", "DEV", "Commerce Attributes", "System"));
+    await copyRowName(tree.getChildren(type)[0]);
+    assert.equal(seen.clipboard, "_system_date");
+  });
+
+  it("a data table, an index and a missing index copy their name as CPQ spells it", async () => {
+    const column = (name: string, index: boolean) => ({ name, type: "String", description: "", key: false, index, order: null });
+    write("metadata/dataTables.json", JSON.stringify({ tables: [{ name: "Part_Rates", description: "", isLive: true, folder: "pricing", columns: [column("PartNo", true), column("Region", false)] }] }));
+    write(script("alpha", "rate_c"), 'r = bmql("select PartNo from part_rates where region = \'EU\'");\n');
+    await scanAndSaveDataTableUsage(env, output, false, service.selectedProcesses(join(env, "metadata", "dataTables.json")));
+    const path = ["Data Tables", "pricing", "Part_Rates"];
+    assert.deepEqual(await copied(...path), ["Part_Rates", "bmlDataTable"]);
+    assert.deepEqual(await copied(...path, "PartNo"), ["PartNo", "bmlDataTableIndex"]);
+    assert.deepEqual(await copied(...path, "Region"), ["Region", "bmlDataTableIndex"]);
+  });
+
+  it("a row without a name to copy leaves the clipboard alone", async () => {
+    seen.clipboard = "mine";
+    await copyRowName(open("Acme", "DEV", "BML"));
+    await copyRowName(undefined);
+    assert.equal(seen.clipboard, "mine");
+  });
 });

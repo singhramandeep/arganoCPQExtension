@@ -153,6 +153,17 @@ test("from a new customer to the setup steps, and back to the first step after a
   assert.deepEqual(errors, []);
 });
 
+test("the page opens on the environment that was right-clicked, not on the last one used", async () => {
+  await openPanel();
+  settings.customers = [{ name: "Acme", environments: [CONNECTION, { ...CONNECTION, name: "TEST" }] }];
+  const context = { globalState: { get: () => undefined, update: async () => undefined }, subscriptions: [] };
+  const service = new EnvironmentService({ get: async () => undefined } as never, { appendLine: () => undefined } as never);
+  await manageEnvironments(context as never, service, {} as never);
+  assert.match(markup(), /<h1>Acme \/ DEV<\/h1>/);
+  await manageEnvironments(context as never, service, {} as never, { customerName: "Acme", environmentName: "TEST" });
+  assert.match(markup(), /<h1>Acme \/ TEST<\/h1>/);
+});
+
 test("invalid input leaves the page as it is, so nothing typed is lost", async () => {
   serve();
   await openPanel();

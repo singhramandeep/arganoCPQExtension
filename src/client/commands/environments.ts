@@ -154,7 +154,7 @@ class EnvironmentsPanel {
     await this.state.update(SETUP_RECORD_STATE_KEY, Object.fromEntries(Object.entries(this.setupRecords()).filter(([k]) => k !== key)));
   }
 
-  private async select(customer: string, environment: string): Promise<void> {
+  async select(customer: string, environment: string): Promise<void> {
     this.view = { ...NO_EDITS, selected: { customer, environment } };
     await this.state.update(SELECTED_STATE_KEY, this.view.selected);
   }
@@ -457,9 +457,11 @@ class EnvironmentsPanel {
   }
 }
 
-export async function manageEnvironments(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel): Promise<void> {
+/** `row`: the environment row of the Explorer to open; without it the page opens on the last one used. */
+export async function manageEnvironments(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel, row?: { customerName?: string; environmentName?: string }): Promise<void> {
   const panel = vscode.window.createWebviewPanel("argano.bml.environments", "Customer environments", vscode.ViewColumn.Active, { enableScripts: true });
   const page = new EnvironmentsPanel(panel, service, output, context.globalState);
   panel.webview.onDidReceiveMessage((message: Message) => page.handle(message), undefined, context.subscriptions);
+  if (row?.customerName !== undefined && row.environmentName !== undefined) await page.select(row.customerName, row.environmentName);
   await page.render();
 }

@@ -324,6 +324,21 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.copyVariableName",
+        "title": "Copy Variable Name",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.copyName",
+        "title": "Copy Name",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.revealScript",
+        "title": "Reveal in File Explorer",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.editMetadata",
         "title": "Edit Metadata",
         "category": "BML",
@@ -358,7 +373,8 @@
       {
         "command": "argano.bml.manageEnvironments",
         "title": "Manage Customer Environments",
-        "category": "BML"
+        "category": "BML",
+        "icon": "$(gear)"
       },
       {
         "command": "argano.bml.downloadEnvironment",
@@ -645,9 +661,14 @@
     "menus": {
       "view/title": [
         {
+          "command": "argano.bml.manageEnvironments",
+          "when": "view == argano.bml.explorer",
+          "group": "navigation@2"
+        },
+        {
           "command": "argano.bml.refreshExplorer",
           "when": "view == argano.bml.explorer",
-          "group": "navigation"
+          "group": "navigation@3"
         }
       ],
       "view/item/context": [
@@ -675,6 +696,26 @@
           "command": "argano.bml.createDeveloperDocument",
           "when": "view == argano.bml.explorer && viewItem == bmlScript",
           "group": "navigation"
+        },
+        {
+          "command": "argano.bml.manageEnvironments",
+          "when": "view == argano.bml.explorer && viewItem == bmlEnvironment",
+          "group": "navigation"
+        },
+        {
+          "command": "argano.bml.copyVariableName",
+          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlAttribute)",
+          "group": "5_copy@1"
+        },
+        {
+          "command": "argano.bml.copyName",
+          "when": "view == argano.bml.explorer && (viewItem == bmlDataTable || viewItem == bmlDataTableIndex)",
+          "group": "5_copy@1"
+        },
+        {
+          "command": "argano.bml.revealScript",
+          "when": "view == argano.bml.explorer && viewItem == bmlScript",
+          "group": "5_copy@2"
         }
       ],
       "explorer/context": [
@@ -904,6 +945,18 @@
         },
         {
           "command": "argano.bml.regenerateMetadata",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.copyVariableName",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.copyName",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.revealScript",
           "when": "false"
         }
       ]
