@@ -1,6 +1,6 @@
 # TODO
 
-Sorted on 2026-12-25 against version 0.1.103. The items are grouped in batches, so that each batch is planned, built, tested and released once.
+Sorted on 2026-12-25 against version 0.1.104. The items are grouped in batches, so that each batch is planned, built, tested and released once.
 
 - **Size:** S = small, M = medium, L = large.
 - **Codes** such as S4 or C1 point to `REVIEW.md` (S) and `CAPABILITIES.md` (A to E), which have more detail.
@@ -10,7 +10,6 @@ Sorted on 2026-12-25 against version 0.1.103. The items are grouped in batches, 
 
 | Batch | Items | Needs from you before it starts |
 | --- | --- | --- |
-| **B. Libraries and metadata** | #1, #5, #7, #16, #38 | For #1: where the focus was, and what opened |
 | **C. Editor checks** | #15, #22, #23, #24 | Nothing |
 | **D. Scripts and the CPQ server** | #29, #6, #25, #37, #26, #27, #47 | Time to test on a non-production site |
 | **E. Deployment tasks** | #41, #42, #43, #44 | Time to test on a non-production site |
@@ -18,47 +17,9 @@ Sorted on 2026-12-25 against version 0.1.103. The items are grouped in batches, 
 | **G. AI and updates** | #30, #32, #33, #34 | Nothing |
 | **One at a time** | #8, #13, #19, #20, #28, #35 | Each is large or changes many files |
 
-**Do first:** batch B.
+**Do first:** batch C.
 
-**To start a batch**, open a new chat and type `/grill-with-docs batch B in TODO.md`.
-
-## B. Libraries and metadata
-
-**#1 `Ctrl+N` is broken again.** Size S, bug. It should open **BML: New Library** when a `.bml` editor or the Argano CPQ Explorer has the focus (added in 0.1.85). To write down first: where the focus was, and what opened instead.
-
-**#5 New Library: better questions and a standard header.** Size M.
-
-- Ask for the library name first, then the description, then suggest the variable name.
-- Add a checkbox beside the description: "Update the description with AI before the first save or deploy".
-- Put this header on every new script:
-
-```
-/************************************************************************************************************
-Library:     <library name> (<variable name>)
-Author:      <author name setting>
-Date:        <DD/MM/YYYY> <time> IST
-Description: <description entered, or the AI one when the checkbox is ticked>
-Log:         <DD/MM/YYYY>    <author>    Initial creation
-             <DD/MM/YYYY>    <author>    <what changed>
- ***********************************************************************************************************/
-```
-
-- The first log line is added automatically. Later lines are added by the user, or automatically when AI makes the edit.
-- The author in the header should make it possible to find a person's files.
-
-**#7 Attributes panel.** Size M. Today people edit the User Descriptions in the `.md` file by hand.
-
-- A new **Attributes** entry in the Argano CPQ Explorer under each environment (DEV, TEST) opens a panel.
-- One list per commerce process (never combined, ADR 0011), plus the system attributes.
-- It shows what the `.md` file has today: variable name, label, type, description, user description and number of uses.
-- Users edit the User Description there and move attributes up and down. Anything moved up stays there after the next fetch. The rest stay sorted by use.
-- `bs_id`, the transaction ID and similar key attributes start at the top.
-- Edits and order are kept in a JSON file. The `.md` file is created from it, so the AI tools keep working.
-- To confirm: only the User Description and the `WRONG` mark (#16) are editable, because the rest comes from CPQ.
-
-**#16 Row numbers and a `WRONG` mark for attributes.** Size S. Part of the panel in #7: number the rows, and let users mark a row as `WRONG` so the extension and AI ignore it.
-
-**#38 Most used attributes first in the Metadata panel.** Size S. The dropdowns for header, line and system attributes are alphabetical today. Sort them by how often the environment uses them, like `common-variables.md`.
+**To start a batch**, open a new chat and type `/grill-with-docs batch C in TODO.md`.
 
 ## C. Editor checks
 

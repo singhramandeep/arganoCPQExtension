@@ -5,6 +5,18 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.104 (2026-12-25)
+
+- **`Ctrl+N` works in every Argano list and page**: it opens **BML: New Library** (`Cmd+N` on macOS) in a `.bml` editor, in all three lists of the Argano CPQ side bar and in every page of the extension. Everywhere else it still opens an empty file.
+- **New Library is one page**: kind, environment, process, library name, description, variable name and author together. The variable name is suggested from the library name. After a mistake everything you typed stays. An author name you type there is saved as `argano.bml.authorName`.
+- **Standard header with a change log**: every new script, and a script moved with **Move to CPQ Library** that has no header, starts with its name, author, date, description and a `Log:` list. **Review Script** and **Regenerate Code** add a log line when you apply them. AI assistants use the same header and add one line for each edit. Existing scripts are not changed.
+- **AI description before the first save or deploy**: tick this on the New Library page. At the first **Save** or **Deploy** you choose a model, read its text and accept or refuse it. If you refuse it, or the model fails, your own description stays and publishing goes on.
+- **BML: Open Attributes Panel**: click **Commerce Attributes**, a process or **System** in the Explorer. Write User Descriptions, put attributes in your own order, search, and show the ones no script uses. **Copy from another environment** fills what is still empty.
+- **User Descriptions moved**: they are now kept in `attribute-notes.json`. `common-variables.md` and `system-attributes.md` are written from it after every change and open for reading only. Texts you already typed in them are taken over by the first run. Do not type in those files any more.
+- **Wrong attributes**: mark an attribute as `WRONG` in the panel. Completion, the Metadata panel, the Markdown files and the AI tools no longer offer it, and a script that uses it gets the warning `wrong-attribute`. It does not block Save or Deploy.
+- **The panel's order everywhere**: the Metadata panel's lists, completion and the AI attribute search use it: your own order first, then the most used. In completion, local variables come first, then attributes, then everything else.
+- Large numbers in the download message, the table page and the data tables report now have a comma, such as `1,200`.
+
 ## 0.1.103 (2026-12-25)
 
 - **Data tables in folders**: the Explorer groups data tables by their folder in CPQ, `_default` first, with the number of tables and a warning mark on a folder that needs attention. Open a table to see its indexes: green is used, red is unused, grey is not certain (the tooltip says why), orange is missing. The tooltip has the number of queries.

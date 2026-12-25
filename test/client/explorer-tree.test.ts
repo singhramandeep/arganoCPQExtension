@@ -117,6 +117,17 @@ it("the download message names the number of BML scripts beside the number of fi
   assert.ok(seen.messages.some((m) => m.startsWith("Downloaded 2 BML scripts (3 files) from Acme / DEV")), seen.messages.join("\n"));
 });
 
+it("a click on Commerce Attributes, a process or System opens the Attributes panel for that list", async () => {
+  write("metadata/system-attributes.json", JSON.stringify({ systemAttributes: [{ variableName: "_flag", label: "", description: "", type: null }] }));
+  const group = open("Acme", "DEV", "Commerce Attributes");
+  for (const node of [group, ...tree.getChildren(group)]) {
+    const item = await tree.getTreeItem(node);
+    assert.equal(item.command?.command, "argano.bml.openAttributesPanel", String(item.label));
+    assert.deepEqual(item.command?.arguments, [node]);
+    assert.match(String(item.contextValue), /^(commerceAttributesGroup|bmlAttributeList)$/);
+  }
+});
+
 describe("Metadata Files", () => {
   const files = async (): Promise<[string, unknown, string | undefined][]> => {
     const items = await Promise.all(tree.getChildren(open("Acme", "DEV", "Metadata Files")).map((n) => tree.getTreeItem(n)));

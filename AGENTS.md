@@ -47,6 +47,12 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - AI must never read existing workspace `.bml`/`-meta.json` for names or patterns (0.1.59). For Claude Code a `PreToolUse` hook enforces it (0.1.60): policy in `src/shared/claude-hook-policy.ts` (pure, tested), program `src/mcp/claude-hook.ts` → `dist/claude-hook.cjs`. The hook must fail open. A test fails if any shipped AI text allows it again.
 
+- Library header (0.1.104): `src/shared/library-header.ts` alone writes the header and its `Log:` lines. The text in `bml.instructions.md` and `34-oracle-bml-style.md` must stay the same as what it writes. Never add the header to an existing script.
+
+- AI description (0.1.104): `src/client/ai-description.ts` runs before the status check in `publish.ts`, uses `chooseModel` with the Script review setting, and must never stop a Save or Deploy.
+
+- Attribute notes (0.1.104, ADR 0013): `src/shared/attribute-notes.ts` alone decides the order of attributes and which are Wrong; `src/client/attribute-notes-store.ts` alone writes `attribute-notes.json` and the Markdown made from it, one change at a time. Never overwrite a notes file that cannot be read. A Wrong attribute stays known to the checks (`wrong` on the index entry) and is left out only where names are offered.
+
 - Commands that only mention customer code (0.1.102): `src/shared/command-mentions.ts` removes text that cannot read a file before the hook policy looks at a shell command. Remove only forms that are certainly text; anything unclear stays and is judged as before. `restIsSafe` lists the safe commands around it: extend that list, never turn it into a list of dangers. A Python or Node program that a command writes and then runs is a known gap; the Write tool allows the same. Add every new form to both lists in `test/shared/claude-hook-mentions.test.ts`: the mention, and the read that looks like it.
 
 - Data table indexes (0.1.103): `src/shared/index-rules.ts` holds the limits (5 indexes, more than 5,000 records) and the only rule for "lacks an index": a key never counts. `src/shared/index-states.ts` alone decides used, unused, not certain or missing, with words and colours, for the tree, the report and the legend. The table page shows only Yes, No or Missing, from the same missing-index rule. Record counts come only from `src/client/record-counts.ts`, and nothing counts or reads a table without a click by the user.

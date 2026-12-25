@@ -62,6 +62,12 @@ async function prompt(name: string, command: string): Promise<void> {
   await cleanUp();
 }
 
+async function attributesPanelShot(): Promise<void> {
+  await cmd("argano.bml.openAttributesPanel", { kind: "group", groupKind: "commerceAttributes", customerName: "Acme", environmentName: "DEV" });
+  await shot("attributes-panel", 2500);
+  await cleanUp();
+}
+
 async function diagnosticsShot(): Promise<void> {
   const caller = library("DEV", "caller");
   await open(caller);
@@ -246,6 +252,7 @@ export async function run(): Promise<void> {
   await prePublishShot();
   await editorTitleShot();
   await prompt("new-library", "argano.bml.newLibrary");
+  await attributesPanelShot();
   await open(library("DEV", "caller"));
   await prompt("insert-example", "argano.bml.insertExample");
   await dataTableHoverShot();
