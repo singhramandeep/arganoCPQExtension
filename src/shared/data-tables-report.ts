@@ -1,5 +1,6 @@
 // Pure Data Tables Report builder + Markdown and PDF renderers.
 
+import { counted, queryCount } from "./counted.ts";
 import type { ParsedDataTable } from "./data-tables.ts";
 import { computeMissingIndexes, lookupDataTableUsage } from "./data-table-usage.ts";
 import type { DataTableQueryMatch, DataTableUsageFile } from "./data-table-usage.ts";
@@ -85,8 +86,6 @@ function fmtRows(count: number | null): string {
   return count === null ? "not known" : count.toLocaleString("en-US");
 }
 
-const queryCount = (n: number): string => `${n} ${n === 1 ? "query" : "queries"}`;
-
 /** `a (2 queries), b (1 query)` */
 function columnsIn(table: IndexTableReport, state: IndexState): string {
   const found = table.indexes.filter((i) => i.state === state).map((i) => (i.queries > 0 ? `${i.column} (${queryCount(i.queries)})` : i.column));
@@ -105,7 +104,7 @@ const fixFirstCells = (t: IndexTableReport): string[] => [t.tableName, fmtRows(t
 function withoutIndexesText(report: DataTablesReportModel): string {
   const left = report.summary.totalTables - report.indexTables.length;
   if (left === 0) return "";
-  return `${left} table${left === 1 ? " has" : "s have"} no indexes and no missing index.`;
+  return `${counted(left, "table has", "tables have")} no indexes and no missing index.`;
 }
 
 /** Builds a prioritized Data Tables report model from schema metadata and BMQL usage. */
@@ -231,7 +230,7 @@ export function renderDataTablesReportMarkdown(report: DataTablesReportModel): s
         "",
         `- **Records:** ${fmtRows(t.rowCount)}${undeployed}`,
         `- **Missing index columns:** ${t.missingColumns.map((c) => `\`${c}\``).join(", ")}`,
-        `- **Affected:** ${t.scriptCount} script${t.scriptCount === 1 ? "" : "s"}, ${t.missingQueryCount} BMQL quer${t.missingQueryCount === 1 ? "y" : "ies"}`,
+        `- **Affected:** ${counted(t.scriptCount, "script")}, ${counted(t.missingQueryCount, "BMQL query", "BMQL queries")}`,
         "",
       );
       for (const s of t.scripts) {

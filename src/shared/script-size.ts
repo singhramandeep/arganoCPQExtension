@@ -1,5 +1,6 @@
 // How many lines a Script has: code, comment or blank, each line exactly one of them. Also the texts the Explorer shows.
 
+import { counted } from "./counted.ts";
 import { lex } from "./lexer.ts";
 import { buildLineStarts, lineOf } from "./lines.ts";
 
@@ -52,13 +53,12 @@ export function addSizes(sizes: readonly ScriptSize[]): ScriptSize {
 }
 
 const number = (n: number): string => n.toLocaleString("en-US");
-const plural = (n: number, one: string): string => `${number(n)} ${one}${n === 1 ? "" : "s"}`;
 
 /** `42 scripts · 12,480 lines · 3 not deployed` */
 export function sizeText({ scripts, undeployed, size }: ScriptsSummary): string {
-  return [plural(scripts, "script"), plural(size.total, "line"), ...(undeployed > 0 ? [`${number(undeployed)} not deployed`] : [])].join(" · ");
+  return [counted(scripts, "script"), counted(size.total, "line"), ...(undeployed > 0 ? [`${number(undeployed)} not deployed`] : [])].join(" · ");
 }
 
 export function sizeTooltip(size: ScriptSize): string {
-  return `${plural(size.total, "line")}: ${number(size.code)} code, ${number(size.comment)} comment, ${number(size.blank)} blank\n${plural(size.blocks, "comment block")}`;
+  return `${counted(size.total, "line")}: ${number(size.code)} code, ${number(size.comment)} comment, ${number(size.blank)} blank\n${counted(size.blocks, "comment block")}`;
 }

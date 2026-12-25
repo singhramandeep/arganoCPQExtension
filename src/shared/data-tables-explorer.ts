@@ -1,5 +1,6 @@
 // Pure view-model helpers for the Explorer Data Tables group and detail webview.
 
+import { counted, queryCount } from "./counted.ts";
 import { parseDataTablesJson } from "./data-tables.ts";
 import type { DataTablesFile, ParsedDataTable } from "./data-tables.ts";
 import { computeMissingIndexes, lookupDataTableUsage } from "./data-table-usage.ts";
@@ -98,9 +99,6 @@ export function dataTablesMetadataStatus(text: string | null): DataTablesMetadat
   return file === null ? { status: "invalid" } : { status: "ok", file };
 }
 
-const plural = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const queryCount = (n: number): string => plural(n, "query", "queries");
-
 /** `12,480 (counted on 2026-12-20)` */
 export function recordCountText(table: Pick<ParsedDataTable, "rowCount" | "rowCountAt">): string {
   if (table.rowCount === undefined) return "not known";
@@ -134,7 +132,7 @@ function tableNode(table: ParsedDataTable, usageFile: DataTableUsageFile | null)
 
   const tags: string[] = [];
   const tips: string[] = [table.name, `Records: ${recordCountText(table)}`];
-  if (large) tags.push(plural(table.rowCount ?? 0, "record"));
+  if (large) tags.push(counted(table.rowCount ?? 0, "record"));
   if (undeployed) {
     tags.push("undeployed");
     tips.push("Has undeployed changes");
@@ -149,7 +147,7 @@ function tableNode(table: ParsedDataTable, usageFile: DataTableUsageFile | null)
     tags.push("unused");
     tips.push("Not referenced by any BML script in this environment");
   } else if (scripts > 0) {
-    tips.push(`Used in ${plural(scripts, "script")}`);
+    tips.push(`Used in ${counted(scripts, "script")}`);
   }
   if (usageFile !== null) tips.push(`Last analyzed: ${analyzedText(usageFile.analyzedAt)}`);
   return {
@@ -170,7 +168,7 @@ function tableOrder(usageFile: DataTableUsageFile | null): (a: ParsedDataTable, 
 function folderNode(name: string, tables: readonly ParsedDataTable[], usageFile: DataTableUsageFile | null): DataTableFolderNode {
   const nodes = [...tables].sort(tableOrder(usageFile)).map((t) => tableNode(t, usageFile));
   const affected = nodes.filter((t) => t.severity === "error" || t.severity === "warning").length;
-  const total = plural(nodes.length, "table");
+  const total = counted(nodes.length, "table");
   return {
     kind: "folder",
     name,

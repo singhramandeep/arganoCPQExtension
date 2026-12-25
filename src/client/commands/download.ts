@@ -3,6 +3,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { counted } from "../../shared/counted.ts";
 import { ENV_MARKER, environmentFolderName, markerFor, resolvePreselectedEnvironment } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { extractZip } from "../../shared/zip.ts";
@@ -148,7 +149,7 @@ export async function downloadEnvironmentCode(
         return writeExtractedFiles(root, zipBytes, selected, tracker);
       },
     );
-    const downloaded = `Downloaded ${scripts} BML script${scripts === 1 ? "" : "s"} (${count} file${count === 1 ? "" : "s"}) from ${label} into ${root}`;
+    const downloaded = `Downloaded ${counted(scripts, "BML script")} (${counted(count, "file")}) from ${label} into ${root}`;
     log(output, downloaded);
     if (skipped.length > 0) log(output, `Not saved, because these commerce processes are not selected: ${skipped.join(", ")}`);
     const selectedProcesses = selectedProcessesOf(selected.environment);
