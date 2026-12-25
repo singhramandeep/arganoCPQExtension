@@ -1,7 +1,7 @@
 # Spec: Batch C, Editor checks
 
 Status: ready-for-agent. Kept as a local file by user decision (2026-12-25), not as a GitHub issue.
-Items from `TODO.md`: #15, #22, #23, #24. Branch: `batch/editor-checks`, made from `main` after batch A is merged. Terms are those of `GLOSSARY.md`.
+Items from `TODO.md`: #15, #22, #23, #24. Branch: `batch/editor-checks`, made from `main` at 0.1.103 or later. Terms are those of `GLOSSARY.md`.
 
 ## Problem Statement
 
@@ -163,7 +163,7 @@ By hand at the end: the look of a hover with all facts, the page in a light, dar
 
 ## Further Notes
 
-- Batch A changes the hover, the Explorer and the menus. Start from `main` after it is merged.
+- Batch A (0.1.103) changed the hover, the Explorer and the menus, and is on `main`. The missing-index text in the table hover comes from the shared index rule: leave it as it is.
 - An older version of the extension ignores a rules file that has only `leftOut`, and reports it as invalid in its log. This does no harm.
 - Release as one version, with batch mode from `AGENTS.md`. Update the hover, ignoring and Pre-Publish parts of the user guide, `README.md` where needed, and add the shared "left out" rule to `AGENTS.md`.
 - The repository is public: use made-up names in tests, tickets and commit messages.
