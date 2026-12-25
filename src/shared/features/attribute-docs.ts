@@ -71,11 +71,18 @@ function declarationLine(entry: CommerceAttributeEntry, declaredInMeta: boolean,
   return `*Not yet declared in \`-meta.json\`*: ${commandLink(`Add to ${entry.scope}`, COMMANDS.addAttributeToMeta, scriptPath, entry.attribute.variableName, entry.scope)}`;
 }
 
+/** Near the top, because VS Code cuts off a long hover until the user scrolls. */
+function panelLink({ attribute, processVarName, scope }: CommerceAttributeEntry, scriptPath: string | undefined): string {
+  if (scriptPath === undefined) return "";
+  const inPanel: AttributeInPanelArg = { scriptPath, processVarName, scope, name: attribute.variableName };
+  return ` · ${commandLink("Show in Attributes panel", OPEN_ATTRIBUTES_PANEL_COMMAND, inPanel)}`;
+}
+
 export function attributeMarkdown(entry: CommerceAttributeEntry, declaredInMeta?: boolean, info: AttributeHoverInfo = {}): string {
   const { attribute, scope } = entry;
   const label = SCOPE_LABELS[scope];
   const parts = [codeBlock("bml", `(${label}) ${attribute.variableName}: ${attribute.type ?? "unknown"}`)];
-  parts.push(`**${label[0].toUpperCase()}${label.slice(1)}** · process ${inlineCode(entry.processVarName)}`);
+  parts.push(`**${label[0].toUpperCase()}${label.slice(1)}** · process ${inlineCode(entry.processVarName)}${panelLink(entry, info.scriptPath)}`);
   if (entry.wrong) parts.push(`**${WRONG_MARK}**`);
   const details = detailLines(entry, info.match);
   if (details !== null) parts.push(details);
@@ -86,9 +93,5 @@ export function attributeMarkdown(entry: CommerceAttributeEntry, declaredInMeta?
   if (declaredInMeta !== undefined) parts.push(declarationLine(entry, declaredInMeta, info.scriptPath));
   if (info.alsoInOtherScope === true) parts.push(`*Also a ${scope === "mainDocAttributes" ? "line" : "header"} attribute with the same name; this hover shows the ${label}.*`);
   if (info.users !== undefined && info.users.length > 0) parts.push(`Used by ${info.users.length} script${info.users.length === 1 ? "" : "s"}: ${scriptLinks(info.users)}`);
-  if (info.scriptPath !== undefined) {
-    const inPanel: AttributeInPanelArg = { scriptPath: info.scriptPath, processVarName: entry.processVarName, scope, name: attribute.variableName };
-    parts.push(commandLink("Show in Attributes panel", OPEN_ATTRIBUTES_PANEL_COMMAND, inPanel));
-  }
   return parts.join("\n\n");
 }

@@ -44,7 +44,7 @@ function links(markdown: string): { text: string; command: string; args: unknown
   return [...markdown.matchAll(/\[([^\]]+)\]\(command:([\w.]+)\?([^)]*)\)/g)].map(([, text, command, args]) => ({ text, command, args: JSON.parse(decodeURIComponent(args)) as unknown[] }));
 }
 
-/** The links about the attribute itself, without the one to the Attributes panel that every hover ends with. */
+/** The links about the attribute itself, without the one to the Attributes panel that every hover has. */
 const factLinks = (markdown: string) => links(markdown).filter((l) => l.command !== "argano.bml.openAttributesPanel");
 
 const options = (count: number) => Array.from({ length: count }, (_, i) => ({ value: `V${i + 1}`, displayText: `Label ${i + 1}` }));
@@ -80,7 +80,7 @@ test("at most 10 menu options are shown, then the number of the others as a link
 
 test("the link to the saved attribute uses the name in attributes.json", () => {
   const md = hover("return _transaction_size_t;\n", "_transaction_size_t", { header: [{ variableName: "_size_t", type: "Menu", menuItems: options(11) }] });
-  assert.deepEqual(links(md)[0]?.args, [{ path: ATTRIBUTES, name: "_size_t", scope: "mainDocAttributes" }]);
+  assert.deepEqual(factLinks(md)[0]?.args, [{ path: ATTRIBUTES, name: "_size_t", scope: "mainDocAttributes" }]);
 });
 
 test("a menu attribute whose options were never fetched links to Fetch Commerce Attribute Details for the script", () => {
@@ -98,7 +98,7 @@ test("the hover shows the User Description instead of the description from CPQ, 
   ctx.index.upsertFile(`${ENV}/metadata/oraclecpqo/attribute-notes.json`, JSON.stringify({ header: { attributes: { size_t: { userDescription: "Mine [1]" } } } }));
   assert.match(shown(), /Mine \\\[1\\\]/);
   assert.doesNotMatch(shown(), /From CPQ/);
-  assert.deepEqual(links(shown()).at(-1), { text: "Show in Attributes panel", command: "argano.bml.openAttributesPanel", args: [{ scriptPath: SCRIPT, processVarName: "oraclecpqo", scope: "mainDocAttributes", name: "size_t" }] });
+  assert.deepEqual(links(shown())[0], { text: "Show in Attributes panel", command: "argano.bml.openAttributesPanel", args: [{ scriptPath: SCRIPT, processVarName: "oraclecpqo", scope: "mainDocAttributes", name: "size_t" }] });
 });
 
 test("VS Code trusts every command that these hovers link to", () => {

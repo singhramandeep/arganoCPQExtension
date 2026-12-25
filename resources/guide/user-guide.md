@@ -253,7 +253,7 @@ The hover also shows, when known:
 - The matching line attribute (`_l`) of a header attribute (`_t`), or the other way round, when both are in the same process.
 - **Marked as wrong in the Attributes panel**, for the attribute itself or for the matching one.
 
-**Show in Attributes panel**, at the end of the hover, opens the panel with that attribute in the search.
+**Show in Attributes panel**, beside the process, opens the panel with that attribute in the search.
 
 ![Hover on netPrice_t with an Add to mainDocAttributes link](images/attribute-hover.png)
 
