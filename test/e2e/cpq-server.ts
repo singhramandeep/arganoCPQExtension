@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -28,6 +28,8 @@ class FakeCpq {
   readonly requests: string[] = [];
   readonly posts: { path: string; body: unknown }[] = [];
   code = 'return "one";\n';
+  /** The second page of the global search fails. */
+  searchFails = false;
   private readonly looks = new Map<number, number>();
   private readonly server = createServer((request, response) => void this.answer(request, response));
 
@@ -59,6 +61,12 @@ class FakeCpq {
     }
     if (route === "/migrationResources") return json({ items: [{ category: "COMMERCE", children: [{ variableName: "oraclecpqo", name: "Quote" }] }] });
     if (route === "/commerceProcesses/oraclecpqo/documents") return json({ items: [{ variableName: "transaction", type: { lookupCode: 0 } }, { variableName: "transactionLine", type: { lookupCode: 1 } }] });
+    if (route.startsWith("/bml/scripts?")) {
+      const offset = Number(/&offset=(\d+)/.exec(route)?.[1]);
+      if (offset > 0 && this.searchFails) return json({ message: "Broken page" }, 500);
+      const rule = "Configuration Recommended Item : allEquipment:vision:servers : Recommended Items Rule (SLA Parts)";
+      return offset === 0 ? json({ items: [{ path: rule, scriptText: this.code }, { path: rule, scriptText: "return 2;" }], hasMore: true }) : json({ items: [{ path: "Util Library Function : tax", scriptText: "return 3;" }], hasMore: false });
+    }
     if (route === "/adminMeta") return send(200, "application/zip", this.download());
     if (route.startsWith("/tasks?")) return json({ items: Array.from({ length: 12 }, (_, i) => this.exportTask(i + 1)) });
     if (route.startsWith("/migrationTasks?")) return json({ items: [{ taskId: 501, description: "Package 1", status: "Successful", date: "2026-12-24T14:41:23Z", taskCategory: { value: 19, displayValue: "Migrate" }, categories: { items: [{ categoryLabel: "Commerce", status: "Successful" }] } }] });
@@ -93,6 +101,8 @@ function answerDialogs() {
   const said = { messages: [] as string[], questions: [] as string[], answers: [] as string[] };
   const say = async (text: string, ...rest: unknown[]): Promise<unknown> => {
     said.messages.push(text);
+    // The tip at the start comes at any moment, and must not take the answer to another question.
+    if (text.startsWith("Argano BML: download an environment")) return undefined;
     const buttons = rest.flat().filter((r) => titleOf(r) !== "");
     if (buttons.length === 0) return undefined;
     said.questions.push(text);
@@ -167,6 +177,67 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       assert.ok(input instanceof vscode.TabInputTextDiff, "a comparison is open");
       const sides = await Promise.all([input.original, input.modified].map((uri) => vscode.workspace.openTextDocument(uri)));
       assert.deepEqual(sides.map((d) => [d.uri.scheme, d.getText()]), [["argano-bml-cpq-version", cpq.code], ["argano-bml-cpq-version", 'return "mine";\n']]);
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("Get All Code writes every page below all-code, and a failed page changes nothing", async () => {
+      const row = { kind: "environment", customerName: "acme", environmentName: "site" };
+      const servers = join(site, "all-code/Configuration Recommended Item/allEquipment/vision/servers");
+      const rule = join(servers, "Recommended Items Rule (SLA Parts).bml");
+      assert.equal(await run("argano.bml.getAllCode", row), true);
+      assert.equal(textOf(rule), cpq.code);
+      assert.equal(textOf(join(servers, "Recommended Items Rule (SLA Parts) (duplicate).bml")), "return 2;");
+      assert.equal(textOf(join(site, "all-code/Util Library Function/tax.bml")), "return 3;");
+      assert.equal(textOf(join(site, "all-code/all-code-paths.txt")), "Configuration Recommended Item : allEquipment:vision:servers : Recommended Items Rule (SLA Parts)\nUtil Library Function : tax\n");
+
+      put(rule, "return 9;");
+      cpq.searchFails = true;
+      said.answers.push("Replace");
+      assert.equal(await run("argano.bml.getAllCode", row), false);
+      assert.equal(textOf(rule), "return 9;");
+      assert.match(said.messages.at(-1) ?? "", /No files were changed/);
+      cpq.searchFails = false;
+
+      const old = join(site, "all-code/Util Library Function/old.bml");
+      put(old, "return 0;");
+      said.answers.push("Replace");
+      assert.equal(await run("argano.bml.getAllCode", row), true);
+      assert.ok(!existsSync(old), "a second run creates the folder again");
+      assert.equal(textOf(rule), cpq.code);
+
+      rmSync(join(site, "all-code"), { recursive: true });
+      const both = await Promise.all([run("argano.bml.getAllCode", row), run("argano.bml.getAllCode", row)]);
+      assert.deepEqual(both.sort(), [false, true], "two clicks give one run");
+      assert.equal(textOf(rule), cpq.code);
+
+      const asked = said.questions.length;
+      await vscode.window.showTextDocument(vscode.Uri.file(rule));
+      const requests = cpq.requests.length;
+      await run("argano.bml.validateOnServer", vscode.Uri.file(rule));
+      assert.match(said.messages.at(-1) ?? "", /comes from All Code/);
+      assert.equal(cpq.requests.length, requests);
+      assert.ok(!said.questions.slice(asked).some((q) => /outside a Util library/.test(q)), "no message about the place of the file");
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("BML Search shows its results as rows and blocks, and copies one", async () => {
+      const { showInputBox, showQuickPick } = vscode.window;
+      Object.assign(vscode.window, { showInputBox: async () => "return", showQuickPick: async (items: { newestFirst: boolean }[]) => items.find((i) => i.newestFirst) });
+      try {
+        assert.equal(await run("argano.bml.searchCode", { customerName: "acme", environmentName: "site" }), true);
+      } finally {
+        Object.assign(vscode.window, { showInputBox, showQuickPick });
+      }
+      const request = decodeURIComponent(cpq.requests.filter((r) => r.includes("/bml/scripts?")).at(-2) ?? "");
+      assert.match(request, /\$contains:'return', \$options:"I"/);
+      assert.match(request, /orderby=dateAdded:DESC,dateModified/);
+      await until("the copy button of the last result", () => inWebview('button[data-copy="2"]', `doc.querySelector('button[data-copy="2"]').click()`));
+      await until("the copied code", async () => ((await vscode.env.clipboard.readText()) === "return 3;" ? true : undefined));
+      await run("argano.bml.explorer.focus");
+      for (const name of ["acme", "site", "BML", "Global BML Workspace"]) await until(`the open row ${name}`, () => clickRow(name, "expand"));
+      await until("a result under BML Search", async () => (await clickRow("tax", "find")) ?? scrollExplorer(60));
+      await run("argano.bml.explorer.focus");
+      await until("a click that closes BML", async () => (await clickRow("BML", "click")) ?? scrollExplorer(-2000));
       await run("workbench.action.closeAllEditors");
     });
 

@@ -22,6 +22,17 @@ _Avoid_: Commerce utility
 A `.bml` file outside any **Util library** or **Commerce library** folder. It is not a **Script** until it is moved into one.
 _Avoid_: scratch file
 
+**All Code**:
+Every BML script of one **Environment** as CPQ's global search returns it, including scripts of rules and configuration, arranged by the location CPQ gives. It covers all **Commerce processes**, also those that are not a **Selected process**. An entry has code and a location but no **Meta file**, so it is not a **Script**.
+_Avoid_: full download, all scripts
+
+**Global BML Workspace**:
+The place where a user looks at the code of a whole **Environment**, across all **Commerce processes** and the configuration. It holds **All Code** and **BML Search**, and is for reading, not for changing code on the **CPQ server**.
+_Avoid_: BML Workbench (a planned page with statistics, TODO #19)
+
+**BML Search**:
+A search by the user for a text in every BML script of one **Environment**, answered by the **CPQ server**. Its results are not part of **All Code**.
+
 **Meta file**:
 The `-meta.json` file that is the source of truth for a **Script**'s name, variable name, description, library functions, return type, parameters and attribute lists. The generated header in the `.bml` can be wrong, so the meta file wins. The return type follows the code when the code makes it certain.
 

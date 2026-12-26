@@ -89,7 +89,7 @@ function serveLists(items: object[], migrations: object[] = [MIGRATION]): void {
   answers.push(["/rest/v19/tasks?", () => Response.json({ items })], ["/rest/v19/migrationTasks?", () => Response.json({ items: migrations })]);
 }
 
-const tree = (): InstanceType<typeof BmlTreeDataProvider> => new BmlTreeDataProvider(service, output, fileURLToPath(new URL("../../resources", import.meta.url)), { shownStatus: async () => null }, tasks);
+const tree = (): InstanceType<typeof BmlTreeDataProvider> => new BmlTreeDataProvider(service, output, fileURLToPath(new URL("../../resources", import.meta.url)), { shownStatus: async () => null }, tasks, { of: () => undefined });
 type Row = NonNullable<Parameters<InstanceType<typeof BmlTreeDataProvider>["getChildren"]>[0]>;
 function rows(...path: string[]): Row[] {
   const explorer = tree();

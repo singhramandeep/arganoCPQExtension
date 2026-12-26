@@ -5,14 +5,15 @@ import { dirname, join } from "node:path";
 import { ATTRIBUTE_NOTES_JSON } from "../shared/attribute-notes.ts";
 import { ENV_MARKER, parseMarker } from "../shared/environments.ts";
 import type { Customer, EnvironmentMarker } from "../shared/environments.ts";
-import { normalizePath } from "../shared/pathing.ts";
+import { ALL_CODE_FOLDER, normalizePath } from "../shared/pathing.ts";
 import { RULES_FILE, parseRulesFile } from "../shared/suppressions.ts";
 import { SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
 import { selectionsByRoot } from "../shared/selected-processes.ts";
 import type { WorkspaceIndex } from "../shared/workspace-index.ts";
+import { isAllCodePath } from "../shared/all-code.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 
-const SKIP_DIRECTORIES = new Set(["node_modules", ".git"]);
+const SKIP_DIRECTORIES = new Set(["node_modules", ".git", ALL_CODE_FOLDER]);
 export const DEFAULT_MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const DEFAULT_MAX_FILES = 50_000;
 
@@ -98,6 +99,11 @@ export class WorkspaceLoader {
   }
 
   private load(path: string): void {
+    // Copies of other scripts: a lookup or a usage count must never find them.
+    if (isAllCodePath(path)) {
+      this.index.removeFile(path);
+      return;
+    }
     let stat;
     try {
       stat = lstatSync(path);

@@ -167,6 +167,13 @@ test("the environments page lists every environment in the dropdown but shows on
   assert.match(markup(environmentsPage({}, { selected: { customer: "Acme <Corp>", environment: "PROD" } })), /class="band prod".*Production, the live site/);
 });
 
+test("step 1a is optional: it comes after step 1, and step 2 does not wait for it", () => {
+  const html = markup(environmentsPage({ passwordsSet: new Set(["Acme <Corp>/DEV"]), visibleSteps: [{ action: "downloadEnvironment", finished: true }, { action: "fetchSystemAttributes", finished: false }] }));
+  assert.deepEqual([...html.matchAll(/<li class="(\w*)">.*?data-action="(\w+)"/gs)].map((m) => [m[1], m[2]]), [["done", "downloadEnvironment"], ["", "getAllCode"], ["now", "fetchSystemAttributes"]]);
+  assert.match(html, /Step 1a \(optional, experimental\): Get All Code/);
+  assert.match(html, /1 of 6 done/);
+});
+
 test("passwords are never rendered, and without one there are no processes or steps", () => {
   const editing = environmentsPage({}, { editingConnection: true });
   assert.match(markup(editing), /type="password"/);

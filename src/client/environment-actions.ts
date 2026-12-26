@@ -2,6 +2,7 @@
 
 export const ENVIRONMENT_ACTION_COMMANDS = {
   downloadEnvironment: "argano.bml.downloadEnvironment",
+  getAllCode: "argano.bml.getAllCode",
   fetchSystemAttributes: "argano.bml.fetchSystemAttributes",
   fetchAttributes: "argano.bml.fetchCommerceAttributes",
   fetchAttributeDetails: "argano.bml.fetchAttributeDetails",

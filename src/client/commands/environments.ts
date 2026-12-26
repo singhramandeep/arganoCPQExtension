@@ -144,7 +144,7 @@ class EnvironmentsPanel {
     await this.updateRecord(customer, environment, { updatedAt: Date.now(), ...(changed ? { resetAt: Date.now() } : {}) });
   }
 
-  private async markStepSucceeded(customer: string, environment: string, step: SetupStepAction, started: number): Promise<void> {
+  private async markStepSucceeded(customer: string, environment: string, step: EnvironmentAction, started: number): Promise<void> {
     const run = { endedAt: Date.now(), durationMs: Math.max(0, Date.now() - started) };
     await this.state.update(STEP_RUN_STATE_KEY, recordStepRun(this.stepRuns(), stepRunKey(customer, environment, step), run));
   }

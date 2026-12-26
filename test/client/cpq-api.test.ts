@@ -12,6 +12,7 @@ import {
   dataTablesUrl,
   fetchAllPages,
   parseDataTableRowCount,
+  scriptSearchUrl,
 } from "../../src/client/cpq-api.ts";
 
 test("adminMetaActionUrl builds validate, forceSave and forceDeploy endpoints under /rest/v19/adminMeta/actions", () => {
@@ -36,6 +37,21 @@ test("adminMetaValidateUrl appends /rest/v19/adminMeta/actions/validate", () => 
 
 test("basicAuthHeader encodes username:password as Base64", () => {
   assert.equal(basicAuthHeader("alice", "s3cr3t"), `Basic ${Buffer.from("alice:s3cr3t", "utf8").toString("base64")}`);
+});
+
+test("scriptSearchUrl writes the option and the order as in Oracle's example, and quotes the text", () => {
+  const url = new URL(scriptSearchUrl({ url: "https://site.bigmachines.com/" }, { text: "it's \\n", ignoreCase: true, newestFirst: true }, 0, 200));
+  assert.equal(url.searchParams.get("q"), "{'scriptText':{$contains:'it\\'s \\\\n', $options:\"I\"}}");
+  assert.equal(url.searchParams.get("orderby"), "dateAdded:DESC,dateModified");
+});
+
+test("scriptSearchUrl searches page by page, with the REST version of the site", () => {
+  const url = new URL(scriptSearchUrl({ url: "https://site.bigmachines.com/" }, { text: " " }, 200, 200));
+  assert.equal(url.searchParams.get("orderby"), "dateAdded,dateModified");
+  assert.equal(url.pathname, "/rest/v19/bml/scripts");
+  assert.equal(url.searchParams.get("q"), "{'scriptText':{$contains:' '}}");
+  assert.equal(url.searchParams.get("offset"), "200");
+  assert.equal(url.searchParams.get("limit"), "200");
 });
 
 test("commerceAttributesUrl builds the v19 attributes endpoint with pagination", () => {

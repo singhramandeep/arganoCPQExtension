@@ -149,3 +149,43 @@ test("developer documents hold a script's whole code, so they follow the rule of
   assert.equal(elsewhere('grep -rn "bml-developer-docs" src'), null, "the folder's name alone is no read");
   assert.equal(elsewhere("cat README.md docs/*.md"), null);
 });
+
+test("a shell command cannot read All Code, also when a folder name has a space", () => {
+  const rule = "Widgets/DEV/all-code/Configuration Recommended Item/servers/Rule (SLA Parts).bml";
+  const bash = (command: string, lines = transcript, cwd = "C:\\work\\acme") => decide({ tool_name: "Bash", tool_input: { command }, cwd }, () => lines, holds, () => []);
+  for (const command of [
+    `cat "${rule}"`,
+    `cat 'C:/work/acme/${rule}'`,
+    `cat ${rule.replace(/ /g, "\\ ").replace(/[()]/g, "")}`,
+    "grep -r bmql Widgets/DEV/all-code",
+    'head "Widgets/DEV/all-code/Configuration Recommended Item"/*',
+  ]) assert.ok(bash(command), command);
+  assert.ok(decide({ tool_name: "PowerShell", tool_input: { command: `Get-Content "${rule}"` }, cwd: "C:\\work\\acme" }, () => [], holds, () => []));
+  assert.ok(bash('cat "servers/Rule.bml"', transcript, "C:\\work\\acme\\Widgets\\DEV\\all-code\\Kind"));
+  assert.equal(bash("cat Widgets/DEV/all-code/all-code-paths.txt"), null, "the list of locations holds no code");
+  assert.equal(bash("grep -n all-code src/pathing.ts", [], "D:\\other"), null, "the word is not a read");
+
+  const named = [line("user", "Explain Rule (SLA Parts) to me")];
+  assert.equal(bash(`cat "${rule}"`, named), null, "a script the user named");
+  assert.equal(decide({ tool_name: "Read", tool_input: { file_path: `C:\\work\\acme\\${rule}` }, cwd: "C:\\work\\acme" }, () => named, holds, () => []), null);
+  assert.ok(bash(`cat "${rule}"`, [line("user", "Explain the SLA rule")]), "one word of the name is not enough");
+  const other = "Widgets/DEV/developerTools/bmlLibrary/secret/secret";
+  assert.ok(bash(`cat "${rule}" ${other}-meta.json`, named), "a Meta file beside the named script");
+  assert.ok(bash(`cat Widgets/DEV/all-code/all-code-paths.txt ${other}.bml`), "a script beside the list of locations");
+  assert.ok(bash(`cat Widgets/DEV/all-code/all-code-paths.txt; cat ${other}.bml`));
+  assert.ok(bash("cat Widgets/DEV/all-code/notes.txt"), "only the list of locations is free");
+  assert.ok(bash(`cat "${rule}"`, [line("user", "Explain Xrule (SLA Parts)")]), "a part of a longer name");
+  assert.equal(bash("grep -rn foo docs --exclude-dir=all-code"), null);
+  assert.equal(bash("rg foo docs --glob '!**/all-code/**'"), null);
+  const inside = "C:\\work\\acme\\Widgets\\DEV\\all-code\\servers";
+  assert.equal(bash('cat "Rule (SLA Parts).bml"', named, inside), null, "the named script, from its own folder");
+  assert.ok(bash('cat "Rule (SLA Parts).bml" Other.bml', named, inside));
+  assert.ok(bash("cat *", named, inside));
+  assert.ok(bash(`cat "${rule}" ${UTIL.replace(/\\/g, "/")}`, named), "another script beside the named one");
+});
+
+test("All Code is customer code", () => {
+  assert.ok(isCustomerCode("C:\\ws\\acme\\dev\\all-code\\Kind\\Rule.bml"));
+  assert.ok(isCustomerCode("all-code/Rule.bml"));
+  assert.ok(!isCustomerCode("notes/Rule.bml"));
+});

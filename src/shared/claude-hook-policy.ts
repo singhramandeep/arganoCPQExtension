@@ -6,7 +6,8 @@
 // Its own `-meta.json` follows the script. Everything else in the CPQ layout is denied, with the reason sent back to the AI.
 
 import { withoutMentions } from "./command-mentions.ts";
-import { DOCUMENT_FOLDER } from "./pathing.ts";
+import { ALL_CODE_PATHS_FILE, isAllCodePath } from "./all-code.ts";
+import { ALL_CODE_FOLDER, DOCUMENT_FOLDER } from "./pathing.ts";
 
 const CPQ_SEGMENTS = /[\\/](commercedocuments|commerceanddocuments|developertools|configuration|processdefinition)[\\/]/i;
 const BML_FILE = /\.bml$/i;
@@ -37,7 +38,7 @@ const DOCUMENT_DENY_REASON =
 
 /** Is this a customer script, its metadata or its developer document inside a downloaded CPQ environment? */
 export function isCustomerCode(path: string): boolean {
-  return ((BML_FILE.test(path) || META_FILE.test(path)) && CPQ_SEGMENTS.test(slash(`/${path}`))) || IN_DOCUMENTS.test(slash(`/${path}`));
+  return ((BML_FILE.test(path) || META_FILE.test(path)) && (CPQ_SEGMENTS.test(slash(`/${path}`)) || isAllCodePath(`/${path}`))) || IN_DOCUMENTS.test(slash(`/${path}`));
 }
 
 const DENY_REASON =
@@ -105,10 +106,51 @@ function documentsReached(glob: string, documents: readonly string[]): string[] 
 
 const IN_METADATA_FOLDER = /[\\/]metadata[\\/]?$/i;
 
+const ALL_CODE_WORD = new RegExp(`(^|[\\\\/=])${ALL_CODE_FOLDER}([\\\\/]|$)`, "i");
+// Options that keep a search out of All Code: "--exclude-dir=all-code", or "--glob" with "!" and the folder.
+const ALL_CODE_LEFT_OUT = new RegExp(`--exclude-dir[= ]["']?${ALL_CODE_FOLDER}["']?(?=\\s|$)|(?:-g|--glob)[= ]["']?![^\\s"']*${ALL_CODE_FOLDER}[^\\s"']*["']?`, "gi");
+
+/**
+ * Judges the All Code paths of a command that reads: null when one may not be read, else the command without them, so
+ * the other rules still judge the rest. Folder names in All Code have spaces, so a quoted path is taken whole.
+ */
+function withoutAllowedAllCode(command: string, inAllCode: boolean, counts: (path: string) => boolean, isNamed: (path: string) => boolean): string | null {
+  let rest = command.replace(ALL_CODE_LEFT_OUT, " ");
+  for (const word of rest.match(/"[^"]*"|'[^']*'|(?:\\ |[^\s"'`|;&<>])+/g) ?? []) {
+    const path = word.replace(/^["']|["']$/g, "").replace(/\\ /g, " ");
+    if (!(ALL_CODE_WORD.test(path) && counts(path)) && !(inAllCode && /\.bml$|[*?]/i.test(path))) continue;
+    const isList = slash(path).endsWith(`${ALL_CODE_FOLDER}/${ALL_CODE_PATHS_FILE}`);
+    if (!isList && !(BML_FILE.test(path) && !/[*?]/.test(path) && isNamed(path))) return null;
+    rest = rest.replace(word, () => " ");
+  }
+  return inAllCode && /\.bml\b/i.test(rest) ? null : rest;
+}
+
 /** Script names the conversation allows: words of user text, subagent prompts, and files the AI wrote or edited. */
 export function allowedScripts(transcriptLines: readonly string[]): Set<string> {
+  return conversation(transcriptLines).allowed;
+}
+
+/** `name` in `text`, not as a part of longer words. */
+function holdsWhole(text: string, name: string): boolean {
+  const isWord = (char: string | undefined): boolean => char !== undefined && /[a-z0-9_]/.test(char);
+  for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) {
+    if (!(isWord(text[at - 1]) && isWord(name[0])) && !(isWord(text[at + name.length]) && isWord(name[name.length - 1]))) return true;
+  }
+  return false;
+}
+
+/** True when the conversation names this script. A name in All Code can have several words, so it must appear whole. */
+function isNamedIn(transcriptLines: readonly string[], name: string): boolean {
+  const { allowed, texts } = conversation(transcriptLines);
+  return allowed.has(name) || (/[^a-z0-9_]/.test(name) && texts.some((text) => holdsWhole(text, name)));
+}
+
+function conversation(transcriptLines: readonly string[]): { allowed: Set<string>; texts: string[] } {
   const allowed = new Set<string>();
+  const texts: string[] = [];
   const addWords = (text: string): void => {
+    texts.push(text.toLowerCase());
     for (const word of text.toLowerCase().match(/[a-z0-9_]+/g) ?? []) allowed.add(word);
   };
   for (const line of transcriptLines) {
@@ -130,7 +172,7 @@ export function allowedScripts(transcriptLines: readonly string[]): Set<string> 
       }
     }
   }
-  return allowed;
+  return { allowed, texts };
 }
 
 const READ_COMMAND = /\b(cat|type|head|tail|less|more|sed|awk|grep|egrep|rg|findstr|select-string|get-content|gc|strings|xxd|od)\b/i;
@@ -150,7 +192,7 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
   const args = input.tool_input ?? {};
   const cwd = String(input.cwd ?? "");
   const reachesCustomerCode = (dir: string): boolean => isCustomerCode(`${dir}/x.bml`) || /[\\/]metadata([\\/]|$)/i.test(dir) || holdsCustomerCode(dir);
-  const isNamed = (path: string): boolean => allowedScripts(transcriptLines()).has(scriptName(path));
+  const isNamed = (path: string): boolean => isNamedIn(transcriptLines(), scriptName(path));
   const allowedPath = (path: string): boolean => !isCustomerCode(path) || isNamed(path);
   const opensDocument = (glob: string, dir: string): boolean => !documentsReached(glob, documentsBelow(dir)).every(isNamed);
 
@@ -172,7 +214,7 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
     return isCustomerCode(`${path}/x.bml`) || holdsCustomerCode(path) ? DENY_REASON : null;
   }
   if (tool === "Bash" || tool === "PowerShell") {
-    const command = typeof args.command === "string" ? withoutMentions(args.command, tool, { cwd, reachesCustomerCode }) : "";
+    let command = typeof args.command === "string" ? withoutMentions(args.command, tool, { cwd, reachesCustomerCode }) : "";
     if (READ_COMMAND.test(command) && (/script-reviews\.json/i.test(command) || /metadata[\\/]+\*/i.test(command))) return REVIEW_DENY_REASON;
     if (READ_COMMAND.test(command)) {
       // The folder's name alone is not a read: it counts as a full path, or where the folder is really there.
@@ -182,6 +224,13 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
       const files = (command.match(/[^\s"'`|;&<>=]+\.md\b/gi) ?? []).filter((p) => !IN_DOCUMENTS.test(slash(`/${p}`)));
       if (!/metadata([\\/\s"']|$)/i.test(command) && files.some((p) => opensDocument(p, cwd))) return DOCUMENT_DENY_REASON;
     }
+    if (READ_COMMAND.test(command)) {
+      // The folder's name alone is not a read: it counts as a full path, or where the folder can really be.
+      const rest = withoutAllowedAllCode(command, isAllCodePath(`${cwd}/x`), (p) => /^([a-z]:|[\\/~$])/i.test(p) || holdsCustomerCode(cwd), isNamed);
+      if (rest === null) return DENY_REASON;
+      command = rest;
+    }
+    // Reading is judged again on what is left of the command.
     if (!READ_COMMAND.test(command) || !/\.bml\b|-meta\.json/i.test(command)) return null;
     const paths = command.match(/[^\s"'`|;&<>]+(\.bml|-meta\.json)\b/gi) ?? [];
     // A wildcard read (`grep -r --include=*.bml`, `cat **/*.bml`) counts only where the folder holds a CPQ environment.

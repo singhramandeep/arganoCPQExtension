@@ -95,3 +95,15 @@ test("a folder opened inside an environment uses the selection of the marker abo
     assert.deepEqual([index.isUnselected(alpha), index.isUnselected(beta)], [false, true]);
   });
 });
+
+test("All Code is never loaded, also when one of its files changes", () => {
+  withWorkspace((root) => {
+    const copy = write(root, "acme/dev/all-code/Kind/bmlLibrary/a/a.bml", "return 1;");
+    const index = new WorkspaceIndex();
+    const loader = new WorkspaceLoader(index);
+    loader.scan([root]);
+    assert.equal(index.entries().length, 0);
+    loader.reload(copy);
+    assert.equal(index.entries().length, 0);
+  });
+});

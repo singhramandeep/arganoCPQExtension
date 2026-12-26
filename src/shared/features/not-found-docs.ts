@@ -1,6 +1,7 @@
 // Markdown for a name that never gets a value in its script and that nothing else explains: not a parameter, a system name,
 // a constant or a known attribute. Also for `line.<name>` when that is not a known attribute. It says what the editor's own warning says about that name, and what to do next.
 
+import { isAllCodePath } from "../all-code.ts";
 import { ATTRIBUTE_LISTS } from "../attribute-lists.ts";
 import type { ScriptContext } from "../script-context.ts";
 import { hasAttributeEnding } from "../rules/variables.ts";
@@ -50,6 +51,7 @@ export function lineNameNotFoundMarkdown(ctx: ScriptContext, name: string): stri
 }
 
 export function notFoundMarkdown(ctx: ScriptContext, name: string): string {
+  if (isAllCodePath(ctx.path)) return [codeBlock("bml", `(not known) ${name}`), "It never gets a value in this script. Names are not checked in All Code."].join("\n\n");
   if (ctx.kind === "commerce") return commerceMarkdown(ctx, name, [`It never gets a value in this script. ${parametersLine(ctx)}`]);
   const reason = ctx.kind === "util" ? `${parametersLine(ctx)} ${UTIL_ADVICE}` : LOOSE_SCRIPT_ADVICE;
   return [codeBlock("bml", `(not found) ${name}`), `It never gets a value in this script. ${reason}`].join("\n\n");

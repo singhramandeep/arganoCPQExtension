@@ -1,4 +1,5 @@
 import { assignedNames, readIdentifiers, variableSpansInText, walk } from "../analysis.ts";
+import { isAllCodePath } from "../all-code.ts";
 import type { AttributeListName } from "../attribute-lists.ts";
 import { WRONG_MARK } from "../attribute-notes.ts";
 import type { Diagnostic } from "../diagnostics.ts";
@@ -7,6 +8,7 @@ import type { ScriptContext } from "../script-context.ts";
 
 /** Every use of an attribute that the user marked as wrong in the Attributes panel. */
 export function wrongAttributeRule(ctx: ScriptContext): Diagnostic[] {
+  if (isAllCodePath(ctx.path)) return [];
   const wrong = ctx.index.commerceAttributes(ctx.path).filter((e) => e.wrong && (ctx.kind === "commerce" || e.scope === "systemAttributes"));
   if (wrong.length === 0) return [];
   const diagnostics: Diagnostic[] = [];

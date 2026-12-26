@@ -6,9 +6,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { decide } from "../shared/claude-hook-policy.ts";
 import type { HookInput } from "../shared/claude-hook-policy.ts";
-import { DOCUMENT_FOLDER } from "../shared/pathing.ts";
+import { ALL_CODE_FOLDER, DOCUMENT_FOLDER } from "../shared/pathing.ts";
 
-const CPQ_FOLDERS = new Set(["commerceanddocuments", "commercedocuments", "developertools"]);
+const CPQ_FOLDERS = new Set(["commerceanddocuments", "commercedocuments", "developertools", ALL_CODE_FOLDER]);
 
 const DOCUMENT_FOLDERS = new Set([DOCUMENT_FOLDER]);
 

@@ -26,6 +26,14 @@ export function setupStepTitle(action: SetupStepAction): string {
 
 export const setupStepNumber = (action: SetupStepAction): number => SETUP_STEP_ACTIONS.indexOf(action) + 1;
 
+/** Optional: it has no number of its own, no other step waits for it, and it does not count as a step that must be done. */
+export const ALL_CODE_STEP = {
+  action: "getAllCode",
+  number: "1a",
+  title: "Step 1a (optional, experimental): Get All Code",
+  purpose: "Gets every script of the site, also those of rules and configuration, to read in the Global BML Workspace.",
+} as const;
+
 /** One sentence on what the step is for. */
 export const setupStepPurpose = (action: SetupStepAction): string => SETUP_STEPS[SETUP_STEP_ACTIONS.indexOf(action)][2];
 
@@ -103,7 +111,7 @@ export function visibleSetupSteps(
 }
 
 function runKeys(customer: string, environment: string): string[] {
-  return [...SETUP_STEP_ACTIONS, LEGACY_SAVE_STEP].map((step) => stepRunKey(customer, environment, step));
+  return [...SETUP_STEP_ACTIONS, ALL_CODE_STEP.action, LEGACY_SAVE_STEP].map((step) => stepRunKey(customer, environment, step));
 }
 
 /** The run history without this environment's entries. */

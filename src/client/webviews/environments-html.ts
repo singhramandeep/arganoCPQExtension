@@ -3,7 +3,7 @@
 
 import { DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform, restVersionOf } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
-import { lastUpdatedAt, SETUP_STEP_ACTIONS, setupStepNumber, setupStepPurpose, setupStepTitle } from "../../shared/environment-setup.ts";
+import { ALL_CODE_STEP, lastUpdatedAt, SETUP_STEP_ACTIONS, setupStepNumber, setupStepPurpose, setupStepTitle } from "../../shared/environment-setup.ts";
 import type { SetupRecordMap, VisibleSetupStep } from "../../shared/environment-setup.ts";
 import { formatLastRunHint, formatRelativeAgo, stepRunKey } from "../../shared/step-run.ts";
 import type { StepRun, StepRunMap } from "../../shared/step-run.ts";
@@ -203,11 +203,19 @@ function stepItem({ action, finished }: VisibleSetupStep, run: StepRun | undefin
   return `<li class="${finished ? "done" : "now"}"><span class="dot" aria-hidden="true">${finished ? "✓" : number}</span><div><strong>${title}</strong><span class="soft">${escapeHtml(about)}</span></div>${button}</li>`;
 }
 
+function allCodeStepItem(run: StepRun | undefined, now: number): string {
+  const { action, number, title, purpose } = ALL_CODE_STEP;
+  const about = [purpose, run === undefined ? "" : formatLastRunHint(run, now)].join(" ").trim();
+  const button = `<button type="button" data-action="${action}">Run step ${number}${run === undefined ? "" : " again"}</button>`;
+  return `<li class="${run === undefined ? "" : "done"}"><span class="dot" aria-hidden="true">${run === undefined ? number : "✓"}</span><div><strong>${title}</strong><span class="soft">${escapeHtml(about)}</span></div>${button}</li>`;
+}
+
 function stepSection(input: EnvironmentsPageInput, customer: string, environment: string): string {
   const now = Date.now();
   const steps = input.visibleSteps;
   const done = steps.filter((step) => step.finished).length;
   const items = steps.map((step) => stepItem(step, input.stepRuns[stepRunKey(customer, environment, step.action)], now));
+  items.splice(1, 0, allCodeStepItem(input.stepRuns[stepRunKey(customer, environment, ALL_CODE_STEP.action)], now));
   const more = steps.length < SETUP_STEP_ACTIONS.length ? `<p class="soft">The next step appears when this one has finished.</p>` : "";
   return part("Setup steps", `<ol class="steps">${items.join("")}</ol>${more}`, `<span class="soft">${done} of ${SETUP_STEP_ACTIONS.length} done</span>`);
 }

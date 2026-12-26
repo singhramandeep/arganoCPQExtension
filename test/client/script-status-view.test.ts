@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { normalizePath } from "../../src/shared/pathing.ts";
-import { noTasks } from "../helpers/no-tasks.ts";
+import { noSearches, noTasks } from "../helpers/no-tasks.ts";
 
 const messages: string[] = [];
 const opened: string[] = [];
@@ -234,7 +234,7 @@ test("the Explorer shows the status in words with a coloured icon, and counts wh
   await downloadAll({ [util("same")]: "return 1;", [util("changed")]: "return 1;", [commerce("alpha", "one")]: "return 1;" });
   write(util("changed"), "return 22;");
   await send("save", util("changed"), "return 22;");
-  const tree = new BmlTreeDataProvider(service, output, resources, tracker, noTasks);
+  const tree = new BmlTreeDataProvider(service, output, resources, tracker, noTasks, noSearches);
   type Node = NonNullable<Parameters<typeof tree.getChildren>[0]>;
   const child = (label: string, node?: Node): Node => {
     const found = tree.getChildren(node).find((n) => n.label === label);

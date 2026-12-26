@@ -6,8 +6,9 @@ import type { ScriptInput } from "../shared/analyze-code.ts";
 import { isInUnselectedProcess, processOfPath } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
+import { ALL_CODE_FOLDER } from "../shared/pathing.ts";
 
-const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
+const SKIP_DIRS = new Set(["metadata", "node_modules", ".git", ALL_CODE_FOLDER]);
 
 /** A script and the commerce process its folder is in; undefined for util libraries and loose scripts. */
 export interface CollectedScript extends ScriptInput {

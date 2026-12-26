@@ -8,7 +8,7 @@ import { rmSync } from "node:fs";
 import { env, output, preselected, reset, script, seen, write } from "../helpers/vscode-stub.ts";
 import { serializeSystemAttributes } from "../../src/shared/system-attributes.ts";
 import { createZip } from "../../src/shared/zip.ts";
-import { noTasks } from "../helpers/no-tasks.ts";
+import { noSearches, noTasks } from "../helpers/no-tasks.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
@@ -25,7 +25,7 @@ let undeployed: string[] = [];
 const statuses = {
   shownStatus: async (path: string) => ({ mark: "", color: "green" as const, words: "Same as CPQ", tooltip: "Same as CPQ", undeployed: undeployed.some((name) => path.endsWith(`${name}.bml`)) }),
 };
-let tree = new BmlTreeDataProvider(service, output, resources, statuses, noTasks);
+let tree = new BmlTreeDataProvider(service, output, resources, statuses, noTasks, noSearches);
 type Node = NonNullable<Parameters<typeof tree.getChildren>[0]>;
 
 function open(...path: string[]): Node {
@@ -43,7 +43,7 @@ const labels = (...path: string[]): string[] => tree.getChildren(open("Acme", "D
 beforeEach(() => {
   reset();
   undeployed = [];
-  tree = new BmlTreeDataProvider(service, output, resources, statuses, noTasks);
+  tree = new BmlTreeDataProvider(service, output, resources, statuses, noTasks, noSearches);
 });
 
 describe("script and line counts", () => {

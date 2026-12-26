@@ -7,12 +7,12 @@ import { parseDataTablesJson } from "../shared/data-tables.ts";
 import { analyzeDataTableUsage, parseDataTableUsageJson } from "../shared/data-table-usage.ts";
 import type { DataTableUsageFile, EnvironmentScriptSource } from "../shared/data-table-usage.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
-import { normalizePath } from "../shared/pathing.ts";
+import { ALL_CODE_FOLDER, normalizePath } from "../shared/pathing.ts";
 import { isInUnselectedProcess } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { log, writeTextFile } from "./files.ts";
 
-const SKIP_DIRS = new Set(["metadata", "node_modules", ".git"]);
+const SKIP_DIRS = new Set(["metadata", "node_modules", ".git", ALL_CODE_FOLDER]);
 const USAGE_FILE = "data-table-usage.json";
 
 function openEditorMap(): Map<string, string> {

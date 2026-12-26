@@ -1,3 +1,4 @@
+import { isAllCodePath } from "../all-code.ts";
 import { assignedNames, isAssignedBefore, readIdentifiers, usedVariableNames, walk } from "../analysis.ts";
 import type { Identifier } from "../ast.ts";
 import { LINE_ONLY_ATTRIBUTES } from "../attributes.ts";
@@ -44,7 +45,9 @@ function outsideLayoutScope(ctx: ScriptContext): CheckScope {
   return { code: "undefined-variable", parameters: ctx.parameterNames ?? [], attributes: new Set(), severity: "warning", message };
 }
 
+/** Null when the names are not checked. All Code has rules of configuration, whose attributes are not known here. */
 export function checkScope(ctx: ScriptContext): CheckScope | null {
+  if (isAllCodePath(ctx.path)) return null;
   if (ctx.kind === null) return outsideLayoutScope(ctx);
   return ctx.kind === "util" ? utilScope(ctx) : commerceScope(ctx);
 }

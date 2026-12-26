@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.106",
+  "version": "0.1.108",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -397,6 +397,12 @@
         "command": "argano.bml.downloadEnvironment",
         "title": "Download Environment Code",
         "category": "BML"
+      },
+      {
+        "command": "argano.bml.getAllCode",
+        "title": "Get All Code (WIP)",
+        "category": "BML",
+        "icon": "$(cloud-download)"
       },
       {
         "command": "argano.bml.fetchSystemAttributes",
@@ -850,7 +856,7 @@
       "argano.bml.contextMenu": [
         {
           "command": "argano.bml.validateOnServer",
-          "when": "resourceExtname == .bml || editorLangId == bml",
+          "when": "(resourceExtname == .bml || editorLangId == bml) && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
           "group": "1_server@1"
         },
         {
@@ -860,12 +866,12 @@
         },
         {
           "command": "argano.bml.saveToServer",
-          "when": "resourceExtname == .bml || editorLangId == bml",
+          "when": "(resourceExtname == .bml || editorLangId == bml) && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
           "group": "1_server@3"
         },
         {
           "command": "argano.bml.deployToServer",
-          "when": "resourceExtname == .bml || editorLangId == bml",
+          "when": "(resourceExtname == .bml || editorLangId == bml) && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
           "group": "1_server@4"
         },
         {
@@ -942,17 +948,17 @@
       "editor/title": [
         {
           "command": "argano.bml.validateOnServer",
-          "when": "editorLangId == bml",
+          "when": "editorLangId == bml && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
           "group": "navigation"
         },
         {
           "command": "argano.bml.saveToServer",
-          "when": "editorLangId == bml",
+          "when": "editorLangId == bml && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
           "group": "navigation@2"
         },
         {
           "command": "argano.bml.deployToServer",
-          "when": "editorLangId == bml",
+          "when": "editorLangId == bml && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
           "group": "navigation@3"
         },
         {
@@ -1014,6 +1020,10 @@
         },
         {
           "command": "argano.bml.downloadEnvironment",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.getAllCode",
           "when": "false"
         },
         {
@@ -1271,6 +1281,16 @@
           "type": "boolean",
           "default": true,
           "description": "When a script is saved, update its metadata file: set the return type when the code makes it certain, and add the library calls and system attributes it uses. Library calls and attributes are never removed."
+        },
+        "argano.bml.showOutsideLibraryPrompt": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a message when you open a BML file outside a Util or Commerce library, with a button that moves it into one. Files of All Code never show it."
+        },
+        "argano.bml.globalWorkspace.hideLibraries": {
+          "type": "boolean",
+          "default": false,
+          "description": "Hide the Commerce Library Function and BML Utility folders of All Code in the Explorer. The normal download already has these libraries. No file is deleted."
         },
         "argano.bml.showMetadataBeside": {
           "type": "boolean",

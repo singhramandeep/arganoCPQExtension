@@ -29,6 +29,8 @@ import { analyzeCodeCommand } from "./commands/analyze-code.ts";
 import { generateDataTablesReportCommand } from "./commands/data-tables-report.ts";
 import { commentAllPrintsCommand, commentUnusedVariablesCommand, registerCodeActionCommands } from "./commands/code-actions.ts";
 import { registerRegenerateCode } from "./commands/regenerate-code.ts";
+import { BmlSearches } from "./commands/bml-search.ts";
+import { getAllCodeCommand } from "./commands/get-all-code.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
 import { copyRowName, revealScript } from "./commands/explorer-names.ts";
@@ -153,7 +155,14 @@ export function activate(context: vscode.ExtensionContext): void {
     { dispose: () => autoValidateTimers.forEach((timer) => clearTimeout(timer)) },
   );
   void checkBmlAssociations(output);
-  const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks);
+  const searches = new BmlSearches(environments, output);
+  const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks, searches);
+  context.subscriptions.push(
+    searches,
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("argano.bml.globalWorkspace")) treeProvider.refresh({ keepCounts: true });
+    }),
+  );
   let countsChanged = false;
   let treeTimer: ReturnType<typeof setTimeout> | undefined;
   const refreshTreeSoon = (): void => {
@@ -225,6 +234,19 @@ export function activate(context: vscode.ExtensionContext): void {
       const ok = await downloadEnvironmentCode(environments, output, preselected, validationTracker);
       treeProvider.refresh();
       return ok;
+    }),
+    vscode.commands.registerCommand("argano.bml.getAllCode", async (source?: unknown) => {
+      const ok = await getAllCodeCommand(environments, output, source);
+      treeProvider.refresh();
+      return ok;
+    }),
+    vscode.commands.registerCommand("argano.bml.searchCode", async (source?: unknown) => {
+      const ok = await searches.run(source);
+      treeProvider.refresh({ keepCounts: true });
+      return ok;
+    }),
+    vscode.commands.registerCommand("argano.bml.openSearchResult", ({ customerName, environmentName, resultIndex }: BmlTreeNode) => {
+      if (customerName !== undefined && environmentName !== undefined && resultIndex !== undefined) searches.openResult(customerName, environmentName, resultIndex);
     }),
     vscode.commands.registerCommand("argano.bml.fetchSystemAttributes", async (preselected?: unknown) => {
       const ok = await fetchSystemAttributesCommand(environments, output, preselected);

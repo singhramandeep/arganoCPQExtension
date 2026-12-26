@@ -24,7 +24,7 @@ If there is no site with configuration attributes when batch F1 starts, park #17
 
 ## Checks by hand that are still open
 
-Nothing in 0.1.103 to 0.1.106 has been tested on a real CPQ site yet.
+Nothing in 0.1.103 to 0.1.107 has been tested on a real CPQ site yet.
 
 - **0.1.103:** Fetch Data Tables, Reanalyze table and the index colours.
 - **0.1.104:** the User Descriptions typed earlier in the `.md` files, an AI description at the first Save, and a `WRONG` mark.
@@ -34,6 +34,13 @@ Nothing in 0.1.103 to 0.1.106 has been tested on a real CPQ site yet.
   - **Get Latest from CPQ** on a Util library that has a saved change which is not deployed: does the script get that change?
   - **Fetch Tasks**: the statuses, dates and categories look right, and a log and a zip can be opened.
   - **Deploy Process...** and **Repopulate Column Data...** on a process where that does no harm. Compare the date and the duration with the CPQ site.
+
+- **0.1.108, Global BML Workspace:**
+  - Does BML Search ignore upper and lower case, and does it find a text with a quote (`'`) in it?
+  - Does **Newest first** really put the newest scripts first?
+  - Does CPQ accept the search for a space, and is the number of scripts about right?
+  - Is the code the saved or the deployed version?
+  - Do the folders of All Code look right?
 
 ## Tests that can make 0.1.106 better
 
@@ -111,6 +118,14 @@ Not in a batch for now. The numbers stay, so an item can be picked up again at a
 **#26 Validate and deploy one Util function (S9).** Size M. Uses Oracle's newer endpoints. Parked on 2026-12-26: Validate, Save and Deploy already send only the one script. Oracle does not say that the newer deploy runs the BMLT unit tests, and does not document the validation errors.
 
 **#29 Language features in folders that are not trusted (`CAPABILITIES.md` E1).** Size S. Parked on 2026-12-26: VS Code already turns the whole extension off in such a folder, so this adds no protection. It would only turn on completion, hover and checks there, and everything that contacts CPQ or sends code to a model would then need its own block.
+
+**#53 All Code and BML Search for AI assistants.** Size M. Blocked for now by the user's decision. Decide what an assistant may read or search.
+
+**#54 All Code: group the scripts of one rule.** Size M. The condition, action and comment of one rule are in different folders now. Show them together under the rule.
+
+**#55 All Code: warnings about variables.** Size M. They are off, because attributes of configuration are not known. Needs #17.
+
+**#52 All Code in Analyze Code.** Size S. Count which data tables the scripts of rules and configuration use. Left out for now, because libraries would be counted twice.
 
 ## Documents in the `TODO/` folder
 

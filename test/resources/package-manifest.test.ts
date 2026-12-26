@@ -77,6 +77,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.fetchDataTables",
     "argano.bml.fetchSystemAttributes",
     "argano.bml.generateMetadata",
+    "argano.bml.getAllCode",
     "argano.bml.moveToLibrary",
     "argano.bml.openDataTable",
     "argano.bml.openExplorerScript",
@@ -100,6 +101,19 @@ test("the command palette hides exactly the agreed commands and keeps them regis
   }
 });
 
+test("Validate, Save and Deploy are hidden for All Code, and only there", () => {
+  const { menus } = manifest.contributes;
+  for (const menu of ["argano.bml.contextMenu", "editor/title"]) {
+    for (const command of ["validateOnServer", "saveToServer", "deployToServer"]) {
+      const { when } = menus[menu].find((m: { command?: string }) => m.command === `argano.bml.${command}`);
+      const pattern = new RegExp(/!\(resourcePath =~ \/(.+)\/\)$/.exec(when)?.[1] ?? "missing");
+      assert.match("c:\\ws\\acme\\dev\\all-code\\Kind\\a.bml", pattern);
+      assert.match("/ws/acme/dev/all-code/a.bml", pattern);
+      assert.doesNotMatch("/ws/acme/dev/developerTools/bmlLibrary/a/a.bml", pattern);
+    }
+  }
+});
+
 test("every command hidden from the palette still has another entry point", () => {
   const { menus, keybindings } = manifest.contributes;
   const fromMenusOrKeys = new Set<string>([
@@ -110,6 +124,7 @@ test("every command hidden from the palette still has another entry point", () =
   ]);
   const fromCode: Record<string, string> = {
     "argano.bml.downloadEnvironment": "Manage Customer Environments button",
+    "argano.bml.getAllCode": "Manage Customer Environments button",
     "argano.bml.fetchSystemAttributes": "Manage Customer Environments button and Explorer tree",
     "argano.bml.fetchCommerceAttributes": "Manage Customer Environments button and Explorer tree",
     "argano.bml.fetchAttributeDetails": "Manage Customer Environments button",

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { serializeSystemAttributes } from "../../src/shared/system-attributes.ts";
 import { createZip } from "../../src/shared/zip.ts";
-import { noTasks } from "../helpers/no-tasks.ts";
+import { noSearches, noTasks } from "../helpers/no-tasks.ts";
 
 const NAMES = ["window", "workspace", "commands", "languages", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "lm", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "Range"];
 registerHooks({
@@ -178,7 +178,7 @@ test("Analyze Code counts each process on its own and leaves out the unselected 
 
 test("the Explorer shows BML > Commerce > process > libraries, and attributes under their process", async () => {
   await fullEnvironment();
-  const tree = new BmlTreeDataProvider(service, output, fileURLToPath(new URL("../../resources", import.meta.url)), { shownStatus: async () => null }, noTasks);
+  const tree = new BmlTreeDataProvider(service, output, fileURLToPath(new URL("../../resources", import.meta.url)), { shownStatus: async () => null }, noTasks, noSearches);
   type Node = Parameters<typeof tree.getChildren>[0];
   const labels = (nodes: ReturnType<typeof tree.getChildren>): string[] => nodes.map((n) => n.label);
   const open = (...path: string[]): ReturnType<typeof tree.getChildren> => {
@@ -190,7 +190,7 @@ test("the Explorer shows BML > Commerce > process > libraries, and attributes un
     return tree.getChildren(node);
   };
   assert.deepEqual(labels(open("Acme", "DEV")), ["BML", "Data Tables", "Commerce Attributes", "Metadata Files", "Tasks"]);
-  assert.deepEqual(labels(open("Acme", "DEV", "BML")), ["Util Libraries", "Commerce", "Inbuilt Functions"]);
+  assert.deepEqual(labels(open("Acme", "DEV", "BML")), ["Util Libraries", "Commerce", "Global BML Workspace", "Inbuilt Functions"]);
   assert.equal(open("Acme", "DEV", "BML", "Inbuilt Functions").length, 16);
   const dateNodes = open("Acme", "DEV", "BML", "Inbuilt Functions", "Date");
   const adddays = await tree.getTreeItem(dateNodes.find((n) => n.label === "adddays") as never);

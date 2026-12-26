@@ -278,6 +278,36 @@ export interface PaginatedResponse<T = unknown> {
   offset?: number;
 }
 
+export interface ScriptSearch {
+  text: string;
+  ignoreCase?: boolean;
+  newestFirst?: boolean;
+}
+
+/** BML Global Search. The option and the sort order are written as in Oracle's example. */
+export function scriptSearchUrl(site: RestSite, { text, ignoreCase = false, newestFirst = false }: ScriptSearch, offset: number, limit: number): string {
+  const quoted = text.replace(/[\\']/g, "\\$&");
+  const query = encodeURIComponent(`{'scriptText':{$contains:'${quoted}'${ignoreCase ? ', $options:"I"' : ""}}}`);
+  return `${cpqRestBase(site)}/bml/scripts?q=${query}&orderby=dateAdded${newestFirst ? ":DESC" : ""},dateModified&offset=${offset}&limit=${limit}`;
+}
+
+/** Whole scripts are large, so a page is smaller than for other lists. */
+const SCRIPTS_PER_PAGE = 200;
+
+/** A search for a space finds every normal script: the API needs a text to search for. */
+export const fetchAllScripts = (env: CpqEnvRef, password: string, signal?: AbortSignal, onProgress?: (count: number) => void): Promise<unknown[]> =>
+  searchScripts(env, password, { text: " " }, signal, onProgress);
+
+export async function searchScripts(env: CpqEnvRef, password: string, search: ScriptSearch, signal?: AbortSignal, onProgress?: (count: number) => void): Promise<unknown[]> {
+  return fetchAllPages(async (offset, limit) => {
+    const page = (await getJsonAuthed(env, password, scriptSearchUrl(env, search, offset, limit), signal)) as PaginatedResponse;
+    // Without this check a broken page would look like the end of the list.
+    if (!Array.isArray(page.items) || (page.hasMore === true && page.items.length === 0)) throw new Error("CPQ sent an incomplete page of scripts.");
+    onProgress?.(offset + page.items.length);
+    return page;
+  }, SCRIPTS_PER_PAGE);
+}
+
 export function commerceAttributesUrl(
   site: RestSite,
   processVarName: string,

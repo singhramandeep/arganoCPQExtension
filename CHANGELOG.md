@@ -5,6 +5,18 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.108 (2026-12-26)
+
+- **Global BML Workspace**: **All Code** moved into this new row under **BML**. It now shows **Commerce**, with the libraries and rules of each process, **Configuration**, with the rules at their product family, line or model, and **BML Utility**. Scripts that were deleted in CPQ ("Function with id … not found") are not shown. An earlier download shows in the new arrangement without getting it again.
+- **BML Search**: click it to find a text in every script on the CPQ server, optionally with the newest scripts first. Each result is a row and a block of code with a **Copy BML** button.
+- **Get All Code** is now the optional, experimental step 1a in Manage Customer Environments; the button on the environment row is gone. Running it again replaces the whole `all-code` folder (#51).
+- Scripts of All Code no longer show warnings about unknown variables and attributes, or the message that the file is outside a library.
+- New settings: `argano.bml.globalWorkspace.hideLibraries` hides the libraries in All Code that the download already has (#50), and `argano.bml.showOutsideLibraryPrompt` turns off the message about files outside a library everywhere.
+
+## 0.1.107 (2026-12-26)
+
+- **Get All Code (WIP)** (#49): a button on each environment in the Explorer gets every script that CPQ's BML Global Search finds, including scripts of rules and configuration, and shows them under **BML > All Code** in folders made from their location in CPQ. The files are saved in the `all-code` folder of the environment, with `all-code-paths.txt`, a list of every different location. The files cannot be sent to CPQ, and Analyze Code, library lookups and AI tools leave them out. This is a first version: libraries you downloaded appear there a second time.
+
 ## 0.1.106 (2026-12-26)
 
 - **The REST version of a site** (#47): the extension now finds the version of the CPQ REST API that a site supports, instead of always using `v19`. It tries `v19`, then `v18` to `v14`, then `v20` to `v24` when you save the connection or select **Refresh list** in **BML: Manage Customer Environments**, and shows the version there. Existing environments stay on `v19` until then. A refused login is tried only once, and a "not found" error now says what to check.
