@@ -16,7 +16,12 @@ export interface CountedScript {
 
 /** A library or rule of a commerce process that is not selected. A process whose variable name is not known is never excluded. */
 export function isExcludedScript(segments: readonly string[], processes: ReadonlyMap<string, string>, selected: SelectedProcesses): boolean {
-  const process = processVarNameOf(categoryOfFile(segments).process, processes);
+  return isExcludedProcess(categoryOfFile(segments).process, processes, selected);
+}
+
+/** `name` is the name CPQ shows. */
+export function isExcludedProcess(name: string | null, processes: ReadonlyMap<string, string>, selected: SelectedProcesses): boolean {
+  const process = processVarNameOf(name, processes);
   return process !== null && !isProcessSelected(process, selected);
 }
 

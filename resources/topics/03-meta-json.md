@@ -49,7 +49,7 @@ One `attributes` list (normally empty) replaces the three commerce lists:
 
 - `_document_number` is **line-only**: read it only as `line._document_number`, list it in `subDocAttributes`, and **never** in `mainDocAttributes` or `systemAttributes` (even though `attributes.json` lists it on the header with `usageType: "System"`).
 - `_parent_doc_number` is line-only too: always `line._parent_doc_number`, always `subDocAttributes`.
-- **`usageType` does not decide the list.** CPQ marks many header and line attributes as `System`. Only the names in `<customer>/<environment>/metadata/system-attributes.md` (from **Step 2: Fetch system attributes**) and `_system_*` attributes go in `systemAttributes`.
+- **`usageType` does not decide the list.** CPQ marks many header and line attributes as `System`. Only the names in `<customer>/<environment>/metadata/system-attributes.md` (from **Step 3: Fetch System Attributes**) and `_system_*` attributes go in `systemAttributes`.
 - **Header names that start with `_` need the main document prefix.** `attributes.json` has `_shipTo_t_company_name`; the code and `mainDocAttributes` need `_transaction_shipTo_t_company_name`. Same for `_soldTo_t_*`, `_customer_t_*` and `_customer_id`. Without it the server answers "does not belong in 'mainDocAttributes'". Line attributes never get a prefix.
 - The editor warns about both mistakes (`misplaced-attribute`, `missing-transaction-prefix`), and saving the script corrects the lists.
 - `_transaction_document_number` is a header attribute, not a system attribute.

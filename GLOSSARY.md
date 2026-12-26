@@ -43,7 +43,7 @@ The place where a user looks at the code of a whole **Environment**, across all 
 _Avoid_: BML Workbench (a planned page with statistics, TODO #19)
 
 **Open Workspace**:
-The copies of **All Code** scripts that a user edits. It is part of the **Global BML Workspace**. A copy is never validated, saved or deployed from here; the user pastes it into CPQ.
+The scripts of the **Global BML Workspace** that a user edits: copies of **All Code** scripts, and new scripts that are not in CPQ yet. It is part of the **Global BML Workspace**. Nothing here is validated, saved or deployed; the user pastes it into CPQ.
 _Avoid_: Workbench, workbench folder
 
 **Names from CPQ**:

@@ -5,7 +5,7 @@ import { diskName } from "./all-code.ts";
 import type { ScriptOrigin } from "./all-code.ts";
 import { categoryOf } from "./all-code-tree.ts";
 import type { ScriptCategory } from "./all-code-tree.ts";
-import type { FoundScriptType } from "./script-types.ts";
+import type { FoundScriptType, ScriptType } from "./script-types.ts";
 import { ALL_CODE_FOLDER, DOCUMENT_FOLDER, normalizePath, OPEN_WORKSPACE_FOLDER } from "./pathing.ts";
 
 /** A script the user wrote in the Open Workspace. */
@@ -113,6 +113,12 @@ export interface CopyState {
   edited: boolean;
   /** CPQ has another version than the one the copy was made from. */
   changedInCpq: boolean;
+}
+
+/** Where CPQ would put a rule with this name. `folders` are the commerce process or the products. */
+export function segmentsOfRule({ area, group, type }: ScriptType, folders: readonly string[], name: string): string[] {
+  const file = (text: string): string => `${diskName(text)}.bml`;
+  return area === "Commerce" ? ["Commerce Process", ...folders, type, file(name)] : [...type.split(" - "), ...folders, file(`${group} (${name})`)];
 }
 
 /** Line ends do not count: an editor can change them without a change by the user. */

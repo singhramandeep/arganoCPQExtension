@@ -30,27 +30,45 @@ interface PageMessage {
 
 interface OpenPage {
   panel: vscode.WebviewPanel;
+  /** Draws the page again when other commerce processes are selected now. */
+  redraw: () => void;
+}
+
+/** All results, also the hidden ones, because another process can be selected later. */
+interface LastSearch {
+  url: string;
+  query: BmlSearchQuery;
+  all: BmlSearchResult[];
+  processes: ReadonlyMap<string, string>;
 }
 
 /** The last search of each environment, until the window is reloaded. */
 export class BmlSearches implements vscode.Disposable {
-  private readonly searches = new Map<string, { url: string; search: BmlSearch }>();
+  private readonly searches = new Map<string, LastSearch>();
   private readonly pages = new Map<string, OpenPage>();
   private readonly changed = new vscode.EventEmitter<void>();
   /** After a search, because the Explorer shows its results too. */
   readonly onDidSearch = this.changed.event;
+  private readonly settings: vscode.Disposable;
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
 
   constructor(service: EnvironmentService, output: vscode.OutputChannel) {
     this.service = service;
     this.output = output;
+    this.settings = vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("argano.bml.customers")) for (const page of this.pages.values()) page.redraw();
+    });
   }
 
   /** Nothing when the environment now has another address, because the results are of the old site. */
   of(customer: string, environment: string): BmlSearch | undefined {
     const last = this.searches.get(environmentKey(customer, environment));
-    return last !== undefined && last.url === this.service.findEnvironment(customer, environment)?.environment.url ? last.search : undefined;
+    const now = this.service.findEnvironment(customer, environment)?.environment;
+    if (last === undefined || now === undefined || last.url !== now.url) return undefined;
+    const selected = selectedProcessesOf(now);
+    const results = last.all.filter(({ segments }) => !isExcludedScript(segments, last.processes, selected));
+    return { ...last.query, results, hidden: last.all.length - results.length };
   }
 
   /** Opens the page with the last search, or an empty one. */
@@ -84,11 +102,8 @@ export class BmlSearches implements vscode.Disposable {
     // Without All Code the names of the processes are not on disk yet.
     const processes = selected === null || saved.size > 0 ? saved : await processNames(environment, password, controller.signal, this.output);
     controller.signal.throwIfAborted();
-    const all = searchResults(items);
-    const results = all.filter(({ segments }) => !isExcludedScript(segments, processes, selected));
-    const search = { ...query, results, hidden: all.length - results.length };
-    this.searches.set(environmentKey(place.customer, place.environment), { url: environment.url, search });
-    return search;
+    this.searches.set(environmentKey(place.customer, place.environment), { url: environment.url, query, all: searchResults(items), processes });
+    return this.of(place.customer, place.environment) ?? null;
   }
 
   /** Opens one result as a read-only script, with its details beside it. */
@@ -108,9 +123,11 @@ export class BmlSearches implements vscode.Disposable {
     const last = (): BmlSearch | undefined => this.of(place.customer, place.environment);
     let query: BmlSearchQuery = { text: last()?.text ?? "", newestFirst: last()?.newestFirst ?? false };
     let running: AbortController | null = null;
+    let hiddenNow = 0;
     const show = (state: BmlSearchHtmlInput["state"], pageIndex = 0): void => {
       const root = this.rootOf(place.customer, place.environment);
       const isDownloaded = (result: BmlSearchResult): boolean => root !== null && libraryOfResult(root, result) !== null;
+      hiddenNow = last()?.hidden ?? 0;
       panel.webview.html = bmlSearchHtml({ query, search: last() ?? null, state, place, isDownloaded, pageIndex, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
     };
     const start = async (next: BmlSearchQuery): Promise<void> => {
@@ -132,7 +149,11 @@ export class BmlSearches implements vscode.Disposable {
       running = null;
       if (this.pages.get(key)?.panel === panel) show(state);
     };
-    const page = { panel };
+    const redraw = (): void => {
+      // Only then, because drawing it again empties a text that is not searched yet.
+      if (running === null && (last()?.hidden ?? 0) !== hiddenNow) show({ kind: "ready" });
+    };
+    const page = { panel, redraw };
     this.pages.set(key, page);
     panel.onDidDispose(() => {
       this.pages.delete(key);
@@ -164,6 +185,7 @@ export class BmlSearches implements vscode.Disposable {
 
   dispose(): void {
     this.changed.dispose();
+    this.settings.dispose();
     for (const { panel } of [...this.pages.values()]) panel.dispose();
   }
 }

@@ -5,23 +5,18 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { diskName } from "../shared/all-code.ts";
-import { categoryOf, productsIn, unknownTypesIn } from "../shared/all-code-tree.ts";
+import { productsIn, unknownTypesIn } from "../shared/all-code-tree.ts";
 import { setupStepTitle } from "../shared/environment-setup.ts";
-import { categoryOfFile, pathIn, workspaceScriptOf } from "../shared/open-workspace.ts";
+import { categoryOfFile, pathIn, segmentsOfRule, workspaceScriptOf } from "../shared/open-workspace.ts";
 import type { WorkspaceScript } from "../shared/open-workspace.ts";
-import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER } from "../shared/pathing.ts";
-import { CHOSEN_TYPES_FILE, isSameType, parseChosenTypes, productLevelOf, SCRIPT_TYPES, serializeChosenTypes, startOf, typeKey } from "../shared/script-types.ts";
-import type { ChosenTypes, FoundScriptType, ScriptTypeArea } from "../shared/script-types.ts";
-import { isExcludedScript } from "../shared/server-scripts.ts";
+import { ALL_CODE_FOLDER } from "../shared/pathing.ts";
+import { isSameType, productLevelOf, SCRIPT_TYPES, startOf, typeKey } from "../shared/script-types.ts";
+import type { FoundScriptType, ScriptTypeArea } from "../shared/script-types.ts";
+import { isExcludedProcess } from "../shared/server-scripts.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
-import { serializeMeta } from "../shared/meta.ts";
-import { log, metaPathOf, writeTextFile } from "./files.ts";
-import { copiesChanged, metadataFor, scriptFilesIn } from "./open-workspace.ts";
-import { readAllCodeIndex, textAt, workspaceTargetOf } from "./workspace-target.ts";
-
-const typesPath = (root: string): string => join(root, OPEN_WORKSPACE_FOLDER, CHOSEN_TYPES_FILE);
-
-export const readChosenTypes = (root: string): ChosenTypes => parseChosenTypes(textAt(typesPath(root)) ?? "");
+import { log } from "./files.ts";
+import { chooseType, readChosenTypes, scriptFilesIn, writeScript } from "./open-workspace.ts";
+import { readAllCodeIndex } from "./workspace-target.ts";
 
 export function chosenTypeOf({ area, root, segments }: WorkspaceScript): FoundScriptType | null {
   return area === "openWorkspace" ? (readChosenTypes(root).get(typeKey(segments)) ?? null) : null;
@@ -65,12 +60,7 @@ export async function changeScriptType(path: string): Promise<void> {
   const original: TypeItem = { label: ofPath.type, description: `${ofPath.group} (the type in CPQ)`, value: ofPath };
   const choice = await vscode.window.showQuickPick([original, ...others], { title: "Change Script Type", placeHolder: "The file and its path in CPQ stay the same", matchOnDescription: true });
   if (choice?.value === undefined) return;
-  // Read again: another script can have got its type while the list was open.
-  const chosen = new Map(readChosenTypes(script.root));
-  if (choice.value === ofPath) chosen.delete(typeKey(script.segments));
-  else chosen.set(typeKey(script.segments), choice.value);
-  await writeTextFile(typesPath(script.root), serializeChosenTypes(chosen));
-  copiesChanged();
+  await chooseType(script.root, script.segments, choice.value === ofPath ? null : choice.value);
 }
 
 interface PlaceItem extends vscode.QuickPickItem {
@@ -81,7 +71,7 @@ function placeItems(root: string, area: ScriptTypeArea, selected: SelectedProces
   const { files, processes } = readAllCodeIndex(root);
   if (area === "Commerce") {
     return [...processes]
-      .filter(([name]) => !isExcludedScript(["Commerce Process", diskName(name), "Validations", "x"], processes, selected))
+      .filter(([name]) => !isExcludedProcess(name, processes, selected))
       .map(([name, varName]) => ({ label: name, description: varName, folders: [diskName(name)] }));
   }
   return productsIn([...files.keys()].map((file) => file.split("/"))).map((folders) => ({ label: folders.join(" > "), description: productLevelOf(folders.length - 1) ?? "", folders }));
@@ -97,16 +87,17 @@ export async function newWorkspaceScript(root: string, selected: SelectedProcess
   const type = await vscode.window.showQuickPick(typeItems(null, []), { title, placeHolder: "Script type", matchOnDescription: true });
   if (type?.value === undefined) return false;
   const { value } = type;
-  const isCommerce = SCRIPT_TYPES.some((t) => t.area === "Commerce" && isSameType({ ...t, isKnown: true }, value));
-  const places = placeItems(root, isCommerce ? "Commerce" : "Configuration", selected);
+  const listed = SCRIPT_TYPES.find((t) => isSameType({ ...t, isKnown: true }, value));
+  if (listed === undefined) return false;
+  const isCommerce = listed.area === "Commerce";
+  const places = placeItems(root, listed.area, selected);
   if (places.length === 0) {
     void vscode.window.showInformationMessage(`${isCommerce ? "No selected commerce process" : "No product"} is known. Run ${setupStepTitle("getAllCode")} again in BML: Manage Customer Environments.`);
     return false;
   }
   const place = await vscode.window.showQuickPick(places, { title, placeHolder: isCommerce ? "Commerce process" : "Product family, line or model", matchOnDescription: true });
   if (place === undefined) return false;
-  const segmentsFor = (name: string): string[] =>
-    isCommerce ? ["Commerce Process", ...place.folders, value.type, `${diskName(name)}.bml`] : [...value.type.split(" - "), ...place.folders, `${diskName(`${value.group} (${name})`)}.bml`];
+  const segmentsFor = (name: string): string[] => segmentsOfRule(listed, place.folders, name);
   const isTaken = (name: string): boolean => (["allCode", "openWorkspace"] as const).some((area) => existsSync(pathIn(area, { root, segments: segmentsFor(name) })));
   const name = await vscode.window.showInputBox({
     title,
@@ -117,18 +108,13 @@ export async function newWorkspaceScript(root: string, selected: SelectedProcess
   if (name === undefined || name.trim() === "" || isTaken(name.trim())) return false;
   const segments = segmentsFor(name.trim());
   const path = pathIn("openWorkspace", { root, segments });
-  const found = categoryOf(segments).scriptType;
-  const code = found === null ? "" : startOf(found);
-  const target = workspaceTargetOf(path);
   try {
-    if (target !== null) await writeTextFile(metaPathOf(path), serializeMeta((await metadataFor(target, code, output)).meta));
-    await writeTextFile(path, code);
+    await writeScript(root, segments, startOf(value), output);
   } catch (error) {
     log(output, "A new script could not be written", error);
     void vscode.window.showErrorMessage(`The script could not be made: ${error instanceof Error ? error.message : String(error)}`);
     return false;
   }
-  copiesChanged();
   await vscode.commands.executeCommand("argano.bml.openExplorerScript", vscode.Uri.file(path));
   return true;
 }

@@ -17,6 +17,7 @@ import { ALL_CODE_INDEX_FILE } from "../shared/all-code.ts";
 import { allCodeCount, arrangeAllCode, scriptCount } from "../shared/all-code-tree.ts";
 import { counted } from "../shared/counted.ts";
 import { isExcludedScript } from "../shared/server-scripts.ts";
+import { UNKNOWN_TYPE_NOTE } from "../shared/script-types.ts";
 import { readAllCodeIndex } from "./workspace-target.ts";
 import type { AllCodeFolder, ShownScripts } from "../shared/all-code-tree.ts";
 import type { BmlSearch } from "../shared/bml-search.ts";
@@ -44,8 +45,7 @@ import { commerceProcessesOf, environmentFolderName } from "../shared/environmen
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { isOpenWorkspacePath, NOT_IN_CPQ, originPathOf, pathIn, workspaceScriptOf } from "../shared/open-workspace.ts";
 import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER, scriptTargetOf } from "../shared/pathing.ts";
-import { readCopy, scriptFilesIn } from "./open-workspace.ts";
-import { readChosenTypes } from "./script-type-commands.ts";
+import { readChosenTypes, readCopy, scriptFilesIn } from "./open-workspace.ts";
 import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
 import { processFolders } from "./commands/pick-process.ts";
 import type { EnvironmentService } from "./environment-service.ts";
@@ -175,7 +175,7 @@ function listBmlScripts(dir: string): { label: string; path: string }[] {
 /** Folders first, then scripts. */
 function allCodeRows(root: string, { folders, files }: AllCodeFolder): BmlTreeNode[] {
   return [
-    ...folders.map((folder): BmlTreeNode => ({ kind: "allCodeFolder", label: folder.label, description: counted(scriptCount(folder), "script"), path: root, allCode: folder, ...(folder.isUnknownType && { tooltip: `${folder.label}\nThe extension does not know this Script type yet, so it checks only the syntax.` }) })),
+    ...folders.map((folder): BmlTreeNode => ({ kind: "allCodeFolder", label: folder.label, description: counted(scriptCount(folder), "script"), path: root, allCode: folder, ...(folder.isUnknownType && { tooltip: `${folder.label}\n${UNKNOWN_TYPE_NOTE}` }) })),
     ...files.map((file): BmlTreeNode => scriptRow(join(root, ...file), file[file.length - 1])),
   ];
 }
@@ -514,7 +514,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       existsSync(path)
         ? { ...row, kind: "allCode", label: "All Code [WIP]", ...this.allCodeRow(path), path }
         : { ...row, kind: "allCodeMissing", label: "All Code [WIP]", description: `run step ${setupStepNumber(ALL_CODE_STEP)}`, tooltip: `Open Manage Customer Environments and run ${setupStepTitle(ALL_CODE_STEP)}.` },
-      { ...row, kind: "bmlSearch", label: "BML Search", description: search === undefined ? "" : `${search.text} (${search.results.length})`, tooltip: "Search the code of every script on the CPQ server" },
+      { ...row, kind: "bmlSearch", label: "BML Search", description: search === undefined ? "" : `${search.text} (${search.results.length}${search.hidden === 0 ? "" : `, ${search.hidden} hidden`})`, tooltip: "Search the code of every script on the CPQ server" },
       { ...row, kind: "openWorkspace", label: "Open Workspace", description: hasCopies ? "" : "empty", tooltip: "Your copies, which you can edit. To add one, open a script of All Code or a search result and choose Edit in Open Workspace, or write a new script with the + button.", path: copies },
     ];
   }

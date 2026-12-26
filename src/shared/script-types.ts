@@ -89,6 +89,10 @@ export function startOf(type: FoundScriptType): string {
 }
 
 /** In the Open Workspace: the types the user chose, by script. A script without an entry has the type of its CPQ path. */
+export const UNKNOWN_TYPE_NOTE = "The extension does not know this Script type yet, so it checks only the syntax.";
+
+export const isSyntaxOnly = (type: FoundScriptType | null): boolean => type?.isKnown === false;
+
 export const CHOSEN_TYPES_FILE = "script-types.json";
 export type ChosenTypes = ReadonlyMap<string, FoundScriptType>;
 

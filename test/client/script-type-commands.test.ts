@@ -7,7 +7,8 @@ import { env, output, read, reset, seen, write } from "../helpers/vscode-stub.ts
 import { planAllCode, serializeAllCodeIndex } from "../../src/shared/all-code.ts";
 import { parseMeta } from "../../src/shared/meta.ts";
 
-const { changeScriptType, newWorkspaceScript, readChosenTypes } = await import("../../src/client/script-type-commands.ts");
+const { changeScriptType, newWorkspaceScript } = await import("../../src/client/script-type-commands.ts");
+const { readChosenTypes, readCopy } = await import("../../src/client/open-workspace.ts");
 
 interface Item {
   label: string;
@@ -90,6 +91,26 @@ test("a name that is taken, also in All Code, is refused", async () => {
   answer([named("Validations"), named("Quotes")], "Taken");
   assert.equal(await newWorkspaceScript(env, null, output), false);
   assert.ok(!existsSync(join(env, "open-workspace/Commerce Process/Quotes/Validations")));
+});
+
+test("a script does not get the chosen type of a deleted one with the same name", async () => {
+  const path = "Commerce Process/Quotes/Validation Rule Condition/Again.bml";
+  write("open-workspace/script-types.json", JSON.stringify({ [path.toLowerCase()]: { group: "Constraint Rule", type: "Constraint Rule Action" } }));
+  assert.equal(readChosenTypes(env).size, 1);
+  answer([named("Validation Rule Condition"), named("Quotes")], "Again");
+  assert.equal(await newWorkspaceScript(env, null, output), true);
+  assert.equal(readChosenTypes(env).size, 0);
+  assert.equal(read(`open-workspace/${path}`), "return false;\n");
+});
+
+test("a script that was written here and is in CPQ now is compared with All Code", async () => {
+  const path = "Commerce Process/Quotes/Validation Rule Condition/Mine.bml";
+  answer([named("Validation Rule Condition"), named("Quotes")], "Mine");
+  assert.equal(await newWorkspaceScript(env, null, output), true);
+  assert.equal(readCopy(join(env, "open-workspace", path)), null);
+  write(`all-code/${path}`, "return true;\n");
+  const copy = readCopy(join(env, "open-workspace", path));
+  assert.deepEqual([copy?.origin.code, copy?.state], ["return true;\n", { edited: true, changedInCpq: false }]);
 });
 
 test("without All Code it says which step to run", async () => {

@@ -9,6 +9,8 @@ import { isBmlPath } from "../shared/file-kinds.ts";
 import { buildCopyMetadata } from "../shared/meta-actions.ts";
 import { createMetaTemplate, parseMeta, serializeMeta } from "../shared/meta.ts";
 import type { ScriptMeta } from "../shared/meta.ts";
+import { CHOSEN_TYPES_FILE, parseChosenTypes, serializeChosenTypes, typeKey } from "../shared/script-types.ts";
+import type { ChosenTypes, FoundScriptType } from "../shared/script-types.ts";
 import { categoryOfFile, copyState, cpqVersion, originPathOf, pathIn, processVarNameOf, serializeOrigin, workspaceScriptOf } from "../shared/open-workspace.ts";
 import type { CopyOrigin, CopyState, WorkspaceScript } from "../shared/open-workspace.ts";
 import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER } from "../shared/pathing.ts";
@@ -25,7 +27,25 @@ const changedCopies = new vscode.EventEmitter<void>();
 /** A copy was made or reset, or its Script type changed. */
 export const onDidChangeCopies = changedCopies.event;
 
+/** For Get All Code, which changes what a copy is compared with. */
 export const copiesChanged = (): void => changedCopies.fire();
+
+const chosenTypesPath = (root: string): string => join(root, OPEN_WORKSPACE_FOLDER, CHOSEN_TYPES_FILE);
+
+export const readChosenTypes = (root: string): ChosenTypes => parseChosenTypes(textAt(chosenTypesPath(root)) ?? "");
+
+/** Keeps the Script type that the user chose; null goes back to the type of the path. */
+async function keepChosenType(root: string, segments: readonly string[], type: FoundScriptType | null): Promise<void> {
+  const chosen = new Map(readChosenTypes(root));
+  if (type !== null) chosen.set(typeKey(segments), type);
+  else if (!chosen.delete(typeKey(segments))) return;
+  await writeTextFile(chosenTypesPath(root), serializeChosenTypes(chosen));
+}
+
+export async function chooseType(root: string, segments: readonly string[], type: FoundScriptType | null): Promise<void> {
+  await keepChosenType(root, segments, type);
+  changedCopies.fire();
+}
 
 /** The left side of Show Changes. */
 const CPQ_VERSION_SCHEME = "argano-cpq-version";
@@ -37,15 +57,24 @@ export interface Copy {
   latest: string | null;
 }
 
+/** A script that was written here and is in CPQ now has no file about its CPQ version, so All Code gives it. */
+function originInAllCode({ area, root, segments }: WorkspaceScript, latest: string | null): CopyOrigin | null {
+  if (area !== "openWorkspace" || latest === null) return null;
+  const { files, processes } = readAllCodeIndex(root);
+  const known = files.get(segments.join("/")) ?? { location: "", added: "", modified: "" };
+  return { ...known, code: latest, process: processVarNameOf(categoryOfFile(segments).process, processes), seen: latest };
+}
+
 /** What is known of a copy; null when the file about its CPQ version is gone or cannot be read. */
 export function readCopy(codePath: string): Copy | null {
   const script = workspaceScriptOf(codePath);
-  const origin = readOrigin(codePath);
-  if (script === null || origin === null) return null;
+  if (script === null) return null;
   const open = vscode.workspace.textDocuments.find((d) => d.uri.scheme === "file" && d.uri.fsPath === vscode.Uri.file(codePath).fsPath);
   const text = open?.getText() ?? textAt(codePath);
   if (text === null) return null;
   const latest = textAt(pathIn("allCode", script));
+  const origin = readOrigin(codePath) ?? originInAllCode(script, latest);
+  if (origin === null) return null;
   return { origin, latest, state: copyState(text, origin, latest) };
 }
 
@@ -87,12 +116,20 @@ export async function copyToOpenWorkspace(source: CopySource, output: vscode.Out
   const inAllCode = textAt(pathIn("allCode", script));
   const process = processVarNameOf(categoryOfFile(segments).process, readAllCodeIndex(root).processes);
   await writeTextFile(originPathOf(path), serializeOrigin({ code, location, added, modified, process, seen: inAllCode }));
+  await writeScript(root, [...segments], code, output);
+  return path;
+}
+
+/** Writes a script that is not there yet, with its metadata. */
+export async function writeScript(root: string, segments: string[], code: string, output: vscode.OutputChannel): Promise<void> {
+  const path = pathIn("openWorkspace", { root, segments });
+  // A script with this name that was deleted can have left its chosen type behind.
+  await keepChosenType(root, segments, null);
   const target = workspaceTargetOf(path);
   if (target !== null) await writeTextFile(metaPathOf(path), serializeMeta((await metadataFor(target, code, output)).meta));
   // Last, so that the checks find the metadata when they see the script.
   await writeTextFile(path, code);
   changedCopies.fire();
-  return path;
 }
 
 /** Puts the CPQ version back in a copy. The description of the user stays. */

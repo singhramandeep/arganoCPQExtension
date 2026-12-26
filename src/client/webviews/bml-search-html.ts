@@ -53,7 +53,7 @@ function formHtml({ text, newestFirst }: BmlSearchQuery, isSearching: boolean): 
 
 function block(result: BmlSearchResult, index: number, isDownloaded: boolean): string {
   const about = facts([
-    ["Kind", escapeHtml(result.kind)],
+    ["Script type", escapeHtml(result.kind)],
     ["Process or product", escapeHtml(result.place)],
     ["CPQ path", escapeHtml(result.location)],
     ["Added", escapeHtml(result.added)],

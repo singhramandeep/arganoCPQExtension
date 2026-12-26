@@ -13,7 +13,7 @@ import { checkScope } from "./rules/variables.ts";
 import { createScriptContext } from "./script-context.ts";
 import type { ScriptContext } from "./script-context.ts";
 import { readDirectives, RULES_FILE, unverifiedNames } from "./suppressions.ts";
-import { expectedReturnOf } from "./script-types.ts";
+import { expectedReturnOf, isSyntaxOnly } from "./script-types.ts";
 import type { WorkspaceIndex } from "./workspace-index.ts";
 
 /** The language server answers this request with `SkippedChecks`: it has the unsaved text of open editors. */
@@ -85,7 +85,7 @@ function rulesNotJudged(ctx: ScriptContext): ReadonlySet<string> {
   const groups: readonly (readonly [notJudged: boolean, rules: readonly string[]])[] = [
     [true, Object.keys(settings).filter((rule) => settings[rule] === "off")],
     // The parser skips code around a syntax error.
-    [index.isLeftOut(path) || scriptType?.isKnown === false || ctx.parsed.diagnostics.some((d) => d.code === "syntax"), DIAGNOSTIC_CODES],
+    [index.isLeftOut(path) || isSyntaxOnly(scriptType) || ctx.parsed.diagnostics.some((d) => d.code === "syntax"), DIAGNOSTIC_CODES],
     [!options.undocumentedSyntax, ["undocumented-syntax"]],
     [!standards.unusedVariable, ["unused-variable"]],
     [!standards.unreachableCode, ["unreachable-code"]],

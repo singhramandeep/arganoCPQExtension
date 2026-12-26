@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { arrangeAllCode, productsIn } from "../../src/shared/all-code-tree.ts";
 import { diagnose } from "../../src/shared/diagnostics-engine.ts";
 import { completionsAt } from "../../src/shared/features/completion.ts";
+import { linesNotJudged } from "../../src/shared/lines-not-judged.ts";
+import { buildLineStarts } from "../../src/shared/lines.ts";
 import { DEFAULT_OPTIONS } from "../../src/shared/options.ts";
 import { createScriptContext } from "../../src/shared/script-context.ts";
 import { CHOSEN_TYPES_FILE, expectedReturnOf, parseChosenTypes, SCRIPT_TYPES, serializeChosenTypes, startOf } from "../../src/shared/script-types.ts";
@@ -90,4 +92,15 @@ test("every condition of the list returns a Boolean", () => {
   const conditions = SCRIPT_TYPES.filter((t) => t.type.endsWith("Condition"));
   assert.ok(conditions.length > 5);
   for (const type of conditions) assert.equal(expectedReturnOf({ ...type, isKnown: true }), "boolean");
+});
+
+test("a comment that ignores the check stays needed where the type of a return is not certain", () => {
+  const judged = (file: string, code: string): boolean => {
+    const ctx = createScriptContext({ ...setup(file, code), catalog, options: DEFAULT_OPTIONS });
+    assert.ok(ctx !== undefined);
+    return !linesNotJudged(ctx, buildLineStarts(code)).has("0 script-type-return");
+  };
+  assert.equal(judged(CONDITION, "return util.check();\n"), false);
+  assert.equal(judged(CONDITION, "return true;\n"), true);
+  assert.equal(judged(PRICE, "return util.check();\n"), true, "its type has no return value to judge");
 });

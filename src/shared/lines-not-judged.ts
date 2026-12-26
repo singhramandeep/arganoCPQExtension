@@ -15,6 +15,7 @@ import { firstUse } from "./rules/attribute-lists.ts";
 import { RECORD_GETTERS, resultsetLoops, resultsetQueries } from "./rules/bmql-resultset.ts";
 import { declaredIn } from "./rules/return-strings.ts";
 import type { ScriptContext } from "./script-context.ts";
+import { expectedReturnOf } from "./script-types.ts";
 
 /** Notes that the rules cannot judge the code between two offsets. */
 type Note = (place: { start: number; end: number }, ...rules: string[]) => void;
@@ -92,6 +93,16 @@ function noteLoops(ctx: ScriptContext, note: Note): void {
   for (const { iterable } of loops) if (typeOf(iterable) === null) note(iterable, "json-array-loop");
 }
 
+/** Values whose type is not certain, in a script whose Script type must return a certain one. */
+function noteScriptTypeReturns(ctx: ScriptContext, note: Note): void {
+  const scriptType = ctx.index.scriptTypeOf(ctx.path);
+  if (scriptType === null || expectedReturnOf(scriptType) === null) return;
+  const typeOf = expressionTypes(ctx.program, ctx.parameters ?? []);
+  walk(ctx.program, (node) => {
+    if (node.kind === "Return" && node.value !== null && typeOf(node.value) === null) note(node, "script-type-return");
+  });
+}
+
 /** Attribute names that the saved attributes do not have. */
 function noteAttributes(ctx: ScriptContext, note: Note): void {
   const known = ctx.index.knownAttributes(ctx.path);
@@ -124,6 +135,6 @@ export function linesNotJudged(ctx: ScriptContext, lineStarts: readonly number[]
   const note: Note = ({ start, end }, ...rules) => {
     for (let line = lineOf(lineStarts, start); line <= lineOf(lineStarts, end); line++) for (const rule of rules) found.add(`${line} ${rule}`);
   };
-  for (const noteIn of [noteFunctions, noteLibraries, noteQueries, noteLoops, noteAttributes, noteReturnStrings]) noteIn(ctx, note);
+  for (const noteIn of [noteFunctions, noteLibraries, noteQueries, noteLoops, noteAttributes, noteReturnStrings, noteScriptTypeReturns]) noteIn(ctx, note);
   return found;
 }

@@ -67,6 +67,10 @@ function filesBelow(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesBelow(join(dir, e.name)) : [join(dir, e.name)]));
 }
 
+const configurationListeners: ((event: unknown) => void)[] = [];
+/** Tells the extension that a setting changed. */
+export const settingsChanged = (): void => configurationListeners.forEach((run) => run({ affectsConfiguration: () => true }));
+
 (globalThis as Record<string, unknown>).vscodeStub = {
   QuickPickItemKind: { Separator: -1, Default: 0 },
   window: {
@@ -130,6 +134,10 @@ function filesBelow(dir: string): string[] {
     workspaceFolders: [{ uri: uri(root) }],
     textDocuments: [],
     onDidSaveTextDocument: () => ({ dispose: () => undefined }),
+    onDidChangeConfiguration: (run: (event: unknown) => void) => {
+      configurationListeners.push(run);
+      return { dispose: () => undefined };
+    },
     getConfiguration: () => ({ update: async (key: string, value: unknown) => void (settings[key] = value), get: (key: string, fallback?: unknown) => settings[key] ?? fallback, inspect: () => ({ globalValue: seen.aiMode }) }),
     getWorkspaceFolder: () => ({ uri: uri(root) }),
     findFiles: async () => filesBelow(root).filter((p) => /[\\/]metadata[\\/]/.test(p)).map(uri),
@@ -165,6 +173,7 @@ function filesBelow(dir: string): string[] {
   EventEmitter: class {
     event = (): void => undefined;
     fire = (): void => undefined;
+    dispose = (): void => undefined;
   },
   WorkspaceEdit: class {
     path = "";

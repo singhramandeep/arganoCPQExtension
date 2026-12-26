@@ -6,6 +6,7 @@ import type { ScriptCategory } from "../../shared/all-code-tree.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import type { ScriptMeta } from "../../shared/meta.ts";
 import type { CopyState } from "../../shared/open-workspace.ts";
+import { isSyntaxOnly, UNKNOWN_TYPE_NOTE } from "../../shared/script-types.ts";
 import { bullets, escapeHtml, facts, note, page, part } from "./html.ts";
 
 export const DETAILS_ACTIONS = ["copy", "edit", "openCopy", "openLibrary", "showChanges", "reset", "review", "document", "describe", "changeType"] as const;
@@ -57,11 +58,9 @@ function buttonsHtml(status: ScriptDetails["status"]): string {
   return `<p class="bar">${button("copy", "Copy BML")}${own}${button("review", "Review Code")}${button("document", "Developer Document")}</p>`;
 }
 
-const UNKNOWN_TYPE = "The extension does not know this Script type yet, so it checks only the syntax.";
-
 function scriptTypeHtml({ kind, scriptType }: ScriptCategory): string {
   const name = escapeHtml(kind === "" ? "No type" : kind);
-  return scriptType?.isKnown === false ? `&#9888; ${name}<br><span class="soft">${UNKNOWN_TYPE}</span>` : name;
+  return isSyntaxOnly(scriptType) ? `&#9888; ${name}<br><span class="soft">${UNKNOWN_TYPE_NOTE}</span>` : name;
 }
 
 function typeActionsHtml({ scriptType }: ScriptCategory, cpqType: string | null, status: ScriptDetails["status"]): string {
@@ -71,12 +70,14 @@ function typeActionsHtml({ scriptType }: ScriptCategory, cpqType: string | null,
 
 /** The part above the metadata; the form of a copy shows it too. */
 export function detailsHtml({ category, origin, status, cpqType }: ScriptDetails): string {
-  const date = (value: string): string => (value === "" ? `<span class="soft">${NO_DATE}</span>` : escapeHtml(value));
+  const isNew = status.kind === "copy" && !status.isInCpq;
+  const missing = (text: string): string => `<span class="soft">${isNew ? "Not in CPQ" : text}</span>`;
+  const date = (value: string): string => (value === "" ? missing(NO_DATE) : escapeHtml(value));
   const placeLabel = category.category === "Commerce" ? "Process" : "Product";
   const rows: [string, string][] = [["Category", category.category]];
   if (category.place !== "") rows.push([placeLabel, escapeHtml(category.place)]);
   if (category.level !== null) rows.push(["Level", category.level]);
-  rows.push(["Script type", `${scriptTypeHtml(category)}${typeActionsHtml(category, cpqType, status)}`], ["CPQ path", origin.location === "" ? `<span class="soft">${AGAIN} to see the path</span>` : escapeHtml(origin.location)], ["Date added", date(origin.added)], ["Date modified", date(origin.modified)]);
+  rows.push(["Script type", `${scriptTypeHtml(category)}${typeActionsHtml(category, cpqType, status)}`], ["CPQ path", origin.location === "" ? missing(`${AGAIN} to see the path`) : escapeHtml(origin.location)], ["Date added", date(origin.added)], ["Date modified", date(origin.modified)]);
   return `${statusHtml(status)}${buttonsHtml(status)}${facts(rows)}`;
 }
 

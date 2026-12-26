@@ -17,6 +17,7 @@ import { undefinedVariableRule, unusedVariableRule } from "./rules/variables.ts"
 import { duplicateDeclarationRule } from "./rules/duplicate-declaration.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "./selected-processes.ts";
 import { createScriptContext } from "./script-context.ts";
+import { isSyntaxOnly } from "./script-types.ts";
 import { applySuppressions } from "./suppressions.ts";
 import { isAllCodePath } from "./all-code.ts";
 import type { ScriptContext, ScriptContextInput } from "./script-context.ts";
@@ -61,7 +62,7 @@ export function diagnose(input: ScriptContextInput): Diagnostic[] {
   const ctx = createScriptContext(input);
   if (ctx === undefined) return [];
   // What a script of an unknown type may read and must return is not known, so it is checked like a Left-out file.
-  const leftOut = ctx.index.isLeftOut(ctx.path) || ctx.index.scriptTypeOf(ctx.path)?.isKnown === false;
+  const leftOut = ctx.index.isLeftOut(ctx.path) || isSyntaxOnly(ctx.index.scriptTypeOf(ctx.path));
   const raw = leftOut ? syntaxRule(ctx) : allFindings(ctx);
   const reported = applySuppressions(raw, ctx.source, ctx.parsed.comments, ctx.index.ruleSettings(ctx.path));
   // The comments of a Left-out file (`//VERIFY_VARIABLE`, unknown rules in `//bml-ignore`) report nothing either.
