@@ -7,13 +7,14 @@ import * as vscode from "vscode";
 import { ALL_CODE_INDEX_FILE, ALL_CODE_PATHS_FILE, planAllCode, serializeAllCodeIndex } from "../../shared/all-code.ts";
 import type { AllCodePlan } from "../../shared/all-code.ts";
 import { unknownTypesIn } from "../../shared/all-code-tree.ts";
+import { typeLabel } from "../../shared/script-types.ts";
 import { counted } from "../../shared/counted.ts";
 import { environmentFolderName } from "../../shared/environments.ts";
 import { ALL_CODE_FOLDER } from "../../shared/pathing.ts";
 import { fetchAllScripts, fetchCommerceProcesses } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
-import { allCodeReplaced } from "../open-workspace.ts";
+import { copiesChanged } from "../open-workspace.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 
 /** The folders that a run is working on. A second run would delete the files of the first. */
@@ -80,7 +81,7 @@ export async function getAllCodeCommand(service: EnvironmentService, output: vsc
   running.add(folder);
   try {
     const ok = await getAllCode(service, output, { selected, folder, label });
-    if (ok) allCodeReplaced();
+    if (ok) copiesChanged(); // A copy can now have another CPQ version.
     return ok;
   } finally {
     running.delete(folder);
@@ -120,7 +121,7 @@ async function getAllCode(service: EnvironmentService, output: vscode.OutputChan
       plan.duplicates > 0 ? `${counted(plan.duplicates, "script")} marked as duplicate.` : "",
       plan.withoutCode > 0 ? `${counted(plan.withoutCode, "result")} without code left out.` : "",
       plan.deleted > 0 ? `${counted(plan.deleted, "deleted script")} left out.` : "",
-      unknown.length > 0 ? `${counted(unknown.length, "unknown Script type")}, checked for syntax only: ${unknown.join(", ")}.` : "",
+      unknown.length > 0 ? `${counted(unknown.length, "unknown Script type")}, checked for syntax only: ${unknown.map(typeLabel).join(", ")}.` : "",
     ].filter((note) => note !== "");
     const message = [`Got ${counted(plan.files.length, "script")} from ${label}. See BML > Global BML Workspace in the Explorer.`, ...notes].join(" ");
     log(output, `${message} Folder: ${folder}`);

@@ -1,6 +1,6 @@
 // Welcome (fresh install) and What's New (update) webview page.
 
-import { SETUP_STEP_ACTIONS, setupStepPurpose, setupStepTitle, upgradeInstruction } from "../../shared/environment-setup.ts";
+import { ALL_SETUP_ACTIONS, isOptionalStep, setupStepPurpose, setupStepTitle, upgradeInstruction } from "../../shared/environment-setup.ts";
 import type { ReleaseSection } from "../../shared/onboarding-release.ts";
 import { escapeHtml, lead, note, page, part, table } from "./html.ts";
 
@@ -46,7 +46,7 @@ const SHORTCUTS: readonly (readonly [keys: string, does: string])[] = [
 ];
 
 function installBody(): string {
-  const steps = [...FIRST_STEPS, ...SETUP_STEP_ACTIONS.map((action) => [setupStepTitle(action), setupStepPurpose(action)] as const)];
+  const steps = [...FIRST_STEPS, ...ALL_SETUP_ACTIONS.map((action) => [`${setupStepTitle(action)}${isOptionalStep(action) ? " (optional)" : ""}`, setupStepPurpose(action)] as const)];
   const items = steps.map(([title, purpose]) => `<li><span class="dot" aria-hidden="true"></span><div><strong>${escapeHtml(title)}</strong><span class="soft">${escapeHtml(purpose)}</span></div></li>`);
   const keys = SHORTCUTS.map(([combination, does]) => `<tr><td><code>${combination}</code></td><td>${does}</td></tr>`);
   return `${lead("<p>Connect your CPQ site and download its code. The page guides you through the steps below.</p>", ACTIONS)}

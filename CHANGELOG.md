@@ -3,7 +3,20 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
-**After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
+**After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 7: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 overwrites local code, so deploy or back up your changes first.**
+
+## 0.1.110 (2026-12-26)
+
+- **Script types**: **All Code** and the **Open Workspace** now have a folder for each group of rules, such as **Access Rule**, **Constraint Rule**, **Validation Rule**, **Default Value**, **Modify** and **Email** under a commerce process, and **Pricing Rule**, **Recommendation Rule** and **Hiding Attribute Rule** under a product. The list of types is part of the extension and the same for every environment. A type that is not in it gets its own folder with a warning sign, is named after **Get All Code**, and is checked for syntax only.
+- **Level of a configuration rule**: the details panel says whether a rule is for all products, a product family, a product line or a model.
+- **Counts**: each script shows its lines and each folder its scripts. **All Code** shows how many scripts CPQ found, and its tooltip says why some are not shown. Run **Get All Code** again to see the full number.
+- **Excluded processes**: scripts of commerce processes that are not selected no longer show in **All Code** and **BML Search**. The search page says how many it hides. Your copies in the Open Workspace stay visible.
+- **BML Search is a page**: type the text there, tick **Newest first**, and search again without closing it. The two popups are gone.
+- **Change Type**: a button in the details panel gives a script of the Open Workspace another type, and takes it back. It changes the checks and the place in the Explorer, never the file.
+- **New Script in Open Workspace**: the **+** button on the **Open Workspace** row asks for a type, a process or product and a name. The script starts with the return statement that its type needs, where that is certain, and says **not in CPQ**.
+- **Return value check** (`script-type-return`): a warning when a condition does not return a Boolean, or when a commerce constraint or validation action does not return a Dictionary of String Dictionaries. Those actions also suggest the `BM_CM_RULES_*` keys first.
+- **Setup steps in groups**: **Code**, **Attributes and Data**, and **Analysis**, each step with one line about what it does. **Get All Code** is now step 2 and stays optional, so the later steps have a new number.
+- Two new topics list every supported Script type, what it returns and whether that is confirmed: one for Commerce, one for Configuration.
 
 ## 0.1.109 (2026-12-26)
 

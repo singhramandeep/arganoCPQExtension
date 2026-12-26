@@ -1,5 +1,6 @@
 // Extension entry point: starts the language server and registers the commands.
 
+import { dirname } from "node:path";
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
 import { knowledgeToolHandlers, registerAiKnowledge, syncAiRulesCommand } from "./ai-setup.ts";
@@ -51,6 +52,7 @@ import { registerMetaCommands } from "./commands/meta-commands.ts";
 import { registerRenameSecondDeclaration } from "./commands/rename-second-declaration.ts";
 import { registerSkippedChecks } from "./commands/skipped-checks.ts";
 import { AiDescriptions } from "./ai-description.ts";
+import { newWorkspaceScript } from "./script-type-commands.ts";
 import { isOpenWorkspacePath } from "../shared/open-workspace.ts";
 import { onDidChangeCopies, registerCpqVersions } from "./open-workspace.ts";
 import { registerSearchResults } from "./script-details.ts";
@@ -86,7 +88,7 @@ function startLanguageClient(context: vscode.ExtensionContext, output: vscode.Lo
     },
     {
       documentSelector: [{ language: "bml" }],
-      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,system-attributes.json,attribute-notes.json,dataTables.json,all-code-index.json,*-cpq.json}"), configurationSection: "argano.bml" },
+      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,system-attributes.json,attribute-notes.json,dataTables.json,all-code-index.json,script-types.json,*-cpq.json}"), configurationSection: "argano.bml" },
       initializationOptions: { resourcesPath: context.asAbsolutePath("resources") },
       outputChannel: output,
       markdown: { isTrusted: { enabledCommands: [...HOVER_COMMANDS] } },
@@ -250,6 +252,10 @@ export function activate(context: vscode.ExtensionContext): void {
     // The row of a copy says whether it was changed.
     vscode.workspace.onDidSaveTextDocument(({ uri }) => isOpenWorkspacePath(uri.fsPath) && treeProvider.refresh({ keepCounts: true })),
     vscode.commands.registerCommand("argano.bml.searchCode", (source?: unknown) => searches.run(source)),
+    vscode.commands.registerCommand("argano.bml.newWorkspaceScript", (node?: BmlTreeNode) => {
+      if (node?.path === undefined) return false;
+      return newWorkspaceScript(dirname(node.path), environments.selectedProcesses(node.path), output);
+    }),
     searches.onDidSearch(() => treeProvider.refresh({ keepCounts: true })),
     vscode.commands.registerCommand("argano.bml.openSearchResult", ({ customerName, environmentName, resultIndex }: BmlTreeNode) => {
       if (customerName !== undefined && environmentName !== undefined && resultIndex !== undefined) return searches.openResult(customerName, environmentName, resultIndex);

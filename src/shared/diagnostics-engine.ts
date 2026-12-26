@@ -6,6 +6,7 @@ import { wrongAttributeRule } from "./rules/wrong-attributes.ts";
 import { bmqlSchemaRule } from "./rules/bmql.ts";
 import { bmqlResultsetRule } from "./rules/bmql-resultset.ts";
 import { functionRule } from "./rules/functions.ts";
+import { scriptTypeReturnRule } from "./rules/script-type.ts";
 import { libraryRule, missingReturnRule } from "./rules/libraries.ts";
 import { collectedDebugTextRule, complexityRule, printStatementRule, stringConcatAppendRule, stringConcatInLoopRule, unreachableCodeRule } from "./rules/standards.ts";
 import { jsonArrayLoopRule } from "./rules/json-array-loops.ts";
@@ -35,6 +36,7 @@ const RULES: readonly Rule[] = [
   returnStringRule,
   libraryRule,
   missingReturnRule,
+  scriptTypeReturnRule,
   unreachableCodeRule,
   printStatementRule,
   collectedDebugTextRule,
@@ -58,7 +60,8 @@ export function diagnose(input: ScriptContextInput): Diagnostic[] {
   if (input.index.isUnselected(input.path)) return [{ code: "process-not-selected", severity: "warning", message: PROCESS_NOT_SELECTED_MESSAGE, start: 0, end: Math.min(1, input.index.text(input.path)?.length ?? 0) }];
   const ctx = createScriptContext(input);
   if (ctx === undefined) return [];
-  const leftOut = ctx.index.isLeftOut(ctx.path);
+  // What a script of an unknown type may read and must return is not known, so it is checked like a Left-out file.
+  const leftOut = ctx.index.isLeftOut(ctx.path) || ctx.index.scriptTypeOf(ctx.path)?.isKnown === false;
   const raw = leftOut ? syntaxRule(ctx) : allFindings(ctx);
   const reported = applySuppressions(raw, ctx.source, ctx.parsed.comments, ctx.index.ruleSettings(ctx.path));
   // The comments of a Left-out file (`//VERIFY_VARIABLE`, unknown rules in `//bml-ignore`) report nothing either.

@@ -1,5 +1,6 @@
 // The metadata form (Metadata panel and `-meta.json` editor). Every change posts a message; the extension saves it at once.
 
+import { setupStepTitle } from "../../shared/environment-setup.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { META_TYPES } from "../../shared/meta.ts";
 import type { ScriptMeta } from "../../shared/meta.ts";
@@ -106,7 +107,7 @@ document.querySelector('[data-action="copy-link"]')?.addEventListener('click', (
 
 const FETCH_HINT = `<p class="soft">This process has no attributes.json yet, so the Header and Line lists offer nothing. Run <b>Fetch Commerce Attributes</b> from <b>BML: Manage Customer Environments</b>, or type a name.</p>`;
 
-const PROCESS_HINT = `<p class="soft">The variable name of this commerce process is not known, so the Header and Line lists offer nothing. Run step 1a again in <b>BML: Manage Customer Environments</b>, or type a name.</p>`;
+const PROCESS_HINT = `<p class="soft">The variable name of this commerce process is not known, so the Header and Line lists offer nothing. Run ${setupStepTitle("getAllCode")} again in <b>BML: Manage Customer Environments</b>, or type a name.</p>`;
 
 const FETCH_SYSTEM_HINT = `<p class="soft">The system attributes are not fetched yet, so the System list offers nothing. Run <b>Fetch system attributes</b> from <b>BML: Manage Customer Environments</b>, or type a name.</p>`;
 

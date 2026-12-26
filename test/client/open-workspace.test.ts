@@ -96,7 +96,7 @@ test("Analyze Code counts a rule once, and no library a second time", async () =
 });
 
 const details = (status: ScriptDetails["status"], segments: string[] = RULE, dates = "2026-01-02"): ScriptDetails =>
-  ({ name: "<Check>", category: categoryOfFile(segments), origin: { location: dates && "A : <b>", added: dates, modified: dates }, status });
+  ({ name: "<Check>", category: categoryOfFile(segments), origin: { location: dates && "A : <b>", added: dates, modified: dates }, status, cpqType: null });
 
 test("the details say what the script is and offer only what fits", () => {
   const readOnly = detailsHtml(details({ kind: "readOnly", next: "edit" }));
@@ -104,11 +104,11 @@ test("the details say what the script is and offer only what fits", () => {
   assert.match(readOnly, /<dt>Category<\/dt><dd>Commerce<\/dd><dt>Process<\/dt><dd>Alpha Quotes<\/dd><dt>Script type<\/dt><dd>Access Rule &gt; Access Rule Action<\/dd><dt>CPQ path<\/dt><dd>A : &lt;b&gt;<\/dd>/);
   const actions = (html: string): string[] => [...html.matchAll(/data-details="(\w+)"/g)].map((m) => m[1]);
   assert.deepEqual(actions(readOnly), ["copy", "edit", "review", "document"]);
-  const copy = detailsHtml(details({ kind: "copy", state: { edited: true, changedInCpq: true } }));
-  assert.deepEqual(actions(copy), ["copy", "showChanges", "reset", "describe", "review", "document"]);
+  const copy = detailsHtml(details({ kind: "copy", state: { edited: true, changedInCpq: true }, isInCpq: true }));
+  assert.deepEqual(actions(copy), ["copy", "showChanges", "reset", "describe", "review", "document", "changeType"]);
   assert.match(copy, /Changed in CPQ since you copied it/);
-  assert.deepEqual(actions(detailsHtml(details({ kind: "copy", state: null }))), ["copy", "describe", "review", "document"]);
-  assert.match(detailsHtml(details({ kind: "readOnly", next: "edit" }, RULE, "")), /Run step 1a again to see the dates/);
+  assert.deepEqual(actions(detailsHtml(details({ kind: "copy", state: null, isInCpq: true }))), ["copy", "describe", "review", "document", "changeType"]);
+  assert.match(detailsHtml(details({ kind: "readOnly", next: "edit" }, RULE, "")), /Run Step 2: Get All Code again to see the dates/);
 });
 
 test("the page of a read-only script lists its metadata and says when attributes are missing", async () => {
@@ -117,7 +117,7 @@ test("the page of a read-only script lists its metadata and says when attributes
   const commerce = categoryOfFile(RULE);
   assert.equal(attributesHint(commerce, "alpha", true), "");
   assert.match(attributesHint(commerce, "alpha", false), /Fetch Commerce Attributes/);
-  assert.match(attributesHint(commerce, null, false), /step 1a/);
+  assert.match(attributesHint(commerce, null, false), /Step 2: Get All Code/);
   const html = scriptDetailsHtml({ details: details({ kind: "readOnly", next: "edit" }), script: "p", metadata: { meta, hint: "" }, description: "", place: null, nonce: "n", cspSource: "c" });
   assert.match(html, /Header attributes[\s\S]*status_t[\s\S]*Libraries[\s\S]*util\.trimAll[\s\S]*Names from CPQ[\s\S]*oddName/);
   assert.doesNotMatch(html, /<input|<Check>/);

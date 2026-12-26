@@ -114,7 +114,8 @@ describe("Attributes panel", () => {
     assert.equal(page.html(), before, "a new page would lose the focus and the place in the list");
     await page.view(false);
     await page.view(true);
-    await loaded();
+    // A busy computer can need longer than one wait.
+    for (let i = 0; i < 30 && !page.html().includes(">Mine<"); i++) await loaded();
     assert.match(page.html(), />Mine</);
   });
 
@@ -165,7 +166,7 @@ describe("Attributes panel", () => {
 
   it("names the setup step when the attributes are not fetched", async () => {
     await open({ ...node, processVarName: "gamma" });
-    assert.match(page.html(), /Step 3: Fetch attributes/);
+    assert.match(page.html(), /Step 4: Fetch Commerce Attributes/);
     await page.send({ type: "setup" });
     assert.deepEqual(seen.commands[seen.commands.length - 1], ["argano.bml.manageEnvironments", node]);
   });

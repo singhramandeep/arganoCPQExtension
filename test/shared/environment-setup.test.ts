@@ -12,9 +12,9 @@ const runs = (...steps: string[]): StepRunMap => Object.fromEntries(steps.map((s
 const visible = (progress: EnvironmentSetupProgress, done: StepRunMap = {}, record?: SetupRecord): number => visibleSetupSteps("Acme", "DEV", progress, done, record).length;
 
 test("the steps are numbered from Download, without Save", () => {
-  assert.equal(setupStepTitle("downloadEnvironment"), "Step 1: Download code");
-  assert.equal(setupStepTitle("fetchSystemAttributes"), "Step 2: Fetch system attributes");
-  assert.equal(setupStepTitle("analyzeCode"), "Step 6: Analyze code");
+  assert.equal(setupStepTitle("downloadEnvironment"), "Step 1: Download Code");
+  assert.equal(setupStepTitle("fetchSystemAttributes"), "Step 3: Fetch System Attributes");
+  assert.equal(setupStepTitle("analyzeCode"), "Step 7: Analyze Code");
 });
 
 test("a new environment shows only the first step, then one more after each finished step", () => {

@@ -60,7 +60,7 @@ test("a failed action shows red with its name and reason until that text passes 
 
 test("a script without a history in an environment never downloaded here has an unknown status", () => {
   assert.equal(show(undefined, V1, false), "? grey Status not known");
-  assert.match(presentStatus(scriptStatus(undefined, V1, false), undefined).tooltip, /Step 1: Download code/);
+  assert.match(presentStatus(scriptStatus(undefined, V1, false), undefined).tooltip, /Step 1: Download Code/);
 });
 
 test("a script that is still what CPQ has never counts as modified", () => {

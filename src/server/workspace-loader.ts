@@ -11,6 +11,7 @@ import { SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
 import { selectionsByRoot } from "../shared/selected-processes.ts";
 import type { WorkspaceIndex } from "../shared/workspace-index.ts";
 import { ALL_CODE_INDEX_FILE } from "../shared/all-code.ts";
+import { CHOSEN_TYPES_FILE } from "../shared/script-types.ts";
 import { isOriginPath } from "../shared/open-workspace.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 
@@ -24,7 +25,7 @@ export interface WorkspaceLoaderOptions {
 }
 
 function isRelevant(name: string): boolean {
-  return isBmlPath(name) || isMetaPath(name) || name === ENV_MARKER || name === "attributes.json" || name === SYSTEM_ATTRIBUTES_JSON || name === ATTRIBUTE_NOTES_JSON || name === "dataTables.json" || name === RULES_FILE || name === ALL_CODE_INDEX_FILE;
+  return isBmlPath(name) || isMetaPath(name) || name === ENV_MARKER || name === "attributes.json" || name === SYSTEM_ATTRIBUTES_JSON || name === ATTRIBUTE_NOTES_JSON || name === "dataTables.json" || name === RULES_FILE || name === ALL_CODE_INDEX_FILE || name === CHOSEN_TYPES_FILE;
 }
 
 function walk(dir: string, found: string[], maxFiles: number, onError: (path: string, error: unknown) => void): void {

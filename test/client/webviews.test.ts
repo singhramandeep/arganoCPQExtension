@@ -167,10 +167,11 @@ test("the environments page lists every environment in the dropdown but shows on
   assert.match(markup(environmentsPage({}, { selected: { customer: "Acme <Corp>", environment: "PROD" } })), /class="band prod".*Production, the live site/);
 });
 
-test("step 1a is optional: it comes after step 1, and step 2 does not wait for it", () => {
+test("the steps are in groups, and an optional step does not hold up the next one", () => {
   const html = markup(environmentsPage({ passwordsSet: new Set(["Acme <Corp>/DEV"]), visibleSteps: [{ action: "downloadEnvironment", finished: true }, { action: "fetchSystemAttributes", finished: false }] }));
   assert.deepEqual([...html.matchAll(/<li class="(\w*)">.*?data-action="(\w+)"/gs)].map((m) => [m[1], m[2]]), [["done", "downloadEnvironment"], ["", "getAllCode"], ["now", "fetchSystemAttributes"]]);
-  assert.match(html, /Step 1a \(optional, experimental\): Get All Code/);
+  assert.match(html, /Step 2: Get All Code <span class="soft">\(optional\)/);
+  assert.deepEqual([...html.matchAll(/<p><strong>([^<]+)<\/strong><\/p><ol class="steps">/g)].map((m) => m[1]), ["Code", "Attributes and Data"], "a group without a step yet is not shown");
   assert.match(html, /1 of 6 done/);
 });
 
@@ -191,14 +192,14 @@ test("steps show only when the processes are saved and nothing is being edited",
   assert.doesNotMatch(markup(environmentsPage({ savedProcesses: [] })), steps);
   assert.doesNotMatch(markup(environmentsPage({}, { draft: [DEFAULT_COMMERCE_PROCESS] })), steps);
   assert.doesNotMatch(markup(environmentsPage({}, { editingConnection: true })), steps);
-  assert.match(markup(environmentsPage({ visibleSteps: [{ action: "downloadEnvironment", finished: true }, { action: "fetchSystemAttributes", finished: false }] })), /Step 2: Fetch system attributes/);
-  assert.doesNotMatch(markup(environmentsPage()), /Step 2/);
+  assert.match(markup(environmentsPage({ visibleSteps: [{ action: "downloadEnvironment", finished: true }, { action: "fetchSystemAttributes", finished: false }] })), /Step 3: Fetch System Attributes/);
+  assert.doesNotMatch(markup(environmentsPage()), /Step 3/);
 });
 
 test("a finished step can run again and only the next one is the main button", () => {
   const html = markup(environmentsPage({ visibleSteps: [{ action: "downloadEnvironment", finished: true }, { action: "fetchSystemAttributes", finished: false }] }));
   assert.match(html, /<li class="done">.*<button type="button" data-action="downloadEnvironment"[^>]*>Run again/);
-  assert.match(html, /<li class="now">.*<button type="button" class="primary" data-action="fetchSystemAttributes">Run step 2/);
+  assert.match(html, /<li class="now">.*<button type="button" class="primary" data-action="fetchSystemAttributes">Run step 3/);
   assert.match(html, /1 of 6 done/);
 });
 

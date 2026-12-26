@@ -6,36 +6,39 @@ import { environmentKey } from "./environments.ts";
 import { stepRunKey } from "./step-run.ts";
 import type { StepRunMap } from "./step-run.ts";
 
-/** Action, name and purpose of each step, in the order they must run the first time. The position is the step number shown everywhere. */
-const SETUP_STEPS = [
-  ["downloadEnvironment", "Download code", "Gets the Util and Commerce libraries from CPQ and lists them in the library directory."],
-  ["fetchSystemAttributes", "Fetch system attributes", "Puts each attribute in the right metadata list. The next steps need it."],
-  ["fetchAttributes", "Fetch attributes", "Gives completion, hover help and checks for the commerce attributes your scripts use."],
-  ["fetchAttributeDetails", "Fetch attribute details", "Adds the menu values of Menu attributes."],
-  ["fetchDataTables", "Fetch data tables", "Gives completion and checks for the tables and columns in your queries."],
-  ["analyzeCode", "Analyze code", "Counts which attributes, libraries and data tables your scripts use."],
+export const SETUP_GROUPS = ["Code", "Attributes and Data", "Analysis"] as const;
+export type SetupGroup = (typeof SETUP_GROUPS)[number];
+
+/** Every step in its group, in the order they must run the first time. The position is the step number shown everywhere. */
+const ALL_STEPS = [
+  ["downloadEnvironment", "Code", "Download Code", "Gets the Util and Commerce libraries that you can edit and deploy."],
+  ["getAllCode", "Code", "Get All Code", "Gets every script of the site, including rules and configuration, to read and search."],
+  ["fetchSystemAttributes", "Attributes and Data", "Fetch System Attributes", "Gets the attributes that CPQ itself provides. The next steps need it."],
+  ["fetchAttributes", "Attributes and Data", "Fetch Commerce Attributes", "Gets the header and line attributes of your ticked processes, for suggestions, hover and checks."],
+  ["fetchAttributeDetails", "Attributes and Data", "Fetch Commerce Attribute Details", "Adds the menu options of those attributes."],
+  ["fetchDataTables", "Attributes and Data", "Fetch Data Tables", "Gets table and column names, for suggestions and checks in queries."],
+  ["analyzeCode", "Analysis", "Analyze Code", "Counts how often your scripts use each attribute, library and data table, so that the most used come first."],
 ] as const;
 
-export type SetupStepAction = (typeof SETUP_STEPS)[number][0];
-export const SETUP_STEP_ACTIONS: readonly SetupStepAction[] = SETUP_STEPS.map(([action]) => action);
+export type AnySetupStep = (typeof ALL_STEPS)[number][0];
+/** No other step waits for it, and it does not count as a step that must be done. */
+export const ALL_CODE_STEP = "getAllCode";
+export type SetupStepAction = Exclude<AnySetupStep, typeof ALL_CODE_STEP>;
+export const ALL_SETUP_ACTIONS: readonly AnySetupStep[] = ALL_STEPS.map(([action]) => action);
+/** The steps that must be done, without the optional ones. */
+export const SETUP_STEP_ACTIONS: readonly SetupStepAction[] = ALL_SETUP_ACTIONS.filter((action) => action !== ALL_CODE_STEP);
 
-/** For example `Step 2: Fetch system attributes`. */
-export function setupStepTitle(action: SetupStepAction): string {
-  return `Step ${setupStepNumber(action)}: ${SETUP_STEPS[SETUP_STEP_ACTIONS.indexOf(action)][1]}`;
+const stepOf = (action: AnySetupStep): (typeof ALL_STEPS)[number] => ALL_STEPS[ALL_SETUP_ACTIONS.indexOf(action)];
+
+export const setupStepNumber = (action: AnySetupStep): number => ALL_SETUP_ACTIONS.indexOf(action) + 1;
+export const setupStepGroup = (action: AnySetupStep): SetupGroup => stepOf(action)[1];
+export const setupStepPurpose = (action: AnySetupStep): string => stepOf(action)[3];
+export const isOptionalStep = (action: AnySetupStep): boolean => action === ALL_CODE_STEP;
+
+/** `Step 1: Download Code` */
+export function setupStepTitle(action: AnySetupStep): string {
+  return `Step ${setupStepNumber(action)}: ${stepOf(action)[2]}`;
 }
-
-export const setupStepNumber = (action: SetupStepAction): number => SETUP_STEP_ACTIONS.indexOf(action) + 1;
-
-/** Optional: it has no number of its own, no other step waits for it, and it does not count as a step that must be done. */
-export const ALL_CODE_STEP = {
-  action: "getAllCode",
-  number: "1a",
-  title: "Step 1a (optional, experimental): Get All Code",
-  purpose: "Gets every script of the site, also those of rules and configuration, to read in the Global BML Workspace.",
-} as const;
-
-/** One sentence on what the step is for. */
-export const setupStepPurpose = (action: SetupStepAction): string => SETUP_STEPS[SETUP_STEP_ACTIONS.indexOf(action)][2];
 
 /** What the environment's folder shows about earlier runs. */
 export interface EnvironmentSetupProgress {
@@ -111,7 +114,7 @@ export function visibleSetupSteps(
 }
 
 function runKeys(customer: string, environment: string): string[] {
-  return [...SETUP_STEP_ACTIONS, ALL_CODE_STEP.action, LEGACY_SAVE_STEP].map((step) => stepRunKey(customer, environment, step));
+  return [...ALL_SETUP_ACTIONS, LEGACY_SAVE_STEP].map((step) => stepRunKey(customer, environment, step));
 }
 
 /** The run history without this environment's entries. */
@@ -130,5 +133,5 @@ export function lastUpdatedAt(customer: string, environment: string, runs: StepR
 
 /** Shown after every upgrade and at the top of every release's notes, because a new version can expect new or changed metadata files. */
 export function upgradeInstruction(): string {
-  return `After every upgrade, open BML: Manage Customer Environments and run ${setupStepTitle(SETUP_STEP_ACTIONS[0])} to ${setupStepTitle(SETUP_STEP_ACTIONS[SETUP_STEP_ACTIONS.length - 1])} again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.`;
+  return `After every upgrade, open BML: Manage Customer Environments and run ${setupStepTitle(SETUP_STEP_ACTIONS[0])} to ${setupStepTitle(SETUP_STEP_ACTIONS[SETUP_STEP_ACTIONS.length - 1])} again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 overwrites local code, so deploy or back up your changes first.`;
 }

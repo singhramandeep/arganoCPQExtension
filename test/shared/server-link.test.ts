@@ -54,7 +54,7 @@ test("the link names the environment and production; without a link it says why"
   assert.deepEqual(serverLink(environment(), util, "present"), { url: serverPageUrl(environment(), util), label: "Open on CPQ Server (DEV)" });
   assert.equal((serverLink(environment({ name: "LIVE", type: "prod" }), util, "present") as { label: string }).label, "Open on CPQ Server (LIVE, production)");
   assert.match((serverLink(environment(), util, "absent") as { reason: string }).reason, /Not on CPQ yet.*Save or deploy/);
-  assert.match((serverLink(environment(), util, "unknown") as { reason: string }).reason, /Not known.*Step 1: Download code/);
+  assert.match((serverLink(environment(), util, "unknown") as { reason: string }).reason, /Not known.*Step 1: Download Code/);
   assert.match((serverLink(environment({ url: "http://dev.example.com" }), util, "present") as { reason: string }).reason, /https/);
 });
 

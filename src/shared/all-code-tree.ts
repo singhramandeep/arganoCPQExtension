@@ -1,8 +1,8 @@
 // How the Explorer arranges All Code. The files keep the folders CPQ gives them; only the rows are arranged here. Pure.
 
 import { counted } from "./counted.ts";
-import { commerceTypeOf, configurationTypeOf, productLevelOf } from "./script-types.ts";
-import type { FoundScriptType, ProductLevel } from "./script-types.ts";
+import { commerceTypeOf, configurationTypeOf, productLevelOf, typeKey, typeLabel } from "./script-types.ts";
+import type { ChosenTypes, FoundScriptType, ProductLevel } from "./script-types.ts";
 
 export const LIBRARY_FOLDER = "Commerce Library Function";
 export const UTILITY_FOLDER = "BML Utility";
@@ -45,12 +45,13 @@ interface Place {
 const place = (folders: string[], found: FoundScriptType | null, productsStart = 0, productsEnd = 0): Place => ({ folders, productsStart, productsEnd, found });
 const typeFolders = ({ group, type }: FoundScriptType): string[] => (group === "" ? [type] : [group, type]);
 
-function placeOf(segments: readonly string[]): Place {
+/** `chosen` is the type the user gave a script of the Open Workspace, in place of the one in its path. */
+function placeOf(segments: readonly string[], chosen: FoundScriptType | null = null): Place {
   const [kind] = segments;
   const between = segments.slice(1, -1);
   if (kind === LIBRARY_FOLDER && between.length > 0) return place([COMMERCE, between[0], LIBRARY_FOLDER, ...between.slice(1)], null);
   if (kind === "Commerce Process" && between.length > 1) {
-    const found = commerceTypeOf(between.slice(1).join(" - "));
+    const found = chosen ?? commerceTypeOf(between.slice(1).join(" - "));
     return place([COMMERCE, between[0], ...typeFolders(found)], found);
   }
   if (kind === "Util Library Function") return place([UTILITY_FOLDER, ...between], null);
@@ -58,9 +59,10 @@ function placeOf(segments: readonly string[]): Place {
   if (/^configuration\b/i.test(kind) && root > 0) {
     const products = segments.slice(root, -1);
     // Some kinds have two parts, for example "Configuration Rule Comment" and "Price Comment".
-    const found = configurationTypeOf(segments.slice(0, root).join(" - "), segments[segments.length - 1]);
+    const found = chosen ?? configurationTypeOf(segments.slice(0, root).join(" - "), segments[segments.length - 1]);
     return place([CONFIGURATION, ...products, ...typeFolders(found)], found, 1, 1 + products.length);
   }
+  if (chosen !== null) return place([OTHER, ...typeFolders(chosen)], chosen);
   return place([OTHER, ...segments.slice(0, -1)], { group: "", type: segments.slice(0, -1).join(" > "), isKnown: false });
 }
 
@@ -80,8 +82,8 @@ export interface ScriptCategory {
 }
 
 /** Where a script belongs, for the Script details panel. `segments` are its folders and its name. */
-export function categoryOf(segments: readonly string[]): ScriptCategory {
-  const { folders, productsStart, productsEnd, found: scriptType } = placeOf(segments);
+export function categoryOf(segments: readonly string[], chosen: FoundScriptType | null = null): ScriptCategory {
+  const { folders, productsStart, productsEnd, found: scriptType } = placeOf(segments, chosen);
   const shared = { scriptType, level: null };
   const [top, process] = folders;
   if (top === UTILITY_FOLDER) return { ...shared, category: "Util", place: "", kind: "Util Library Function", process: null, isLibrary: true };
@@ -95,13 +97,23 @@ export function categoryOf(segments: readonly string[]): ScriptCategory {
   return { ...shared, category: "Other", place: "", kind: folders.slice(1).join(" > "), process: null, isLibrary: false };
 }
 
+/** Every product family, line and model with a rule, each with the products above it, sorted; the root of all products first. */
+export function productsIn(files: readonly (readonly string[])[]): string[][] {
+  const found = new Map<string, string[]>();
+  for (const file of files) {
+    const { folders, productsStart, productsEnd } = placeOf(file);
+    for (let end = productsStart + 1; end <= productsEnd; end++) found.set(folders.slice(productsStart, end).join("/"), folders.slice(productsStart, end));
+  }
+  return [...found].sort(([a], [b]) => a.localeCompare(b)).map(([, products]) => products);
+}
+
 /** The Script types that are not in the master list, sorted, each once. */
-export function unknownTypesIn(files: readonly (readonly string[])[]): string[] {
+export function unknownTypesIn(files: readonly (readonly string[])[]): FoundScriptType[] {
   const unknown = files.flatMap((file) => {
     const { found } = placeOf(file);
-    return found === null || found.isKnown || found.type === "" ? [] : [typeFolders(found).join(" > ")];
+    return found === null || found.isKnown || found.type === "" ? [] : [[typeLabel(found), found] as const];
   });
-  return [...new Set(unknown)].sort((a, b) => a.localeCompare(b));
+  return [...new Map(unknown)].sort(([a], [b]) => a.localeCompare(b)).map(([, found]) => found);
 }
 
 const newFolder = (label: string, isProduct = false, isUnknownType = false): AllCodeFolder => ({ label, isProduct, isUnknownType, folders: [], files: [] });
@@ -125,6 +137,7 @@ export interface ShownScripts {
   hideLibraries: boolean;
   /** True for a script of a commerce process that is not selected. */
   isExcluded?: (segments: readonly string[]) => boolean;
+  chosenTypes?: ChosenTypes;
 }
 
 type HiddenReason = "deleted" | "excluded" | "library";
@@ -167,7 +180,7 @@ export function arrangeAllCode(files: readonly string[][], shown: ShownScripts):
   const root = newFolder("");
   for (const file of files) {
     if (hiddenReason(file, shown) !== null) continue;
-    const { folders, productsStart, productsEnd, found } = placeOf(file);
+    const { folders, productsStart, productsEnd, found } = placeOf(file, shown.chosenTypes?.get(typeKey(file)));
     let at = root;
     folders.forEach((label, i) => {
       const isProduct = i >= productsStart && i < productsEnd;

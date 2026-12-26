@@ -17,7 +17,7 @@ import { parseMeta } from "./meta.ts";
 import type { ParsedMeta, ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
 import type { ParseResult } from "./parser.ts";
-import { classifyScriptFile, environmentRoot, isInsideEnvironment, normalizePath } from "./pathing.ts";
+import { classifyScriptFile, environmentRoot, isInsideEnvironment, normalizePath, OPEN_WORKSPACE_FOLDER } from "./pathing.ts";
 import type { ScriptKind, ScriptLocation } from "./pathing.ts";
 import { mergeRuleSettings, parseRulesFile, RULES_FILE } from "./suppressions.ts";
 import type { RuleSettings, RulesFile } from "./suppressions.ts";
@@ -25,6 +25,8 @@ import { isLeftOut } from "./left-out-files.ts";
 import { isBmlPath } from "./file-kinds.ts";
 import { isInUnselectedProcess, isSameProcess } from "./selected-processes.ts";
 import { ALL_CODE_INDEX_FILE, parseAllCodeIndex } from "./all-code.ts";
+import { CHOSEN_TYPES_FILE, parseChosenTypes, typeKey } from "./script-types.ts";
+import type { ChosenTypes, FoundScriptType } from "./script-types.ts";
 import { categoryOfFile, codePathOfOrigin, isOriginPath, parseOrigin, processVarNameOf, workspaceScriptOf } from "./open-workspace.ts";
 import { countedServerScripts } from "./server-scripts.ts";
 import type { CountedScript } from "./server-scripts.ts";
@@ -81,6 +83,8 @@ interface Document {
 const codePathOf = (path: string): string => path.replace(/-meta\.json$/i, ".bml");
 const rootOfIndexFile = (path: string): string => path.split("/").slice(0, -2).join("/").toLowerCase();
 
+const CHOSEN_TYPES_PATH = `/${OPEN_WORKSPACE_FOLDER}/${CHOSEN_TYPES_FILE}`.toLowerCase();
+
 export class WorkspaceIndex {
   private readonly documents = new Map<string, Document>();
   private readonly systemAttributeFiles = new Map<string, { root: string; attributes: SystemAttribute[]; text: string }>();
@@ -105,6 +109,8 @@ export class WorkspaceIndex {
     this.attributeCache.clear();
   }
 
+  /** The Script types the user chose in the Open Workspace, per environment folder. */
+  private readonly chosenTypes = new Map<string, ChosenTypes>();
   /** The selected processes per environment folder, from `selectionsByRoot`. The other processes stay indexed but are never returned. */
   setSelections(selections: ReadonlyMap<string, ReadonlySet<string>>): void {
     this.selections = selections;
@@ -122,7 +128,7 @@ export class WorkspaceIndex {
   }
 
   rootOf(path: string): string {
-    // Step 1a can run before the first download, when the folder has no marker file yet.
+    // Get All Code can run before the first download, when the folder has no marker file yet.
     return workspaceScriptOf(path)?.root ?? environmentRoot(path, this.markerDirs);
   }
 
@@ -171,6 +177,10 @@ export class WorkspaceIndex {
       if (files.size > 0) for (const known of this.documents.keys()) if (known.startsWith(folder) && !files.has(known.slice(folder.length))) this.documents.delete(known);
       return;
     }
+    if (path.toLowerCase().endsWith(CHOSEN_TYPES_PATH)) {
+      this.chosenTypes.set(path.slice(0, -CHOSEN_TYPES_PATH.length).toLowerCase(), parseChosenTypes(text));
+      return;
+    }
     if (isOriginPath(path)) {
       const process = parseOrigin(text)?.process ?? null;
       if (process !== null) this.copyProcesses.set(codePathOfOrigin(path), process);
@@ -199,6 +209,7 @@ export class WorkspaceIndex {
     this.dataTablesFiles.delete(path);
     this.documents.delete(path);
     if (path.endsWith(`/${ALL_CODE_INDEX_FILE}`)) this.processNames.delete(rootOfIndexFile(path));
+    if (path.toLowerCase().endsWith(CHOSEN_TYPES_PATH)) this.chosenTypes.delete(path.slice(0, -CHOSEN_TYPES_PATH.length).toLowerCase());
     if (isOriginPath(path)) this.copyProcesses.delete(codePathOfOrigin(path));
     if (!isBmlPath(path)) this.copyMetas.delete(codePathOf(path));
     if (path.endsWith(`/${RULES_FILE}`)) this.ruleFiles.delete(path.slice(0, -RULES_FILE.length - 1));
@@ -239,6 +250,13 @@ export class WorkspaceIndex {
     const script = workspaceScriptOf(rawPath);
     if (script === null) return classifyScriptFile(rawPath)?.location.process ?? null;
     return this.copyProcesses.get(normalizePath(rawPath)) ?? processVarNameOf(categoryOfFile(script.segments).process, this.processNamesOf(script.root));
+  }
+
+  /** The Script type of a script in the Open Workspace; null for a library and for every other file. */
+  scriptTypeOf(rawPath: string): FoundScriptType | null {
+    const script = workspaceScriptOf(rawPath);
+    if (script?.area !== "openWorkspace") return null;
+    return categoryOfFile(script.segments, this.chosenTypes.get(script.root.toLowerCase())?.get(typeKey(script.segments))).scriptType;
   }
 
   /** A copy in the Open Workspace as a script with metadata. Configuration has none: its attributes are not known. */

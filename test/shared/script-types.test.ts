@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { arrangeAllCode, categoryOf, unknownTypesIn } from "../../src/shared/all-code-tree.ts";
 import { planAllCode } from "../../src/shared/all-code.ts";
-import { commerceTypeOf, configurationTypeOf, productLevelOf, SCRIPT_TYPES } from "../../src/shared/script-types.ts";
+import { commerceTypeOf, configurationTypeOf, productLevelOf, SCRIPT_TYPES, typeLabel } from "../../src/shared/script-types.ts";
 
 const segmentsOf = (path: string): string[] => planAllCode([{ path, scriptText: "return 1;" }]).files[0].segments;
 
@@ -40,7 +40,7 @@ test("the products of a configuration rule give its level", () => {
 
 test("unknown types are named once and only their own folder is marked", () => {
   const files = ["Commerce Process : Q : New Thing : A", "Commerce Process : Q : New Thing : B", "Commerce Process : Q : Validations : C", "Util Library Function : D", "Something New : E"].map(segmentsOf);
-  assert.deepEqual(unknownTypesIn(files), ["New Thing", "Something New"]);
+  assert.deepEqual(unknownTypesIn(files).map(typeLabel), ["New Thing", "Something New"]);
   const process = arrangeAllCode(files, { hideLibraries: false }).folders[0].folders[0];
   assert.deepEqual(process.folders.map((f) => [f.label, f.isUnknownType]), [["New Thing", true], ["Validation Rule", false]]);
 });

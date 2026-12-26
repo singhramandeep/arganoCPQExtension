@@ -77,3 +77,5 @@ Quality
 - `34-oracle-bml-style.md` — Oracle header, layout and naming style
 - `35-conditionals-and-loops.md` — `if` / `elif` / `else` (never `else if`), `for ... in`, `break`, `continue`, `NULL` vs blank
 - `36-script-review.md` — Script review criteria: what to look for, severity and impact, what not to report, rewrite rules
+- `37-supported-script-types-commerce.md` — every type of commerce rule and action script: when it runs, what it returns, confirmed or not
+- `38-supported-script-types-configuration.md` — every type of configuration rule script, and which product levels it can use attributes of

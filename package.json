@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.109",
+  "version": "0.1.110",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -302,6 +302,12 @@
       }
     ],
     "commands": [
+      {
+        "command": "argano.bml.newWorkspaceScript",
+        "title": "New Script in Open Workspace",
+        "category": "BML",
+        "icon": "$(add)"
+      },
       {
         "command": "argano.bml.newLibrary",
         "title": "New Library",
@@ -754,6 +760,11 @@
       ],
       "view/item/context": [
         {
+          "command": "argano.bml.newWorkspaceScript",
+          "when": "view == argano.bml.explorer && viewItem == bmlOpenWorkspace",
+          "group": "inline"
+        },
+        {
           "submenu": "argano.bml.commerceOperations",
           "when": "view == argano.bml.explorer && viewItem == commerceProcessGroup",
           "group": "2_operations"
@@ -978,6 +989,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "argano.bml.newWorkspaceScript",
+          "when": "false"
+        },
         {
           "command": "argano.bml.deployProcess",
           "when": "false"

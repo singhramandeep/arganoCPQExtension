@@ -12,7 +12,7 @@ import {
   typeGroups,
   usageTypeGroups,
 } from "../shared/attributes-explorer.ts";
-import { ALL_CODE_STEP, setupStepTitle } from "../shared/environment-setup.ts";
+import { ALL_CODE_STEP, setupStepNumber, setupStepTitle } from "../shared/environment-setup.ts";
 import { ALL_CODE_INDEX_FILE } from "../shared/all-code.ts";
 import { allCodeCount, arrangeAllCode, scriptCount } from "../shared/all-code-tree.ts";
 import { counted } from "../shared/counted.ts";
@@ -42,9 +42,10 @@ import type { CpqTaskStore } from "./cpq-tasks.ts";
 import { loadDataTableUsage } from "./data-table-usage-store.ts";
 import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
-import { isOpenWorkspacePath } from "../shared/open-workspace.ts";
+import { isOpenWorkspacePath, NOT_IN_CPQ, originPathOf, pathIn, workspaceScriptOf } from "../shared/open-workspace.ts";
 import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER, scriptTargetOf } from "../shared/pathing.ts";
 import { readCopy, scriptFilesIn } from "./open-workspace.ts";
+import { readChosenTypes } from "./script-type-commands.ts";
 import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
 import { processFolders } from "./commands/pick-process.ts";
 import type { EnvironmentService } from "./environment-service.ts";
@@ -182,7 +183,9 @@ function allCodeRows(root: string, { folders, files }: AllCodeFolder): BmlTreeNo
 function scriptRow(path: string, label: string): BmlTreeNode {
   if (!isOpenWorkspacePath(path)) return { kind: "allCodeScript", label, tooltip: `${label}\nRead-only copy from CPQ`, path };
   const state = readCopy(path)?.state;
-  const marks = [state?.edited === true ? "changed" : "", state?.changedInCpq === true ? "changed in CPQ" : ""].filter((mark) => mark !== "");
+  const script = workspaceScriptOf(path);
+  const isNew = script !== null && !existsSync(originPathOf(path)) && !existsSync(pathIn("allCode", script));
+  const marks = [isNew ? NOT_IN_CPQ : "", state?.edited === true ? "changed" : "", state?.changedInCpq === true ? "changed in CPQ" : ""].filter((mark) => mark !== "");
   return { kind: "openWorkspaceScript", label, description: marks.join(", "), tooltip: label, path };
 }
 
@@ -483,7 +486,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     };
   }
 
-  /** The files of All Code change only when step 1a runs, which refreshes everything. */
+  /** The files of All Code change only when Get All Code runs, which refreshes everything. */
   private allCodeFiles(path: string): string[][] {
     const known = this.allCode.get(path);
     if (known !== undefined) return known;
@@ -510,9 +513,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     return [
       existsSync(path)
         ? { ...row, kind: "allCode", label: "All Code [WIP]", ...this.allCodeRow(path), path }
-        : { ...row, kind: "allCodeMissing", label: "All Code [WIP]", description: `run step ${ALL_CODE_STEP.number}`, tooltip: `Open Manage Customer Environments and run step ${ALL_CODE_STEP.number}.` },
+        : { ...row, kind: "allCodeMissing", label: "All Code [WIP]", description: `run step ${setupStepNumber(ALL_CODE_STEP)}`, tooltip: `Open Manage Customer Environments and run ${setupStepTitle(ALL_CODE_STEP)}.` },
       { ...row, kind: "bmlSearch", label: "BML Search", description: search === undefined ? "" : `${search.text} (${search.results.length})`, tooltip: "Search the code of every script on the CPQ server" },
-      { ...row, kind: "openWorkspace", label: "Open Workspace", description: hasCopies ? "" : "empty", tooltip: "Your copies, which you can edit. To add one, open a script of All Code or a search result and choose Edit in Open Workspace.", path: copies },
+      { ...row, kind: "openWorkspace", label: "Open Workspace", description: hasCopies ? "" : "empty", tooltip: "Your copies, which you can edit. To add one, open a script of All Code or a search result and choose Edit in Open Workspace, or write a new script with the + button.", path: copies },
     ];
   }
 
@@ -571,7 +574,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.iconPath = new vscode.ThemeIcon("file-code");
       item.command = { title: "Show Search Result", command: "argano.bml.openSearchResult", arguments: [node] };
     }
-    else if (node.kind === "openWorkspace") item.iconPath = new vscode.ThemeIcon("edit");
+    else if (node.kind === "openWorkspace") {
+      item.iconPath = new vscode.ThemeIcon("edit");
+      item.contextValue = "bmlOpenWorkspace";
+    }
     else if ((node.kind === "allCodeScript" || node.kind === "openWorkspaceScript") && node.path !== undefined) {
       item.iconPath = new vscode.ThemeIcon(node.kind === "allCodeScript" ? "lock" : "file-code");
       item.command = { title: "Open BML Script", command: "argano.bml.openExplorerScript", arguments: [vscode.Uri.file(node.path)] };
@@ -734,7 +740,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       ];
     }
     if (element.kind === "globalWorkspace" && element.envPath !== undefined) return this.workspaceRows(element, element.envPath);
-    if ((element.kind === "allCode" || element.kind === "openWorkspace") && element.path !== undefined) return existsSync(element.path) ? allCodeRows(element.path, element.kind === "allCode" ? arrangeAllCode(this.allCodeFiles(element.path), this.shownInAllCode(element.path)) : arrangeAllCode(scriptFilesIn(element.path), { hideLibraries: false })) : [];
+    if ((element.kind === "allCode" || element.kind === "openWorkspace") && element.path !== undefined) return existsSync(element.path) ? allCodeRows(element.path, element.kind === "allCode" ? arrangeAllCode(this.allCodeFiles(element.path), this.shownInAllCode(element.path)) : arrangeAllCode(scriptFilesIn(element.path), { hideLibraries: false, chosenTypes: readChosenTypes(dirname(element.path)) })) : [];
     if (element.kind === "allCodeFolder" && element.path !== undefined && element.allCode !== undefined) return allCodeRows(element.path, element.allCode);
     if (element.kind === "bmlSearch") return this.searchRows(element);
     if (element.kind === "taskCategory") return this.taskRows(element);

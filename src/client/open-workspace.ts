@@ -22,11 +22,10 @@ import { trackMetadataSync } from "./metadata-sync.ts";
 import { nameOf, processOfScript, readAllCodeIndex, readOrigin, textAt, workspaceTargetOf } from "./workspace-target.ts";
 
 const changedCopies = new vscode.EventEmitter<void>();
-/** A copy was made or reset. */
+/** A copy was made or reset, or its Script type changed. */
 export const onDidChangeCopies = changedCopies.event;
 
-/** Step 1a replaced All Code: a copy can now have another CPQ version. */
-export const allCodeReplaced = (): void => changedCopies.fire();
+export const copiesChanged = (): void => changedCopies.fire();
 
 /** The left side of Show Changes. */
 const CPQ_VERSION_SCHEME = "argano-cpq-version";

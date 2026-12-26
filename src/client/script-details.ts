@@ -10,6 +10,8 @@ import { placeOfResult } from "../shared/bml-search.ts";
 import type { BmlSearchResult, KnownScript } from "../shared/bml-search.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { categoryOfFile, pathIn, workspaceScriptOf } from "../shared/open-workspace.ts";
+import { typeLabel } from "../shared/script-types.ts";
+import { changeScriptType, chosenTypeOf } from "./script-type-commands.ts";
 import { log, metaPathOf } from "./files.ts";
 import { buildMetadataView } from "./metadata-form.ts";
 import { copyToOpenWorkspace, descriptionOf, downloadedLibraryOf, metadataFor, readCopy, resetCopy, scriptFilesIn, showChanges } from "./open-workspace.ts";
@@ -98,10 +100,12 @@ function originOf({ uri }: DetailsTarget): ScriptOrigin {
 function detailsOf(target: DetailsTarget): ScriptDetails | null {
   const script = workspaceScriptOf(target.uri.fsPath);
   if (script === null) return null;
-  const shared = { name: target.varName, category: categoryOfFile(script.segments) };
+  const chosen = chosenTypeOf(script);
+  const ofPath = categoryOfFile(script.segments).scriptType;
+  const shared = { name: target.varName, category: categoryOfFile(script.segments, chosen), cpqType: chosen === null || ofPath === null ? null : typeLabel(ofPath) };
   if (script.area === "openWorkspace") {
     const copy = readCopy(target.uri.fsPath);
-    return { ...shared, origin: copy?.origin ?? originOf(target), status: { kind: "copy", state: copy?.state ?? null } };
+    return { ...shared, origin: copy?.origin ?? originOf(target), status: { kind: "copy", state: copy?.state ?? null, isInCpq: copy !== null || existsSync(pathIn("allCode", script)) } };
   }
   const hasCopy = existsSync(pathIn("openWorkspace", script));
   const next = hasCopy ? "openCopy" : downloadedLibraryOf(script) !== null ? "openLibrary" : "edit";
@@ -162,6 +166,8 @@ async function run(target: DetailsTarget, action: DetailsAction, output: vscode.
       return void (await vscode.commands.executeCommand("argano.bml.reviewScript", target.uri));
     case "document":
       return void (await vscode.commands.executeCommand("argano.bml.createDeveloperDocument", target.uri));
+    case "changeType":
+      return changeScriptType(path);
     case "describe":
       return void (await vscode.commands.executeCommand("argano.bml.describeCopy", target.uri));
   }

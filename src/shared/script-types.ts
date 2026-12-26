@@ -67,3 +67,53 @@ export function configurationTypeOf(type: string, ruleName: string): FoundScript
   const known = ofGroup.find((t) => isSame(t.type, type));
   return { group, type: known?.type ?? type, isKnown: known !== undefined };
 }
+
+export type ExpectedReturn = "boolean" | "constraints";
+
+/** What a script of this type must return; null where that is not confirmed (see the topics 37 and 38) or the type is unknown. */
+export function expectedReturnOf({ type, isKnown }: FoundScriptType): ExpectedReturn | null {
+  if (!isKnown) return null;
+  if (type.endsWith(" Condition")) return "boolean";
+  return type === "Constraint Rule Action" || type === "Validation Rule Action" ? "constraints" : null;
+}
+
+const STARTS: Readonly<Record<ExpectedReturn, string>> = {
+  boolean: "return false;\n",
+  constraints: 'result = dict("dict<string>");\nreturn result;\n',
+};
+
+/** The first lines of a new script; empty where the return value is not confirmed. */
+export function startOf(type: FoundScriptType): string {
+  const expected = expectedReturnOf(type);
+  return expected === null ? "" : STARTS[expected];
+}
+
+/** In the Open Workspace: the types the user chose, by script. A script without an entry has the type of its CPQ path. */
+export const CHOSEN_TYPES_FILE = "script-types.json";
+export type ChosenTypes = ReadonlyMap<string, FoundScriptType>;
+
+export const typeKey = (segments: readonly string[]): string => segments.join("/").toLowerCase();
+export const typeLabel = ({ group, type }: Pick<FoundScriptType, "group" | "type">): string => (group === "" ? type : `${group} > ${type}`);
+export const isSameType = (a: FoundScriptType, b: FoundScriptType): boolean => isSame(a.group, b.group) && isSame(a.type, b.type);
+
+/** Empty for a file that cannot be read: every script then has the type of its path. */
+export function parseChosenTypes(text: string): Map<string, FoundScriptType> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    raw = null;
+  }
+  const chosen = new Map<string, FoundScriptType>();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return chosen;
+  for (const [key, value] of Object.entries(raw)) {
+    const { group, type } = (value ?? {}) as Record<string, unknown>;
+    if (typeof group !== "string" || typeof type !== "string" || type === "") continue;
+    chosen.set(key.toLowerCase(), { group, type, isKnown: SCRIPT_TYPES.some((t) => isSame(t.group, group) && isSame(t.type, type)) });
+  }
+  return chosen;
+}
+
+export function serializeChosenTypes(chosen: ChosenTypes): string {
+  return `${JSON.stringify(Object.fromEntries([...chosen].sort(([a], [b]) => a.localeCompare(b)).map(([key, { group, type }]) => [key, { group, type }])), null, 2)}\n`;
+}

@@ -71,7 +71,8 @@ function serve(failing = false): void {
 }
 
 const markup = (): string => webview.html.split("<script")[0];
-const steps = (): number => [...markup().matchAll(/>Step \d: /g)].length;
+/** Without the optional steps, which are always there. */
+const steps = (): number => [...markup().matchAll(/>Step \d: [^<]*<\/strong>/g)].length;
 const processesSaved = (): { processVarName: string; transactionVarName: string }[] => (settings.customers as { environments: { commerceProcesses?: [] }[] }[])[0].environments[0].commerceProcesses ?? [];
 const CONNECTION = { name: "DEV", type: "non-prod", url: "https://dev.example.com", username: "u" };
 const ROW = { processVarName: "oraclecpqo", label: "Oracle Quote", transactionVarName: "transaction", transactionLineVarName: "transactionLine", isDefault: true };

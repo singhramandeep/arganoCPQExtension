@@ -8,6 +8,7 @@ import { functionMarkdown, libraryMarkdown } from "./docs.ts";
 import { attributeEntry, insideStringOrComment, resultsetFieldCompletions, returnStringAttributeCompletions } from "./string-completions.ts";
 import type { ScriptKind } from "../pathing.ts";
 import type { ScriptContext } from "../script-context.ts";
+import { expectedReturnOf } from "../script-types.ts";
 
 export type CompletionKind = "function" | "variable" | "keyword" | "library" | "constant";
 
@@ -52,8 +53,14 @@ function constantText(fn: CatalogFunction): string | null {
   return fn.name.startsWith("BM_UNCHANGED_") ? `\\$${fn.name}\\$` : fn.name;
 }
 
+const CONSTRAINT_KEY = /^BM_CM_RULES_/;
+
 function builtinEntries(ctx: ScriptContext): CompletionEntry[] {
+  const scriptType = ctx.index.scriptTypeOf(ctx.path);
+  const buildsConstraints = scriptType !== null && expectedReturnOf(scriptType) === "constraints";
   return ctx.catalog.functions().map((fn) => ({
+    // The keys of the answer come first in a script that has to build it.
+    ...(buildsConstraints && CONSTRAINT_KEY.test(fn.name) && { sortText: `0${fn.name}` }),
     label: fn.name,
     kind: "function" as const,
     detail: fn.signatures[0]?.label ?? fn.category,

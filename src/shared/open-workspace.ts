@@ -5,7 +5,11 @@ import { diskName } from "./all-code.ts";
 import type { ScriptOrigin } from "./all-code.ts";
 import { categoryOf } from "./all-code-tree.ts";
 import type { ScriptCategory } from "./all-code-tree.ts";
+import type { FoundScriptType } from "./script-types.ts";
 import { ALL_CODE_FOLDER, DOCUMENT_FOLDER, normalizePath, OPEN_WORKSPACE_FOLDER } from "./pathing.ts";
+
+/** A script the user wrote in the Open Workspace. */
+export const NOT_IN_CPQ = "not in CPQ";
 
 /** Beside each copy: the CPQ version it was made from. It holds customer code. */
 const ORIGIN_SUFFIX = "-cpq.json";
@@ -67,8 +71,8 @@ export function serverScriptDocumentPath({ root, segments }: Pick<WorkspaceScrip
 }
 
 /** The category of a script from its file; the ending of the file is not part of its name. */
-export function categoryOfFile(segments: readonly string[]): ScriptCategory {
-  return categoryOf([...segments.slice(0, -1), segments[segments.length - 1].replace(/\.bml$/i, "")]);
+export function categoryOfFile(segments: readonly string[], chosen: FoundScriptType | null = null): ScriptCategory {
+  return categoryOf([...segments.slice(0, -1), segments[segments.length - 1].replace(/\.bml$/i, "")], chosen);
 }
 
 /** The variable name of a process from the name in a location or a folder, where some characters are replaced. */

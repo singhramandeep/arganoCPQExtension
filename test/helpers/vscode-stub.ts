@@ -6,7 +6,7 @@ import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-const NAMES = ["window", "workspace", "commands", "languages", "env", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "ViewColumn", "lm", "extensions", "LanguageModelChatMessage", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "Range", "WorkspaceEdit"];
+const NAMES = ["window", "workspace", "commands", "languages", "env", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "ViewColumn", "lm", "extensions", "LanguageModelChatMessage", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "Range", "WorkspaceEdit", "QuickPickItemKind"];
 registerHooks({
   resolve: (specifier, context, next) => (specifier === "vscode" ? { url: "stub:vscode", shortCircuit: true } : next(specifier, context)),
   load: (url, context, next) =>
@@ -68,6 +68,7 @@ function filesBelow(dir: string): string[] {
 }
 
 (globalThis as Record<string, unknown>).vscodeStub = {
+  QuickPickItemKind: { Separator: -1, Default: 0 },
   window: {
     withProgress: (_options: unknown, run: (progress: unknown, token: unknown) => unknown) =>
       run({ report: () => undefined }, { onCancellationRequested: (listener: () => void) => { seen.cancel = listener; return { dispose: () => undefined }; }, isCancellationRequested: false }),

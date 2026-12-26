@@ -3,8 +3,8 @@
 
 import { DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform, restVersionOf } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
-import { ALL_CODE_STEP, lastUpdatedAt, SETUP_STEP_ACTIONS, setupStepNumber, setupStepPurpose, setupStepTitle } from "../../shared/environment-setup.ts";
-import type { SetupRecordMap, VisibleSetupStep } from "../../shared/environment-setup.ts";
+import { ALL_SETUP_ACTIONS, isOptionalStep, lastUpdatedAt, SETUP_GROUPS, SETUP_STEP_ACTIONS, setupStepGroup, setupStepNumber, setupStepPurpose, setupStepTitle } from "../../shared/environment-setup.ts";
+import type { AnySetupStep, SetupRecordMap, VisibleSetupStep } from "../../shared/environment-setup.ts";
 import { formatLastRunHint, formatRelativeAgo, stepRunKey } from "../../shared/step-run.ts";
 import type { StepRun, StepRunMap } from "../../shared/step-run.ts";
 import { escapeHtml, facts, note, page, part, PLACE_KIND, table } from "./html.ts";
@@ -203,21 +203,30 @@ function stepItem({ action, finished }: VisibleSetupStep, run: StepRun | undefin
   return `<li class="${finished ? "done" : "now"}"><span class="dot" aria-hidden="true">${finished ? "✓" : number}</span><div><strong>${title}</strong><span class="soft">${escapeHtml(about)}</span></div>${button}</li>`;
 }
 
-function allCodeStepItem(run: StepRun | undefined, now: number): string {
-  const { action, number, title, purpose } = ALL_CODE_STEP;
-  const about = [purpose, run === undefined ? "" : formatLastRunHint(run, now)].join(" ").trim();
-  const button = `<button type="button" data-action="${action}">Run step ${number}${run === undefined ? "" : " again"}</button>`;
-  return `<li class="${run === undefined ? "" : "done"}"><span class="dot" aria-hidden="true">${run === undefined ? number : "✓"}</span><div><strong>${title}</strong><span class="soft">${escapeHtml(about)}</span></div>${button}</li>`;
+/** An optional step can run at any time, so it is never the next one. */
+function optionalStepItem(action: AnySetupStep, run: StepRun | undefined, now: number): string {
+  const number = setupStepNumber(action);
+  const about = [setupStepPurpose(action), run === undefined ? "" : formatLastRunHint(run, now)].join(" ").trim();
+  const button = `<button type="button" data-action="${action}"${run === undefined ? "" : ` aria-label="Run step ${number} again"`}>${run === undefined ? `Run step ${number}` : "Run again"}</button>`;
+  return `<li class="${run === undefined ? "" : "done"}"><span class="dot" aria-hidden="true">${run === undefined ? number : "✓"}</span><div><strong>${escapeHtml(setupStepTitle(action))} <span class="soft">(optional)</span></strong><span class="soft">${escapeHtml(about)}</span></div>${button}</li>`;
 }
 
 function stepSection(input: EnvironmentsPageInput, customer: string, environment: string): string {
   const now = Date.now();
   const steps = input.visibleSteps;
   const done = steps.filter((step) => step.finished).length;
-  const items = steps.map((step) => stepItem(step, input.stepRuns[stepRunKey(customer, environment, step.action)], now));
-  items.splice(1, 0, allCodeStepItem(input.stepRuns[stepRunKey(customer, environment, ALL_CODE_STEP.action)], now));
+  const runOf = (action: AnySetupStep): StepRun | undefined => input.stepRuns[stepRunKey(customer, environment, action)];
+  const itemOf = (action: AnySetupStep): string => {
+    if (isOptionalStep(action)) return optionalStepItem(action, runOf(action), now);
+    const step = steps.find((s) => s.action === action);
+    return step === undefined ? "" : stepItem(step, runOf(action), now);
+  };
+  const groups = SETUP_GROUPS.map((group) => {
+    const items = ALL_SETUP_ACTIONS.filter((action) => setupStepGroup(action) === group).map(itemOf).join("");
+    return items === "" ? "" : `<p><strong>${group}</strong></p><ol class="steps">${items}</ol>`;
+  });
   const more = steps.length < SETUP_STEP_ACTIONS.length ? `<p class="soft">The next step appears when this one has finished.</p>` : "";
-  return part("Setup steps", `<ol class="steps">${items.join("")}</ol>${more}`, `<span class="soft">${done} of ${SETUP_STEP_ACTIONS.length} done</span>`);
+  return part("Setup steps", `${groups.join("")}${more}`, `<span class="soft">${done} of ${SETUP_STEP_ACTIONS.length} done</span>`);
 }
 
 function environmentSection(input: EnvironmentsPageInput, customer: string, env: Environment): string {

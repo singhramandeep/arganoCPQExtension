@@ -22,6 +22,7 @@ export const DIAGNOSTIC_CODES: readonly string[] = [
   "undeclared-library",
   "library-arg-count",
   "missing-return",
+  "script-type-return",
   "unreachable-code",
   "print-statement",
   "debug-text-collected",
