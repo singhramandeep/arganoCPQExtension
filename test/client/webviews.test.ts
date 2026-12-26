@@ -169,7 +169,7 @@ test("the environments page lists every environment in the dropdown but shows on
 
 test("the steps are in groups, and an optional step does not hold up the next one", () => {
   const html = markup(environmentsPage({ passwordsSet: new Set(["Acme <Corp>/DEV"]), visibleSteps: [{ action: "downloadEnvironment", finished: true }, { action: "fetchSystemAttributes", finished: false }] }));
-  assert.deepEqual([...html.matchAll(/<li class="(\w*)">.*?data-action="(\w+)"/gs)].map((m) => [m[1], m[2]]), [["done", "downloadEnvironment"], ["", "getAllCode"], ["now", "fetchSystemAttributes"]]);
+  assert.deepEqual([...html.matchAll(/<li class="(\w*)">.*?data-action="(\w+)"/gs)].map((m) => [m[1], m[2]]), [["done", "downloadEnvironment"], ["", "getAllCode"], ["now", "fetchSystemAttributes"], ["", "fetchConfigAttributes"]]);
   assert.match(html, /Step 2: Get All Code <span class="soft">\(optional\)/);
   assert.deepEqual([...html.matchAll(/<p><strong>([^<]+)<\/strong><\/p><ol class="steps">/g)].map((m) => m[1]), ["Code", "Attributes and Data"], "a group without a step yet is not shown");
   assert.match(html, /1 of 6 done/);

@@ -45,6 +45,7 @@ import { commerceProcessesOf, environmentFolderName } from "../shared/environmen
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { isOpenWorkspacePath, NOT_IN_CPQ, originPathOf, pathIn, workspaceScriptOf } from "../shared/open-workspace.ts";
 import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER, scriptTargetOf } from "../shared/pathing.ts";
+import { readConfigAttributes } from "./config-attributes.ts";
 import { readChosenTypes, readCopy, scriptFilesIn } from "./open-workspace.ts";
 import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
 import { processFolders } from "./commands/pick-process.ts";
@@ -86,6 +87,8 @@ export interface BmlTreeNode {
     | "globalWorkspace"
     | "allCode"
     | "allCodeMissing"
+    | "configProduct"
+    | "configMissing"
     | "allCodeFolder"
     | "allCodeScript"
     | "openWorkspace"
@@ -129,7 +132,9 @@ export interface BmlTreeNode {
   allCode?: AllCodeFolder;
   /** The position of a result in the last BML Search. */
   resultIndex?: number;
-  groupKind?: "bml" | "util" | "commerce" | "commerceProcess" | "dataTables" | "commerceAttributes" | "metadataFiles" | "tasks";
+  /** Variable names of family, line and model; empty for All Products. */
+  configPath?: string[];
+  groupKind?: "configAttributes" | "bml" | "util" | "commerce" | "commerceProcess" | "dataTables" | "commerceAttributes" | "metadataFiles" | "tasks";
   tableName?: string;
   /** The tables of a Data table folder. */
   tables?: DataTableNode[];
@@ -287,6 +292,7 @@ const GROUP_DECORATION: Readonly<Record<NonNullable<BmlTreeNode["groupKind"]>, {
   commerceProcess: { icon: "symbol-namespace", contextValue: "commerceProcessGroup" },
   dataTables: { icon: "table", contextValue: "dataTablesGroup" },
   commerceAttributes: { icon: "symbol-property", contextValue: "commerceAttributesGroup" },
+  configAttributes: { icon: "symbol-property", contextValue: "configAttributesGroup" },
   metadataFiles: { icon: "book", contextValue: "metadataFilesGroup" },
   tasks: { icon: "checklist", contextValue: "tasksGroup" },
 };
@@ -321,6 +327,26 @@ function loadSystemAttributes(envPath: string, output: vscode.OutputChannel): Sy
     log(output, `Could not read ${path}`, error);
     return null;
   }
+}
+
+/** The products one level below a row; All Products and the families when the row is no product. */
+function configProductRows({ configPath, customerName, environmentName, envPath }: BmlTreeNode): BmlTreeNode[] {
+  const file = envPath === undefined ? null : readConfigAttributes(envPath);
+  if (file === null || configPath?.length === 0) return [];
+  const above = configPath ?? [];
+  const isBelow = (path: readonly string[]): boolean => path.length === above.length + 1 && above.every((name, i) => path[i] === name);
+  return file.products
+    .filter(({ path }) => isBelow(path) || (configPath === undefined && path.length === 0))
+    .map((p) => ({
+      kind: "configProduct",
+      label: p.label,
+      description: `${counted(p.attributes.length, "attribute")}${p.isComplete ? "" : ", incomplete"}`,
+      tooltip: [p.path.join(" > ") || "All Products", ...(p.isComplete ? [] : ["CPQ did not answer every request for this product."])].join("\n"),
+      configPath: p.path,
+      customerName,
+      environmentName,
+      envPath,
+    }));
 }
 
 /** The System node beside Header and Line. The list belongs to the environment, so it appears once, not per process. */
@@ -535,6 +561,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       node.kind === "openWorkspaceScript" ||
       (node.kind === "openWorkspace" && node.description === "empty") ||
       node.kind === "allCodeMissing" ||
+      node.kind === "configMissing" ||
+      (node.kind === "configProduct" && configProductRows(node).length === 0) ||
       node.kind === "bmlSearchResult" ||
       (node.kind === "bmlSearch" && (this.searchOf(node)?.results.length ?? 0) === 0) ||
       (node.kind === "dataTable" && (node.table?.indexes.length ?? 0) === 0) ||
@@ -563,8 +591,11 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     if (node.kind === "globalWorkspace") item.iconPath = new vscode.ThemeIcon("globe");
     else if (node.kind === "allCode") item.iconPath = new vscode.ThemeIcon("files");
     else if (node.kind === "allCodeFolder") item.iconPath = node.allCode?.isUnknownType === true ? themeIcon("warning", "list.warningForeground") : new vscode.ThemeIcon(node.allCode?.isProduct === true ? "package" : "folder");
-    else if (node.kind === "allCodeMissing") {
-      item.iconPath = new vscode.ThemeIcon("files");
+    else if (node.kind === "configProduct") {
+      item.iconPath = new vscode.ThemeIcon("package");
+      item.command = { title: "Open Configuration Attributes", command: "argano.bml.openConfigAttributes", arguments: [node] };
+    } else if (node.kind === "allCodeMissing" || node.kind === "configMissing") {
+      item.iconPath = new vscode.ThemeIcon(node.kind === "allCodeMissing" ? "files" : "symbol-property");
       item.command = { title: "Manage Customer Environments", command: "argano.bml.manageEnvironments" };
     } else if (node.kind === "bmlSearch") {
       item.iconPath = new vscode.ThemeIcon("search");
@@ -721,6 +752,14 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         },
         {
           kind: "group",
+          label: "Configuration Attributes",
+          envPath: element.envPath,
+          customerName: element.customerName,
+          environmentName: element.environmentName,
+          groupKind: "configAttributes",
+        },
+        {
+          kind: "group",
           label: "Metadata Files",
           envPath: element.envPath,
           customerName: element.customerName,
@@ -742,6 +781,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     if (element.kind === "globalWorkspace" && element.envPath !== undefined) return this.workspaceRows(element, element.envPath);
     if ((element.kind === "allCode" || element.kind === "openWorkspace") && element.path !== undefined) return existsSync(element.path) ? allCodeRows(element.path, element.kind === "allCode" ? arrangeAllCode(this.allCodeFiles(element.path), this.shownInAllCode(element.path)) : arrangeAllCode(scriptFilesIn(element.path), { hideLibraries: false, chosenTypes: readChosenTypes(dirname(element.path)) })) : [];
     if (element.kind === "allCodeFolder" && element.path !== undefined && element.allCode !== undefined) return allCodeRows(element.path, element.allCode);
+    if (element.kind === "configProduct") return configProductRows(element);
     if (element.kind === "bmlSearch") return this.searchRows(element);
     if (element.kind === "taskCategory") return this.taskRows(element);
     if (element.kind === "cpqTask") return this.partsOfTask(element);
@@ -813,6 +853,12 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       }
       if (element.groupKind === "commerceAttributes") {
         return this.commerceAttributesChildren(element);
+      }
+      if (element.groupKind === "configAttributes") {
+        const row = { customerName, environmentName, envPath };
+        if (readConfigAttributes(envPath) !== null) return configProductRows({ ...element, configPath: undefined });
+        const step = setupStepTitle("fetchConfigAttributes");
+        return [{ ...row, kind: "configMissing", label: "Not fetched yet", description: `run step ${setupStepNumber("fetchConfigAttributes")}`, tooltip: `Open Manage Customer Environments and run ${step}.` }];
       }
       if (element.groupKind === "metadataFiles") {
         return metadataFiles(this.libraryProcesses(element).map((p) => p.name)).map((file) => {

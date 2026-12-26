@@ -107,9 +107,9 @@ function documentsReached(glob: string, documents: readonly string[]): string[] 
 
 const IN_METADATA_FOLDER = /[\\/]metadata[\\/]?$/i;
 
-/** All Code and the copies made from it: both hold customer code under names with spaces. */
 /** A script, or a file beside its copy in the Open Workspace. */
 const COPY_FILE = /(\.bml|-(meta|cpq)\.json)$/i;
+/** All Code and the copies made from it: both hold customer code under names with spaces. */
 const CODE_FOLDERS = `(?:${ALL_CODE_FOLDER}|${OPEN_WORKSPACE_FOLDER})`;
 const ALL_CODE_WORD = new RegExp(`(^|[\\\\/=])${CODE_FOLDERS}([\\\\/]|$)`, "i");
 // Options that keep a search out of All Code: "--exclude-dir=all-code", or "--glob" with "!" and the folder.

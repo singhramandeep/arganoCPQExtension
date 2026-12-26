@@ -97,6 +97,12 @@ export function categoryOf(segments: readonly string[], chosen: FoundScriptType 
   return { ...shared, category: "Other", place: "", kind: folders.slice(1).join(" > "), process: null, isLibrary: false };
 }
 
+/** The products in the place of a configuration script, from the root of all products down; empty for every other script. */
+export function productsOf(segments: readonly string[]): string[] {
+  const { folders, productsStart, productsEnd } = placeOf(segments);
+  return folders.slice(productsStart, productsEnd);
+}
+
 /** Every product family, line and model with a rule, each with the products above it, sorted; the root of all products first. */
 export function productsIn(files: readonly (readonly string[])[]): string[][] {
   const found = new Map<string, string[]>();

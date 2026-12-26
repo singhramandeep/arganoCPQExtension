@@ -15,6 +15,7 @@ import type { ScriptContext } from "../script-context.ts";
 import { attributeUsers, dataTableUsers } from "../usages.ts";
 import type { CommerceAttributeEntry } from "../workspace-index.ts";
 import { attributeMarkdown } from "./attribute-docs.ts";
+import { configAttributeMarkdown } from "./config-attribute-docs.ts";
 import { dataTableColumnMarkdown, dataTableMarkdown, unknownColumnMarkdown } from "./data-table-docs.ts";
 import { examplesMarkdown, functionMarkdown, libraryMarkdown, openDocLink } from "./docs.ts";
 import { codeBlock, escapeMarkdown } from "./markdown.ts";
@@ -96,6 +97,8 @@ function variableMarkdown(ctx: ScriptContext, name: string, offset: number): str
   if (parameter !== undefined) return parameterMarkdown(ctx, parameter);
   const mistake = name.startsWith("_") ? (lineOnlyMarkdown(ctx, name, offset) ?? missingPrefixMarkdown(ctx, name)) : null;
   if (mistake !== null) return mistake;
+  const config = ctx.index.configAttributes(ctx.path)?.attributes.find((e) => e.attribute.variableName === name);
+  if (config !== undefined) return configAttributeMarkdown(config);
   const attribute = bareAttribute(ctx, name);
   if (attribute !== undefined) {
     const markdown = attributeHoverMarkdown(ctx, attribute);

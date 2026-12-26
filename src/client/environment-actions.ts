@@ -6,6 +6,7 @@ export const ENVIRONMENT_ACTION_COMMANDS = {
   fetchSystemAttributes: "argano.bml.fetchSystemAttributes",
   fetchAttributes: "argano.bml.fetchCommerceAttributes",
   fetchAttributeDetails: "argano.bml.fetchAttributeDetails",
+  fetchConfigAttributes: "argano.bml.fetchConfigAttributes",
   fetchDataTables: "argano.bml.fetchDataTables",
   analyzeCode: "argano.bml.analyzeCode",
 } as const;

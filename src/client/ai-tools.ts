@@ -3,6 +3,9 @@
 // Each tool works out the environment from the file path (or the active editor) so the agent never guesses paths.
 
 import * as vscode from "vscode";
+import { productPathOf, usableAttributes } from "../shared/config-attributes.ts";
+import { workspaceScriptOf } from "../shared/open-workspace.ts";
+import { readConfigAttributes, readConfigUses } from "./config-attributes.ts";
 import { dirname, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import { setupStepTitle } from "../shared/environment-setup.ts";
@@ -13,7 +16,7 @@ import { parseMeta } from "../shared/meta.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { chooseProcess, groupMetadata } from "../shared/metadata-locator.ts";
 import type { EnvironmentMetadata } from "../shared/metadata-locator.ts";
-import { librarySignature, parseLibraryDirectory, searchAttributes, searchDataTables, searchLibraries, wrongAttributeNamed } from "../shared/ai-lookups.ts";
+import { librarySignature, parseLibraryDirectory, searchAttributes, searchConfigAttributes, searchDataTables, searchLibraries, wrongAttributeNamed } from "../shared/ai-lookups.ts";
 import { isProcessSelected, isSameProcess, PROCESS_NOT_SELECTED_FOR_AI } from "../shared/selected-processes.ts";
 import { loadAttributeNotes } from "./attribute-notes-store.ts";
 import type { EnvironmentService } from "./environment-service.ts";
@@ -28,6 +31,7 @@ interface ToolInput {
   level?: string;
   kind?: string;
   process?: string;
+  product?: string;
 }
 
 interface ToolApi {
@@ -80,9 +84,40 @@ async function environmentFor(service: EnvironmentService, input: ToolInput): Pr
   return `Several environments have metadata. Pass filePath (the .bml script you are working on) to pick one: ${all.map((e) => e.environment).join(", ")}`;
 }
 
+/** For a script of a configuration rule, or when the assistant asks for configuration. It reads the saved list, never a script. */
+async function configAttributeTool(service: EnvironmentService, input: ToolInput, query: string): Promise<string | null> {
+  const file = targetFile(input);
+  const script = file === undefined ? null : workspaceScriptOf(file);
+  const ofScript = script === null ? null : productPathOf(script.segments);
+  if (ofScript === null && input.level !== "configuration") return null;
+  let root = script?.root;
+  if (root === undefined) {
+    const found = await environmentFor(service, input);
+    if (typeof found === "string") return found;
+    const saved = found.env.systemAttributesJson ?? found.env.libraryDirectory;
+    root = saved === undefined ? undefined : resolve(dirname(saved), "..");
+  }
+  const saved = root === undefined ? null : readConfigAttributes(root);
+  if (root === undefined || saved === null) return `The configuration attributes are not fetched. Ask the user to run ${setupStepTitle("fetchConfigAttributes")} in BML: Manage Customer Environments.`;
+  const path = ofScript ?? String(input.product ?? "").split(/[/:>]/).map((name) => name.trim()).filter((name) => name !== "");
+  const usable = usableAttributes(saved, path, readConfigUses(root));
+  const matches = searchConfigAttributes(usable, query);
+  return json({
+    product: path.join("/") || "All Products",
+    query,
+    matches,
+    note:
+      matches.length === 0
+        ? "No attribute of this product, its line or its family matches. Never invent a name: ask the user for the exact variable name."
+        : "Use variableName exactly in BML, without a prefix or suffix. A script can use the attributes of its own product and of every level above it, never those of another product. An attribute with isArray is an array.",
+  });
+}
+
 async function attributeTool(service: EnvironmentService, input: ToolInput): Promise<string> {
   const query = String(input.query ?? "").trim();
   if (query === "") return "Pass query: a business term (\"fixture string\") or an exact variable name.";
+  const configuration = await configAttributeTool(service, input, query);
+  if (configuration !== null) return configuration;
   const found = await environmentFor(service, input);
   if (typeof found === "string") return found;
   const chosen = chooseProcess(Object.keys(found.env.processes), found.file, requestedProcess(input));

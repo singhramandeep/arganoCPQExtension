@@ -678,3 +678,57 @@ export async function startCommerceOperation(env: CpqEnvRef, password: string, p
   };
   return requestAuthed(env, password, { url: commerceOperationUrl(env, processVarName), accept: "application/json", body: { category, sendEmail: false }, timeoutMs: JSON_TIMEOUT_MS, read });
 }
+
+const PRODUCT_COLLECTIONS = ["productFamilies", "productLines", "models"] as const;
+
+/** `path` has the variable names of family, line and model; `/productFamilies/f/productLines/l` for two of them. */
+function productUrl(site: RestSite, path: readonly string[]): string {
+  return cpqRestBase(site) + path.map((name, i) => `/${PRODUCT_COLLECTIONS[i]}/${encodeURIComponent(name)}`).join("");
+}
+
+/** What is one level below `path`: the families, the lines of a family or the models of a line. */
+export function productsUrl(site: RestSite, path: readonly string[]): string {
+  return `${productUrl(site, path)}/${PRODUCT_COLLECTIONS[path.length]}`;
+}
+
+/** Oracle documents no paging for these lists, so an offset is sent only after an answer that says there is more. */
+async function fetchConfigList(env: CpqEnvRef, password: string, url: string, signal?: AbortSignal): Promise<{ items: unknown[]; first: unknown }> {
+  let first: unknown;
+  const items = await fetchAllPages(async (offset) => {
+    const page = await getJsonAuthed(env, password, offset === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}offset=${offset}`, signal);
+    first ??= page;
+    if (!Array.isArray((page as PaginatedResponse | null)?.items)) throw new Error("CPQ sent an answer without a list.");
+    return page as PaginatedResponse;
+  });
+  return { items, first };
+}
+
+/** `first` is the whole first answer, because its links can point to the attributes of All Products. */
+export async function fetchProducts(env: CpqEnvRef, password: string, path: readonly string[], signal?: AbortSignal): Promise<{ items: unknown[]; first: unknown }> {
+  return fetchConfigList(env, password, productsUrl(env, path), signal);
+}
+
+export async function fetchConfigAttributes(env: CpqEnvRef, password: string, path: readonly string[], withParents: boolean, signal?: AbortSignal): Promise<unknown[]> {
+  return (await fetchConfigList(env, password, `${productUrl(env, path)}/attributes${withParents ? "?showParentAttrs=true" : ""}`, signal)).items;
+}
+
+/** Follows a link that CPQ sent, only on the same site. */
+export async function fetchLinkedConfigAttributes(env: CpqEnvRef, password: string, href: string, signal?: AbortSignal): Promise<unknown[]> {
+  const url = sameOriginUrl(env.url, href);
+  if (url === null) throw new Error("CPQ sent a link to another site.");
+  return (await fetchConfigList(env, password, url, signal)).items;
+}
+
+export async function fetchArraySets(env: CpqEnvRef, password: string, path: readonly string[], signal?: AbortSignal): Promise<unknown[]> {
+  return (await fetchConfigList(env, password, `${productUrl(env, path)}/arraySets`, signal)).items;
+}
+
+export async function fetchArraySetAttributes(env: CpqEnvRef, password: string, path: readonly string[], arraySet: string, signal?: AbortSignal): Promise<unknown[]> {
+  return (await fetchConfigList(env, password, `${productUrl(env, path)}/arraySets/${encodeURIComponent(arraySet)}/attributes`, signal)).items;
+}
+
+/** `[{ displayText, value }]` of one menu attribute, read only when the user asks. */
+export async function fetchConfigMenuItems(env: CpqEnvRef, password: string, path: readonly string[], attribute: { variableName: string; arraySet: string | null }, signal?: AbortSignal): Promise<unknown[]> {
+  const inSet = attribute.arraySet === null ? "" : `/arraySets/${encodeURIComponent(attribute.arraySet)}`;
+  return (await fetchConfigList(env, password, `${productUrl(env, path)}${inSet}/attributes/${encodeURIComponent(attribute.variableName)}/menuItems`, signal)).items;
+}

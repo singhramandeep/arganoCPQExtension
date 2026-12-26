@@ -11,10 +11,11 @@ import { createMetaTemplate, parseMeta, serializeMeta } from "../shared/meta.ts"
 import type { ScriptMeta } from "../shared/meta.ts";
 import { CHOSEN_TYPES_FILE, parseChosenTypes, serializeChosenTypes, typeKey } from "../shared/script-types.ts";
 import type { ChosenTypes, FoundScriptType } from "../shared/script-types.ts";
-import { categoryOfFile, copyState, cpqVersion, originPathOf, pathIn, processVarNameOf, serializeOrigin, workspaceScriptOf } from "../shared/open-workspace.ts";
+import { categoryOfFile, copyState, cpqVersion, isSameScript, originPathOf, pathIn, processVarNameOf, serializeOrigin, workspaceScriptOf } from "../shared/open-workspace.ts";
 import type { CopyOrigin, CopyState, WorkspaceScript } from "../shared/open-workspace.ts";
 import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
+import { isProcessSelected } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { COUNT_SERVER_SCRIPTS_SETTING, countedServerScripts } from "../shared/server-scripts.ts";
 import type { CountedScript } from "../shared/server-scripts.ts";
@@ -72,9 +73,10 @@ export function readCopy(codePath: string): Copy | null {
   const open = vscode.workspace.textDocuments.find((d) => d.uri.scheme === "file" && d.uri.fsPath === vscode.Uri.file(codePath).fsPath);
   const text = open?.getText() ?? textAt(codePath);
   if (text === null) return null;
-  const latest = textAt(pathIn("allCode", script));
-  const origin = readOrigin(codePath) ?? originInAllCode(script, latest);
+  const inAllCode = textAt(pathIn("allCode", script));
+  const origin = readOrigin(codePath) ?? originInAllCode(script, inAllCode);
   if (origin === null) return null;
+  const latest = isSameScript(origin, readAllCodeIndex(script.root).files.get(script.segments.join("/"))) ? inAllCode : null;
   return { origin, latest, state: copyState(text, origin, latest) };
 }
 
@@ -101,9 +103,13 @@ export interface CopySource extends ScriptOrigin {
   code: string;
 }
 
+/** Set when the extension starts; attributes of a process that is not selected are never used (ADR 0011). */
+let selectedProcessesOf: (path: string) => SelectedProcesses = () => null;
+
 /** The metadata a script would get. Used for the read-only lists, and written when a copy is made. */
 export async function metadataFor(target: ScriptTarget, source: string, output: vscode.OutputChannel): Promise<{ meta: ScriptMeta; attributesKnown: boolean }> {
-  const knownAttributes = await loadKnownCommerceAttributes(target.codePath, target.process, output);
+  const process = target.process !== null && isProcessSelected(target.process, selectedProcessesOf(target.codePath)) ? target.process : null;
+  const knownAttributes = await loadKnownCommerceAttributes(target.codePath, process, output);
   return { meta: buildCopyMetadata({ kind: target.kind, variableName: target.varName, source, knownAttributes }), attributesKnown: knownAttributes !== undefined };
 }
 
@@ -172,7 +178,8 @@ export async function showChanges(codePath: string): Promise<void> {
   await vscode.commands.executeCommand("vscode.diff", vscode.Uri.from({ scheme: CPQ_VERSION_SCHEME, path: `/cpq-version/${name}`, query: uri.fsPath }), uri, `${name}: CPQ version ↔ Open Workspace`);
 }
 
-export function registerCpqVersions(context: vscode.ExtensionContext): void {
+export function registerCpqVersions(context: vscode.ExtensionContext, selectedOf: (path: string) => SelectedProcesses): void {
+  selectedProcessesOf = selectedOf;
   const changedVersions = new vscode.EventEmitter<vscode.Uri>();
   context.subscriptions.push(
     changedCopies,

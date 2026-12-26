@@ -87,7 +87,10 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
     },
     setStatusBarMessage: (text: string) => void seen.messages.push(text),
     showInputBox: async () => undefined,
-    showQuickPick: async (items: { label: string }[]) => items.find((i) => seen.pick !== undefined && i.label.includes(seen.pick)),
+    showQuickPick: async (items: { label: string }[], options?: { canPickMany?: boolean }) => {
+      const picked = items.filter((i) => seen.pick !== undefined && i.label.includes(seen.pick));
+      return options?.canPickMany === true && picked.length > 0 ? picked : picked[0];
+    },
     showTextDocument: async (document: { uri: { fsPath: string } }) => void seen.opened.push(document.uri.fsPath),
     createWebviewPanel: (viewType: string, title: string) => {
       let listener: (message: unknown) => unknown = () => undefined;

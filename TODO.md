@@ -8,19 +8,17 @@ Sorted on 2026-12-26 against version 0.1.106. The items are grouped in batches, 
 
 ## Batches
 
-Chosen on 2026-12-26: 6 items in three batches, built in this order. Batches D1 and E1 shipped in 0.1.106. Everything else is under **Parked**.
+Chosen on 2026-12-26: 5 items in three batches, built in this order. Batches D1 and E1 shipped in 0.1.106. Everything else is under **Parked**.
 
 | Batch | Items, in build order | Why together | Needs from you |
 | --- | --- | --- | --- |
-| **F1. What AI knows about a customer** | #30, #46, #17 | All three add customer information for AI, and are set up in Manage Customer Environments | A site with configuration attributes, for #17 only |
+| **F1. What AI knows about a customer** | #30, #46 | Both add customer information for AI, and are set up in Manage Customer Environments | Nothing |
 | **G1. Selected customer** | #13 | Alone: it changes the Explorer and the search, and nothing else needs it | Nothing |
 | **H1. Quality score and Workbench** | #20, #19 | The Workbench can show the scores, so the score goes first. Both are large: build H1 last | Nothing |
 
 **Do first:** batch F1.
 
 **To start a batch**, open a new chat and type `/grill-with-docs batch F1 in TODO.md`.
-
-If there is no site with configuration attributes when batch F1 starts, park #17 and build the other two.
 
 ## Checks by hand that are still open
 
@@ -67,10 +65,6 @@ Both need a non-production site. Without them the extension works as described i
 - Only new or changed tables are analysed again.
 - The table page shows when the AI description was last updated, and its button updates the description of that table only.
 - Decided on 2026-12-25: only table and column names, types and how the queries use them go to the model. No records.
-
-**#17 Attributes for configuration scripts (S8).** Size M. Fetch the product family, product line and model attributes, and use them in hover, completion and checks:
-
-- `GET /rest/v19/productFamilies/{pf}/attributes`, `.../productLines/{pl}/attributes` and `.../models/{m}/attributes`, with `showParentAttrs=true`.
 
 ## G1. Selected customer
 
@@ -123,7 +117,9 @@ Not in a batch for now. The numbers stay, so an item can be picked up again at a
 
 **#54 All Code: group the scripts of one rule.** Size M. The condition, action and comment of one rule are in different folders now. Show them together under the rule.
 
-**#55 All Code: warnings about variables.** Size M. They are off, because attributes of configuration are not known. Needs #17.
+**#55 All Code: warnings about variables.** Size M. They are off, because the attributes of configuration were not known. They are since 0.1.111, for the products that were fetched.
+
+**#56 Commerce process names with a colon.** Size S. In All Code a process named like `Quote:EU` is read as process `Quote` with an unknown Script type. Fix it when a site has such a name.
 
 **#52 All Code in Analyze Code.** Size S. Count which data tables the scripts of rules and configuration use. Left out for now, because libraries would be counted twice.
 

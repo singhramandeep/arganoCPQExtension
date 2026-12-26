@@ -69,7 +69,7 @@ export class ReviewPanels implements vscode.Disposable {
 
   /** Shows (or refreshes) the review of a script in the side panel. */
   async show(uri: vscode.Uri, entry: StoredReview, saveNote: string | null, rewriteStatus: RewriteStatus = { state: "idle" }): Promise<void> {
-    const existing = this.held.get(uri.fsPath);
+    const existing = this.held.get(uri.toString());
     const held = existing ?? this.open(uri, entry, saveNote, rewriteStatus);
     held.entry = entry;
     held.saveNote = saveNote;
@@ -80,7 +80,7 @@ export class ReviewPanels implements vscode.Disposable {
 
   /** Updates the panel only if it is still open; never reopens a panel the user closed. */
   async updateIfOpen(uri: vscode.Uri, entry: StoredReview, saveNote: string | null, rewriteStatus: RewriteStatus = { state: "idle" }): Promise<void> {
-    const held = this.held.get(uri.fsPath);
+    const held = this.held.get(uri.toString());
     if (held === undefined) return;
     held.entry = entry;
     held.saveNote = saveNote;
@@ -96,12 +96,12 @@ export class ReviewPanels implements vscode.Disposable {
   private open(uri: vscode.Uri, entry: StoredReview, saveNote: string | null, rewriteStatus: RewriteStatus): HeldReview {
     const panel = vscode.window.createWebviewPanel("argano.bml.scriptReview", `Review: ${basename(uri.fsPath)}`, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true });
     const held: HeldReview = { uri, entry, saveNote, rewriteStatus, location: locateReview(uri.fsPath), panel };
-    this.held.set(uri.fsPath, held);
+    this.held.set(uri.toString(), held);
     panel.webview.onDidReceiveMessage((message: PanelMessage) => void this.handle(held, message));
     panel.onDidChangeViewState((e) => {
       if (e.webviewPanel.visible) void this.render(held);
     });
-    panel.onDidDispose(() => this.held.delete(uri.fsPath));
+    panel.onDidDispose(() => this.held.delete(uri.toString()));
     return held;
   }
 

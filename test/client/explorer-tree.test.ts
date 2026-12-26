@@ -163,8 +163,8 @@ describe("Metadata Files", () => {
     assert.deepEqual(await files(), [
       ["library-directory.md", "Not created yet. Step 1: Download Code", "argano.bml.manageEnvironments"],
       ["system-attributes.md", "Not created yet. Step 3: Fetch System Attributes", "argano.bml.manageEnvironments"],
-      ["common-variables.md", "alpha · Not created yet. Step 7: Analyze Code", "argano.bml.manageEnvironments"],
-      ["common-variables.md", "gamma · Not created yet. Step 7: Analyze Code", "argano.bml.manageEnvironments"],
+      ["common-variables.md", "alpha · Not created yet. Step 8: Analyze Code", "argano.bml.manageEnvironments"],
+      ["common-variables.md", "gamma · Not created yet. Step 8: Analyze Code", "argano.bml.manageEnvironments"],
     ]);
     const [first] = tree.getChildren(open("Acme", "DEV", "Metadata Files"));
     assert.deepEqual((await tree.getTreeItem(first)).command?.arguments, [{ customerName: "Acme", environmentName: "DEV" }]);

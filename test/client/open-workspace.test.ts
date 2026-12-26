@@ -20,7 +20,7 @@ const source = (segments: string[], code = CODE) => ({ root: env, segments, code
 
 beforeEach(() => {
   reset();
-  write("all-code/all-code-index.json", JSON.stringify({ processes: { "Alpha Quotes": "alpha", "Beta Quotes": "beta" }, files: { [RULE.join("/")]: { location: "L", added: "2026-05-05", modified: "2026-06-06" } } }));
+  write("all-code/all-code-index.json", JSON.stringify({ processes: { "Alpha Quotes": "alpha", "Beta Quotes": "beta" }, files: { [RULE.join("/")]: { location: RULE.join(" : "), added: "2026-01-02", modified: "2026-06-06" } } }));
   write(`all-code/${RULE.join("/")}`, CODE);
   write("metadata/alpha/attributes.json", JSON.stringify({ processVarName: "alpha", transaction: [{ variableName: "status_t", label: "Status", dataType: "Text" }], transactionLine: [] }));
 });
@@ -56,6 +56,21 @@ test("Reset takes the new CPQ version and keeps the description", async () => {
   assert.equal(readCopy(path)?.origin.modified, "2026-06-06", "the date of the new version");
   const { meta } = parseMeta(read(metaFile));
   assert.deepEqual([meta?.description, meta?.namesFromCpq], ["Mine", ["newName"]]);
+});
+
+test("another rule at the path of a copy is never its CPQ version", async () => {
+  const path = await copyToOpenWorkspace(source(RULE), output);
+  write("all-code/all-code-index.json", JSON.stringify({ processes: {}, files: { [RULE.join("/")]: { location: RULE.join(" : "), added: "2025-12-12", modified: "2025-12-12" } } }));
+  write(`all-code/${RULE.join("/")}`, "return otherRule;");
+  write(`open-workspace/${RULE.join("/")}`, "return 5;");
+  assert.deepEqual(readCopy(path)?.state, { edited: true, changedInCpq: false });
+  await resetCopy(path, output);
+  assert.equal(read(`open-workspace/${RULE.join("/")}`), CODE);
+});
+
+test("metadata of a copy made again still has the names from CPQ, not those of the user", () => {
+  const text = regenerateMetaText(null, 'return oddName + myTypo;', "commerce", "Check", undefined, CODE);
+  assert.deepEqual(parseMeta(text).meta?.namesFromCpq, ["oddName"]);
 });
 
 test("Generate / Update Metadata keeps the names from CPQ", async () => {

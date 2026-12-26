@@ -3,7 +3,24 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
-**After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 7: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 overwrites local code, so deploy or back up your changes first.**
+**After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 overwrites local code, so deploy or back up your changes first.**
+
+## 0.1.111 (2026-12-26)
+
+- **Configuration attributes**: the new optional **Step 6: Get Configuration Attributes** reads the attributes and array sets of the product families you choose, with their product lines and models.
+- **Configuration Attributes in the Explorer**, arranged as family, line and model. A click opens a page with label, variable name, type, required, status and number of uses. **Show Options** reads the options of one menu.
+- **Suggestions and hovers in configuration scripts**: a script gets the attributes of its own product and of every level above it, never those of a product beside it. **Analyze Code** counts how many configuration scripts use each attribute, and the most used come first.
+- **Name checks in configuration copies** of the Open Workspace: a warning for a name that no level has, or only a hint when CPQ did not give the attributes of All Products. Nothing is reported for a product that was not read completely, and names of the CPQ version are accepted.
+- **AI tools** find the names, types and number of uses of configuration attributes, never the scripts.
+- The setup steps after it have new numbers: Fetch Data Tables is step 7 and Analyze Code is step 8.
+- Fixed: **Reset** and **Show Changes** could use the code of another rule with the same name after one of them was deleted in CPQ.
+- Fixed: a copy whose changes you pasted into CPQ still counted as changed after **Get All Code**.
+- Fixed: libraries were treated as copies when a folder above the workspace was named like the folder of All Code or the Open Workspace.
+- Fixed: the review of a search result and that of its All Code file shared one panel.
+- Fixed: developer documents of rules with long names could overwrite each other.
+- Fixed: scripts of a deleted Open Workspace folder still counted in **Used by**.
+- Fixed: generating the metadata of a copy again lost the names that came from CPQ, which then got warnings.
+- Fixed: the metadata of a copy could use attributes of a commerce process that is not selected.
 
 ## 0.1.110 (2026-12-26)
 

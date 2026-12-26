@@ -10,7 +10,7 @@ const manifest = JSON.parse(read("package.json"));
 
 test("every Manage Environments action maps to a contributed command", () => {
   const contributed = new Set(manifest.contributes.commands.map((c: { command: string }) => c.command));
-  assert.deepEqual(Object.keys(ENVIRONMENT_ACTION_COMMANDS).sort(), ["analyzeCode", "downloadEnvironment", "fetchAttributeDetails", "fetchAttributes", "fetchDataTables", "fetchSystemAttributes", "getAllCode"]);
+  assert.deepEqual(Object.keys(ENVIRONMENT_ACTION_COMMANDS).sort(), ["analyzeCode", "downloadEnvironment", "fetchAttributeDetails", "fetchAttributes", "fetchConfigAttributes", "fetchDataTables", "fetchSystemAttributes", "getAllCode"]);
   for (const command of Object.values(ENVIRONMENT_ACTION_COMMANDS)) assert.ok(contributed.has(command), `${command} is not contributed`);
 });
 

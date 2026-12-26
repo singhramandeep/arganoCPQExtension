@@ -105,6 +105,8 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Script types (0.1.110): `src/shared/script-types.ts` holds the only list of Script types and Rule groups, for every customer, and decides what each must return. Add a type or a confirmed return value there and in the topics 37 or 38, never in the Explorer or a check. An unknown type is shown with a warning and gets syntax checks only. The type a user chose is in `open-workspace/script-types.json`; the file and its CPQ path never change.
 
+- Configuration attributes (0.1.111): `src/shared/config-attributes.ts` alone decides which attributes a script of a product can use, their order and whether an unknown name is wrong, a hint or not known (`missing`). Every reader asks `index.configAttributes(path)` in the server or `usableAttributes` in the client. A product with a request that failed is not complete, so nothing is reported there. Menu options are read only after a click and are not saved.
+
 - Excluded processes (0.1.110): `isExcludedScript` in `src/shared/server-scripts.ts` hides scripts of unselected processes in All Code and BML Search, always with the number hidden. Copies in the Open Workspace are never hidden.
 
 - Setup steps (0.1.110): `ALL_STEPS` in `src/shared/environment-setup.ts` holds group, order, title and purpose, optional steps included. Name a step with `setupStepTitle`, never with a typed number.

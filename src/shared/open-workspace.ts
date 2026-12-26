@@ -1,6 +1,7 @@
 // The Open Workspace: copies of All Code that the user can edit. This module alone decides where a copy lies, what is
 // remembered of its CPQ version, and what its state is. Pure: the caller reads and writes the files.
 
+import { createHash } from "node:crypto";
 import { diskName } from "./all-code.ts";
 import type { ScriptOrigin } from "./all-code.ts";
 import { categoryOf } from "./all-code-tree.ts";
@@ -27,13 +28,17 @@ export interface WorkspaceScript {
 
 const AREAS: readonly [WorkspaceArea, string][] = [["allCode", ALL_CODE_FOLDER], ["openWorkspace", OPEN_WORKSPACE_FOLDER]];
 
+const DOWNLOAD_FOLDERS = /(^|\/)(developerTools\/bmlLibrary|commerceAndDocuments\/processDefinition)\//i;
+
 /** The script a `.bml` or `-meta.json` path in All Code or the Open Workspace belongs to; null for every other path. */
 export function workspaceScriptOf(path: string): WorkspaceScript | null {
   const parts = normalizePath(path).split("/");
   for (const [area, folder] of AREAS) {
-    const at = parts.findIndex((part) => part.toLowerCase() === folder);
+    // The last one, and nothing of a normal download below it: a folder above the workspace can have the same name.
+    const at = parts.map((part) => part.toLowerCase()).lastIndexOf(folder);
     if (at <= 0 || at === parts.length - 1) continue;
     const segments = parts.slice(at + 1);
+    if (DOWNLOAD_FOLDERS.test(segments.join("/"))) continue;
     const file = segments[segments.length - 1].replace(/-meta\.json$/i, ".bml");
     return /\.bml$/i.test(file) ? { area, root: parts.slice(0, at).join("/"), segments: [...segments.slice(0, -1), file] } : null;
   }
@@ -67,7 +72,10 @@ export function serverScriptDocumentPath({ root, segments }: Pick<WorkspaceScrip
   const { category, kind, place } = categoryOfFile(segments);
   const about = [kind, category === "Configuration" ? place : ""].filter((part) => part !== "").join(", ").replaceAll(" > ", " - ");
   const name = segments[segments.length - 1].replace(/\.bml$/i, "");
-  return [root, DOCUMENT_FOLDER, ...(process === null ? [] : [process]), `${diskName(`${name} (${about})`)}.md`].join("/");
+  const full = `${name} (${about})`;
+  // A long name is cut, so a short code of the whole path keeps two scripts apart.
+  const file = diskName(full).length === full.length ? diskName(full) : `${diskName(full).slice(0, 70)} ${createHash("sha256").update(segments.join("/")).digest("hex").slice(0, 8)}`;
+  return [root, DOCUMENT_FOLDER, ...(process === null ? [] : [process]), `${file}.md`].join("/");
 }
 
 /** The category of a script from its file; the ending of the file is not part of its name. */
@@ -126,11 +134,23 @@ const sameCode = (a: string, b: string): boolean => a.replace(/\r\n/g, "\n") ===
 
 /** `latest` is the version in All Code now; null when All Code does not have the script. */
 export function copyState(copy: string, origin: CopyOrigin, latest: string | null): CopyState {
-  const isNew = latest !== null && !sameCode(latest, origin.code) && (origin.seen === null || !sameCode(latest, origin.seen));
-  return { edited: !sameCode(copy, origin.code), changedInCpq: isNew };
+  // The user pasted the copy into CPQ: both are the same again.
+  if (latest !== null && sameCode(copy, latest)) return { edited: false, changedInCpq: false };
+  return { edited: !sameCode(copy, origin.code), changedInCpq: isNewVersion(origin, latest) };
+}
+
+function isNewVersion(origin: CopyOrigin, latest: string | null): latest is string {
+  return latest !== null && !sameCode(latest, origin.code) && (origin.seen === null || !sameCode(latest, origin.seen));
+}
+
+/** False when All Code now has another rule at the path of the copy: rules with the same name share their numbered file names. */
+export function isSameScript(origin: ScriptOrigin, now: ScriptOrigin | undefined): boolean {
+  if (now === undefined) return true;
+  const differs = (a: string, b: string): boolean => a !== "" && b !== "" && a !== b;
+  return !differs(origin.location, now.location) && !differs(origin.added, now.added);
 }
 
 /** The version that Show Changes and Reset use. */
 export function cpqVersion(origin: CopyOrigin, latest: string | null): string {
-  return latest !== null && copyState(origin.code, origin, latest).changedInCpq ? latest : origin.code;
+  return isNewVersion(origin, latest) ? latest : origin.code;
 }

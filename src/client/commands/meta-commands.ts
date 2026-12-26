@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { addAttributeToMetaText, addLibraryToMetaText, addParameterToMetaText, regenerateMetaText } from "../../shared/meta-actions.ts";
 import type { AttributeList } from "../../shared/meta-actions.ts";
 import { parseMeta } from "../../shared/meta.ts";
+import { readCopy } from "../open-workspace.ts";
 import { isWorkspaceLibraryCodePath, scriptTargetOf } from "../../shared/pathing.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
@@ -89,7 +90,7 @@ async function generateOrUpdateMetadata(codePath: string | undefined, output: vs
       void vscode.window.showErrorMessage("The metadata file cannot be read, so it was not changed. Correct its JSON, or delete the file and run this again.");
       return;
     }
-    const updated = regenerateMetaText(existing, source, kind, varName, knownAttributes);
+    const updated = regenerateMetaText(existing, source, kind, varName, knownAttributes, readCopy(codePath)?.origin.code);
     if (existing === null) await writeTextFile(metaPath, updated);
     else if (updated !== existing) await replaceTextFile(metaPath, updated);
     log(output, `${existing === null ? "Generated" : "Updated"} metadata for ${codePath}`);

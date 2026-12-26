@@ -5,6 +5,7 @@ import { dataTableColumnMarkdown, dataTableMarkdown } from "./data-table-docs.ts
 import { parameterName } from "../catalog.ts";
 import type { CatalogFunction } from "../catalog.ts";
 import { functionMarkdown, libraryMarkdown } from "./docs.ts";
+import { configAttributeCompletions } from "./config-attribute-docs.ts";
 import { attributeEntry, insideStringOrComment, resultsetFieldCompletions, returnStringAttributeCompletions } from "./string-completions.ts";
 import type { ScriptKind } from "../pathing.ts";
 import type { ScriptContext } from "../script-context.ts";
@@ -136,5 +137,6 @@ export function completionsAt(ctx: ScriptContext, offset: number): CompletionEnt
     ...builtinEntries(ctx),
     ...variables,
     ...commerceAttributeEntries(ctx, existingNames),
+    ...configAttributeCompletions(ctx, existingNames),
   ];
 }

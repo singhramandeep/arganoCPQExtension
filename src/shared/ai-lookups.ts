@@ -2,6 +2,7 @@
 // They answer "which exact name do I use?" from the generated metadata, so agents stop guessing names or paths.
 // Pure functions: the client reads the files and passes their text in.
 
+import type { UsableAttributes } from "./config-attributes.ts";
 import { attributeRows, LEVEL_LISTS, processAttributeLists, systemAttributeLists } from "./attribute-notes.ts";
 import type { AttributeLevel, AttributeNotes, AttributeRow } from "./attribute-notes.ts";
 import type { AttributeListName } from "./attribute-lists.ts";
@@ -116,6 +117,37 @@ export function searchAttributes(
     .sort((a, b) => b.rank - a.rank)
     .slice(0, MAX_RESULTS)
     .map((c) => c.match);
+}
+
+export interface ConfigAttributeMatch {
+  variableName: string;
+  label: string;
+  type: string;
+  isArray: boolean;
+  arraySet: string | null;
+  level: string;
+  product: string;
+  required: boolean;
+  description: string;
+  usedIn?: number;
+}
+
+/** Attributes of configuration that a script of one product can use, the best match first, then the most used. */
+export function searchConfigAttributes(usable: UsableAttributes, query: string): ConfigAttributeMatch[] {
+  const queryWords = wordsOf(query);
+  return usable.attributes
+    .map((entry) => {
+      const { variableName, label, description } = entry.attribute;
+      const rank = variableName.toLowerCase() === query.trim().toLowerCase() ? 1000 : score(queryWords, [wordsOf(variableName), wordsOf(label), wordsOf(description)], [3, 2.5, 1]);
+      return { rank, entry };
+    })
+    .filter(({ rank }) => rank > 0)
+    .sort((a, b) => b.rank - a.rank)
+    .slice(0, MAX_RESULTS)
+    .map(({ entry: { attribute, product, level, uses } }) => {
+      const { variableName, label, type, isArray, arraySet, required, description } = attribute;
+      return { variableName, label, type, isArray, arraySet, level, product: product.path.join("/"), required, description, ...(uses === undefined ? {} : { usedIn: uses }) };
+    });
 }
 
 /** The attribute with exactly this name that the user marked as wrong, so the answer can say why it is not offered. */

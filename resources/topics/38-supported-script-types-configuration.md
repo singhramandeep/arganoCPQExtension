@@ -46,6 +46,10 @@ A script can use the attributes of its own level and of **every level above it**
 - A rule of a product line cannot use an attribute that belongs to one of its models.
 - Put a rule that several models need at the level that they share.
 
+## Finding the names
+- `argano_bml_find_attribute` with `filePath` of the script, or with `level` `configuration` and `product`, gives the names, types and number of uses for one product. It needs **Get Configuration Attributes**.
+- A rule of All Products can only be sure of All Products attributes; the attributes of the families are suggestions.
+
 ## What they can read
 - Configuration attributes, directly by variable name (`panelCount`). An attribute in an array set is an array.
 - Util libraries (`util.<name>`) and data tables (`bmql`).

@@ -35,6 +35,8 @@ import { getAllCodeCommand } from "./commands/get-all-code.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
 import { copyRowName, revealScript } from "./commands/explorer-names.ts";
+import { ConfigAttributesPages } from "./commands/config-attributes-panel.ts";
+import { fetchConfigAttributesCommand } from "./commands/fetch-config-attributes.ts";
 import { fetchSystemAttributesCommand } from "./commands/fetch-system-attributes.ts";
 import { fetchCommerceAttributeDetailsCommand, fetchCommerceAttributesCommand } from "./commands/fetch-attributes.ts";
 import { fetchDataTablesCommand } from "./commands/fetch-data-tables.ts";
@@ -88,7 +90,7 @@ function startLanguageClient(context: vscode.ExtensionContext, output: vscode.Lo
     },
     {
       documentSelector: [{ language: "bml" }],
-      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,system-attributes.json,attribute-notes.json,dataTables.json,all-code-index.json,script-types.json,*-cpq.json}"), configurationSection: "argano.bml" },
+      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,system-attributes.json,attribute-notes.json,configuration-attributes.json,configuration-attribute-uses.json,dataTables.json,all-code-index.json,script-types.json,*-cpq.json,open-workspace}"), configurationSection: "argano.bml" },
       initializationOptions: { resourcesPath: context.asAbsolutePath("resources") },
       outputChannel: output,
       markdown: { isTrusted: { enabledCommands: [...HOVER_COMMANDS] } },
@@ -139,7 +141,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerCurrentFileProblems(context);
   registerServerActionButtons(context);
   registerScriptReview(context, environments, output);
-  registerCpqVersions(context);
+  registerCpqVersions(context, (path) => environments.selectedProcesses(path));
   registerSearchResults(context);
   // Auto-validate only files the user saves in the editor. A file watcher would also fire for downloads,
   // git checkouts and other bulk writes and send hundreds of requests at once (REVIEW.md B1).
@@ -163,6 +165,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   void checkBmlAssociations(output);
   const searches = new BmlSearches(environments, output);
+  const configPages = new ConfigAttributesPages(environments, output);
   const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks, searches);
   context.subscriptions.push(
     searches,
@@ -260,6 +263,14 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.openSearchResult", ({ customerName, environmentName, resultIndex }: BmlTreeNode) => {
       if (customerName !== undefined && environmentName !== undefined && resultIndex !== undefined) return searches.openResult(customerName, environmentName, resultIndex);
     }),
+    configPages,
+    vscode.commands.registerCommand("argano.bml.openConfigAttributes", (row?: BmlTreeNode) => configPages.open(row)),
+    vscode.commands.registerCommand("argano.bml.fetchConfigAttributes", async (source?: unknown) => {
+      const ok = await fetchConfigAttributesCommand(environments, output, source);
+      if (ok) configPages.refresh();
+      treeProvider.refresh();
+      return ok;
+    }),
     vscode.commands.registerCommand("argano.bml.fetchSystemAttributes", async (preselected?: unknown) => {
       const ok = await fetchSystemAttributesCommand(environments, output, preselected);
       treeProvider.refresh();
@@ -297,6 +308,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.moveToLibrary", (uri?: vscode.Uri) => moveToCpqLibraryCommand(environments, output, uri)),
     vscode.commands.registerCommand("argano.bml.analyzeCode", async (preselected?: unknown) => {
       const ok = await analyzeCodeCommand(environments, output, preselected);
+      if (ok) configPages.refresh();
       treeProvider.refresh();
       await refreshAttributesPanel();
       return ok;

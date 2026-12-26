@@ -183,10 +183,13 @@ export function regenerateMetaText(
   kind: ScriptKind,
   variableName: string,
   knownAttributes?: KnownCommerceAttributes,
+  /** The CPQ version of a copy in the Open Workspace: its unknown names are right. */
+  cpqCode?: string,
 ): string {
   const existing = existingText === null ? null : parseMeta(existingText).meta;
   const fresh = buildMetadata({ kind, variableName, source, knownAttributes, declaredParameters: existing?.parameters });
-  if (existing === null) return serializeMeta(fresh);
+  const namesFromCpq = existing?.namesFromCpq ?? (cpqCode === undefined ? undefined : buildCopyMetadata({ kind, variableName, source: cpqCode, knownAttributes }).namesFromCpq);
+  if (existing === null) return serializeMeta({ ...fresh, ...(namesFromCpq === undefined ? {} : { namesFromCpq }) });
   const parsed = parse(source);
   const existingParams = new Map(existing.parameters.map((p) => [p.name, p]));
   const mergedParams: MetaParameter[] = [...existing.parameters];
@@ -201,7 +204,7 @@ export function regenerateMetaText(
     returnType: returnTypeFor(existing.returnType, parsed, existing.parameters),
     parameters: mergedParams,
     libraryFunctions: union(existing.libraryFunctions, fresh.libraryFunctions),
-    ...(existing.namesFromCpq === undefined ? {} : { namesFromCpq: existing.namesFromCpq }),
+    ...(namesFromCpq === undefined ? {} : { namesFromCpq }),
   };
   if (existing.attributes !== undefined || fresh.attributes !== undefined) {
     merged.attributes = union(existing.attributes, fresh.attributes ?? []);

@@ -16,24 +16,26 @@ const ALL_STEPS = [
   ["fetchSystemAttributes", "Attributes and Data", "Fetch System Attributes", "Gets the attributes that CPQ itself provides. The next steps need it."],
   ["fetchAttributes", "Attributes and Data", "Fetch Commerce Attributes", "Gets the header and line attributes of your ticked processes, for suggestions, hover and checks."],
   ["fetchAttributeDetails", "Attributes and Data", "Fetch Commerce Attribute Details", "Adds the menu options of those attributes."],
+  ["fetchConfigAttributes", "Attributes and Data", "Get Configuration Attributes", "Gets the attributes and array sets of your product families, lines and models."],
   ["fetchDataTables", "Attributes and Data", "Fetch Data Tables", "Gets table and column names, for suggestions and checks in queries."],
   ["analyzeCode", "Analysis", "Analyze Code", "Counts how often your scripts use each attribute, library and data table, so that the most used come first."],
 ] as const;
 
 export type AnySetupStep = (typeof ALL_STEPS)[number][0];
-/** No other step waits for it, and it does not count as a step that must be done. */
 export const ALL_CODE_STEP = "getAllCode";
-export type SetupStepAction = Exclude<AnySetupStep, typeof ALL_CODE_STEP>;
+/** No other step waits for these, and they do not count as steps that must be done. */
+const OPTIONAL_STEPS = [ALL_CODE_STEP, "fetchConfigAttributes"] as const;
+export type SetupStepAction = Exclude<AnySetupStep, (typeof OPTIONAL_STEPS)[number]>;
+export const isOptionalStep = (action: AnySetupStep): action is (typeof OPTIONAL_STEPS)[number] => OPTIONAL_STEPS.some((step) => step === action);
 export const ALL_SETUP_ACTIONS: readonly AnySetupStep[] = ALL_STEPS.map(([action]) => action);
 /** The steps that must be done, without the optional ones. */
-export const SETUP_STEP_ACTIONS: readonly SetupStepAction[] = ALL_SETUP_ACTIONS.filter((action) => action !== ALL_CODE_STEP);
+export const SETUP_STEP_ACTIONS: readonly SetupStepAction[] = ALL_SETUP_ACTIONS.filter((action): action is SetupStepAction => !isOptionalStep(action));
 
 const stepOf = (action: AnySetupStep): (typeof ALL_STEPS)[number] => ALL_STEPS[ALL_SETUP_ACTIONS.indexOf(action)];
 
 export const setupStepNumber = (action: AnySetupStep): number => ALL_SETUP_ACTIONS.indexOf(action) + 1;
 export const setupStepGroup = (action: AnySetupStep): SetupGroup => stepOf(action)[1];
 export const setupStepPurpose = (action: AnySetupStep): string => stepOf(action)[3];
-export const isOptionalStep = (action: AnySetupStep): boolean => action === ALL_CODE_STEP;
 
 /** `Step 1: Download Code` */
 export function setupStepTitle(action: AnySetupStep): string {

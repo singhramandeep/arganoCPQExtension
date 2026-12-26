@@ -1,4 +1,4 @@
-import { areNamesChecked } from "../open-workspace.ts";
+import { areNamesChecked, workspaceScriptOf } from "../open-workspace.ts";
 import { assignedNames, isAssignedBefore, readIdentifiers, usedVariableNames, walk } from "../analysis.ts";
 import type { Identifier } from "../ast.ts";
 import { LINE_ONLY_ATTRIBUTES } from "../attributes.ts";
@@ -45,8 +45,19 @@ function outsideLayoutScope(ctx: ScriptContext): CheckScope {
   return { code: "undefined-variable", parameters: ctx.parameterNames ?? [], attributes: new Set(), severity: "warning", message };
 }
 
-/** Null when the names are not checked: in All Code, and in configuration, whose attributes are not known here. */
+/** Only a script of the Open Workspace whose product was read completely; one missing list can hold the name. */
+function configurationScope(ctx: ScriptContext): CheckScope | null {
+  const known = workspaceScriptOf(ctx.path)?.area === "openWorkspace" ? ctx.index.configAttributes(ctx.path) : null;
+  if (known === null || known.missing === "unknown") return null;
+  const isCertain = known.missing === "wrong";
+  const message = (name: string): string => `'${name}' is not found in this product, its line or its family${isCertain ? ", or in All Products" : "; it may be an All Products attribute"}`;
+  const attributes = new Set([...known.attributes.map((a) => a.attribute.variableName), ...ctx.index.namesOfCpqVersion(ctx.path)]);
+  return { code: "undefined-variable", parameters: [], attributes, severity: isCertain ? "warning" : "information", message };
+}
+
+/** Null when the names are not checked: in All Code, and in configuration whose attributes are not known. */
 export function checkScope(ctx: ScriptContext): CheckScope | null {
+  if (ctx.kind === null && ctx.index.configAttributes(ctx.path) !== null) return configurationScope(ctx);
   if (!areNamesChecked(ctx.path, ctx.kind)) return null;
   if (ctx.kind === null) return outsideLayoutScope(ctx);
   return ctx.kind === "util" ? utilScope(ctx) : commerceScope(ctx);

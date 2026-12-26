@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.110",
+  "version": "0.1.111",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -130,7 +130,7 @@
         "toolReferenceName": "bmlAttribute",
         "canBeReferencedInPrompt": true,
         "userDescription": "Find the exact commerce attribute (variable name, type, menu values, usage) for a business term.",
-        "modelDescription": "Finds Oracle CPQ commerce attributes in the environment's attributes.json, system-attributes.json and common-variables.md for a business term (for example 'fixture string', 'net price') or an exact variable name. Returns variableName (the exact name to write in BML, including the _transaction prefix of header attributes), metaList (the -meta.json list to put it in), level (header, line or system), label, type, usageType, description, user description, usage count and menu values, best match first. Call it for every _t/_l/_c attribute you read or write; never guess or invent attribute names. The result is always from one commerce process: that of filePath, or the one in process. Never combine attributes of several processes.",
+        "modelDescription": "Finds Oracle CPQ commerce attributes in the environment's attributes.json, system-attributes.json and common-variables.md for a business term (for example 'fixture string', 'net price') or an exact variable name. Returns variableName (the exact name to write in BML, including the _transaction prefix of header attributes), metaList (the -meta.json list to put it in), level (header, line or system), label, type, usageType, description, user description, usage count and menu values, best match first. Call it for every _t/_l/_c attribute you read or write; never guess or invent attribute names. The result is always from one commerce process: that of filePath, or the one in process. Never combine attributes of several processes. For a script of a configuration rule, or with level configuration, it returns the attributes that the product can use instead.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -142,9 +142,14 @@
               "type": "string",
               "enum": [
                 "header",
-                "line"
+                "line",
+                "configuration"
               ],
-              "description": "Optional: only header (transaction) or only line attributes."
+              "description": "Optional: only header (transaction) or only line attributes, or configuration for the attributes of product configuration."
+            },
+            "product": {
+              "type": "string",
+              "description": "Only for configuration, when filePath is no configuration script: variable names of product family, line and model, for example lamps/desk/small."
             },
             "process": {
               "type": "string",
@@ -413,6 +418,16 @@
       {
         "command": "argano.bml.fetchSystemAttributes",
         "title": "Fetch System Attributes",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.fetchConfigAttributes",
+        "title": "Get Configuration Attributes",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.openConfigAttributes",
+        "title": "Open Configuration Attributes",
         "category": "BML"
       },
       {
@@ -1043,6 +1058,10 @@
         },
         {
           "command": "argano.bml.fetchSystemAttributes",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.fetchConfigAttributes",
           "when": "false"
         },
         {

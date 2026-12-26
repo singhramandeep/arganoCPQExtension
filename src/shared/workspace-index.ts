@@ -1,7 +1,7 @@
 // Index of all BML scripts the editor knows about. Pure data structure: the caller feeds it file
 // contents (from disk or open editors). Scripts only ever resolve within their own environment root.
 
-import { libraryCalls } from "./analysis.ts";
+import { libraryCalls, readIdentifiers } from "./analysis.ts";
 import type { LibraryCall } from "./analysis.ts";
 import { knownCommerceAttributesFrom, splitAttributes } from "./attribute-lists.ts";
 import type { AttributeListName, KnownCommerceAttributes, NamedAttribute } from "./attribute-lists.ts";
@@ -29,6 +29,8 @@ import { CHOSEN_TYPES_FILE, parseChosenTypes, typeKey } from "./script-types.ts"
 import type { ChosenTypes, FoundScriptType } from "./script-types.ts";
 import { categoryOfFile, codePathOfOrigin, isOriginPath, parseOrigin, processVarNameOf, workspaceScriptOf } from "./open-workspace.ts";
 import { countedServerScripts } from "./server-scripts.ts";
+import { parseConfigAttributesFile, parseConfigAttributeUses, productPathOf, usableAttributes } from "./config-attributes.ts";
+import type { ConfigAttributesFile, ConfigAttributeUses, UsableAttributes } from "./config-attributes.ts";
 import type { CountedScript } from "./server-scripts.ts";
 
 export interface CommerceAttributeEntry extends NamedAttribute {
@@ -43,6 +45,7 @@ export interface CommerceAttributeEntry extends NamedAttribute {
 const NOTES_FILE_RE = /^(.+)\/metadata\/(?:([^/]+)\/)?attribute-notes\.json$/i;
 const ATTRIBUTES_FILE_RE = /^(.+)\/metadata\/([^/]+)\/attributes\.json$/i;
 const SYSTEM_ATTRIBUTES_FILE_RE = /^(.+)\/metadata\/system-attributes\.json$/i;
+const CONFIG_FILE_RE = /^(.+)\/metadata\/configuration-attribute(s|-uses)\.json$/i;
 const DATA_TABLES_FILE_RE = /^(.+)\/metadata\/dataTables\.json$/i;
 
 /** True for `<environment>/metadata/<process>/attributes.json`. */
@@ -111,6 +114,12 @@ export class WorkspaceIndex {
 
   /** The Script types the user chose in the Open Workspace, per environment folder. */
   private readonly chosenTypes = new Map<string, ChosenTypes>();
+  /** By environment folder. */
+  private readonly configFiles = new Map<string, ConfigAttributesFile>();
+  private readonly configUses = new Map<string, ConfigAttributeUses>();
+  private readonly configCache = new Map<string, UsableAttributes>();
+  /** The names that the CPQ version of a copy uses, by the path of the copy. */
+  private readonly cpqNames = new Map<string, ReadonlySet<string>>();
   /** The selected processes per environment folder, from `selectionsByRoot`. The other processes stay indexed but are never returned. */
   setSelections(selections: ReadonlyMap<string, ReadonlySet<string>>): void {
     this.selections = selections;
@@ -163,6 +172,19 @@ export class WorkspaceIndex {
       this.attributeCache.clear();
       return;
     }
+    const configMatch = CONFIG_FILE_RE.exec(path);
+    if (configMatch !== null) {
+      const root = normalizePath(configMatch[1]).toLowerCase();
+      this.configCache.clear();
+      if (configMatch[2] === "-uses") {
+        this.configUses.set(root, parseConfigAttributeUses(text));
+        return;
+      }
+      const parsed = parseConfigAttributesFile(text);
+      if (parsed === null) this.configFiles.delete(root);
+      else this.configFiles.set(root, parsed);
+      return;
+    }
     const dtMatch = DATA_TABLES_FILE_RE.exec(path);
     if (dtMatch !== null) {
       const parsed = parseDataTablesJson(text);
@@ -182,8 +204,9 @@ export class WorkspaceIndex {
       return;
     }
     if (isOriginPath(path)) {
-      const process = parseOrigin(text)?.process ?? null;
-      if (process !== null) this.copyProcesses.set(codePathOfOrigin(path), process);
+      const origin = parseOrigin(text);
+      if (origin !== null && origin.process !== null) this.copyProcesses.set(codePathOfOrigin(path), origin.process);
+      if (origin !== null) this.cpqNames.set(codePathOfOrigin(path), new Set(readIdentifiers(parse(origin.code).program).map((id) => id.name)));
       return;
     }
     if (isBmlPath(path)) this.documents.set(path, { text, parsed: undefined });
@@ -208,9 +231,19 @@ export class WorkspaceIndex {
     this.attributeCache.clear();
     this.dataTablesFiles.delete(path);
     this.documents.delete(path);
+    // A deleted Open Workspace is one event for the folder, not one for each file in it.
+    if (path.toLowerCase().endsWith(`/${OPEN_WORKSPACE_FOLDER}`)) for (const known of this.documents.keys()) if (known.startsWith(`${path}/`)) this.documents.delete(known);
     if (path.endsWith(`/${ALL_CODE_INDEX_FILE}`)) this.processNames.delete(rootOfIndexFile(path));
     if (path.toLowerCase().endsWith(CHOSEN_TYPES_PATH)) this.chosenTypes.delete(path.slice(0, -CHOSEN_TYPES_PATH.length).toLowerCase());
-    if (isOriginPath(path)) this.copyProcesses.delete(codePathOfOrigin(path));
+    if (isOriginPath(path)) {
+      this.copyProcesses.delete(codePathOfOrigin(path));
+      this.cpqNames.delete(codePathOfOrigin(path));
+    }
+    const configMatch = CONFIG_FILE_RE.exec(path);
+    if (configMatch !== null) {
+      this.configCache.clear();
+      (configMatch[2] === "-uses" ? this.configUses : this.configFiles).delete(normalizePath(configMatch[1]).toLowerCase());
+    }
     if (!isBmlPath(path)) this.copyMetas.delete(codePathOf(path));
     if (path.endsWith(`/${RULES_FILE}`)) this.ruleFiles.delete(path.slice(0, -RULES_FILE.length - 1));
     const classified = classifyScriptFile(path);
@@ -250,6 +283,25 @@ export class WorkspaceIndex {
     const script = workspaceScriptOf(rawPath);
     if (script === null) return classifyScriptFile(rawPath)?.location.process ?? null;
     return this.copyProcesses.get(normalizePath(rawPath)) ?? processVarNameOf(categoryOfFile(script.segments).process, this.processNamesOf(script.root));
+  }
+
+  /** The attributes a configuration script can use; null for other scripts, and when they are not fetched. */
+  configAttributes(rawPath: string): UsableAttributes | null {
+    const script = workspaceScriptOf(normalizePath(rawPath));
+    const path = script === null ? null : productPathOf(script.segments);
+    if (script === null || path === null) return null;
+    const root = script.root.toLowerCase();
+    const file = this.configFiles.get(root);
+    if (file === undefined) return null;
+    const key = [root, ...path].join("/").toLowerCase();
+    const known = this.configCache.get(key) ?? usableAttributes(file, path, this.configUses.get(root) ?? {});
+    this.configCache.set(key, known);
+    return known;
+  }
+
+  /** Names that the CPQ version of a copy uses. They are right, also when no list has them. */
+  namesOfCpqVersion(rawPath: string): ReadonlySet<string> {
+    return this.cpqNames.get(normalizePath(rawPath)) ?? new Set();
   }
 
   /** The Script type of a script in the Open Workspace; null for a library and for every other file. */

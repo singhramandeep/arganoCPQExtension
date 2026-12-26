@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseAllCodeIndex, planAllCode, serializeAllCodeIndex } from "../../src/shared/all-code.ts";
-import { categoryOfFile, copyState, cpqVersion, originPathOf, parseOrigin, pathIn, processVarNameOf, serializeOrigin, workspaceScriptOf } from "../../src/shared/open-workspace.ts";
+import { categoryOfFile, copyState, cpqVersion, originPathOf, parseOrigin, pathIn, processVarNameOf, serializeOrigin, serverScriptDocumentPath, workspaceScriptOf } from "../../src/shared/open-workspace.ts";
 
 test("both areas have the same place for a script, and other paths have none", () => {
   const script = workspaceScriptOf("C:\\ws\\Acme\\DEV\\all-code\\Commerce Process\\Quotes\\Rule\\Check.bml");
@@ -12,6 +12,13 @@ test("both areas have the same place for a script, and other paths have none", (
   assert.equal(workspaceScriptOf(originPathOf(copy)), null);
   assert.equal(workspaceScriptOf("/ws/Acme/DEV/developerTools/bmlLibrary/a/a.bml"), null);
   assert.equal(workspaceScriptOf("/ws/Acme/DEV/all-code/all-code-paths.txt"), null);
+  assert.equal(workspaceScriptOf("/open-workspace/Acme/DEV/developerTools/bmlLibrary/a/a.bml"), null, "a folder above the workspace can have the same name");
+  assert.equal(workspaceScriptOf("/open-workspace/Acme/DEV/open-workspace/Util Library Function/a.bml")?.root, "/open-workspace/Acme/DEV");
+});
+
+test("documents of rules with long names stay apart", () => {
+  const path = (product: string): string => serverScriptDocumentPath({ root: "/ws", segments: ["Configuration Rule Action", "allEquipment", "lamps", "desk", product, `Pricing Rule (${"long ".repeat(12)}).bml`] }, null);
+  assert.notEqual(path("small"), path("large"));
 });
 
 test("the category names what a script belongs to", () => {
@@ -51,6 +58,7 @@ test("a copy knows its own changes and those of CPQ", () => {
   assert.equal(copyState("a = 1;\n", fromSearch, "a = 0;\n").changedInCpq, false, "All Code is older than the search result");
   assert.equal(cpqVersion(fromSearch, "a = 0;\n"), "a = 1;\n");
   assert.equal(cpqVersion(fromSearch, "a = 4;\n"), "a = 4;\n");
+  assert.deepEqual(copyState("a = 2;\n", origin, "a = 2;\n"), { edited: false, changedInCpq: false }, "the copy was pasted into CPQ");
   assert.equal(parseOrigin("{"), null);
   assert.equal(parseOrigin('{"location":"L"}'), null);
 });

@@ -5,10 +5,10 @@ import { isAllCodePath } from "../all-code.ts";
 import { areNamesChecked } from "../open-workspace.ts";
 import { ATTRIBUTE_LISTS } from "../attribute-lists.ts";
 import type { ScriptContext } from "../script-context.ts";
-import { hasAttributeEnding } from "../rules/variables.ts";
+import { checkScope, hasAttributeEnding } from "../rules/variables.ts";
 import { commandLink, FETCH_ATTRIBUTES_COMMAND } from "./hover-commands.ts";
 import type { ScriptEnvironmentArg } from "./hover-commands.ts";
-import { codeBlock, inlineCode } from "./markdown.ts";
+import { codeBlock, escapeMarkdown, inlineCode } from "./markdown.ts";
 
 const LOOSE_SCRIPT_LIMIT = "This file is outside a library folder, so it cannot read attributes.";
 /** What to do with an unknown name in a Loose script, which cannot read attributes. */
@@ -52,6 +52,9 @@ export function lineNameNotFoundMarkdown(ctx: ScriptContext, name: string): stri
 }
 
 export function notFoundMarkdown(ctx: ScriptContext, name: string): string {
+  const scope = ctx.kind === null && ctx.index.configAttributes(ctx.path) !== null ? checkScope(ctx) : null;
+  if (scope !== null && ctx.index.namesOfCpqVersion(ctx.path).has(name)) return [codeBlock("bml", `(from CPQ) ${name}`), "The version on the server uses this name, and it is in no attribute list, so it is not reported."].join("\n\n");
+  if (scope !== null) return [codeBlock("bml", `(not found) ${name}`), `It never gets a value in this script. ${escapeMarkdown(scope.message(name))}.`].join("\n\n");
   if (!areNamesChecked(ctx.path, ctx.kind)) {
     const where = isAllCodePath(ctx.path) ? "All Code" : "configuration scripts";
     return [codeBlock("bml", `(not known) ${name}`), `It never gets a value in this script. Names are not checked in ${where}.`].join("\n\n");

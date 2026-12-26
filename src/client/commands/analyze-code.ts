@@ -9,7 +9,9 @@ import type { AttributeLevel } from "../../shared/attribute-notes.ts";
 import { commerceProcessesOf, environmentFolderName } from "../../shared/environments.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { updateAttributeNotes } from "../attribute-notes-store.ts";
+import { countConfigAttributeUses } from "../config-attributes.ts";
 import { log } from "../files.ts";
+import { serverScriptsOf } from "../open-workspace.ts";
 import { scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { generateLibraryDirectory } from "../library-directory.ts";
 import { resolveSelectedEnvironment } from "./download.ts";
@@ -60,10 +62,11 @@ export async function analyzeCodeCommand(
       summaries.push(`${process} (${used("header")} header, ${used("line")} line)`);
     }
 
+    const configScripts = await countConfigAttributeUses(envRoot, serverScriptsOf(envRoot, selectedProcesses));
     const libCount = await generateLibraryDirectory(envRoot, label, output, selectedProcesses);
     const usageReport = await scanAndSaveDataTableUsage(envRoot, output, false, selectedProcesses);
     const tableCount = Object.keys(usageReport.tables).length;
-    if (summaries.length === 0 && libCount === 0 && tableCount === 0) {
+    if (summaries.length === 0 && libCount === 0 && tableCount === 0 && configScripts === 0) {
       void vscode.window.showWarningMessage(`No attributes.json found for ${label}. Run 'BML: Fetch Commerce Attributes' first.`);
       return false;
     }
@@ -71,6 +74,7 @@ export async function analyzeCodeCommand(
     if (summaries.length > 0) parts.push(summaries.join(", "));
     if (libCount > 0) parts.push(`${libCount} libraries indexed`);
     if (tableCount > 0) parts.push(`${tableCount} data tables mapped`);
+    if (configScripts > 0) parts.push(`configuration attributes counted in ${configScripts} rules`);
     const detail = parts.length > 0 ? `: ${parts.join(", ")}` : "";
     log(output, `Analyzed ${scripts.length} scripts in ${label}${detail}`);
     void vscode.window.showInformationMessage(`Analyzed ${scripts.length} scripts in ${label}${detail}.`);

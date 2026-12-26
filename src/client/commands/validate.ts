@@ -23,7 +23,7 @@ import { isInUnselectedProcess, PROCESS_NOT_SELECTED_MESSAGE, selectedProcessesO
 
 export const SHOW_VALIDATION_OUTPUT_CMD = "argano.bml.showValidationOutput";
 const PASS_BADGE_TIMEOUT_MS = 10_000;
-const ALL_CODE_MESSAGE = "Scripts of All Code and the Open Workspace cannot be sent to CPQ. Use Copy BML and paste the code into CPQ.";
+const SERVER_COPY_MESSAGE = "Scripts of All Code and the Open Workspace cannot be sent to CPQ. Use Copy BML and paste the code into CPQ.";
 const OUTSIDE_LAYOUT_MESSAGE = "This .bml file must be inside a CPQ folder layout (developerTools/ or commerceAndDocuments/) to send it to the server.";
 
 /** The step of the Script status that each server action confirms. */
@@ -171,7 +171,7 @@ export async function resolveServerTarget(service: EnvironmentService, targetArg
     return null;
   }
   if (workspaceScriptOf(uri.fsPath) !== null) {
-    void vscode.window.showErrorMessage(ALL_CODE_MESSAGE);
+    void vscode.window.showErrorMessage(SERVER_COPY_MESSAGE);
     return null;
   }
   if (cpqRelativePath(uri.fsPath) === null) {
@@ -432,7 +432,7 @@ export async function autoValidateBmlFile(deps: ServerActionDeps, uri: vscode.Ur
  * picker or a pop-up. Saves unsaved edits first so the server checks what is on disk. Returns a plain-text result.
  */
 export async function validateForAgent(deps: ServerActionDeps, uri: vscode.Uri): Promise<string> {
-  if (workspaceScriptOf(uri.fsPath) !== null) return `Not validated: ${ALL_CODE_MESSAGE}`;
+  if (workspaceScriptOf(uri.fsPath) !== null) return `Not validated: ${SERVER_COPY_MESSAGE}`;
   if (cpqRelativePath(uri.fsPath) === null) return `Not validated: ${uri.fsPath} is not a .bml script inside a downloaded CPQ environment folder.`;
   if (deps.service.isUnselected(uri.fsPath)) return `Not validated: ${PROCESS_NOT_SELECTED_MESSAGE}`;
   const detected = deps.service.detect(uri.fsPath);

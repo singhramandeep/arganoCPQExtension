@@ -14,7 +14,7 @@ const visible = (progress: EnvironmentSetupProgress, done: StepRunMap = {}, reco
 test("the steps are numbered from Download, without Save", () => {
   assert.equal(setupStepTitle("downloadEnvironment"), "Step 1: Download Code");
   assert.equal(setupStepTitle("fetchSystemAttributes"), "Step 3: Fetch System Attributes");
-  assert.equal(setupStepTitle("analyzeCode"), "Step 7: Analyze Code");
+  assert.equal(setupStepTitle("analyzeCode"), "Step 8: Analyze Code");
 });
 
 test("a new environment shows only the first step, then one more after each finished step", () => {
