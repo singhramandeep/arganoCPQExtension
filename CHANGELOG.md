@@ -9,6 +9,7 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 - **Configuration Attributes in the Explorer** now have the same rows and icons as Commerce Attributes: each product shows its attributes by type, such as Boolean, Float, Integer and Text, and by array set.
 - A product line or model also has a row for each level above it, such as **From All Products**, because its scripts can use those attributes too.
+- The options of a menu are not in the tree, because they are not downloaded: click the product and use **Show Options** on its page, now also for pick lists.
 - Right-click an attribute to copy its variable name. The tooltip shows its label, its type in BML, how it is shown and whether it is required.
 
 ## 0.1.112 (2026-12-26)

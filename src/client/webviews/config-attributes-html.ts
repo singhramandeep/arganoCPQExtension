@@ -3,7 +3,7 @@
 
 import { productLevelOf } from "../../shared/script-types.ts";
 import type { ConfigAttributesFile, ProductAttributes, UsableAttribute, UsableAttributes } from "../../shared/config-attributes.ts";
-import { attributeCounts, productTitle } from "../../shared/config-attributes.ts";
+import { attributeCounts, isMenu, productTitle } from "../../shared/config-attributes.ts";
 import { counted } from "../../shared/counted.ts";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
@@ -21,7 +21,7 @@ export interface ConfigAttributesPageInput {
 const COLUMNS = ["Label", "Variable name", "Type", "Shown as", "Required", "Status", "Used in", "Options"];
 
 function rowHtml({ attribute, product, uses }: UsableAttribute): string {
-  const options = /menu/i.test(attribute.displayType) ? `<button type="button" data-options="${escapeHtml(attribute.variableName)}" data-product="${escapeHtml(JSON.stringify(product.path))}">Show Options</button>` : "";
+  const options = isMenu(attribute) ? `<button type="button" data-options="${escapeHtml(attribute.variableName)}" data-product="${escapeHtml(JSON.stringify(product.path))}">Show Options</button>` : "";
   const cells = [escapeHtml(attribute.label), `<code>${escapeHtml(attribute.variableName)}</code>`, escapeHtml(`${attribute.type}${attribute.isArray ? "[]" : ""}`), escapeHtml(attribute.displayType), attribute.required ? "Yes" : "", escapeHtml(attribute.status), uses === undefined ? "" : String(uses), options];
   return `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
 }

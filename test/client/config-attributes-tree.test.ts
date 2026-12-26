@@ -2,11 +2,13 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { output, reset, write } from "../helpers/vscode-stub.ts";
+import { env, output, reset, write } from "../helpers/vscode-stub.ts";
 import { noSearches, noTasks } from "../helpers/no-tasks.ts";
-import { parseConfigAttribute } from "../../src/shared/config-attributes.ts";
+import { parseConfigAttribute, usableAttributes } from "../../src/shared/config-attributes.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
+const { readConfigAttributes } = await import("../../src/client/config-attributes.ts");
+const { configAttributesHtml } = await import("../../src/client/webviews/config-attributes-html.ts");
 const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
 
 const service = new EnvironmentService({ get: async () => "secret" } as never, output);
@@ -20,11 +22,18 @@ const product = (path: string[], label: string, attributes: unknown[], arraySets
 beforeEach(() => {
   reset();
   const products = [
-    product([], "All Products", [attribute("region", "Text", "Single Select Menu"), attribute("isLarge", "Boolean")]),
+    product([], "All Products", [attribute("region", "Text", "Single Select Menu"), attribute("isLarge", "Boolean"), attribute("finish", "Text", "Single Select Pick List")]),
     product(["lamps"], "Lamps", [attribute("weight", "Float"), attribute("bulbs", "Integer", "Text", "rows")], [{ variableName: "rows", label: "Rows" }]),
-    product(["lamps", "desk"], "Desk", []),
+    product(["lamps", "desk"], "Desk", [], [{ variableName: "rows", label: "Rows" }]),
   ];
   write("metadata/configuration-attributes.json", JSON.stringify({ fetchedAt: "", environment: "DEV", families: [], isAllProductsKnown: true, products }));
+});
+
+test("the page offers the options of every attribute that the tree calls a menu", () => {
+  const file = readConfigAttributes(env);
+  assert.ok(file);
+  const html = configAttributesHtml({ place: { customer: "Acme", environment: "DEV", type: "non-prod" }, file, path: [], usable: usableAttributes(file, [], {}), nonce: "n", cspSource: "c" });
+  assert.deepEqual([...html.matchAll(/data-options="(\w+)"/g)].map((m) => m[1]).sort(), ["finish", "region"]);
 });
 
 function open(...path: string[]): Node {
@@ -41,7 +50,7 @@ const icon = async (...path: string[]): Promise<string> => ((await tree.getTreeI
 test("a product shows its attributes by type and array set", () => {
   assert.deepEqual(labels(), ["All Products", "Lamps"]);
   assert.deepEqual(labels("All Products"), ["Boolean", "Text"]);
-  assert.deepEqual(labels("All Products", "Text"), ["region"]);
+  assert.deepEqual(labels("All Products", "Text"), ["finish", "region"]);
   assert.deepEqual(labels("Lamps"), ["Desk", "Float", "Array set: Rows", "From All Products"]);
   assert.deepEqual(labels("Lamps", "Array set: Rows"), ["Integer"]);
   assert.deepEqual(labels("Lamps", "Array set: Rows", "Integer"), ["bulbs"]);

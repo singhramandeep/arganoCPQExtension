@@ -346,9 +346,10 @@ function configAttributeRow(attribute: ConfigAttribute): BmlTreeNode {
 
 /** The attributes of one product itself: its types, then its array sets. */
 function ownConfigRows({ attributes, arraySets }: ProductAttributes): BmlTreeNode[] {
-  const sets = arraySets.map((set): BmlTreeNode => {
+  const sets = arraySets.flatMap((set): BmlTreeNode[] => {
     const inSet = attributes.filter((a) => a.arraySet === set.variableName);
-    return { kind: "attributeUsageType", label: `Array set: ${set.label}`, description: String(inSet.length), tooltip: set.variableName, configAttributes: inSet };
+    // CPQ can repeat the array set of a level above, whose attributes are shown there.
+    return inSet.length === 0 ? [] : [{ kind: "attributeUsageType", label: `Array set: ${set.label}`, description: String(inSet.length), tooltip: set.variableName, configAttributes: inSet }];
   });
   return [...configTypeRows(attributes.filter((a) => a.arraySet === null)), ...sets];
 }
