@@ -1,7 +1,8 @@
 // The Configuration Attributes page: what a script of one product can use, by level and array set. It only shows the saved
 // file; the options of a menu are read from CPQ after a click.
 
-import type { ConfigAttributesFile, UsableAttribute, UsableAttributes } from "../../shared/config-attributes.ts";
+import { productLevelOf } from "../../shared/script-types.ts";
+import type { ConfigAttributesFile, ProductAttributes, UsableAttribute, UsableAttributes } from "../../shared/config-attributes.ts";
 import { productTitle } from "../../shared/config-attributes.ts";
 import { counted } from "../../shared/counted.ts";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
@@ -25,8 +26,8 @@ function rowHtml({ attribute, product, uses }: UsableAttribute): string {
   return `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
 }
 
-function levelHtml(entries: readonly UsableAttribute[]): string {
-  const [{ level, product }] = entries;
+function levelHtml(product: ProductAttributes, entries: readonly UsableAttribute[]): string {
+  const level = productLevelOf(product.path.length) ?? "Model";
   const group = (title: string, rows: readonly UsableAttribute[]): string => (rows.length === 0 ? "" : `<div data-group>${title === "" ? "" : `<h3>${escapeHtml(title)}</h3>`}${table(COLUMNS, rows.map(rowHtml))}</div>`);
   const sets = product.arraySets.map((set) => group(`Array set: ${set.label} (${set.variableName})`, entries.filter((e) => e.attribute.arraySet === set.variableName)));
   const incomplete = product.isComplete ? "" : note("<p>CPQ did not answer every request for this product, so this list can be incomplete.</p>", "warning");
@@ -80,16 +81,20 @@ export function configAttributesHtml(input: ConfigAttributesPageInput): string {
   const { file, path, usable } = input;
   const products = file.products.some((p) => p.path.length === 0) ? file.products : [{ path: [] as string[] }, ...file.products];
   const options = products.map((p) => `<option value="${escapeHtml(JSON.stringify(p.path))}"${JSON.stringify(p.path) === JSON.stringify(path) ? " selected" : ""}>${escapeHtml(productTitle(file, p.path))}</option>`).join("");
-  const byProduct = new Map<string, UsableAttribute[]>();
+  const byProduct = new Map<string, { product: ProductAttributes; entries: UsableAttribute[] }>();
+  // A product that CPQ did not answer for has no attributes, but its note must show.
+  for (const product of file.products) if (!product.isComplete && product.path.length > 0 && product.path.every((name, i) => name === path[i])) byProduct.set(JSON.stringify(product.path), { product, entries: [] });
   for (const entry of usable.attributes) {
     const key = JSON.stringify(entry.product.path);
-    byProduct.set(key, [...(byProduct.get(key) ?? []), entry]);
+    const known = byProduct.get(key) ?? { product: entry.product, entries: [] };
+    known.entries.push(entry);
+    byProduct.set(key, known);
   }
   // Its own attributes first, then level by level up.
-  const levels = [...byProduct.values()].sort((a, b) => b[0].product.path.length - a[0].product.path.length);
+  const levels = [...byProduct.values()].sort((a, b) => b.product.path.length - a.product.path.length);
   const isCounted = usable.attributes.some((e) => e.uses !== undefined);
   const notes = [
-    file.isAllProductsKnown ? "" : note("<p>CPQ did not give the attributes of All Products, so they are not in this list.</p>"),
+    file.isAllProductsKnown ? "" : note("<p>CPQ did not give a complete list of the attributes of All Products, so some can be missing here.</p>"),
     isCounted || usable.attributes.length === 0 ? "" : note(`<p>Nothing is known about use yet. Run <b>${setupStepTitle("getAllCode")}</b> and then <b>${setupStepTitle("analyzeCode")}</b> to see the most used attributes first.</p>`),
     usable.attributes.length === 0 ? note("<p>This product has no attributes.</p>") : "",
   ].join("");
@@ -97,6 +102,6 @@ export function configAttributesHtml(input: ConfigAttributesPageInput): string {
   const body = `${lead(`<p>${about}</p>`)}
 <label for="product">Product</label><select id="product">${options}</select>
 <label for="search">Search</label><input id="search" type="text" placeholder="Label, name or type">
-<p id="shown" class="soft">${counted(usable.attributes.length, "attribute")}</p>${notes}${levels.map(levelHtml).join("")}`;
+<p id="shown" class="soft">${counted(usable.attributes.length, "attribute")}</p>${notes}${levels.map((l) => levelHtml(l.product, l.entries)).join("")}`;
   return page({ title: "Configuration Attributes", band: { title: "Configuration attributes", place: input.place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource, wide: true });
 }

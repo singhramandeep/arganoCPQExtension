@@ -15,7 +15,6 @@ import { categoryOfFile, copyState, cpqVersion, isSameScript, originPathOf, path
 import type { CopyOrigin, CopyState, WorkspaceScript } from "../shared/open-workspace.ts";
 import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
-import { isProcessSelected } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { COUNT_SERVER_SCRIPTS_SETTING, countedServerScripts } from "../shared/server-scripts.ts";
 import type { CountedScript } from "../shared/server-scripts.ts";
@@ -103,13 +102,9 @@ export interface CopySource extends ScriptOrigin {
   code: string;
 }
 
-/** Set when the extension starts; attributes of a process that is not selected are never used (ADR 0011). */
-let selectedProcessesOf: (path: string) => SelectedProcesses = () => null;
-
 /** The metadata a script would get. Used for the read-only lists, and written when a copy is made. */
 export async function metadataFor(target: ScriptTarget, source: string, output: vscode.OutputChannel): Promise<{ meta: ScriptMeta; attributesKnown: boolean }> {
-  const process = target.process !== null && isProcessSelected(target.process, selectedProcessesOf(target.codePath)) ? target.process : null;
-  const knownAttributes = await loadKnownCommerceAttributes(target.codePath, process, output);
+  const knownAttributes = await loadKnownCommerceAttributes(target.codePath, target.process, output);
   return { meta: buildCopyMetadata({ kind: target.kind, variableName: target.varName, source, knownAttributes }), attributesKnown: knownAttributes !== undefined };
 }
 
@@ -178,8 +173,7 @@ export async function showChanges(codePath: string): Promise<void> {
   await vscode.commands.executeCommand("vscode.diff", vscode.Uri.from({ scheme: CPQ_VERSION_SCHEME, path: `/cpq-version/${name}`, query: uri.fsPath }), uri, `${name}: CPQ version ↔ Open Workspace`);
 }
 
-export function registerCpqVersions(context: vscode.ExtensionContext, selectedOf: (path: string) => SelectedProcesses): void {
-  selectedProcessesOf = selectedOf;
+export function registerCpqVersions(context: vscode.ExtensionContext): void {
   const changedVersions = new vscode.EventEmitter<vscode.Uri>();
   context.subscriptions.push(
     changedCopies,

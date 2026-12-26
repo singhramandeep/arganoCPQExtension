@@ -27,7 +27,12 @@ interface PageMessage {
 }
 
 const isPath = (value: unknown): value is string[] => Array.isArray(value) && value.every((name) => typeof name === "string");
-const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
+/** Oracle's pages name the text `displayValue` for configuration and `displayText` for commerce. */
+function optionOf(raw: unknown): { displayValue: string; value: string } {
+  const { displayValue, displayText, value } = (raw ?? {}) as Record<string, unknown>;
+  const shown = displayValue ?? displayText ?? value ?? "";
+  return { displayValue: String(shown), value: String(value ?? shown) };
+}
 
 export class ConfigAttributesPages implements vscode.Disposable {
   private readonly pages = new Map<string, { panel: vscode.WebviewPanel; show: (path?: string[]) => void }>();
@@ -94,7 +99,7 @@ export class ConfigAttributesPages implements vscode.Disposable {
     if (password === null) return null;
     try {
       const items = await fetchConfigMenuItems(selected.environment, password, path, attribute);
-      return menuOptionsHtml(items.map((item) => ({ displayValue: textOf((item as Record<string, unknown> | null)?.displayValue), value: textOf((item as Record<string, unknown> | null)?.value) })));
+      return menuOptionsHtml(items.map(optionOf));
     } catch (error) {
       log(this.output, `The options of ${name} could not be read`, error);
       void vscode.window.showErrorMessage(`The options of ${name} could not be read: ${error instanceof Error ? error.message : String(error)}`);

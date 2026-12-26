@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { ATTRIBUTE_NOTES_JSON } from "../shared/attribute-notes.ts";
 import { ENV_MARKER, parseMarker } from "../shared/environments.ts";
 import type { Customer, EnvironmentMarker } from "../shared/environments.ts";
-import { normalizePath } from "../shared/pathing.ts";
+import { normalizePath, OPEN_WORKSPACE_FOLDER } from "../shared/pathing.ts";
 import { RULES_FILE, parseRulesFile } from "../shared/suppressions.ts";
 import { SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
 import { selectionsByRoot } from "../shared/selected-processes.ts";
@@ -114,6 +114,8 @@ export class WorkspaceLoader {
       }
       return;
     }
+    // The Open Workspace folder is watched too, because deleting it is one event.
+    if (stat.isDirectory() && `${normalizePath(path)}/`.toLowerCase().includes(`/${OPEN_WORKSPACE_FOLDER}/`)) return;
     if (!stat.isFile()) {
       if (path.endsWith(ENV_MARKER)) this.markers.delete(normalizePath(dirname(path)));
       else this.index.removeFile(path);
@@ -124,9 +126,10 @@ export class WorkspaceLoader {
       this.markers.set(normalizePath(dirname(path)), this.readMarker(path, stat.size));
       return;
     }
-    if (stat.size > this.maxFileBytes) {
+    const limit = path.endsWith(CONFIG_ATTRIBUTES_JSON) ? this.maxFileBytes * 5 : this.maxFileBytes;
+    if (stat.size > limit) {
       this.index.removeFile(path);
-      this.onError(path, new Error(`Skipping file exceeding maximum size (${this.maxFileBytes} bytes).`));
+      this.onError(path, new Error(`Skipping file exceeding maximum size (${limit} bytes).`));
       return;
     }
     try {

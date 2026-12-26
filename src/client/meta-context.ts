@@ -12,6 +12,7 @@ import { environmentRoot } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
 import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
 import type { SystemAttribute } from "../shared/system-attributes.ts";
+import { isProcessSelected } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { loadAttributeNotes } from "./attribute-notes-store.ts";
 import type { LoadedNotes } from "./attribute-notes-store.ts";
@@ -29,12 +30,18 @@ async function readSystemAttributes(metadataDir: string): Promise<SystemAttribut
   return parseSystemAttributesJson(await readTextFile(join(metadataDir, SYSTEM_ATTRIBUTES_JSON)));
 }
 
+/** Set when the extension starts; attributes of a process that is not selected are never used (ADR 0011). */
+let selectedProcessesOf: (path: string) => SelectedProcesses = () => null;
+export function useSelectedProcesses(selectedOf: (path: string) => SelectedProcesses): void {
+  selectedProcessesOf = selectedOf;
+}
+
 export async function loadKnownCommerceAttributes(
   bmlPath: string,
   processVarName: string | null,
   output: vscode.OutputChannel,
 ): Promise<KnownCommerceAttributes | undefined> {
-  if (processVarName === null) return undefined;
+  if (processVarName === null || !isProcessSelected(processVarName, selectedProcessesOf(bmlPath))) return undefined;
   const metadataDir = metadataDirOf(bmlPath);
   const attributesPath = join(metadataDir, processVarName, "attributes.json");
   const raw = await readTextFile(attributesPath);

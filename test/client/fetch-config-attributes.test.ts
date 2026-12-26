@@ -69,6 +69,27 @@ test("a product that CPQ does not answer for is marked as incomplete", async (t)
   assert.deepEqual(parseConfigAttributesFile(read(FILE))?.products.filter((p) => !p.isComplete).map((p) => p.path.join("/")), ["lamps/desk"]);
 });
 
+test("one answer that never comes does not lose the rest", async (t) => {
+  serve(t, ANSWERS);
+  const answer = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    if (String(input).endsWith("/models/small/attributes")) throw new TypeError("fetch failed");
+    return answer(input);
+  });
+  assert.equal(await fetchConfigAttributesCommand(service, output, preselected), true, seen.messages.join());
+  assert.deepEqual(parseConfigAttributesFile(read(FILE))?.products.filter((p) => !p.isComplete).map((p) => p.path.join("/")), ["lamps/desk/small"]);
+  const pages = new ConfigAttributesPages(service, output);
+  t.after(() => pages.dispose());
+  await pages.open({ customerName: "Acme", environmentName: "DEV", configPath: ["lamps", "desk", "small"] });
+  assert.match(seen.pages[0].html(), /did not answer every request/);
+});
+
+test("a site that leaves set members out of the plain list never makes an unknown name certain", async (t) => {
+  serve(t, { ...ANSWERS, "/lamps/arraySets": [{ variableName: "rows", name: "Rows" }], "/lamps/arraySets/rows/attributes": [attribute("bulbs")] });
+  await fetchConfigAttributesCommand(service, output, preselected);
+  assert.equal(parseConfigAttributesFile(read(FILE))?.isAllProductsKnown, false);
+});
+
 test("uses are counted once per script, and a copy counts in place of its original", async (t) => {
   serve(t, ANSWERS);
   await fetchConfigAttributesCommand(service, output, preselected);

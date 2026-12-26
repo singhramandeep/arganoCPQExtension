@@ -56,6 +56,7 @@ import { registerSkippedChecks } from "./commands/skipped-checks.ts";
 import { AiDescriptions } from "./ai-description.ts";
 import { newWorkspaceScript } from "./script-type-commands.ts";
 import { isOpenWorkspacePath } from "../shared/open-workspace.ts";
+import { useSelectedProcesses } from "./meta-context.ts";
 import { onDidChangeCopies, registerCpqVersions } from "./open-workspace.ts";
 import { registerSearchResults } from "./script-details.ts";
 import { openAttributesPanel, openForReading, refreshAttributesPanel } from "./commands/attributes-panel.ts";
@@ -90,7 +91,7 @@ function startLanguageClient(context: vscode.ExtensionContext, output: vscode.Lo
     },
     {
       documentSelector: [{ language: "bml" }],
-      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,system-attributes.json,attribute-notes.json,configuration-attributes.json,configuration-attribute-uses.json,dataTables.json,all-code-index.json,script-types.json,*-cpq.json,open-workspace}"), configurationSection: "argano.bml" },
+      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,system-attributes.json,attribute-notes.json,configuration-attributes.json,configuration-attribute-uses.json,dataTables.json,all-code-index.json,script-types.json,*-cpq.json,open-workspace,open-workspace/**}"), configurationSection: "argano.bml" },
       initializationOptions: { resourcesPath: context.asAbsolutePath("resources") },
       outputChannel: output,
       markdown: { isTrusted: { enabledCommands: [...HOVER_COMMANDS] } },
@@ -141,7 +142,8 @@ export function activate(context: vscode.ExtensionContext): void {
   registerCurrentFileProblems(context);
   registerServerActionButtons(context);
   registerScriptReview(context, environments, output);
-  registerCpqVersions(context, (path) => environments.selectedProcesses(path));
+  useSelectedProcesses((path) => environments.selectedProcesses(path));
+  registerCpqVersions(context);
   registerSearchResults(context);
   // Auto-validate only files the user saves in the editor. A file watcher would also fire for downloads,
   // git checkouts and other bulk writes and send hundreds of requests at once (REVIEW.md B1).

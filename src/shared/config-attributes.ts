@@ -183,12 +183,14 @@ export function usableAttributes(file: ConfigAttributesFile, path: readonly stri
   const products = isAllProducts ? file.products.filter((p) => p.path.length <= 1) : file.products.filter((p) => key === keyOf(p.path) || p.path.length === 0 || key.startsWith(`${keyOf(p.path)}/`));
   const hasUses = Object.keys(uses).length > 0;
   const countsOf = usesOf(uses, path);
-  const ranked = products.flatMap((product) =>
-    product.attributes.map((attribute) => {
+  const ranked = products.flatMap((product) => {
+    // Another family can have a different attribute with the same name, so only scripts below this product count.
+    const usedBelow = usesOf(uses, product.path);
+    return product.attributes.map((attribute) => {
       const counts = countsOf(attribute.variableName);
-      return { counts, entry: { attribute, product, level: levelAt(product.path), ...(hasUses && { uses: counts[counts.length - 1] }) } };
-    }),
-  );
+      return { counts, entry: { attribute, product, level: levelAt(product.path), ...(hasUses && { uses: usedBelow(attribute.variableName)[0] }) } };
+    });
+  });
   ranked.sort((a, b) => {
     const at = a.counts.findIndex((count, i) => count !== b.counts[i]);
     return at === -1 ? a.entry.attribute.variableName.localeCompare(b.entry.attribute.variableName) : b.counts[at] - a.counts[at];

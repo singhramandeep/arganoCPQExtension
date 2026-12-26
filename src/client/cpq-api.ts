@@ -727,7 +727,7 @@ export async function fetchArraySetAttributes(env: CpqEnvRef, password: string, 
   return (await fetchConfigList(env, password, `${productUrl(env, path)}/arraySets/${encodeURIComponent(arraySet)}/attributes`, signal)).items;
 }
 
-/** `[{ displayText, value }]` of one menu attribute, read only when the user asks. */
+/** The options of one menu attribute, read only when the user asks. */
 export async function fetchConfigMenuItems(env: CpqEnvRef, password: string, path: readonly string[], attribute: { variableName: string; arraySet: string | null }, signal?: AbortSignal): Promise<unknown[]> {
   const inSet = attribute.arraySet === null ? "" : `/arraySets/${encodeURIComponent(attribute.arraySet)}`;
   return (await fetchConfigList(env, password, `${productUrl(env, path)}${inSet}/attributes/${encodeURIComponent(attribute.variableName)}/menuItems`, signal)).items;

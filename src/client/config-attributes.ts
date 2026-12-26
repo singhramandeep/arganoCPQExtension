@@ -45,6 +45,7 @@ export async function countConfigAttributeUses(root: string, scripts: readonly C
     const code = product === null ? null : textAt(path);
     return product === null || code === null ? [] : [{ path: product, names: namesReadBy(code) }];
   });
-  if (read.length > 0) await writeTextFile(join(root, "metadata", CONFIG_ATTRIBUTE_USES_JSON), `${JSON.stringify(countConfigUses(file, read), null, 1)}\n`);
+  // Also without scripts, so that old counts do not stay.
+  await writeTextFile(join(root, "metadata", CONFIG_ATTRIBUTE_USES_JSON), `${JSON.stringify(countConfigUses(file, read), null, 1)}\n`);
   return read.length;
 }

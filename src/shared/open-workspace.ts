@@ -33,16 +33,14 @@ const DOWNLOAD_FOLDERS = /(^|\/)(developerTools\/bmlLibrary|commerceAndDocuments
 /** The script a `.bml` or `-meta.json` path in All Code or the Open Workspace belongs to; null for every other path. */
 export function workspaceScriptOf(path: string): WorkspaceScript | null {
   const parts = normalizePath(path).split("/");
-  for (const [area, folder] of AREAS) {
-    // The last one, and nothing of a normal download below it: a folder above the workspace can have the same name.
-    const at = parts.map((part) => part.toLowerCase()).lastIndexOf(folder);
-    if (at <= 0 || at === parts.length - 1) continue;
-    const segments = parts.slice(at + 1);
-    if (DOWNLOAD_FOLDERS.test(segments.join("/"))) continue;
-    const file = segments[segments.length - 1].replace(/-meta\.json$/i, ".bml");
-    return /\.bml$/i.test(file) ? { area, root: parts.slice(0, at).join("/"), segments: [...segments.slice(0, -1), file] } : null;
-  }
-  return null;
+  const lower = parts.map((part) => part.toLowerCase());
+  // The last one, and nothing of a normal download below it: a folder above the workspace can have the same name.
+  const [area, at] = AREAS.map(([name, folder]) => [name, lower.lastIndexOf(folder)] as const).reduce((a, b) => (b[1] > a[1] ? b : a));
+  if (at <= 0 || at === parts.length - 1) return null;
+  const segments = parts.slice(at + 1);
+  if (DOWNLOAD_FOLDERS.test(segments.join("/"))) return null;
+  const file = segments[segments.length - 1].replace(/-meta\.json$/i, ".bml");
+  return /\.bml$/i.test(file) ? { area, root: parts.slice(0, at).join("/"), segments: [...segments.slice(0, -1), file] } : null;
 }
 
 export function isOpenWorkspacePath(path: string): boolean {

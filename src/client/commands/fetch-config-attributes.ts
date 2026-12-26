@@ -27,15 +27,23 @@ interface Reading {
   signal: AbortSignal;
   report: (message: string) => void;
   onFailure: (what: string, error: unknown) => void;
+  /** Requests without an HTTP answer, such as a time limit. */
+  lost: number;
+  /** False when an attribute of an array set is missing in the plain list of its product. */
+  areSetsListed: boolean;
 }
 
+/** One lost answer says nothing; more of them mean that the site cannot be reached. */
+const MAX_LOST = 5;
+
 /** Null when CPQ has no answer for this one product. */
-async function attempt<T>({ signal, onFailure }: Reading, what: string, run: () => Promise<T>): Promise<T | null> {
+async function attempt<T>(reading: Reading, what: string, run: () => Promise<T>): Promise<T | null> {
   try {
     return await run();
   } catch (error) {
-    if (signal.aborted || !(error instanceof CpqHttpError) || STOPS_EVERYTHING.has(error.status)) throw error;
-    onFailure(what, error);
+    if (reading.signal.aborted) throw error;
+    if (error instanceof CpqHttpError ? STOPS_EVERYTHING.has(error.status) : ++reading.lost > MAX_LOST) throw error;
+    reading.onFailure(what, error);
     return null;
   }
 }
@@ -67,6 +75,8 @@ async function readProduct(reading: Reading, { path, label }: ProductAttributes)
     if (items === null) isComplete = false;
     inSets.push(...attributesOf(items ?? [], variableName));
   }
+  const listed = new Set(attributesOf(own ?? []).map((a) => a.variableName));
+  if (own !== null && inSets.some((a) => !listed.has(a.variableName))) reading.areSetsListed = false;
   return { path, label, attributes: mergeAttributes(attributesOf(own ?? []), inSets), arraySets, isComplete };
 }
 
@@ -76,7 +86,7 @@ async function readAllProducts(reading: Reading, link: string | null, family: Pr
   const what = "The attributes of All Products";
   if (link !== null) {
     const items = await attempt(reading, what, () => fetchLinkedConfigAttributes(env, password, link, signal));
-    if (items !== null) return attributesOf(items);
+    if (items !== null && items.length > 0) return attributesOf(items);
   }
   const withParents = await attempt(reading, what, () => fetchConfigAttributes(env, password, family.path, true, signal));
   const own = new Set(family.attributes.map((a) => a.variableName));
@@ -106,10 +116,11 @@ async function readChosen(reading: Reading, link: string | null, families: reado
   reading.signal.throwIfAborted();
   if (!products.some((p) => p.isComplete)) throw new Error("CPQ did not give the attributes of any product. See Output > Argano BML.");
   const family = products.find((p) => p.path.length === 1 && p.isComplete);
+  // The array sets of All Products cannot be asked for, so its list is certain only on a site that lists set members too.
   const allProducts = family === undefined ? null : await readAllProducts(reading, link, family);
   if (allProducts !== null) products.push({ ...emptyProduct([], "All Products"), attributes: allProducts });
   products.sort((a, b) => a.path.join("/").localeCompare(b.path.join("/")));
-  return { products: withoutInherited(products), isAllProductsKnown: allProducts !== null };
+  return { products: withoutInherited(products), isAllProductsKnown: allProducts !== null && reading.areSetsListed };
 }
 
 export async function fetchConfigAttributesCommand(service: EnvironmentService, output: vscode.OutputChannel, source?: unknown): Promise<boolean> {
@@ -129,7 +140,7 @@ export async function fetchConfigAttributesCommand(service: EnvironmentService, 
     Promise.resolve(
       vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, async (progress, token) => {
         token.onCancellationRequested(() => controller.abort());
-        return read({ env: selected.environment, password, signal: controller.signal, report: (message) => progress.report({ message }), onFailure });
+        return read({ env: selected.environment, password, signal: controller.signal, report: (message) => progress.report({ message }), onFailure, lost: 0, areSetsListed: true });
       }),
     );
   let failures = 0;
@@ -149,7 +160,7 @@ export async function fetchConfigAttributesCommand(service: EnvironmentService, 
     if (chosen === null) return false;
     const { products, isAllProductsKnown } = await run(`Getting the configuration attributes of ${label}...`, (reading) => readChosen(reading, allProductsLink(first), families.filter((f) => chosen.has(f.variableName))));
     const file: ConfigAttributesFile = { fetchedAt: new Date().toISOString(), environment: selected.environment.name, families: families.map((f) => ({ ...f, isChosen: chosen.has(f.variableName) })), isAllProductsKnown, products };
-    await writeTextFile(path, `${JSON.stringify(file, null, 1)}\n`);
+    await writeTextFile(path, `${JSON.stringify(file)}\n`);
     const total = products.reduce((sum, p) => sum + p.attributes.length, 0);
     const notes = [failures > 0 ? `${counted(failures, "list")} could not be read, see Output > Argano BML.` : "", isAllProductsKnown ? "" : "CPQ did not give the attributes of All Products."].filter((note) => note !== "");
     const message = [`Saved ${counted(total, "configuration attribute")} of ${counted(products.length, "product")} for ${label}.`, ...notes].join(" ");

@@ -14,6 +14,7 @@ test("both areas have the same place for a script, and other paths have none", (
   assert.equal(workspaceScriptOf("/ws/Acme/DEV/all-code/all-code-paths.txt"), null);
   assert.equal(workspaceScriptOf("/open-workspace/Acme/DEV/developerTools/bmlLibrary/a/a.bml"), null, "a folder above the workspace can have the same name");
   assert.equal(workspaceScriptOf("/open-workspace/Acme/DEV/open-workspace/Util Library Function/a.bml")?.root, "/open-workspace/Acme/DEV");
+  assert.equal(workspaceScriptOf("/all-code/Acme/DEV/open-workspace/Util Library Function/a.bml")?.area, "openWorkspace");
 });
 
 test("documents of rules with long names stay apart", () => {

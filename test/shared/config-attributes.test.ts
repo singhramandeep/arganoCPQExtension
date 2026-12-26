@@ -60,6 +60,13 @@ test("the most used in the same product come first", () => {
   assert.deepEqual(searchConfigAttributes(usableAttributes(file(), ["lamps", "desk", "small"], uses), "height").map((m) => [m.variableName, m.level, m.usedIn]), [["height", "Product Line", 1]]);
 });
 
+test("the number of uses leaves out an attribute of another family with the same name", () => {
+  const both = file();
+  both.products.push(product(["chairs"], ["colour"]));
+  const uses = countConfigUses(both, [{ path: ["lamps"], names: new Set(["colour"]) }, ...Array.from({ length: 5 }, () => ({ path: ["chairs"], names: new Set(["colour"]) }))]);
+  assert.equal(usableAttributes(both, ["lamps"], uses).attributes.find((a) => a.attribute.variableName === "colour")?.uses, 1);
+});
+
 test("CPQ's names for lines and models are read, and inherited attributes stay at their own level", () => {
   assert.deepEqual(parseProduct({ _bm_pline_variable_name: "desk", _bm_pline_name: "Desk" }), { variableName: "desk", label: "Desk" });
   assert.deepEqual(parseProduct({ _bm_model_variable_name: "small", _bm_model_name: "Small" }), { variableName: "small", label: "Small" });

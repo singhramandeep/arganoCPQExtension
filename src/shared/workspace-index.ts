@@ -1,7 +1,7 @@
 // Index of all BML scripts the editor knows about. Pure data structure: the caller feeds it file
 // contents (from disk or open editors). Scripts only ever resolve within their own environment root.
 
-import { libraryCalls, readIdentifiers } from "./analysis.ts";
+import { libraryCalls, usedVariableNames } from "./analysis.ts";
 import type { LibraryCall } from "./analysis.ts";
 import { knownCommerceAttributesFrom, splitAttributes } from "./attribute-lists.ts";
 import type { AttributeListName, KnownCommerceAttributes, NamedAttribute } from "./attribute-lists.ts";
@@ -206,7 +206,7 @@ export class WorkspaceIndex {
     if (isOriginPath(path)) {
       const origin = parseOrigin(text);
       if (origin !== null && origin.process !== null) this.copyProcesses.set(codePathOfOrigin(path), origin.process);
-      if (origin !== null) this.cpqNames.set(codePathOfOrigin(path), new Set(readIdentifiers(parse(origin.code).program).map((id) => id.name)));
+      if (origin !== null) this.cpqNames.set(codePathOfOrigin(path), usedVariableNames(parse(origin.code).program));
       return;
     }
     if (isBmlPath(path)) this.documents.set(path, { text, parsed: undefined });
@@ -231,8 +231,8 @@ export class WorkspaceIndex {
     this.attributeCache.clear();
     this.dataTablesFiles.delete(path);
     this.documents.delete(path);
-    // A deleted Open Workspace is one event for the folder, not one for each file in it.
-    if (path.toLowerCase().endsWith(`/${OPEN_WORKSPACE_FOLDER}`)) for (const known of this.documents.keys()) if (known.startsWith(`${path}/`)) this.documents.delete(known);
+    // The Open Workspace or a folder in it that is deleted is one event for the folder, not one for each file in it.
+    if (`${path}/`.toLowerCase().includes(`/${OPEN_WORKSPACE_FOLDER}/`)) for (const known of this.documents.keys()) if (known.startsWith(`${path}/`)) this.documents.delete(known);
     if (path.endsWith(`/${ALL_CODE_INDEX_FILE}`)) this.processNames.delete(rootOfIndexFile(path));
     if (path.toLowerCase().endsWith(CHOSEN_TYPES_PATH)) this.chosenTypes.delete(path.slice(0, -CHOSEN_TYPES_PATH.length).toLowerCase());
     if (isOriginPath(path)) {

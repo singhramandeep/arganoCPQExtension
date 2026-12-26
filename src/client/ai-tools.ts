@@ -95,13 +95,14 @@ async function configAttributeTool(service: EnvironmentService, input: ToolInput
     const found = await environmentFor(service, input);
     if (typeof found === "string") return found;
     const saved = found.env.systemAttributesJson ?? found.env.libraryDirectory;
-    root = saved === undefined ? undefined : resolve(dirname(saved), "..");
+    root = saved === undefined ? undefined : (service.anyFolderOf(saved) ?? undefined);
   }
   const saved = root === undefined ? null : readConfigAttributes(root);
   if (root === undefined || saved === null) return `The configuration attributes are not fetched. Ask the user to run ${setupStepTitle("fetchConfigAttributes")} in BML: Manage Customer Environments.`;
   const path = ofScript ?? String(input.product ?? "").split(/[/:>]/).map((name) => name.trim()).filter((name) => name !== "");
   const usable = usableAttributes(saved, path, readConfigUses(root));
   const matches = searchConfigAttributes(usable, query);
+  const suggestions = path.length === 0 ? " No product was named, so attributes of a family are only suggestions: a rule for all products can be sure only of those with level All Products." : "";
   return json({
     product: path.join("/") || "All Products",
     query,
@@ -109,7 +110,7 @@ async function configAttributeTool(service: EnvironmentService, input: ToolInput
     note:
       matches.length === 0
         ? "No attribute of this product, its line or its family matches. Never invent a name: ask the user for the exact variable name."
-        : "Use variableName exactly in BML, without a prefix or suffix. A script can use the attributes of its own product and of every level above it, never those of another product. An attribute with isArray is an array.",
+        : `Use variableName exactly in BML, without a prefix or suffix. A script can use the attributes of its own product and of every level above it, never those of another product. An attribute with isArray is an array.${suggestions}`,
   });
 }
 

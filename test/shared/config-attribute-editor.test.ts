@@ -48,6 +48,12 @@ test("nothing is reported without the list, or for a name of the CPQ version", (
   assert.deepEqual(unknown(indexWith(saved(true), "return heigth;")), []);
 });
 
+test("deleting a folder of the Open Workspace removes the scripts in it", () => {
+  const index = indexWith(saved(true));
+  index.removeFile(`${ROOT}/open-workspace/Configuration Rule Condition`);
+  assert.equal(createScriptContext({ path: COPY, index, catalog, options: DEFAULT_OPTIONS }), undefined);
+});
+
 test("suggestions and hovers show the attributes of the product and the levels above it", () => {
   const ctx = createScriptContext({ path: COPY, index: indexWith(saved(false)), catalog, options: DEFAULT_OPTIONS })!;
   const labels = completionsAt(ctx, CODE.indexOf("height")).map((c) => c.label);
