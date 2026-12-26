@@ -45,7 +45,8 @@ import { commerceProcessesOf, environmentFolderName } from "../shared/environmen
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { isOpenWorkspacePath, NOT_IN_CPQ, originPathOf, pathIn, workspaceScriptOf } from "../shared/open-workspace.ts";
 import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER, scriptTargetOf } from "../shared/pathing.ts";
-import { attributeCounts } from "../shared/config-attributes.ts";
+import { attributeCounts, bmlTypeOf, configTypeGroups, isMenu } from "../shared/config-attributes.ts";
+import type { ConfigAttribute, ProductAttributes } from "../shared/config-attributes.ts";
 import { readConfigAttributes } from "./config-attributes.ts";
 import { readChosenTypes, readCopy, scriptFilesIn } from "./open-workspace.ts";
 import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
@@ -135,6 +136,8 @@ export interface BmlTreeNode {
   resultIndex?: number;
   /** Variable names of family, line and model; empty for All Products. */
   configPath?: string[];
+  /** The rows of an array set or a type of configuration attributes. */
+  configAttributes?: ConfigAttribute[];
   groupKind?: "configAttributes" | "bml" | "util" | "commerce" | "commerceProcess" | "dataTables" | "commerceAttributes" | "metadataFiles" | "tasks";
   tableName?: string;
   /** The tables of a Data table folder. */
@@ -328,6 +331,40 @@ function loadSystemAttributes(envPath: string, output: vscode.OutputChannel): Sy
     log(output, `Could not read ${path}`, error);
     return null;
   }
+}
+
+/** The rows and icons of Commerce Attributes: types, then attributes. */
+function configTypeRows(attributes: readonly ConfigAttribute[]): BmlTreeNode[] {
+  return configTypeGroups(attributes).map((g) => ({ kind: "attributeType", label: g.type, description: String(g.attributes.length), configAttributes: g.attributes }));
+}
+
+function configAttributeRow(attribute: ConfigAttribute): BmlTreeNode {
+  const { variableName, label, displayType, required, description } = attribute;
+  const lines = [label, `Type in BML: ${bmlTypeOf(attribute) ?? "not certain"}`, displayType === "" ? "" : `Shown as: ${displayType}`, `Required: ${required ? "Yes" : "No"}`, isMenu(attribute) ? "Its options are on the page of the product: Show Options." : "", description];
+  return { kind: "attribute", label: variableName, description: label === "" ? undefined : label, tooltip: lines.filter((line) => line !== "").join("\n"), configAttributes: [attribute] };
+}
+
+/** The attributes of one product itself: its types, then its array sets. */
+function ownConfigRows({ attributes, arraySets }: ProductAttributes): BmlTreeNode[] {
+  const sets = arraySets.map((set): BmlTreeNode => {
+    const inSet = attributes.filter((a) => a.arraySet === set.variableName);
+    return { kind: "attributeUsageType", label: `Array set: ${set.label}`, description: String(inSet.length), tooltip: set.variableName, configAttributes: inSet };
+  });
+  return [...configTypeRows(attributes.filter((a) => a.arraySet === null)), ...sets];
+}
+
+/** Below a product: the products of the next level, its own attributes, and those of every level above it. */
+function configChildren(node: BmlTreeNode): BmlTreeNode[] {
+  const { configPath, envPath } = node;
+  const file = envPath === undefined ? null : readConfigAttributes(envPath);
+  if (file === null) return [];
+  const product = configPath === undefined ? undefined : file.products.find((p) => p.path.join("/") === configPath.join("/"));
+  if (product === undefined) return configProductRows(node);
+  if (node.kind === "attributeLevel") return ownConfigRows(product);
+  // The nearest level first.
+  const above = file.products.filter((p) => p.path.length < product.path.length && p.attributes.length > 0 && p.path.every((name, i) => name === product.path[i])).sort((a, b) => b.path.length - a.path.length);
+  const levels = above.map((p): BmlTreeNode => ({ kind: "attributeLevel", label: `From ${p.label}`, description: String(p.attributes.length), tooltip: "A level above this product. Its scripts can use these attributes too.", configPath: p.path, envPath }));
+  return [...configProductRows(node), ...ownConfigRows(product), ...levels];
 }
 
 /** The products one level below a row; All Products and the families when the row is no product. */
@@ -565,7 +602,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       (node.kind === "openWorkspace" && node.description === "empty") ||
       node.kind === "allCodeMissing" ||
       node.kind === "configMissing" ||
-      (node.kind === "configProduct" && configProductRows(node).length === 0) ||
+      (node.kind === "configProduct" && configChildren(node).length === 0) ||
       node.kind === "bmlSearchResult" ||
       (node.kind === "bmlSearch" && (this.searchOf(node)?.results.length ?? 0) === 0) ||
       (node.kind === "dataTable" && (node.table?.indexes.length ?? 0) === 0) ||
@@ -668,7 +705,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     } else if (node.kind === "attributeType") {
       item.iconPath = new vscode.ThemeIcon("symbol-type-parameter");
     } else if (node.kind === "attribute") {
-      item.iconPath = new vscode.ThemeIcon(expandableAttribute ? "symbol-enum" : "symbol-field");
+      item.iconPath = new vscode.ThemeIcon(expandableAttribute || node.configAttributes?.some(isMenu) === true ? "symbol-enum" : "symbol-field");
       item.contextValue = "bmlAttribute";
     } else if (node.kind === "metadataFile") {
       item.iconPath = themeIcon(node.path === undefined ? "circle-slash" : "markdown");
@@ -784,7 +821,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     if (element.kind === "globalWorkspace" && element.envPath !== undefined) return this.workspaceRows(element, element.envPath);
     if ((element.kind === "allCode" || element.kind === "openWorkspace") && element.path !== undefined) return existsSync(element.path) ? allCodeRows(element.path, element.kind === "allCode" ? arrangeAllCode(this.allCodeFiles(element.path), this.shownInAllCode(element.path)) : arrangeAllCode(scriptFilesIn(element.path), { hideLibraries: false, chosenTypes: readChosenTypes(dirname(element.path)) })) : [];
     if (element.kind === "allCodeFolder" && element.path !== undefined && element.allCode !== undefined) return allCodeRows(element.path, element.allCode);
-    if (element.kind === "configProduct") return configProductRows(element);
+    if (element.kind === "configProduct" || (element.kind === "attributeLevel" && element.configPath !== undefined)) return configChildren(element);
+    if (element.kind === "attributeUsageType" && element.configAttributes !== undefined) return configTypeRows(element.configAttributes);
+    if (element.kind === "attributeType" && element.configAttributes !== undefined) return element.configAttributes.map(configAttributeRow);
     if (element.kind === "bmlSearch") return this.searchRows(element);
     if (element.kind === "taskCategory") return this.taskRows(element);
     if (element.kind === "cpqTask") return this.partsOfTask(element);

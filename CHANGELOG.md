@@ -5,6 +5,12 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.113 (2026-12-26)
+
+- **Configuration Attributes in the Explorer** now have the same rows and icons as Commerce Attributes: each product shows its attributes by type, such as Boolean, Float, Integer and Text, and by array set.
+- A product line or model also has a row for each level above it, such as **From All Products**, because its scripts can use those attributes too.
+- Right-click an attribute to copy its variable name. The tooltip shows its label, its type in BML, how it is shown and whether it is required.
+
 ## 0.1.112 (2026-12-26)
 
 - **Types of configuration attributes**: a copy of a configuration script gets an `attribute-type` warning when a value of another type goes into an attribute, for example text into an Integer attribute, with the function that converts it. A whole number may go into a Float attribute. Nothing is reported when the type of the value is not certain, or for HTML and Date attributes and menus with several values. The hover shows the type as BML has it.

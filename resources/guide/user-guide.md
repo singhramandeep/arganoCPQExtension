@@ -533,6 +533,7 @@ Use this checklist to explore or verify every feature in the extension after ins
   - Click **Run step 4** (Fetch Commerce Attributes) in Manage Environments to pull paginated transaction and transactionLine attributes into `<customer>/<environment>/metadata/<process>/attributes.json`.
 - **Configuration attributes (`BML: Get Configuration Attributes`)**:
   - Click **Run step 6** (Get Configuration Attributes) in Manage Environments and choose one product family. **Expect:** **Configuration Attributes** in the Argano CPQ Explorer shows the family, its lines and its models, and a message says how many attributes were found.
+  - Expand a product. **Expect:** its lines or models, its attributes by type (Boolean, Float, Integer, Text) and array set with the icons of Commerce Attributes, and a row such as **From All Products** for each level above it.
   - Click a model. **Expect:** a page with the attributes of the model, its line and its family, and none of another model. **Show Options** on a menu lists its options.
   - Open a copy of a configuration rule in the Open Workspace and press `Ctrl+Space`. **Expect:** the attributes of its product, the most used first after **Analyze Code**. Hover over one. **Expect:** its label, type and level.
   - Type a name that does not exist. **Expect:** a warning, or a blue hint when the attributes of All Products are not known. The extension recognises them when at least three product families were downloaded and one of them has no attributes of its own.

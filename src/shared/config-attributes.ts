@@ -252,6 +252,14 @@ export function bmlTypesOf({ attributes, isAllProducts }: UsableAttributes): Map
   );
 }
 
+export const isMenu = ({ displayType }: ConfigAttribute): boolean => /menu|pick list/i.test(displayType);
+
+/** For the Explorer: by the type of CPQ, both A-Z, as Commerce Attributes has them. */
+export function configTypeGroups(attributes: readonly ConfigAttribute[]): { type: string; attributes: ConfigAttribute[] }[] {
+  const types = [...new Set(attributes.map((a) => a.type))].sort((a, b) => Number(a === "") - Number(b === "") || a.localeCompare(b));
+  return types.map((type) => ({ type: type || "Other", attributes: attributes.filter((a) => a.type === type).sort((a, b) => a.variableName.localeCompare(b.variableName)) }));
+}
+
 /** Counts each script once per name. `scripts` hold the names that a script reads without assigning them. */
 export function countConfigUses(file: ConfigAttributesFile, scripts: readonly { path: readonly string[]; names: ReadonlySet<string> }[]): ConfigAttributeUses {
   const found: Record<string, Record<string, number>> = {};

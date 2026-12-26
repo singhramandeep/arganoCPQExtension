@@ -1,0 +1,65 @@
+// The rows of Configuration Attributes in the Explorer. All names here are made up.
+import { beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { output, reset, write } from "../helpers/vscode-stub.ts";
+import { noSearches, noTasks } from "../helpers/no-tasks.ts";
+import { parseConfigAttribute } from "../../src/shared/config-attributes.ts";
+
+const { EnvironmentService } = await import("../../src/client/environment-service.ts");
+const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
+
+const service = new EnvironmentService({ get: async () => "secret" } as never, output);
+const statuses = { shownStatus: async () => ({ mark: "", color: "green" as const, words: "", tooltip: "", undeployed: false }) };
+const tree = new BmlTreeDataProvider(service, output, fileURLToPath(new URL("../../resources", import.meta.url)), statuses, noTasks, noSearches);
+type Node = NonNullable<Parameters<typeof tree.getChildren>[0]>;
+
+const attribute = (variableName: string, type: string, displayType = "Text", arraySet: string | null = null) => parseConfigAttribute({ variableName, name: `Label ${variableName}`, type: { displayValue: type }, displayType: { displayValue: displayType } }, arraySet);
+const product = (path: string[], label: string, attributes: unknown[], arraySets: unknown[] = []) => ({ path, label, attributes, arraySets, isComplete: true });
+
+beforeEach(() => {
+  reset();
+  const products = [
+    product([], "All Products", [attribute("region", "Text", "Single Select Menu"), attribute("isLarge", "Boolean")]),
+    product(["lamps"], "Lamps", [attribute("weight", "Float"), attribute("bulbs", "Integer", "Text", "rows")], [{ variableName: "rows", label: "Rows" }]),
+    product(["lamps", "desk"], "Desk", []),
+  ];
+  write("metadata/configuration-attributes.json", JSON.stringify({ fetchedAt: "", environment: "DEV", families: [], isAllProductsKnown: true, products }));
+});
+
+function open(...path: string[]): Node {
+  let node: Node | undefined;
+  for (const label of ["Acme", "DEV", "Configuration Attributes", ...path]) {
+    node = tree.getChildren(node).find((n) => n.label === label);
+    assert.ok(node, `${label} is missing`);
+  }
+  return node as Node;
+}
+const labels = (...path: string[]): string[] => tree.getChildren(open(...path)).map((n) => n.label);
+const icon = async (...path: string[]): Promise<string> => ((await tree.getTreeItem(open(...path))).iconPath as { id: string }).id;
+
+test("a product shows its attributes by type and array set", () => {
+  assert.deepEqual(labels(), ["All Products", "Lamps"]);
+  assert.deepEqual(labels("All Products"), ["Boolean", "Text"]);
+  assert.deepEqual(labels("All Products", "Text"), ["region"]);
+  assert.deepEqual(labels("Lamps"), ["Desk", "Float", "Array set: Rows", "From All Products"]);
+  assert.deepEqual(labels("Lamps", "Array set: Rows"), ["Integer"]);
+  assert.deepEqual(labels("Lamps", "Array set: Rows", "Integer"), ["bulbs"]);
+});
+
+test("a product without attributes of its own shows those of the levels above it, the nearest first", () => {
+  assert.deepEqual(labels("Lamps", "Desk"), ["From Lamps", "From All Products"]);
+  assert.deepEqual(labels("Lamps", "Desk", "From Lamps"), ["Float", "Array set: Rows"]);
+  assert.deepEqual(labels("Lamps", "Desk", "From All Products", "Boolean"), ["isLarge"]);
+});
+
+test("the icons are those of Commerce Attributes, and a name can be copied", async () => {
+  assert.equal(await icon("Lamps", "From All Products"), "symbol-namespace");
+  assert.equal(await icon("Lamps", "Array set: Rows"), "symbol-class");
+  assert.equal(await icon("All Products", "Text"), "symbol-type-parameter");
+  assert.equal(await icon("All Products", "Text", "region"), "symbol-enum");
+  assert.equal(await icon("All Products", "Boolean", "isLarge"), "symbol-field");
+  const item = await tree.getTreeItem(open("All Products", "Text", "region"));
+  assert.deepEqual([item.contextValue, item.description, item.collapsibleState], ["bmlAttribute", "Label region", 0]);
+  assert.match(String(item.tooltip), /Type in BML: String/);
+});
