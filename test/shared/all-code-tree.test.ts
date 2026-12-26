@@ -75,7 +75,7 @@ test("only the whole text of CPQ means a deleted script, also in a folder made b
   assert.deepEqual(lines(arrangeAllCode([["Function with id 12 not found.bml"]], { hideLibraries: false })), []);
 });
 
-test("All Code shows no variable warnings, but still syntax errors; a loose script shows both", () => {
+test("All Code shows no problems; a loose script does", () => {
   const codes = (path: string, source: string): string[] => {
     const index = new WorkspaceIndex();
     index.upsertFile(path, source);
@@ -84,5 +84,6 @@ test("All Code shows no variable warnings, but still syntax errors; a loose scri
   const inside = "/ws/acme/dev/all-code/Configuration Rule Action/allEquipment/a.bml";
   assert.ok(!codes(inside, "return lampSize;").includes("undefined-variable"));
   assert.ok(codes("/ws/scratch/a.bml", "return lampSize;").includes("undefined-variable"));
-  assert.ok(codes(inside, "x = ;").includes("syntax"));
+  assert.deepEqual(codes(inside, "x = ;"), [], "the code runs on the server, and the user cannot change it here");
+  assert.ok(codes("/ws/scratch/a.bml", "x = ;").includes("syntax"));
 });

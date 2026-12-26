@@ -4,16 +4,17 @@
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { searchResults } from "../../shared/bml-search.ts";
-import type { BmlSearch, BmlSearchQuery } from "../../shared/bml-search.ts";
+import type { BmlSearch, BmlSearchQuery, BmlSearchResult } from "../../shared/bml-search.ts";
 import { counted } from "../../shared/counted.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { searchScripts } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
-import { bmlSearchHtml, RESULTS_PER_PAGE } from "../webviews/bml-search-html.ts";
+import { editSearchResult, libraryOfResult, openSearchResult } from "../script-details.ts";
+import { bmlSearchHtml } from "../webviews/bml-search-html.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
-import { environmentArgument } from "./get-all-code.ts";
+import { environmentArgument, rootFor } from "./get-all-code.ts";
 
 interface PageMessage {
   type?: unknown;
@@ -23,7 +24,7 @@ interface PageMessage {
 
 interface OpenPage {
   panel: vscode.WebviewPanel;
-  show(pageIndex: number, jumpTo?: number): void;
+  show(pageIndex: number): void;
 }
 
 async function askQuery(previous: BmlSearch | undefined): Promise<BmlSearchQuery | null> {
@@ -96,38 +97,56 @@ export class BmlSearches implements vscode.Disposable {
     }
   }
 
-  /** Opens the page of the last search, at one result when `index` is given. */
-  openResult(customer: string, environmentName: string, index: number): void {
-    const found = this.service.findEnvironment(customer, environmentName);
-    if (found !== null) this.open({ customer, environment: environmentName, type: found.environment.type }, index);
+  /** Opens one result as a read-only script, with its details beside it. */
+  async openResult(customer: string, environment: string, index: number): Promise<void> {
+    const result = this.of(customer, environment)?.results[index];
+    const root = this.rootOf(customer, environment);
+    if (result !== undefined && root !== null) await openSearchResult(root, result);
   }
 
-  private open(place: EnvironmentPlace, index?: number): void {
+  private rootOf(customer: string, environment: string): string | null {
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    return workspace === undefined ? null : rootFor(this.service, workspace, customer, environment);
+  }
+
+  private open(place: EnvironmentPlace): void {
     const key = environmentKey(place.customer, place.environment);
     const page = this.pages.get(key) ?? this.create(key, place);
-    page.show(index === undefined ? 0 : Math.floor(index / RESULTS_PER_PAGE), index);
+    page.show(0);
     page.panel.reveal();
   }
 
   private create(key: string, place: EnvironmentPlace): OpenPage {
     const panel = vscode.window.createWebviewPanel("argano.bml.search", `BML Search: ${place.environment}`, vscode.ViewColumn.Active, { enableScripts: true });
-    const show = (pageIndex: number, jumpTo?: number): void => {
+    const show = (pageIndex: number): void => {
       const search = this.of(place.customer, place.environment);
       if (search === undefined) return;
-      panel.webview.html = bmlSearchHtml({ search, place, pageIndex, jumpTo, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
+      const root = this.rootOf(place.customer, place.environment);
+      panel.webview.html = bmlSearchHtml({ search, place, isDownloaded: (result) => root !== null && libraryOfResult(root, result) !== null, pageIndex, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
     };
     const page = { panel, show };
     this.pages.set(key, page);
     panel.onDidDispose(() => this.pages.delete(key));
     panel.webview.onDidReceiveMessage(async (message: PageMessage) => {
       if (message.type === "page" && typeof message.page === "number") show(message.page);
-      if (message.type !== "copy" || typeof message.index !== "number") return;
+      if ((message.type !== "copy" && message.type !== "edit") || typeof message.index !== "number") return;
       const result = this.of(place.customer, place.environment)?.results[message.index];
       if (result === undefined) return;
+      const root = this.rootOf(place.customer, place.environment);
+      if (message.type === "edit") return void (root !== null && (await this.edit(root, result)));
       await vscode.env.clipboard.writeText(result.code);
       await panel.webview.postMessage({ type: "copied", index: message.index });
     });
     return page;
+  }
+
+  private async edit(root: string, result: BmlSearchResult): Promise<void> {
+    try {
+      await editSearchResult(root, result, this.output);
+    } catch (error) {
+      log(this.output, "A search result could not be copied to the Open Workspace", error);
+      void vscode.window.showErrorMessage(`The copy could not be made: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   dispose(): void {

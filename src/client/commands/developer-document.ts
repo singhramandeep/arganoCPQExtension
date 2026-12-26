@@ -11,6 +11,8 @@ import { parseMeta } from "../../shared/meta.ts";
 import { scriptTargetOf } from "../../shared/pathing.ts";
 import { estimateTokens } from "../../shared/script-review-prompt.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
+import { serverScriptDocumentPath, workspaceScriptOf } from "../../shared/open-workspace.ts";
+import { processOfScript, workspaceTargetOf } from "../workspace-target.ts";
 import { environmentRootOf } from "../../shared/validate.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, metaPathOf, replaceTextFile, writeTextFile } from "../files.ts";
@@ -29,6 +31,8 @@ export interface DocumentDeps {
 
 /** Where the document goes; null for a loose script outside an environment, whose document opens unsaved. */
 function documentPathOf(codePath: string): string | null {
+  const script = workspaceScriptOf(codePath);
+  if (script !== null) return serverScriptDocumentPath(script, processOfScript(script));
   const envRoot = environmentRootOf(codePath);
   const target = scriptTargetOf(codePath);
   return envRoot === null || target === null ? null : developerDocumentPath(envRoot, target);
@@ -93,14 +97,15 @@ async function saveAndShow(path: string | null, markdown: string, output: vscode
 
 /** A Util library has no process, but it can read the environment's system attributes. */
 async function knownAttributes(codePath: string, output: vscode.OutputChannel): Promise<KnownCommerceAttributes | undefined> {
-  const process = scriptTargetOf(codePath)?.process ?? null;
+  const process = (scriptTargetOf(codePath) ?? workspaceTargetOf(codePath))?.process ?? null;
   if (process !== null) return loadKnownCommerceAttributes(codePath, process, output);
-  const system = environmentRootOf(codePath) === null ? [] : await loadSystemNames(codePath);
+  const system = environmentRootOf(codePath) === null && workspaceScriptOf(codePath) === null ? [] : await loadSystemNames(codePath);
   return system.length === 0 ? undefined : { mainDoc: new Set(), subDoc: new Set(), system: new Set(system) };
 }
 
-async function createDocument(codePath: string, deps: DocumentDeps): Promise<void> {
-  const code = await readLiveOrDiskText(codePath);
+async function createDocument(uri: vscode.Uri, deps: DocumentDeps): Promise<void> {
+  const codePath = uri.fsPath;
+  const code = await readLiveOrDiskText(uri);
   if (code === null || code.trim() === "") return void vscode.window.showWarningMessage("The script is empty, so there is nothing to document.");
   const path = documentPathOf(codePath);
   if (!(await mayWrite(path))) return;
@@ -125,7 +130,7 @@ export async function createDeveloperDocumentCommand(deps: DocumentDeps, source?
   if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to create its developer document.");
   if (deps.service.isUnselected(uri.fsPath)) return void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
   try {
-    await createDocument(uri.fsPath, deps);
+    await createDocument(uri, deps);
   } catch (error) {
     log(deps.output, `Developer document of ${uri.fsPath} failed`, error);
     void vscode.window.showErrorMessage(`Developer document failed: ${error instanceof Error ? error.message : String(error)}`);

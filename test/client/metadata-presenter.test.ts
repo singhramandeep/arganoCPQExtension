@@ -14,7 +14,7 @@ function fakeWebview(): { html: string; posted: unknown[]; postMessage(message: 
   };
 }
 
-const update = (name: string): MetadataFormUpdate => ({ type: "update", lists: `<ul>${name}</ul>`, link: "", checks: "", fields: { name, description: "", returnType: "String", parameters: [] } });
+const update = (name: string): MetadataFormUpdate => ({ type: "update", details: "", lists: `<ul>${name}</ul>`, link: "", checks: "", fields: { name, description: "", returnType: "String", parameters: [] } });
 
 test("a form already on the page is updated in place, so focus and typing survive the form's own saves", async () => {
   const webview = fakeWebview();

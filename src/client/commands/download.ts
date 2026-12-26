@@ -7,7 +7,7 @@ import { counted } from "../../shared/counted.ts";
 import { ENV_MARKER, environmentFolderName, markerFor, resolvePreselectedEnvironment } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import type { ScriptEnvironmentArg } from "../../shared/features/hover-commands.ts";
-import { ALL_CODE_FOLDER } from "../../shared/pathing.ts";
+import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER } from "../../shared/pathing.ts";
 import { extractZip } from "../../shared/zip.ts";
 import { downloadAdminMeta } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
@@ -69,9 +69,12 @@ export async function resolveSelectedEnvironment(
   return resolved;
 }
 
+/** A download never touches these. */
+const KEPT = new Set<string>([ENV_MARKER, ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER]);
+
 async function confirmOverwriteIfNeeded(root: string, label: string, tracker: ValidationTracker | undefined): Promise<boolean> {
   if (!existsSync(root)) return true;
-  const existing = readdirSync(root).filter((name) => name !== ENV_MARKER && name !== ALL_CODE_FOLDER);
+  const existing = readdirSync(root).filter((name) => !KEPT.has(name));
   if (existing.length === 0) return true;
   const unsaved = (await tracker?.countUnsavedChanges(root)) ?? 0;
   const detail = unsaved === 0 ? undefined : `${unsaved} script${unsaved === 1 ? " has" : "s have"} changes that are not saved to CPQ. The download replaces them.`;

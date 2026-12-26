@@ -23,6 +23,8 @@ export interface ScriptMeta {
   mainDocAttributes?: string[];
   subDocAttributes?: string[];
   systemAttributes?: string[];
+  /** Copies in the Open Workspace only: names the CPQ version uses that are in no list. They are not reported. */
+  namesFromCpq?: string[];
 }
 
 export interface ParsedMeta {
@@ -33,7 +35,7 @@ export interface ParsedMeta {
 /** Parameter and return types seen in real exports; the metadata form offers these. */
 export const META_TYPES = ["String", "Integer", "Float", "Boolean", "Date", "Json", "JsonArray", "String Dictionary", "String[]"] as const;
 
-const LIST_FIELDS = ["attributes", "mainDocAttributes", "subDocAttributes", "systemAttributes"] as const;
+const LIST_FIELDS = ["attributes", "mainDocAttributes", "subDocAttributes", "systemAttributes", "namesFromCpq"] as const;
 /** Variables CPQ provides to every script without declaring them (lower-case). */
 export const NON_PARAMETER_NAMES: ReadonlySet<string> = new Set([
   "transactionline",

@@ -62,6 +62,10 @@ const say = async (text: string): Promise<string | undefined> => {
 };
 
 (globalThis as Record<string, unknown>).vscodeStub = {
+  EventEmitter: class {
+    event = (): void => undefined;
+    fire = (): void => undefined;
+  },
   window: {
     activeTextEditor: undefined,
     withProgress: (_options: unknown, run: (progress: unknown, token: unknown) => unknown) => run({ report: () => undefined }, { onCancellationRequested: () => ({ dispose: () => undefined }), isCancellationRequested: false }),

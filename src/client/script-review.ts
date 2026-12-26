@@ -221,7 +221,7 @@ export class ScriptReviewer implements vscode.Disposable {
   }
 
   private async readInput(uri: vscode.Uri): Promise<ReviewInput | null> {
-    const code = await readLiveOrDiskText(uri.fsPath);
+    const code = await readLiveOrDiskText(uri);
     if (code === null || code.trim() === "") {
       void vscode.window.showWarningMessage("The script is empty, so there is nothing to review.");
       return null;

@@ -51,6 +51,32 @@ function placeOf(segments: readonly string[]): Place {
   return place([OTHER, ...segments.slice(0, -1)]);
 }
 
+export interface ScriptCategory {
+  category: "Commerce" | "Configuration" | "Util" | "Other";
+  /** The process or the product; empty for a Util library. */
+  place: string;
+  /** For example "Rules > Access Rule Action". */
+  kind: string;
+  /** The name of the commerce process as CPQ shows it. */
+  process: string | null;
+  isLibrary: boolean;
+}
+
+/** Where a script belongs, for the Script details panel. `segments` are its folders and its name. */
+export function categoryOf(segments: readonly string[]): ScriptCategory {
+  const { folders, productsStart, productsEnd } = placeOf(segments);
+  const [top, process] = folders;
+  if (top === UTILITY_FOLDER) return { category: "Util", place: "", kind: "Util Library Function", process: null, isLibrary: true };
+  if (top === COMMERCE) {
+    const isLibrary = folders[2] === LIBRARY_FOLDER;
+    return { category: "Commerce", place: process, kind: isLibrary ? LIBRARY_FOLDER : folders.slice(2).join(" > "), process, isLibrary };
+  }
+  if (top === CONFIGURATION) {
+    return { category: "Configuration", place: folders.slice(productsStart, productsEnd).join(" > "), kind: folders.slice(productsEnd).join(" > "), process: null, isLibrary: false };
+  }
+  return { category: "Other", place: "", kind: folders.slice(1).join(" > "), process: null, isLibrary: false };
+}
+
 const newFolder = (label: string, isProduct = false): AllCodeFolder => ({ label, isProduct, folders: [], files: [] });
 
 /** Folders of rules before the products below them, both by name. */

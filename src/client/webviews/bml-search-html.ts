@@ -11,10 +11,9 @@ export const RESULTS_PER_PAGE = 25;
 export interface BmlSearchHtmlInput {
   search: BmlSearch;
   place: EnvironmentPlace;
+  isDownloaded: (result: BmlSearchResult) => boolean;
   /** From 0. */
   pageIndex: number;
-  /** The result to scroll to. */
-  jumpTo?: number;
   nonce: string;
   cspSource: string;
 }
@@ -33,11 +32,12 @@ window.addEventListener('message', ({ data }) => {
   button.textContent = 'Copied';
   setTimeout(() => { button.textContent = 'Copy BML'; }, 2000);
 });
-const target = document.querySelector('[data-jump]');
-if (target) target.scrollIntoView();
+for (const button of document.querySelectorAll('button[data-edit]')) {
+  button.addEventListener('click', () => vscode.postMessage({ type: 'edit', index: Number(button.dataset.edit) }));
+}
 `;
 
-function block(result: BmlSearchResult, index: number, isTarget: boolean): string {
+function block(result: BmlSearchResult, index: number, isDownloaded: boolean): string {
   const about = facts([
     ["Kind", escapeHtml(result.kind)],
     ["Process or product", escapeHtml(result.place)],
@@ -45,10 +45,12 @@ function block(result: BmlSearchResult, index: number, isTarget: boolean): strin
     ["Modified", escapeHtml(result.modified)],
   ]);
   const copy = `<button type="button" data-copy="${index}" aria-label="${escapeHtml(`Copy BML of result ${index + 1}, ${result.name}`)}">Copy BML</button>`;
-  return `<div${isTarget ? " data-jump" : ""}>${part(`${index + 1}. ${result.name}`, `${about}<pre>${escapeHtml(result.code)}</pre>`, copy)}</div>`;
+  const label = isDownloaded ? "Open Downloaded Library" : "Edit in Open Workspace";
+  const edit = `<button type="button" data-edit="${index}" aria-label="${escapeHtml(`${label}: result ${index + 1}, ${result.name}`)}">${label}</button>`;
+  return `<div>${part(`${index + 1}. ${result.name}`, `${about}<pre>${escapeHtml(result.code)}</pre>`, copy + edit)}</div>`;
 }
 
-export function bmlSearchHtml({ search, place, pageIndex, jumpTo, nonce, cspSource }: BmlSearchHtmlInput): string {
+export function bmlSearchHtml({ search, place, isDownloaded, pageIndex, nonce, cspSource }: BmlSearchHtmlInput): string {
   const { results } = search;
   const pages = Math.max(1, Math.ceil(results.length / RESULTS_PER_PAGE));
   const at = Math.min(Math.max(0, pageIndex), pages - 1);
@@ -58,7 +60,7 @@ export function bmlSearchHtml({ search, place, pageIndex, jumpTo, nonce, cspSour
   const pager = pages === 1 ? "" : `${turn("Previous", at - 1)}${turn("Next", at + 1)}`;
   const range = pages === 1 ? "" : ` Results ${first + 1} to ${first + shown.length} are on this page.`;
   const about = `<p><strong>${counted(results.length, "script")}</strong> with <code>${escapeHtml(search.text)}</code>, ${search.newestFirst ? "newest" : "oldest"} first.${range}</p>`;
-  const blocks = shown.map((result, i) => block(result, first + i, first + i === jumpTo)).join("");
+  const blocks = shown.map((result, i) => block(result, first + i, isDownloaded(result))).join("");
   const body = `${lead(about, pager)}${blocks}${pager === "" ? "" : `<div class="bar">${pager}</div>`}`;
   return page({ band: { title: "BML Search", place }, body, script: SCRIPT, nonce, cspSource });
 }

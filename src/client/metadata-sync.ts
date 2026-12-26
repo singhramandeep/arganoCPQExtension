@@ -3,9 +3,10 @@
 
 import * as vscode from "vscode";
 import { syncMetaText } from "../shared/meta-actions.ts";
-import { classifyScriptFile, normalizePath } from "../shared/pathing.ts";
+import { normalizePath } from "../shared/pathing.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { loadKnownCommerceAttributes } from "./meta-context.ts";
+import { editableTargetOf } from "./workspace-target.ts";
 
 /** The sync that is still running for a script, by normalized path: callers have `c:\\x` or `c:/x` for the same file. */
 const running = new Map<string, Promise<void>>();
@@ -38,8 +39,8 @@ export async function metadataSynced(codePath: string): Promise<void> {
  * in between that could lose an edit made in the Metadata panel.
  */
 export async function loadMetaSync(codePath: string, output: vscode.OutputChannel): Promise<(metaText: string, source: string) => string> {
-  const classified = isBmlPath(codePath) && syncEnabled() ? classifyScriptFile(codePath) : null;
-  if (classified === null) return (metaText) => metaText;
-  const knownAttributes = await loadKnownCommerceAttributes(codePath, classified.location.process, output);
+  const target = isBmlPath(codePath) && syncEnabled() ? editableTargetOf(codePath) : null;
+  if (target === null) return (metaText) => metaText;
+  const knownAttributes = await loadKnownCommerceAttributes(codePath, target.process, output);
   return (metaText, source) => syncMetaText(metaText, source, knownAttributes) ?? metaText;
 }

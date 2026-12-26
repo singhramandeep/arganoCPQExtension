@@ -5,7 +5,7 @@ import type { Program } from "./ast.ts";
 import { ATTRIBUTE_LISTS, correctPlacement } from "./attribute-lists.ts";
 import type { AttributeListName, KnownCommerceAttributes } from "./attribute-lists.ts";
 import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
-import { createMetaTemplate, metaFromHeader, parseMeta, serializeMeta, suggestParameters, syncDerivedFields } from "./meta.ts";
+import { createMetaTemplate, metaFromHeader, NON_PARAMETER_NAMES, parseMeta, serializeMeta, suggestParameters, syncDerivedFields } from "./meta.ts";
 import type { MetaParameter, ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
 import type { ScriptKind } from "./pathing.ts";
@@ -86,6 +86,19 @@ export function buildMetadata(input: BuildMetadataInput): ScriptMeta {
     return correctAttributeLists(merged, program, input.knownAttributes);
   }
   return derived;
+}
+
+/** Metadata for a new copy in the Open Workspace. Names that no list explains come from the server, so they are kept apart and not reported. */
+export function buildCopyMetadata(input: BuildMetadataInput): ScriptMeta {
+  const meta = buildMetadata(input);
+  if (input.kind !== "commerce") return meta;
+  const { program } = parse(input.source);
+  const { bare, onLine } = attributeReads(program, meta.parameters);
+  const assigned = assignedNames(program);
+  const isOwn = (name: string): boolean => (assigned.has(name) && !/_[tl]$/.test(name)) || NON_PARAMETER_NAMES.has(name.toLowerCase());
+  const listed = new Set([...ATTRIBUTE_LISTS.flatMap((list) => meta[list] ?? []), ...meta.parameters.map((p) => p.name)]);
+  const names = [...new Set([...bare, ...onLine, ...assigned])].filter((name) => !listed.has(name) && !name.startsWith("_") && !isOwn(name));
+  return names.length === 0 ? meta : { ...meta, namesFromCpq: names.sort() };
 }
 
 function union(existing: readonly string[] | undefined, added: readonly string[]): string[] {
@@ -188,6 +201,7 @@ export function regenerateMetaText(
     returnType: returnTypeFor(existing.returnType, parsed, existing.parameters),
     parameters: mergedParams,
     libraryFunctions: union(existing.libraryFunctions, fresh.libraryFunctions),
+    ...(existing.namesFromCpq === undefined ? {} : { namesFromCpq: existing.namesFromCpq }),
   };
   if (existing.attributes !== undefined || fresh.attributes !== undefined) {
     merged.attributes = union(existing.attributes, fresh.attributes ?? []);

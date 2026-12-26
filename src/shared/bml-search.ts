@@ -1,7 +1,7 @@
 // BML Search: what the user looks for in all scripts of an environment, and the results as the Explorer and the page show them. Pure.
 
-import { splitLocation } from "./all-code.ts";
-import { isDeletedScript, LIBRARY_FOLDER } from "./all-code-tree.ts";
+import { planAllCode, splitLocation } from "./all-code.ts";
+import { LIBRARY_FOLDER } from "./all-code-tree.ts";
 
 export interface BmlSearchQuery {
   text: string;
@@ -19,6 +19,10 @@ export interface BmlSearchResult {
   added: string;
   modified: string;
   code: string;
+  /** The path as CPQ sent it. */
+  location: string;
+  /** Its folders and its file, as All Code names them. */
+  segments: string[];
 }
 
 export interface BmlSearch extends BmlSearchQuery {
@@ -34,13 +38,34 @@ function describeLocation(location: string): Pick<BmlSearchResult, "name" | "kin
   return { name, kind: before.slice(0, -1).join(" - "), place: before[before.length - 1] };
 }
 
-const text = (value: unknown): string => (typeof value === "string" ? value : "");
+/** A script of All Code, or the CPQ version of a copy, that is already on disk. */
+export interface KnownScript {
+  segments: readonly string[];
+  location: string;
+  added: string;
+  code: string | null;
+}
+
+/**
+ * The folders and file of a result. The names in a search are only a guess: `(duplicate)` depends on which scripts were found.
+ * So a script with the same location counts as the same one only by its code or its date, and otherwise the result gets a free name.
+ */
+export function placeOfResult({ location, segments, added, code }: BmlSearchResult, known: readonly KnownScript[], isTaken: (segments: readonly string[]) => boolean): string[] {
+  const guess = segments.join("/");
+  const same = known.filter((k) => k.location === location);
+  const byCode = same.filter((k) => k.code === code);
+  const byDate = same.filter((k) => added !== "" && k.added === added);
+  const undated = same.filter((k) => (added === "" || k.added === "") && k.segments.join("/") === guess);
+  const match = byCode.find((k) => k.segments.join("/") === guess) ?? byCode[0] ?? (byDate.length === 1 ? byDate[0] : undated[0]);
+  if (match !== undefined) return [...match.segments];
+  const folders = segments.slice(0, -1);
+  const name = segments[segments.length - 1].replace(/\.bml$/i, "").replace(/ \(duplicate(?: \d+)?\)$/, "");
+  let free = [...segments];
+  for (let count = 1; isTaken(free); count++) free = [...folders, `${name} (duplicate${count === 1 ? "" : ` ${count}`}).bml`];
+  return free;
+}
 
 /** In the order CPQ sent them. Results without code and deleted scripts are left out. */
 export function searchResults(items: readonly unknown[]): BmlSearchResult[] {
-  return items.flatMap((item) => {
-    const { path, scriptText, dateAdded, dateModified } = (item ?? {}) as Record<string, unknown>;
-    if (typeof scriptText !== "string" || isDeletedScript([text(path).trim()])) return [];
-    return [{ ...describeLocation(text(path)), added: text(dateAdded), modified: text(dateModified), code: scriptText }];
-  });
+  return planAllCode(items).files.map(({ location, segments, added, modified, text }) => ({ ...describeLocation(location), added, modified, code: text, location, segments }));
 }

@@ -15,10 +15,14 @@ import type { SystemAttribute } from "../shared/system-attributes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { loadAttributeNotes } from "./attribute-notes-store.ts";
 import type { LoadedNotes } from "./attribute-notes-store.ts";
+import { workspaceScriptOf } from "../shared/open-workspace.ts";
 import { log, readTextFile } from "./files.ts";
 
+/** All Code and the Open Workspace have no CPQ folder above their scripts. */
+const rootOf = (path: string): string => workspaceScriptOf(path)?.root ?? environmentRoot(path, new Set());
+
 function metadataDirOf(bmlPath: string): string {
-  return join(environmentRoot(bmlPath, new Set()), "metadata");
+  return join(rootOf(bmlPath), "metadata");
 }
 
 async function readSystemAttributes(metadataDir: string): Promise<SystemAttribute[] | null> {
@@ -53,7 +57,7 @@ export async function loadSystemNames(codePath: string): Promise<string[]> {
 
 /** The attributes of the script's process and the system attributes, as the Attributes panel orders and marks them. */
 export async function loadAttributeRows(target: ScriptTarget, selected: SelectedProcesses, output: vscode.OutputChannel): Promise<Partial<Record<AttributeListName, readonly AttributeRow[]>>> {
-  const envRoot = environmentRoot(target.codePath, new Set());
+  const envRoot = rootOf(target.codePath);
   // Each file on its own, so one that cannot be read does not bring back the Wrong attributes of the other.
   const load = async (process: string | null): Promise<LoadedNotes | null> => {
     try {
@@ -69,7 +73,7 @@ export async function loadAttributeRows(target: ScriptTarget, selected: Selected
 
 /** Libraries in the target's environment that it may call, as `util.x` / `commerce.y`. */
 export async function loadLibraries(target: ScriptTarget): Promise<string[]> {
-  const root = vscode.Uri.file(environmentRoot(target.codePath, new Set()));
+  const root = vscode.Uri.file(rootOf(target.codePath));
   const commerce = target.kind === "commerce" && target.process !== null ? `,commerceAndDocuments/processDefinition/${target.process}/**/*.bml` : "";
   const files = await vscode.workspace.findFiles(new vscode.RelativePattern(root, `{developerTools/bmlLibrary/*/*.bml${commerce}}`));
   return availableLibraries(

@@ -1,6 +1,6 @@
 // Language status next to the BML label, plus a one-time prompt for a loose script.
 
-import { isAllCodePath } from "../shared/all-code.ts";
+import { workspaceScriptOf } from "../shared/open-workspace.ts";
 import * as vscode from "vscode";
 import { languageStatusFor, MOVE_TO_LIBRARY_COMMAND } from "../shared/language-status.ts";
 import type { LanguageStatusInput } from "../shared/language-status.ts";
@@ -30,7 +30,7 @@ function severityFor(input: LanguageStatusInput): vscode.LanguageStatusSeverity 
 }
 
 async function promptLooseScript(path: string, uri: vscode.Uri, prompted: Set<string>): Promise<void> {
-  if (prompted.has(path) || isAllCodePath(path) || !vscode.workspace.getConfiguration("argano.bml").get("showOutsideLibraryPrompt", true)) return;
+  if (prompted.has(path) || workspaceScriptOf(path) !== null || !vscode.workspace.getConfiguration("argano.bml").get("showOutsideLibraryPrompt", true)) return;
   prompted.add(path);
   const choice = await vscode.window.showWarningMessage(
     "This BML file is outside a Util library or Commerce library. Move it into an existing customer environment.",

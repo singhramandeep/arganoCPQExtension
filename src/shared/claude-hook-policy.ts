@@ -6,8 +6,9 @@
 // Its own `-meta.json` follows the script. Everything else in the CPQ layout is denied, with the reason sent back to the AI.
 
 import { withoutMentions } from "./command-mentions.ts";
-import { ALL_CODE_PATHS_FILE, isAllCodePath } from "./all-code.ts";
-import { ALL_CODE_FOLDER, DOCUMENT_FOLDER } from "./pathing.ts";
+import { ALL_CODE_PATHS_FILE } from "./all-code.ts";
+import { isOriginPath, workspaceScriptOf } from "./open-workspace.ts";
+import { ALL_CODE_FOLDER, DOCUMENT_FOLDER, OPEN_WORKSPACE_FOLDER } from "./pathing.ts";
 
 const CPQ_SEGMENTS = /[\\/](commercedocuments|commerceanddocuments|developertools|configuration|processdefinition)[\\/]/i;
 const BML_FILE = /\.bml$/i;
@@ -24,7 +25,7 @@ const slash = (p: string): string => p.replace(/\\/g, "/");
 /** The script name a `.bml` or `-meta.json` path belongs to (`.../sendHold_c/sendHold_c.bml` → `sendhold_c`). */
 export function scriptName(path: string): string {
   const base = slash(path).split("/").pop() ?? "";
-  return base.replace(META_FILE, "").replace(BML_FILE, "").replace(/\.md$/i, "").toLowerCase();
+  return base.replace(/-cpq\.json$/i, "").replace(META_FILE, "").replace(BML_FILE, "").replace(/\.md$/i, "").toLowerCase();
 }
 
 /** Developer documents repeat a script's whole code (`<environment>/bml-developer-docs/`), so they follow the same rule as the script. */
@@ -38,7 +39,7 @@ const DOCUMENT_DENY_REASON =
 
 /** Is this a customer script, its metadata or its developer document inside a downloaded CPQ environment? */
 export function isCustomerCode(path: string): boolean {
-  return ((BML_FILE.test(path) || META_FILE.test(path)) && (CPQ_SEGMENTS.test(slash(`/${path}`)) || isAllCodePath(`/${path}`))) || IN_DOCUMENTS.test(slash(`/${path}`));
+  return ((BML_FILE.test(path) || META_FILE.test(path)) && (CPQ_SEGMENTS.test(slash(`/${path}`)) || workspaceScriptOf(`/x/${path}`) !== null)) || isOriginPath(`/${path}`) || IN_DOCUMENTS.test(slash(`/${path}`));
 }
 
 const DENY_REASON =
@@ -106,9 +107,13 @@ function documentsReached(glob: string, documents: readonly string[]): string[] 
 
 const IN_METADATA_FOLDER = /[\\/]metadata[\\/]?$/i;
 
-const ALL_CODE_WORD = new RegExp(`(^|[\\\\/=])${ALL_CODE_FOLDER}([\\\\/]|$)`, "i");
+/** All Code and the copies made from it: both hold customer code under names with spaces. */
+/** A script, or a file beside its copy in the Open Workspace. */
+const COPY_FILE = /(\.bml|-(meta|cpq)\.json)$/i;
+const CODE_FOLDERS = `(?:${ALL_CODE_FOLDER}|${OPEN_WORKSPACE_FOLDER})`;
+const ALL_CODE_WORD = new RegExp(`(^|[\\\\/=])${CODE_FOLDERS}([\\\\/]|$)`, "i");
 // Options that keep a search out of All Code: "--exclude-dir=all-code", or "--glob" with "!" and the folder.
-const ALL_CODE_LEFT_OUT = new RegExp(`--exclude-dir[= ]["']?${ALL_CODE_FOLDER}["']?(?=\\s|$)|(?:-g|--glob)[= ]["']?![^\\s"']*${ALL_CODE_FOLDER}[^\\s"']*["']?`, "gi");
+const ALL_CODE_LEFT_OUT = new RegExp(`--exclude-dir[= ]["']?${CODE_FOLDERS}["']?(?=\\s|$)|(?:-g|--glob)[= ]["']?![^\\s"']*${CODE_FOLDERS}[^\\s"']*["']?`, "gi");
 
 /**
  * Judges the All Code paths of a command that reads: null when one may not be read, else the command without them, so
@@ -118,12 +123,12 @@ function withoutAllowedAllCode(command: string, inAllCode: boolean, counts: (pat
   let rest = command.replace(ALL_CODE_LEFT_OUT, " ");
   for (const word of rest.match(/"[^"]*"|'[^']*'|(?:\\ |[^\s"'`|;&<>])+/g) ?? []) {
     const path = word.replace(/^["']|["']$/g, "").replace(/\\ /g, " ");
-    if (!(ALL_CODE_WORD.test(path) && counts(path)) && !(inAllCode && /\.bml$|[*?]/i.test(path))) continue;
+    if (!(ALL_CODE_WORD.test(path) && counts(path)) && !(inAllCode && (COPY_FILE.test(path) || /[*?]/.test(path)))) continue;
     const isList = slash(path).endsWith(`${ALL_CODE_FOLDER}/${ALL_CODE_PATHS_FILE}`);
-    if (!isList && !(BML_FILE.test(path) && !/[*?]/.test(path) && isNamed(path))) return null;
+    if (!isList && !(COPY_FILE.test(path) && !/[*?]/.test(path) && isNamed(path))) return null;
     rest = rest.replace(word, () => " ");
   }
-  return inAllCode && /\.bml\b/i.test(rest) ? null : rest;
+  return inAllCode && /(\.bml|-(meta|cpq)\.json)\b/i.test(rest) ? null : rest;
 }
 
 /** Script names the conversation allows: words of user text, subagent prompts, and files the AI wrote or edited. */
@@ -205,10 +210,11 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
     const path = typeof args.path === "string" && args.path !== "" ? args.path : cwd;
     const glob = typeof args.glob === "string" ? args.glob : "";
     if (isReviewStore(path) || (IN_METADATA_FOLDER.test(path) && globReachesReviewStore(glob))) return REVIEW_DENY_REASON;
-    if (BML_FILE.test(path) || META_FILE.test(path)) return allowedPath(path) ? null : DENY_REASON;
+    if (BML_FILE.test(path) || META_FILE.test(path) || isOriginPath(path)) return allowedPath(path) ? null : DENY_REASON;
     if (IN_DOCUMENTS.test(slash(path))) return /\.md$/i.test(path) && allowedPath(path) ? null : DOCUMENT_DENY_REASON;
     if (/md|[*?{[]/i.test(glob) && opensDocument(glob, path)) return DOCUMENT_DENY_REASON;
-    if (/\.[a-z0-9]+$/i.test(path)) return null; // another single file
+    // Another single file. A folder of All Code can have a dot in its name.
+    if (/\.[a-z0-9]+$/i.test(path) && (workspaceScriptOf(`${path}/x.bml`) === null || /\.(txt|json|md)$/i.test(path))) return null;
     if (globAvoidsCode(typeof args.glob === "string" ? args.glob : "", path)) return null;
     if (/[\\/]metadata([\\/]|$)/i.test(path) && !/bml/i.test(String(args.glob ?? ""))) return null;
     return isCustomerCode(`${path}/x.bml`) || holdsCustomerCode(path) ? DENY_REASON : null;
@@ -226,13 +232,13 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
     }
     if (READ_COMMAND.test(command)) {
       // The folder's name alone is not a read: it counts as a full path, or where the folder can really be.
-      const rest = withoutAllowedAllCode(command, isAllCodePath(`${cwd}/x`), (p) => /^([a-z]:|[\\/~$])/i.test(p) || holdsCustomerCode(cwd), isNamed);
+      const rest = withoutAllowedAllCode(command, workspaceScriptOf(`/x/${cwd}/x.bml`) !== null, (p) => /^([a-z]:|[\\/~$])/i.test(p) || holdsCustomerCode(cwd), isNamed);
       if (rest === null) return DENY_REASON;
       command = rest;
     }
     // Reading is judged again on what is left of the command.
-    if (!READ_COMMAND.test(command) || !/\.bml\b|-meta\.json/i.test(command)) return null;
-    const paths = command.match(/[^\s"'`|;&<>]+(\.bml|-meta\.json)\b/gi) ?? [];
+    if (!READ_COMMAND.test(command) || !/\.bml\b|-(meta|cpq)\.json/i.test(command)) return null;
+    const paths = command.match(/[^\s"'`|;&<>]+(\.bml|-(?:meta|cpq)\.json)\b/gi) ?? [];
     // A wildcard read (`grep -r --include=*.bml`, `cat **/*.bml`) counts only where the folder holds a CPQ environment.
     if (paths.some((p) => /[*?]/.test(p))) return holdsCustomerCode(cwd) ? DENY_REASON : null;
     // Text that merely mentions "-meta.json" or a guide name is not a read of customer code: only paths inside an environment

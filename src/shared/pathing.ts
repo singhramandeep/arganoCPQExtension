@@ -4,8 +4,10 @@ import { isBmlPath, isMetaPath } from "./file-kinds.ts";
 
 /** The folder of an environment that holds its developer documents. Outside `metadata/`, which AI assistants search: they hold customer code. */
 export const DOCUMENT_FOLDER = "bml-developer-docs";
-/** The folder of an environment that holds All Code. Its files are copies: no lookup, count or server command uses them. */
+/** The folder of an environment that holds All Code. Its files are copies: only the usage counts read them, never a library lookup or a server command. */
 export const ALL_CODE_FOLDER = "all-code";
+/** The folder of an environment that holds the Open Workspace: the copies of All Code that the user can edit. */
+export const OPEN_WORKSPACE_FOLDER = "open-workspace";
 
 export type ScriptKind = "util" | "commerce";
 

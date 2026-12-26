@@ -164,3 +164,44 @@ Useful, but nothing depends on them.
 - **BML debugger, notebooks, source-control provider:** BML does not run on the PC.
 - **Cloud language-model provider:** customer scripts must stay on the machine.
 - **Moving the Timeline tab:** an extension cannot move a VS Code view. You can: right-click the **Timeline** title and choose **Move To**, or drag it to the Argano CPQ sidebar.
+
+
+====
+for commerce/bml utility, make sure the metadata has a button for each operation they can perform using right click of the file like generate developer document, review/ code/regenerate, comment print , conver to string builder and others if any
+
+Since the meta tab will have a lot of buttons, we will have to add a tab
+1) Default
+2) Review
+3) Code score ->we will work on this later
+4) Documentation->it will have the developer document button. when clicked, let it show the .md embedded. also let users copy it. also show last generated document there if any 
+
+add a right clic koption and also an button on tthe panel that says remove commented code . it shuld remove all the code which is commented in teh code 
+ right click on a BML util file and say get latest from server also on metadata as a button. it should call the util
+
+In the metadata panel also show creation date, last modified 
+
+show live table logo. let user mark tables as im,portant by right clicking. option to see flat view of tables and folder view. sort the table based on data, only show important tables.
+
+create a detailed guide on settings and what ech setting implies and why to change it and its impact. 
+add a link to the bottom panel where we added customer environmet link an option for the setting of this extension
+
+using playwright, fetch all the log
+
+in the getting started guide, also show top 20 shortcuts to use in vscode
+
+on the data table netadata, the dates are in different format. make sure they use the same format
+add a right click option. when a user right clicks on an editor where a bml file is open, it should open the metadata if its not open. if open it should bring that to front
+
+if environment x is selected and you click on button in thelink below that should be selected when settings open
+
+when either writing the code ourselves or AI generating the code, when a local variable is declared say x="Test" automatically add a comment next to it //String suggesting the type of the attribute. it helps in clarity
+
+if extension is installed associate the vscode with the .bml. open the BML file in the code workspace folde in other (opened from explorer)
+
+ asks need to be sorted based on date descending. Also when we click tasks, we need to see more details like file download etc
+ search based on tasks
+ filter based on success/failure/running
+ data table search operations
+ one folder under tree that says free BML workspace, ask config/commerce and other categories
+ next to each step in manage cstomer environment, also mention a 1 line description of what it does
+ place to see where all a variable is used

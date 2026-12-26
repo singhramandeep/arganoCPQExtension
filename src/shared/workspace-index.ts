@@ -14,7 +14,7 @@ import type { ParsedAttribute, ProcessAttributesFile } from "./attributes.ts";
 import { parseDataTablesJson } from "./data-tables.ts";
 import type { DataTablesFile, ParsedDataTable, ParsedDataTableColumn } from "./data-tables.ts";
 import { parseMeta } from "./meta.ts";
-import type { ScriptMeta } from "./meta.ts";
+import type { ParsedMeta, ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
 import type { ParseResult } from "./parser.ts";
 import { classifyScriptFile, environmentRoot, isInsideEnvironment, normalizePath } from "./pathing.ts";
@@ -24,6 +24,10 @@ import type { RuleSettings, RulesFile } from "./suppressions.ts";
 import { isLeftOut } from "./left-out-files.ts";
 import { isBmlPath } from "./file-kinds.ts";
 import { isInUnselectedProcess, isSameProcess } from "./selected-processes.ts";
+import { ALL_CODE_INDEX_FILE, parseAllCodeIndex } from "./all-code.ts";
+import { categoryOfFile, codePathOfOrigin, isOriginPath, parseOrigin, processVarNameOf, workspaceScriptOf } from "./open-workspace.ts";
+import { countedServerScripts } from "./server-scripts.ts";
+import type { CountedScript } from "./server-scripts.ts";
 
 export interface CommerceAttributeEntry extends NamedAttribute {
   scope: AttributeListName;
@@ -74,6 +78,9 @@ interface Document {
   parsed: ParseResult | undefined;
 }
 
+const codePathOf = (path: string): string => path.replace(/-meta\.json$/i, ".bml");
+const rootOfIndexFile = (path: string): string => path.split("/").slice(0, -2).join("/").toLowerCase();
+
 export class WorkspaceIndex {
   private readonly documents = new Map<string, Document>();
   private readonly systemAttributeFiles = new Map<string, { root: string; attributes: SystemAttribute[]; text: string }>();
@@ -83,6 +90,13 @@ export class WorkspaceIndex {
   private readonly attributesFiles = new Map<string, { root: string; file: ProcessAttributesFile; text: string }>();
   private readonly dataTablesFiles = new Map<string, { root: string; file: DataTablesFile; text: string }>();
   private readonly ruleFiles = new Map<string, RulesFile>();
+  /** The variable names of the commerce processes per environment folder, from the index of All Code. */
+  private readonly processNames = new Map<string, ReadonlyMap<string, string>>();
+  /** The metadata and the process of the copies in the Open Workspace, by code path. No library lookup finds a copy. */
+  private readonly copyMetas = new Map<string, ParsedMeta>();
+  private readonly copyProcesses = new Map<string, string>();
+  /** The setting: do the scripts of All Code and the Open Workspace count as users of a name? */
+  countServerScripts = true;
   private markerDirs = new Set<string>();
   private selections: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
@@ -108,7 +122,8 @@ export class WorkspaceIndex {
   }
 
   rootOf(path: string): string {
-    return environmentRoot(path, this.markerDirs);
+    // Step 1a can run before the first download, when the folder has no marker file yet.
+    return workspaceScriptOf(path)?.root ?? environmentRoot(path, this.markerDirs);
   }
 
   upsertFile(rawPath: string, text: string): void {
@@ -148,8 +163,22 @@ export class WorkspaceIndex {
       if (parsed !== null) this.dataTablesFiles.set(path, { root: normalizePath(dtMatch[1]), file: parsed, text });
       return;
     }
+    if (path.endsWith(`/${ALL_CODE_INDEX_FILE}`)) {
+      const { files, processes } = parseAllCodeIndex(text);
+      this.processNames.set(rootOfIndexFile(path), processes);
+      // VS Code reports the deleted folder of an earlier run, not each file that was in it.
+      const folder = path.slice(0, -ALL_CODE_INDEX_FILE.length);
+      if (files.size > 0) for (const known of this.documents.keys()) if (known.startsWith(folder) && !files.has(known.slice(folder.length))) this.documents.delete(known);
+      return;
+    }
+    if (isOriginPath(path)) {
+      const process = parseOrigin(text)?.process ?? null;
+      if (process !== null) this.copyProcesses.set(codePathOfOrigin(path), process);
+      return;
+    }
     if (isBmlPath(path)) this.documents.set(path, { text, parsed: undefined });
-    const classified = classifyScriptFile(path);
+    else if (workspaceScriptOf(path)?.area === "openWorkspace") this.copyMetas.set(codePathOf(path), parseMeta(text));
+    const classified = workspaceScriptOf(path) === null ? classifyScriptFile(path) : null;
     if (classified === null) return;
     const entry = this.ensureEntry(classified.location);
     if (classified.file === "code") {
@@ -169,6 +198,9 @@ export class WorkspaceIndex {
     this.attributeCache.clear();
     this.dataTablesFiles.delete(path);
     this.documents.delete(path);
+    if (path.endsWith(`/${ALL_CODE_INDEX_FILE}`)) this.processNames.delete(rootOfIndexFile(path));
+    if (isOriginPath(path)) this.copyProcesses.delete(codePathOfOrigin(path));
+    if (!isBmlPath(path)) this.copyMetas.delete(codePathOf(path));
     if (path.endsWith(`/${RULES_FILE}`)) this.ruleFiles.delete(path.slice(0, -RULES_FILE.length - 1));
     const classified = classifyScriptFile(path);
     if (classified === null) return;
@@ -198,8 +230,40 @@ export class WorkspaceIndex {
     return entry;
   }
 
+  private processNamesOf(root: string): ReadonlyMap<string, string> {
+    return this.processNames.get(root.toLowerCase()) ?? new Map();
+  }
+
+  /** The variable name of the commerce process of a script, also in All Code and the Open Workspace; null when it has none or it is not known. */
+  processOf(rawPath: string): string | null {
+    const script = workspaceScriptOf(rawPath);
+    if (script === null) return classifyScriptFile(rawPath)?.location.process ?? null;
+    return this.copyProcesses.get(normalizePath(rawPath)) ?? processVarNameOf(categoryOfFile(script.segments).process, this.processNamesOf(script.root));
+  }
+
+  /** A copy in the Open Workspace as a script with metadata. Configuration has none: its attributes are not known. */
+  private copyEntry(path: string): ScriptEntry | undefined {
+    const script = workspaceScriptOf(path);
+    if (script?.area !== "openWorkspace") return undefined;
+    const { category } = categoryOfFile(script.segments);
+    if (category !== "Commerce" && category !== "Util") return undefined;
+    const codePath = codePathOf(path);
+    const parsed = this.copyMetas.get(codePath);
+    const varName = script.segments[script.segments.length - 1].replace(/\.bml$/i, "");
+    return {
+      location: { kind: category === "Util" ? "util" : "commerce", varName, process: this.processOf(codePath), level: null, dir: codePath.slice(0, codePath.lastIndexOf("/")) },
+      codePath,
+      metaPath: codePath.replace(/\.bml$/i, "-meta.json"),
+      hasCode: this.documents.has(codePath),
+      meta: parsed?.meta ?? null,
+      metaErrors: parsed?.errors ?? [],
+    };
+  }
+
   /** The script a code or meta file belongs to. */
   entry(rawPath: string): ScriptEntry | undefined {
+    const copy = this.copyEntry(normalizePath(rawPath));
+    if (copy !== undefined) return copy;
     const classified = classifyScriptFile(rawPath);
     return classified === null ? undefined : this.scripts.get(classified.location.dir);
   }
@@ -250,7 +314,7 @@ export class WorkspaceIndex {
   /** Finds the script `util.<name>` / `commerce.<name>` refers to for code in `fromPath`, within its environment. */
   resolve(fromPath: string, kind: ScriptKind, name: string): ScriptEntry | undefined {
     const root = this.rootOf(fromPath);
-    const fromProcess = classifyScriptFile(fromPath)?.location.process ?? null;
+    const fromProcess = this.processOf(fromPath);
     const candidates = this.entries().filter(
       (e) =>
         e.location.kind === kind &&
@@ -276,7 +340,7 @@ export class WorkspaceIndex {
   /** The attribute lists of a commerce script's process; undefined when its attributes are not fetched. */
   knownAttributes(fromPath: string): KnownCommerceAttributes | undefined {
     const root = this.rootOf(fromPath);
-    const process = classifyScriptFile(fromPath)?.location.process ?? null;
+    const process = this.processOf(fromPath);
     if (process === null) return undefined;
     const match = this.allAttributeFiles().find((f) => f.root === root && isSameProcess(f.file.processVarName, process));
     return match === undefined ? undefined : knownCommerceAttributesFrom(match.file, this.systemAttributes(fromPath));
@@ -294,7 +358,7 @@ export class WorkspaceIndex {
    */
   commerceAttributes(fromPath: string): CommerceAttributeEntry[] {
     const root = this.rootOf(fromPath);
-    const process = classifyScriptFile(fromPath)?.location.process ?? null;
+    const process = this.processOf(fromPath);
     const key = `${root}|${process?.toLowerCase() ?? ""}`;
     const cached = this.attributeCache.get(key);
     if (cached !== undefined) return cached;
@@ -391,7 +455,14 @@ export class WorkspaceIndex {
 
   /** Paths of the `.bml` documents in one environment root. */
   documentPaths(root: string): string[] {
-    return [...this.documents.keys()].filter((path) => this.rootOf(path) === root && !this.isUnselected(path));
+    return [...this.documents.keys()].filter((path) => this.rootOf(path) === root && !this.isUnselected(path) && workspaceScriptOf(path) === null);
+  }
+
+  /** The scripts of All Code and the Open Workspace that count as users of a name, each script once. */
+  serverScripts(root: string): CountedScript[] {
+    if (!this.countServerScripts) return [];
+    const paths = [...this.documents.keys()].filter((path) => workspaceScriptOf(path)?.root === root);
+    return countedServerScripts(paths, this.processNamesOf(root), this.selections.get(root.toLowerCase()) ?? null);
   }
 
   /**
@@ -402,7 +473,7 @@ export class WorkspaceIndex {
     const isBelow = (path: string, dir: string): boolean => path.toLowerCase().startsWith(`${dir.toLowerCase()}/`);
     const root = normalizePath(folder);
     const otherEnvironments = [...this.markerDirs].filter((dir) => isBelow(dir, root));
-    return [...this.documents.keys()].filter((path) => isBelow(path, root) && !otherEnvironments.some((dir) => isBelow(path, dir)) && !this.isUnselected(path));
+    return [...this.documents.keys()].filter((path) => isBelow(path, root) && !otherEnvironments.some((dir) => isBelow(path, dir)) && !this.isUnselected(path) && workspaceScriptOf(path) === null);
   }
 
   lookupDataTable(fromPath: string, name: string): ParsedDataTable | undefined {
@@ -421,7 +492,8 @@ export class WorkspaceIndex {
     const root = this.rootOf(target.codePath);
     const sites: CallSite[] = [];
     for (const path of this.documents.keys()) {
-      if (this.rootOf(path) !== root || this.isUnselected(path)) continue;
+      // Rename edits every place found here, and a copy or a file of All Code is not the script on the server.
+      if (this.rootOf(path) !== root || this.isUnselected(path) || workspaceScriptOf(path) !== null) continue;
       const parsed = this.parseOf(path);
       if (parsed === undefined) continue;
       for (const call of libraryCalls(parsed.program)) {

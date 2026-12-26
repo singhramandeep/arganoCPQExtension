@@ -3,6 +3,8 @@
 
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { workspaceScriptOf } from "../shared/open-workspace.ts";
+import { normalizePath } from "../shared/pathing.ts";
 import { cpqRelativePath, environmentRootOf } from "../shared/validate.ts";
 import { REVIEW_STORE_FILE, clearReviews, emptyStore, parseReviewStore, putReview, serializeReviewStore } from "../shared/script-review-store.ts";
 import type { ReviewStore, StoreParse, StoredReview } from "../shared/script-review-store.ts";
@@ -22,6 +24,8 @@ export function reviewStorePath(envRoot: string): string {
 
 /** The saved-review location of a script, or null for a loose script outside an environment folder. */
 export function locateReview(filePath: string): ReviewLocation | null {
+  const script = workspaceScriptOf(filePath);
+  if (script !== null) return { envRoot: script.root, key: normalizePath(filePath).slice(script.root.length + 1) };
   const envRoot = environmentRootOf(filePath);
   const key = cpqRelativePath(filePath);
   return envRoot === null || key === null ? null : { envRoot, key };

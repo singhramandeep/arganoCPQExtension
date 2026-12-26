@@ -6,6 +6,8 @@ import { ALL_CODE_FOLDER } from "./pathing.ts";
 
 /** One row for each different location, exactly as CPQ sent it. */
 export const ALL_CODE_PATHS_FILE = "all-code-paths.txt";
+/** What CPQ said about each file, for the Script details panel. */
+export const ALL_CODE_INDEX_FILE = "all-code-index.json";
 /** Windows does not take long paths everywhere, and a rule name can be a whole sentence. */
 const MAX_NAME = 80;
 const NO_LOCATION = "No location";
@@ -16,7 +18,14 @@ export interface AllCodeFile {
   /** Below the All Code folder. The last segment is the file, ending with `.bml`. */
   segments: string[];
   text: string;
+  /** As CPQ sent them, empty when it did not. */
+  location: string;
+  added: string;
+  modified: string;
 }
+
+/** What All Code remembers of one script, besides its code. */
+export type ScriptOrigin = Pick<AllCodeFile, "location" | "added" | "modified">;
 
 export interface AllCodePlan {
   files: AllCodeFile[];
@@ -62,7 +71,7 @@ export function locationParts(location: string): string[] {
 }
 
 /** A name that Windows accepts, and that can never lead out of the folder. */
-function diskName(name: string): string {
+export function diskName(name: string): string {
   const printable = [...name].map((char) => (char < " " ? "-" : char)).join("");
   const allowed = printable.replace(/[\\/:*?"<>|]/g, "-").slice(0, MAX_NAME).replace(/[. ]+$/, "");
   if (allowed === "") return "-";
@@ -81,6 +90,42 @@ function freeName(folder: string, name: string, isDuplicate: boolean, taken: Set
   return free;
 }
 
+const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
+
+export interface AllCodeIndex {
+  /** The origin of each file, by its path below the All Code folder. */
+  files: Map<string, ScriptOrigin>;
+  /** The variable name of each commerce process, by the name that CPQ shows in a location. */
+  processes: Map<string, string>;
+}
+
+export function serializeAllCodeIndex(files: readonly AllCodeFile[], processes: ReadonlyMap<string, string>): string {
+  const entries = files.map(({ segments, location, added, modified }) => [segments.join("/"), { location, added, modified }]);
+  return `${JSON.stringify({ processes: Object.fromEntries(processes), files: Object.fromEntries(entries) }, null, 1)}\n`;
+}
+
+const entriesOf = (value: unknown): [string, unknown][] => (typeof value === "object" && value !== null && !Array.isArray(value) ? Object.entries(value) : []);
+
+/** Empty for a file that cannot be read: the panel then says that the dates are missing. */
+export function parseAllCodeIndex(text: string): AllCodeIndex {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    raw = null;
+  }
+  const { files, processes } = (raw ?? {}) as Record<string, unknown>;
+  return {
+    files: new Map(
+      entriesOf(files).map(([file, entry]) => {
+        const { location, added, modified } = (entry ?? {}) as Record<string, unknown>;
+        return [file, { location: textOf(location), added: textOf(added), modified: textOf(modified) }];
+      }),
+    ),
+    processes: new Map(entriesOf(processes).flatMap(([name, varName]) => (typeof varName === "string" ? [[name, varName] as const] : []))),
+  };
+}
+
 export function planAllCode(items: readonly unknown[]): AllCodePlan {
   const files: AllCodeFile[] = [];
   const locations = new Set<string>();
@@ -90,8 +135,8 @@ export function planAllCode(items: readonly unknown[]): AllCodePlan {
   let withoutCode = 0;
   let deleted = 0;
   for (const item of items) {
-    const { scriptText, path } = (item ?? {}) as { scriptText?: unknown; path?: unknown };
-    const location = typeof path === "string" ? path : "";
+    const { scriptText, path, dateAdded, dateModified } = (item ?? {}) as Record<string, unknown>;
+    const location = textOf(path);
     if (location !== "") locations.add(location);
     if (isDeletedScript([location.trim()])) {
       deleted++;
@@ -107,7 +152,7 @@ export function planAllCode(items: readonly unknown[]): AllCodePlan {
     const names = locationParts(location).map(diskName);
     const folders = names.slice(0, -1);
     const name = freeName(folders.join("/"), names[names.length - 1], isDuplicate, taken);
-    files.push({ segments: [...folders, `${name}.bml`], text: scriptText });
+    files.push({ segments: [...folders, `${name}.bml`], text: scriptText, location, added: textOf(dateAdded), modified: textOf(dateModified) });
   }
   return { files, locations: [...locations].sort(), duplicates, withoutCode, deleted };
 }

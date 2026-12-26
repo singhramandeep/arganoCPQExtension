@@ -2,7 +2,7 @@
 // Save and Deploy reuse the same upload and log handling through runServerAction with their own copy.
 
 import * as vscode from "vscode";
-import { isAllCodePath } from "../../shared/all-code.ts";
+import { workspaceScriptOf } from "../../shared/open-workspace.ts";
 import { normalizePath } from "../../shared/pathing.ts";
 import { cpqRelativePath, formatValidationSummary, parseValidationLog } from "../../shared/validate.ts";
 import type { ValidationResult } from "../../shared/validate.ts";
@@ -23,7 +23,7 @@ import { isInUnselectedProcess, PROCESS_NOT_SELECTED_MESSAGE, selectedProcessesO
 
 export const SHOW_VALIDATION_OUTPUT_CMD = "argano.bml.showValidationOutput";
 const PASS_BADGE_TIMEOUT_MS = 10_000;
-const ALL_CODE_MESSAGE = "This file comes from All Code and cannot be sent to CPQ.";
+const ALL_CODE_MESSAGE = "Scripts of All Code and the Open Workspace cannot be sent to CPQ. Use Copy BML and paste the code into CPQ.";
 const OUTSIDE_LAYOUT_MESSAGE = "This .bml file must be inside a CPQ folder layout (developerTools/ or commerceAndDocuments/) to send it to the server.";
 
 /** The step of the Script status that each server action confirms. */
@@ -140,10 +140,12 @@ export class ValidationStatusBar implements vscode.Disposable {
   }
 }
 
-export async function readLiveOrDiskText(filePath: string): Promise<string | null> {
-  const openDoc = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === filePath);
+/** Pass the address where it can be a search result: that has the path of a file, but its own text. */
+export async function readLiveOrDiskText(file: string | vscode.Uri): Promise<string | null> {
+  const [path, scheme] = typeof file === "string" ? [file, "file"] : [file.fsPath, file.scheme];
+  const openDoc = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === path && doc.uri.scheme === scheme);
   if (openDoc !== undefined) return openDoc.getText();
-  return readTextFile(filePath);
+  return typeof file === "string" || scheme === "file" ? readTextFile(path) : (await vscode.workspace.openTextDocument(file)).getText();
 }
 
 export function resolveTargetUri(arg?: vscode.Uri): vscode.Uri | null {
@@ -168,7 +170,7 @@ export async function resolveServerTarget(service: EnvironmentService, targetArg
     void vscode.window.showWarningMessage("Open or select a .bml file to send to the CPQ server.");
     return null;
   }
-  if (isAllCodePath(uri.fsPath)) {
+  if (workspaceScriptOf(uri.fsPath) !== null) {
     void vscode.window.showErrorMessage(ALL_CODE_MESSAGE);
     return null;
   }
@@ -365,7 +367,7 @@ export function registerServerActionButtons(context: vscode.ExtensionContext): v
     createActionButton("$(rocket) Deploy", "Deploy to CPQ Server (Ctrl+Alt+D)", "argano.bml.deployToServer", 97),
   ];
   const update = (editor: vscode.TextEditor | undefined): void => {
-    const show = editor?.document.languageId === "bml" && !isAllCodePath(editor.document.uri.fsPath);
+    const show = editor?.document.languageId === "bml" && workspaceScriptOf(editor.document.uri.fsPath) === null;
     for (const btn of buttons) {
       if (show) btn.show();
       else btn.hide();
@@ -430,7 +432,7 @@ export async function autoValidateBmlFile(deps: ServerActionDeps, uri: vscode.Ur
  * picker or a pop-up. Saves unsaved edits first so the server checks what is on disk. Returns a plain-text result.
  */
 export async function validateForAgent(deps: ServerActionDeps, uri: vscode.Uri): Promise<string> {
-  if (isAllCodePath(uri.fsPath)) return `Not validated: ${ALL_CODE_MESSAGE}`;
+  if (workspaceScriptOf(uri.fsPath) !== null) return `Not validated: ${ALL_CODE_MESSAGE}`;
   if (cpqRelativePath(uri.fsPath) === null) return `Not validated: ${uri.fsPath} is not a .bml script inside a downloaded CPQ environment folder.`;
   if (deps.service.isUnselected(uri.fsPath)) return `Not validated: ${PROCESS_NOT_SELECTED_MESSAGE}`;
   const detected = deps.service.detect(uri.fsPath);

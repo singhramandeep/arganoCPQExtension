@@ -96,14 +96,17 @@ test("a folder opened inside an environment uses the selection of the marker abo
   });
 });
 
-test("All Code is never loaded, also when one of its files changes", () => {
+test("All Code is loaded for the usage counts, but never as a library", () => {
   withWorkspace((root) => {
     const copy = write(root, "acme/dev/all-code/Kind/bmlLibrary/a/a.bml", "return 1;");
+    write(root, "acme/dev/all-code/all-code-index.json", '{"processes":{"Quotes":"quotes"}}');
     const index = new WorkspaceIndex();
     const loader = new WorkspaceLoader(index);
     loader.scan([root]);
     assert.equal(index.entries().length, 0);
     loader.reload(copy);
     assert.equal(index.entries().length, 0);
+    assert.equal(index.text(copy), "return 1;");
+    assert.equal(index.processOf(join(root, "acme/dev/all-code/Commerce Process/Quotes/Rule/A.bml")), "quotes");
   });
 });

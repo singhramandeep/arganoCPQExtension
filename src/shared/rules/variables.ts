@@ -1,4 +1,4 @@
-import { isAllCodePath } from "../all-code.ts";
+import { areNamesChecked } from "../open-workspace.ts";
 import { assignedNames, isAssignedBefore, readIdentifiers, usedVariableNames, walk } from "../analysis.ts";
 import type { Identifier } from "../ast.ts";
 import { LINE_ONLY_ATTRIBUTES } from "../attributes.ts";
@@ -22,7 +22,7 @@ function isImplicit(name: string): boolean {
 
 function commerceAttributes(ctx: ScriptContext): Set<string> {
   const { meta } = ctx;
-  return new Set([...(meta?.mainDocAttributes ?? []), ...(meta?.subDocAttributes ?? []), ...(meta?.systemAttributes ?? [])]);
+  return new Set([...(meta?.mainDocAttributes ?? []), ...(meta?.subDocAttributes ?? []), ...(meta?.systemAttributes ?? []), ...(meta?.namesFromCpq ?? [])]);
 }
 
 const UTIL_MESSAGE = (name: string): string => `'${name}' is not defined: util scripts only see their parameters`;
@@ -45,9 +45,9 @@ function outsideLayoutScope(ctx: ScriptContext): CheckScope {
   return { code: "undefined-variable", parameters: ctx.parameterNames ?? [], attributes: new Set(), severity: "warning", message };
 }
 
-/** Null when the names are not checked. All Code has rules of configuration, whose attributes are not known here. */
+/** Null when the names are not checked: in All Code, and in configuration, whose attributes are not known here. */
 export function checkScope(ctx: ScriptContext): CheckScope | null {
-  if (isAllCodePath(ctx.path)) return null;
+  if (!areNamesChecked(ctx.path, ctx.kind)) return null;
   if (ctx.kind === null) return outsideLayoutScope(ctx);
   return ctx.kind === "util" ? utilScope(ctx) : commerceScope(ctx);
 }

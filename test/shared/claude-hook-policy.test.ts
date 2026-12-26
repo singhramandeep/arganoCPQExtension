@@ -189,3 +189,25 @@ test("All Code is customer code", () => {
   assert.ok(isCustomerCode("all-code/Rule.bml"));
   assert.ok(!isCustomerCode("notes/Rule.bml"));
 });
+
+test("the Open Workspace is protected like All Code, with the CPQ version and the metadata beside a copy", () => {
+  const copy = "C:\\ws\\acme\\dev\\open-workspace\\Commerce Process\\Quotes\\Rule\\Check It";
+  for (const end of [".bml", "-meta.json", "-cpq.json"]) {
+    assert.ok(isCustomerCode(copy + end), end);
+    const readFile = (lines: string[]) => decide({ tool_name: "Read", tool_input: { file_path: copy + end }, cwd: "C:\\ws" }, () => lines, () => true, () => []);
+    assert.ok(readFile([]), end);
+    assert.equal(readFile([line("user", "Explain Check It to me")]), null, `named: ${end}`);
+  }
+  assert.ok(!isCustomerCode("C:\\ws\\notes\\a-cpq.json"));
+  const bash = (command: string, cwd = "C:\\work\\acme") => decide({ tool_name: "Bash", tool_input: { command }, cwd }, () => transcript, holds, () => []);
+  for (const command of ["grep -r bmql Widgets/DEV/open-workspace", 'cat "Widgets/DEV/open-workspace/Kind/Rule-cpq.json"', "cat Widgets/DEV/open-workspace/Kind/*"]) assert.ok(bash(command), command);
+  assert.ok(bash('cat "Rule.bml"', "C:\\work\\acme\\Widgets\\DEV\\open-workspace\\Kind"));
+  assert.equal(bash("grep -rn foo docs --exclude-dir=open-workspace"), null);
+  const grep = (glob: string) => decide({ tool_name: "Grep", tool_input: { pattern: "x", path: "C:\\work\\acme", glob } , cwd: "C:\\work\\acme" }, () => [], () => true, () => []);
+  const inside = "C:\\work\\acme\\Widgets\\DEV\\open-workspace\\Kind";
+  for (const file of ["Rule-cpq.json", "Rule-meta.json", "'My Rule-cpq.json'"]) assert.ok(bash(`cat ${file}`, inside), file);
+  assert.ok(bash("grep -r --include=*-cpq.json foo .", "C:\\work\\acme\\Widgets\\DEV"));
+  assert.ok(decide({ tool_name: "Grep", tool_input: { pattern: "x", path: `${inside}\\Quote 2.0` }, cwd: "C:\\ws" }, () => [], () => false, () => []), "a folder with a dot");
+  assert.ok(grep("**/*-cpq.json"));
+  assert.ok(decide({ tool_name: "Grep", tool_input: { pattern: "x", path: `${copy}-cpq.json` }, cwd: "C:\\ws" }, () => [], () => true, () => []), "one file by its path");
+});

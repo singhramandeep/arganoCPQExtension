@@ -17,6 +17,7 @@ import { duplicateDeclarationRule } from "./rules/duplicate-declaration.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "./selected-processes.ts";
 import { createScriptContext } from "./script-context.ts";
 import { applySuppressions } from "./suppressions.ts";
+import { isAllCodePath } from "./all-code.ts";
 import type { ScriptContext, ScriptContextInput } from "./script-context.ts";
 
 type Rule = (ctx: ScriptContext) => Diagnostic[];
@@ -51,6 +52,8 @@ export function allFindings(ctx: ScriptContext): Diagnostic[] {
 }
 
 export function diagnose(input: ScriptContextInput): Diagnostic[] {
+  // The code runs on the server and cannot be edited, so nothing in it is a problem for the user.
+  if (isAllCodePath(input.path)) return [];
   // The only message for such a script; rule settings cannot turn it off, because no other check runs.
   if (input.index.isUnselected(input.path)) return [{ code: "process-not-selected", severity: "warning", message: PROCESS_NOT_SELECTED_MESSAGE, start: 0, end: Math.min(1, input.index.text(input.path)?.length ?? 0) }];
   const ctx = createScriptContext(input);

@@ -6,9 +6,10 @@ import type { ScriptInput } from "../shared/analyze-code.ts";
 import { isInUnselectedProcess, processOfPath } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
-import { ALL_CODE_FOLDER } from "../shared/pathing.ts";
+import { serverScriptsOf } from "./open-workspace.ts";
+import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER } from "../shared/pathing.ts";
 
-const SKIP_DIRS = new Set(["metadata", "node_modules", ".git", ALL_CODE_FOLDER]);
+const SKIP_DIRS = new Set(["metadata", "node_modules", ".git", ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER]);
 
 /** A script and the commerce process its folder is in; undefined for util libraries and loose scripts. */
 export interface CollectedScript extends ScriptInput {
@@ -34,5 +35,7 @@ function collect(dir: string, selected: SelectedProcesses, byStem: Map<string, C
 export function collectScripts(envRoot: string, selected: SelectedProcesses): CollectedScript[] {
   const byStem = new Map<string, CollectedScript>();
   collect(envRoot, selected, byStem);
-  return [...byStem.values()];
+  // The attributes of configuration are not known, so only rules count here.
+  const rules = serverScriptsOf(envRoot, selected).flatMap(({ path, process }) => (process === null ? [] : [{ process, bml: readFileSync(path, "utf8") }]));
+  return [...byStem.values(), ...rules];
 }

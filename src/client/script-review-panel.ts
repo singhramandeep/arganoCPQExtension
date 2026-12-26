@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { basename } from "node:path";
 import * as vscode from "vscode";
+import { isAllCodePath } from "../shared/all-code.ts";
 import type { EnvironmentPlace } from "../shared/environments.ts";
 import { markApplied, reviewState } from "../shared/script-review-store.ts";
 import type { StoredReview } from "../shared/script-review-store.ts";
@@ -105,7 +106,7 @@ export class ReviewPanels implements vscode.Disposable {
   }
 
   private async render(held: HeldReview): Promise<void> {
-    const text = (await readLiveOrDiskText(held.uri.fsPath)) ?? "";
+    const text = (await readLiveOrDiskText(held.uri)) ?? "";
     held.panel.webview.html = renderReviewPage({
       scriptName: basename(held.uri.fsPath),
       place: this.callbacks.placeOf(held.uri),
@@ -153,8 +154,9 @@ export class ReviewPanels implements vscode.Disposable {
 
   /** Re-checks the script and the rewrite, then replaces the editor text as one undoable edit. Does not save. */
   private async apply(held: HeldReview): Promise<void> {
+    if (isAllCodePath(held.uri.fsPath)) return void vscode.window.showWarningMessage("This script is read-only. Choose Edit in Open Workspace in the panel, and review the copy.");
     const rewrite = held.entry.review.rewrite;
-    const text = await readLiveOrDiskText(held.uri.fsPath);
+    const text = await readLiveOrDiskText(held.uri);
     if (rewrite === null || text === null) return;
     const decision = applyDecision(held.entry, reviewState(held.entry, text));
     if (!decision.allowed) {

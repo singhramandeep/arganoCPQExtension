@@ -26,7 +26,7 @@ async function currentSource(codePath: string): Promise<string> {
   return (await fileExists(uri)) ? (await vscode.workspace.openTextDocument(uri)).getText() : "";
 }
 
-export async function buildMetadataView(target: ScriptTarget, webview: vscode.Webview, output: vscode.OutputChannel, deps: ServerLinkDeps): Promise<MetadataView> {
+export async function buildMetadataView(target: ScriptTarget, webview: vscode.Webview, output: vscode.OutputChannel, deps: ServerLinkDeps, details = ""): Promise<MetadataView> {
   const { service } = deps;
   const nonce = randomBytes(16).toString("hex");
   const cspSource = webview.cspSource;
@@ -47,11 +47,12 @@ export async function buildMetadataView(target: ScriptTarget, webview: vscode.We
   ]);
   const model = buildMetaPanelModel({ meta, kind: target.kind, source, knownAttributes, systemNames, attributeRows, libraries });
   const aiSummary = readAiSummaryForTarget(target);
+  const isProcessKnown = target.kind === "util" || target.process !== null;
   const fields = { name: meta.name, description: meta.description, returnType: meta.returnType, parameters: meta.parameters };
   return {
-    html: metadataFormHtml({ meta, kind: target.kind, codePath: target.codePath, model, aiSummary, link, isLeftOut, place, nonce, cspSource }),
+    html: metadataFormHtml({ meta, kind: target.kind, codePath: target.codePath, model, isProcessKnown, aiSummary, link, isLeftOut, details, place, nonce, cspSource }),
     place,
-    update: { type: "update", lists: metadataListsHtml({ kind: target.kind, model }), link: serverLinkHtml(link), checks: checksButtonHtml(isLeftOut), fields },
+    update: { type: "update", details, lists: metadataListsHtml({ kind: target.kind, model, isProcessKnown, namesFromCpq: meta.namesFromCpq }), link: serverLinkHtml(link), checks: checksButtonHtml(isLeftOut), fields },
   };
 }
 

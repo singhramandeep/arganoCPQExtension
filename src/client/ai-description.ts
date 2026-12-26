@@ -15,6 +15,7 @@ import { countLines } from "../shared/script-size.ts";
 import { log, metaPathOf, readTextFile, replaceTextFile } from "./files.ts";
 import { chooseModel, completeWithModel } from "./lm-models.ts";
 import { trackMetadataSync } from "./metadata-sync.ts";
+import { ensureDescriptionFile } from "./open-workspace.ts";
 import { SCRIPT_REVIEW_MODEL_KEY, SCRIPT_REVIEW_SETTING } from "./script-review.ts";
 
 const PENDING_KEY = "argano.bml.aiDescriptionPending";
@@ -56,6 +57,21 @@ export class AiDescriptions {
     } catch (error) {
       log(this.output, `AI description for ${codePath} failed; the description stays as it is`, error);
       void vscode.window.showWarningMessage(`The AI description failed, so your own description stays: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** The button of a copy in the Open Workspace: asks now, also when nothing was ticked. */
+  async describe(codePath: string): Promise<void> {
+    try {
+      await ensureDescriptionFile(codePath);
+      const code = await readTextFile(codePath);
+      const { meta } = parseMeta((await readTextFile(metaPathOf(codePath))) ?? "");
+      if (code === null || meta === null) throw new Error("the script or its metadata file cannot be read");
+      const description = await this.ask(basename(codePath), code, meta);
+      if (description !== null) await this.apply(codePath, description);
+    } catch (error) {
+      log(this.output, `AI description for ${codePath} failed; the description stays as it is`, error);
+      void vscode.window.showWarningMessage(`The AI description failed, so the description stays as it is: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

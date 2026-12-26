@@ -6,6 +6,8 @@ import type { FormFields } from "../../shared/meta-panel-model.ts";
 export interface MetadataFormUpdate {
   type: "update";
   /** Replaces the page's `#lists` container. */
+  /** The details of a copy in the Open Workspace, above the form; empty for a library. */
+  details: string;
   lists: string;
   /** Replaces the page's `#server-link` container. */
   link: string;

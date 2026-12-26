@@ -51,6 +51,9 @@ import { registerMetaCommands } from "./commands/meta-commands.ts";
 import { registerRenameSecondDeclaration } from "./commands/rename-second-declaration.ts";
 import { registerSkippedChecks } from "./commands/skipped-checks.ts";
 import { AiDescriptions } from "./ai-description.ts";
+import { isOpenWorkspacePath } from "../shared/open-workspace.ts";
+import { onDidChangeCopies, registerCpqVersions } from "./open-workspace.ts";
+import { registerSearchResults } from "./script-details.ts";
 import { openAttributesPanel, openForReading, refreshAttributesPanel } from "./commands/attributes-panel.ts";
 import { newLibrary } from "./commands/new-library.ts";
 import { selectOccurrences } from "./commands/select-occurrences.ts";
@@ -83,7 +86,7 @@ function startLanguageClient(context: vscode.ExtensionContext, output: vscode.Lo
     },
     {
       documentSelector: [{ language: "bml" }],
-      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,system-attributes.json,attribute-notes.json,dataTables.json}"), configurationSection: "argano.bml" },
+      synchronize: { fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,.bmlenv.json,.bmlrules.json,attributes.json,system-attributes.json,attribute-notes.json,dataTables.json,all-code-index.json,*-cpq.json}"), configurationSection: "argano.bml" },
       initializationOptions: { resourcesPath: context.asAbsolutePath("resources") },
       outputChannel: output,
       markdown: { isTrusted: { enabledCommands: [...HOVER_COMMANDS] } },
@@ -134,6 +137,8 @@ export function activate(context: vscode.ExtensionContext): void {
   registerCurrentFileProblems(context);
   registerServerActionButtons(context);
   registerScriptReview(context, environments, output);
+  registerCpqVersions(context);
+  registerSearchResults(context);
   // Auto-validate only files the user saves in the editor. A file watcher would also fire for downloads,
   // git checkouts and other bulk writes and send hundreds of requests at once (REVIEW.md B1).
   // Saves are debounced per file and sent through one serial queue, so the server sees one request at a time.
@@ -240,13 +245,17 @@ export function activate(context: vscode.ExtensionContext): void {
       treeProvider.refresh();
       return ok;
     }),
+    vscode.commands.registerCommand("argano.bml.describeCopy", (uri: vscode.Uri) => aiDescriptions.describe(uri.fsPath)),
+    onDidChangeCopies(() => treeProvider.refresh({ keepCounts: true })),
+    // The row of a copy says whether it was changed.
+    vscode.workspace.onDidSaveTextDocument(({ uri }) => isOpenWorkspacePath(uri.fsPath) && treeProvider.refresh({ keepCounts: true })),
     vscode.commands.registerCommand("argano.bml.searchCode", async (source?: unknown) => {
       const ok = await searches.run(source);
       treeProvider.refresh({ keepCounts: true });
       return ok;
     }),
     vscode.commands.registerCommand("argano.bml.openSearchResult", ({ customerName, environmentName, resultIndex }: BmlTreeNode) => {
-      if (customerName !== undefined && environmentName !== undefined && resultIndex !== undefined) searches.openResult(customerName, environmentName, resultIndex);
+      if (customerName !== undefined && environmentName !== undefined && resultIndex !== undefined) return searches.openResult(customerName, environmentName, resultIndex);
     }),
     vscode.commands.registerCommand("argano.bml.fetchSystemAttributes", async (preselected?: unknown) => {
       const ok = await fetchSystemAttributesCommand(environments, output, preselected);

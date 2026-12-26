@@ -4,14 +4,15 @@ import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
-import { ALL_CODE_PATHS_FILE, planAllCode } from "../../shared/all-code.ts";
+import { ALL_CODE_INDEX_FILE, ALL_CODE_PATHS_FILE, planAllCode, serializeAllCodeIndex } from "../../shared/all-code.ts";
 import type { AllCodePlan } from "../../shared/all-code.ts";
 import { counted } from "../../shared/counted.ts";
 import { environmentFolderName } from "../../shared/environments.ts";
 import { ALL_CODE_FOLDER } from "../../shared/pathing.ts";
-import { fetchAllScripts } from "../cpq-api.ts";
+import { fetchAllScripts, fetchCommerceProcesses } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
+import { allCodeReplaced } from "../open-workspace.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 
 /** The folders that a run is working on. A second run would delete the files of the first. */
@@ -21,20 +22,37 @@ async function confirmOverwrite(folder: string, label: string): Promise<boolean>
   if (!existsSync(folder)) return true;
   const choice = await vscode.window.showWarningMessage(
     `All Code of ${label} will be deleted and created again. Continue?`,
-    { modal: true, detail: "Your changes in these files are lost. Your downloaded libraries are not changed." },
+    { modal: true, detail: "Your downloaded libraries and your copies in the Open Workspace are not changed." },
     "Replace",
   );
   return choice === "Replace";
 }
 
-async function writeAllCode(folder: string, { files, locations }: AllCodePlan): Promise<void> {
+async function writeAllCode(folder: string, { files, locations }: AllCodePlan, processes: ReadonlyMap<string, string>): Promise<void> {
   await rm(folder, { recursive: true, force: true, maxRetries: 3 });
   for (const file of files) {
     const path = join(folder, ...file.segments);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, file.text, "utf8");
   }
+  await writeFile(join(folder, ALL_CODE_INDEX_FILE), serializeAllCodeIndex(files, processes), "utf8");
   await writeFile(join(folder, ALL_CODE_PATHS_FILE), `${locations.join("\n")}\n`, "utf8");
+}
+
+/** The variable name of each commerce process. The scripts are useful without it, so a failure stops nothing. */
+async function processNames(environment: Target["selected"]["environment"], password: string, signal: AbortSignal, output: vscode.OutputChannel): Promise<Map<string, string>> {
+  try {
+    const { processes } = await fetchCommerceProcesses(environment, password, signal);
+    return new Map(processes.map(({ name, variableName }) => [name, variableName]));
+  } catch (error) {
+    if (!signal.aborted) log(output, "The names of the commerce processes could not be read", error);
+    return new Map();
+  }
+}
+
+/** The folder of an environment. Before the first download it does not exist; then it gets the same place as a download. */
+export function rootFor(service: EnvironmentService, workspace: string, customer: string, environment: string): string {
+  return service.environmentFolder(customer, environment) ?? join(workspace, environmentFolderName(customer), environmentFolderName(environment));
 }
 
 /** The environment of an Explorer row, or the argument as it came. */
@@ -52,9 +70,7 @@ export async function getAllCodeCommand(service: EnvironmentService, output: vsc
   const selected = await resolveSelectedEnvironment(service, output, environmentArgument(source));
   if (selected === null) return false;
   const label = `${selected.customer} / ${selected.environment.name}`;
-  // The first run can come before the folder exists; then it gets the same place as a download.
-  const root = service.environmentFolder(selected.customer, selected.environment.name)
-    ?? join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
+  const root = rootFor(service, workspace, selected.customer, selected.environment.name);
   const folder = join(root, ALL_CODE_FOLDER);
   if (running.has(folder)) {
     void vscode.window.showInformationMessage(`Get All Code is already running for ${label}.`);
@@ -62,7 +78,9 @@ export async function getAllCodeCommand(service: EnvironmentService, output: vsc
   }
   running.add(folder);
   try {
-    return await getAllCode(service, output, { selected, folder, label });
+    const ok = await getAllCode(service, output, { selected, folder, label });
+    if (ok) allCodeReplaced();
+    return ok;
   } finally {
     running.delete(folder);
   }
@@ -89,12 +107,13 @@ async function getAllCode(service: EnvironmentService, output: vscode.OutputChan
         return fetchAllScripts(selected.environment, password, controller.signal, (count) => progress.report({ message: counted(count, "script") }));
       },
     );
+    const processes = await processNames(selected.environment, password, controller.signal, output);
     controller.signal.throwIfAborted();
     const plan = planAllCode(items);
     if (plan.files.length === 0) throw new Error("CPQ returned no scripts.");
     writing = true;
     // No Cancel here: stopping halfway would leave a mix of old and new files.
-    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Writing ${counted(plan.files.length, "script")} of ${label}...` }, () => writeAllCode(folder, plan));
+    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Writing ${counted(plan.files.length, "script")} of ${label}...` }, () => writeAllCode(folder, plan, processes));
     const notes = [
       plan.duplicates > 0 ? `${counted(plan.duplicates, "script")} marked as duplicate.` : "",
       plan.withoutCode > 0 ? `${counted(plan.withoutCode, "result")} without code left out.` : "",

@@ -14,7 +14,7 @@ When writing or editing commerce BML, **do not open other workspace `.bml` files
 2. If that file is missing, run **BML: Analyze Code**, or fall back to `<customer>/<environment>/metadata/<process>/attributes.json` from **BML: Fetch Commerce Attributes**. Never use a name that has `"wrong": true` in `attribute-notes.json` beside it.
 3. System attributes (`_system_*` and process flags) are in `<customer>/<environment>/metadata/system-attributes.md`. Only names in that file go in `systemAttributes`.
 4. Match the user's business term to `variableName` / Label / User Description in those files. Only if it is still not found, ask the user — never invent a name and never copy an unverified name from another script.
-5. Never open other workspace `.bml` or `-meta.json` files, for names or for patterns. Open only the script the user asked you to edit. Patterns come from `topics/` and the function catalog.
+5. Never open other workspace `.bml` or `-meta.json` files, for names or for patterns. Open only the script the user asked you to edit. Never search `all-code/` or `open-workspace/`: open one script there only when the user names it or has it open. Patterns come from `topics/` and the function catalog.
 
 ## Workspace library directory (reuse existing helpers first)
 - Open `<customer>/<environment>/metadata/library-directory.md` (produced by **BML: Download Environment Code** and **BML: Analyze Code**) to see every **Util library** and **Commerce library** in the environment with its signature, concise AI summary, and calls/effects before writing duplicate helper logic or scanning `.bml` files.

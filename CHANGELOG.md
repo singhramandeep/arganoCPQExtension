@@ -5,6 +5,16 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download code to Step 6: Analyze code again for each environment, so the metadata files are created again. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.109 (2026-12-26)
+
+- **Script details**: a click on a script of **All Code** or on a result of **BML Search** opens it with a panel on the right: its category, process or product, path in CPQ, the dates it was added and modified, and buttons to copy it, edit it, review it or make a developer document. For Commerce and Util scripts the panel also lists the attributes and libraries the code uses. Run step 1a again to see the dates.
+- **All Code is read-only**: a lock shows this in the Explorer and on the tab, and no problems are reported there, because the code already runs on the server.
+- **Open Workspace**: a new row under **Global BML Workspace** with your own copies. **Edit in Open Workspace** makes a copy in the same folders, with a metadata file for Commerce and Util scripts. Names of the CPQ version that are in no attribute list are kept as **Names from CPQ** and are not reported; a new name is. Copies cannot be validated, saved or deployed: **Copy BML** puts the code on the clipboard for CPQ.
+- **Show Changes** compares a copy with its CPQ version, and **Reset to CPQ Version** puts that version back. The Explorer marks a copy as **changed**, and as **changed in CPQ** when step 1a brought another version.
+- **Used by** in the hover of an attribute or a data table, and **Analyze Code**, now also count the scripts of rules, and for data tables those of configuration (#52). Each script counts once: a copy counts in place of its All Code file, and libraries count only from the normal download. The new setting `argano.bml.globalWorkspace.countInAnalysis` turns this off.
+- **Write Description with AI** on a copy in the Open Workspace.
+- AI assistants may read a script of All Code or the Open Workspace only when you name it or open it.
+
 ## 0.1.108 (2026-12-26)
 
 - **Global BML Workspace**: **All Code** moved into this new row under **BML**. It now shows **Commerce**, with the libraries and rules of each process, **Configuration**, with the rules at their product family, line or model, and **BML Utility**. Scripts that were deleted in CPQ ("Function with id … not found") are not shown. An earlier download shows in the new arrangement without getting it again.

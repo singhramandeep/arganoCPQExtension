@@ -31,22 +31,23 @@ test("a result says its kind and its process or product, in the order of CPQ", (
 });
 
 const search = (count: number): BmlSearch => ({ text: "<b>", newestFirst: true, results: searchResults(Array.from({ length: count }, (_, i) => item(`Util Library Function : lib${i}`, `return "<i>${i}</i>";`))) });
-const html = (count: number, pageIndex = 0, jumpTo?: number): string =>
-  bmlSearchHtml({ search: search(count), place: { customer: "Acme", environment: "DEV", type: "non-prod" }, pageIndex, jumpTo, nonce: "n", cspSource: "c" }).split("<script")[0];
+const html = (count: number, pageIndex = 0): string =>
+  bmlSearchHtml({ search: search(count), place: { customer: "Acme", environment: "DEV", type: "non-prod" }, isDownloaded: (r) => r.name === "Library", pageIndex, nonce: "n", cspSource: "c" }).split("<script")[0];
 
-test("the page has one escaped block and one copy button per result", () => {
+test("the page has one escaped block, one copy button and one edit button per result", () => {
   const page = html(2);
   assert.equal(page.match(/<pre>/g)?.length, 2);
   assert.deepEqual([...page.matchAll(/data-copy="(\d+)"/g)].map((m) => m[1]), ["0", "1"]);
+  assert.deepEqual([...page.matchAll(/data-edit="(\d+)"/g)].map((m) => m[1]), ["0", "1"]);
   assert.match(page, /&lt;i&gt;1&lt;\/i&gt;/);
   assert.doesNotMatch(page, /<i>|<b>/);
   assert.doesNotMatch(page, /data-page/);
 });
 
-test("many results are spread over pages, and a jump marks its block", () => {
-  const page = html(RESULTS_PER_PAGE + 1, 1, RESULTS_PER_PAGE);
+test("many results are spread over pages", () => {
+  const page = html(RESULTS_PER_PAGE + 1, 1);
   assert.equal(page.match(/<pre>/g)?.length, 1);
-  assert.match(page, new RegExp(`data-jump>.*data-copy="${RESULTS_PER_PAGE}"`, "s"));
+  assert.match(page, new RegExp(`data-copy="${RESULTS_PER_PAGE}"`));
   assert.match(page, /data-page="0">Previous/);
   assert.match(page, /data-page="2" disabled>Next/);
 });
@@ -64,7 +65,7 @@ test("the workspace is always there, and shows All Code and the last search", ()
     return nodes;
   };
   const workspace = ["Acme", "DEV", "BML", "Global BML Workspace"];
-  assert.deepEqual(open(...workspace).map((n) => [n.label, n.kind]), [["All Code [WIP]", "allCodeMissing"], ["BML Search", "bmlSearch"]]);
+  assert.deepEqual(open(...workspace).map((n) => [n.label, n.kind]), [["All Code [WIP]", "allCodeMissing"], ["BML Search", "bmlSearch"], ["Open Workspace", "openWorkspace"]]);
 
   write("all-code/Commerce Process/Quote A/Validations/Check.bml", "return 1;");
   write("all-code/Function with id 12 not found.bml", "x");

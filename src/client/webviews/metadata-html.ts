@@ -9,6 +9,8 @@ import type { ServerLink } from "../../shared/server-link.ts";
 import { bullets, escapeHtml, lead, note, page, part } from "./html.ts";
 
 export interface MetadataFormInput {
+  /** False for a copy whose commerce process has no known variable name. */
+  isProcessKnown?: boolean;
   meta: ScriptMeta;
   kind: ScriptKind;
   /** Sent back with every change, so it is saved to this script also when the panel has moved on to another. */
@@ -18,6 +20,8 @@ export interface MetadataFormInput {
   link: ServerLink | null;
   /** The script is left out of the checks. */
   isLeftOut: boolean;
+  /** HTML of a copy in the Open Workspace. Such a copy has no version of its own on the server. */
+  details?: string;
   place: EnvironmentPlace | null;
   nonce: string;
   cspSource: string;
@@ -102,19 +106,23 @@ document.querySelector('[data-action="copy-link"]')?.addEventListener('click', (
 
 const FETCH_HINT = `<p class="soft">This process has no attributes.json yet, so the Header and Line lists offer nothing. Run <b>Fetch Commerce Attributes</b> from <b>BML: Manage Customer Environments</b>, or type a name.</p>`;
 
+const PROCESS_HINT = `<p class="soft">The variable name of this commerce process is not known, so the Header and Line lists offer nothing. Run step 1a again in <b>BML: Manage Customer Environments</b>, or type a name.</p>`;
+
 const FETCH_SYSTEM_HINT = `<p class="soft">The system attributes are not fetched yet, so the System list offers nothing. Run <b>Fetch system attributes</b> from <b>BML: Manage Customer Environments</b>, or type a name.</p>`;
 
 /** Everything below the text fields; the page swaps it on an `update` message. */
-export function metadataListsHtml(input: { kind: ScriptKind; model: MetaPanelModel }): string {
-  const { kind, model } = input;
-  return `${kind === "commerce" && !model.attributesKnown ? FETCH_HINT : ""}
+export function metadataListsHtml(input: { kind: ScriptKind; model: MetaPanelModel; isProcessKnown?: boolean; namesFromCpq?: readonly string[] }): string {
+  const { kind, model, isProcessKnown = true, namesFromCpq = [] } = input;
+  const fromCpq = namesFromCpq.length === 0 ? "" : part("Names from CPQ", `<p class="soft">The CPQ version uses these names, and they are in no list. They are not reported.</p>${bullets(namesFromCpq)}`);
+  return `${kind === "commerce" && !model.attributesKnown ? (isProcessKnown ? FETCH_HINT : PROCESS_HINT) : ""}
 ${model.systemKnown ? "" : FETCH_SYSTEM_HINT}
-${model.sections.map(sectionHtml).join("\n")}`;
+${model.sections.map(sectionHtml).join("\n")}${fromCpq}`;
 }
 
 const UPDATE_SCRIPT = `
 let pendingAdd = null;
 let shownLink = null;
+let shownDetails = null;
 let shownChecks = null;
 const editing = (node) => document.hasFocus() && node.contains(document.activeElement);
 const ensureOption = (select, value) => { if (![...select.options].some((o) => o.value === value)) select.add(new Option(value)); select.value = value; };
@@ -133,6 +141,7 @@ const setParams = (params) => {
 const applyUpdate = (data) => {
   const typed = [...document.querySelectorAll('#lists input')].map((i) => [i.id, i.value]);
   el('lists').innerHTML = data.lists;
+  if (data.details !== shownDetails) { shownDetails = data.details; el('details').innerHTML = data.details; }
   if (data.link !== shownLink) { shownLink = data.link; el('server-link').innerHTML = data.link; }
   if (data.checks !== shownChecks) { shownChecks = data.checks; el('checks').innerHTML = data.checks; }
   for (const [id, value] of typed) if (el(id) && id !== 'add-' + pendingAdd) el(id).value = value;
@@ -167,7 +176,8 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button');
   if (!button || button.disabled) return;
-  const { action, list, name } = button.dataset;
+  const { action, list, name, details } = button.dataset;
+  if (details) return post({ type: 'details', action: details });
   if (action === 'add') add(list);
   if (action === 'remove') post({ type: 'remove', list, name });
   if (action === 'add-param') el('params').appendChild(el('param-template').content.cloneNode(true));
@@ -188,12 +198,13 @@ function topBar(text: string, link: ServerLink | null | undefined, actions = "")
 }
 
 export function metadataFormHtml(input: MetadataFormInput): string {
-  const { meta, kind, codePath, model, aiSummary, link, isLeftOut, place } = input;
-  const about = `<p class="soft">${kind === "util" ? "Util" : "Commerce"} library metadata. Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`;
-  const body = `${topBar(about, link, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button>${kind === "util" ? '<button type="button" data-action="get-latest">Get Latest from CPQ</button>' : ""}<span class="bar" id="checks">${checksButtonHtml(isLeftOut)}</span>`)}
+  const { meta, kind, codePath, model, isProcessKnown, aiSummary, link, isLeftOut, details = "", place } = input;
+  const isDownloadedUtil = kind === "util" && details === "";
+  const about = `<p class="soft">${kind === "util" ? "Util" : "Commerce"} ${details === "" ? "library" : "script"} metadata. Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`;
+  const body = `<div id="details">${details}</div>${topBar(about, link, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button>${isDownloadedUtil ? '<button type="button" data-action="get-latest">Get Latest from CPQ</button>' : ""}<span class="bar" id="checks">${checksButtonHtml(isLeftOut)}</span>`)}
 <p id="status" class="soft" role="status"></p>
 ${fieldsHtml(meta, aiSummary)}
-<div id="lists" data-script="${escapeHtml(codePath)}">${metadataListsHtml({ kind, model })}</div>`;
+<div id="lists" data-script="${escapeHtml(codePath)}">${metadataListsHtml({ kind, model, isProcessKnown, namesFromCpq: meta.namesFromCpq })}</div>`;
   return page({ title: `Metadata: ${meta.variableName}`, band: { title: meta.variableName, place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
 }
 

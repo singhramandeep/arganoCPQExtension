@@ -3,6 +3,9 @@
 import * as vscode from "vscode";
 import { isScriptFileOf, normalizePath, scriptTargetOf } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
+import { buildDetailsView, detailsActionOf, detailsTargetOf, runDetailsAction } from "./script-details.ts";
+import type { DetailsTarget } from "./script-details.ts";
+import { workspaceTargetOf } from "./workspace-target.ts";
 import { latchClosedByUserAfterDispose } from "../shared/metadata-panel-policy.ts";
 import { log } from "./files.ts";
 import { buildMetadataView, handleMetadataFormMessage } from "./metadata-form.ts";
@@ -18,14 +21,19 @@ function isDiffTab(): boolean {
   return vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff;
 }
 
+/** A library with its metadata, or a script of the Global BML Workspace with its details. */
+type PanelTarget = ScriptTarget | DetailsTarget;
+
+const panelTargetOf = (uri: vscode.Uri): PanelTarget | null => detailsTargetOf(uri) ?? (uri.scheme === "file" && isBmlPath(uri.fsPath) ? scriptTargetOf(uri.fsPath) : null);
+
 class MetadataPanel implements vscode.Disposable {
   private readonly output: vscode.OutputChannel;
   private readonly deps: ServerLinkDeps;
   private panel: vscode.WebviewPanel | undefined;
   private presenter = new MetadataFormPresenter();
-  private target: ScriptTarget | undefined;
+  private target: PanelTarget | undefined;
   /** Every script shown in this panel, by code path. */
-  private readonly shown = new Map<string, ScriptTarget>();
+  private readonly shown = new Map<string, PanelTarget>();
   /** Set when the user closes the panel: it stops following until opened again by command / Explorer. */
   private closedByUser = false;
   /** True while we dispose the panel because its .bml tab closed (must not set closedByUser). */
@@ -38,16 +46,15 @@ class MetadataPanel implements vscode.Disposable {
     this.deps = deps;
   }
 
-  open(target: ScriptTarget): void {
+  open(target: PanelTarget): void {
     this.closedByUser = false;
     this.show(target, vscode.window.activeTextEditor?.viewColumn);
   }
 
   follow(editor: vscode.TextEditor | undefined): void {
-    if (editor === undefined || this.closedByUser || editor.document.uri.scheme !== "file" || isDiffTab()) return;
+    if (editor === undefined || this.closedByUser || isDiffTab()) return;
     if (!vscode.workspace.getConfiguration("argano.bml").get<boolean>("showMetadataBeside", true)) return;
-    if (!isBmlPath(editor.document.uri.fsPath)) return;
-    const target = scriptTargetOf(editor.document.uri.fsPath);
+    const target = panelTargetOf(editor.document.uri);
     if (target !== null && (this.panel === undefined || target.codePath !== this.target?.codePath)) this.show(target, editor.viewColumn);
   }
 
@@ -59,7 +66,7 @@ class MetadataPanel implements vscode.Disposable {
   }
 
   scheduleRender(uri?: vscode.Uri): void {
-    if (this.panel === undefined || this.target === undefined || (uri !== undefined && !isScriptFileOf(this.target, uri.fsPath))) return;
+    if (this.panel === undefined || this.target === undefined || (uri !== undefined && !("uri" in this.target ? this.target.uri.fsPath === uri.fsPath : isScriptFileOf(this.target, uri.fsPath)))) return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.render(), RENDER_DELAY_MS);
   }
@@ -80,13 +87,13 @@ class MetadataPanel implements vscode.Disposable {
   }
 
   /** Never takes focus; moves beside the editor when the script is opened in the panel's own group. */
-  private show(target: ScriptTarget, editorColumn: vscode.ViewColumn | undefined): void {
+  private show(target: PanelTarget, editorColumn: vscode.ViewColumn | undefined): void {
     this.target = target;
     this.shown.set(target.codePath, target);
     if (this.panel === undefined) this.panel = this.createPanel();
     else if (this.panel.viewColumn === editorColumn) this.panel.reveal(vscode.ViewColumn.Beside, true);
     else if (!this.panel.visible) this.panel.reveal(undefined, true);
-    this.panel.title = `Metadata: ${target.varName}`;
+    this.panel.title = `${"uri" in target ? "Script" : "Metadata"}: ${target.varName}`;
     void this.render();
   }
 
@@ -105,7 +112,11 @@ class MetadataPanel implements vscode.Disposable {
     });
     panel.webview.onDidReceiveMessage((message: unknown) => {
       const target = messageTarget(message, this.shown, this.target);
-      if (target !== undefined) void handleMetadataFormMessage(target, message, panel.webview, this.output, this.deps.service);
+      if (target === undefined) return;
+      const action = detailsActionOf(message);
+      const script = "uri" in target ? workspaceTargetOf(target.uri.fsPath) : target;
+      if (action !== null && "uri" in target) void runDetailsAction(target, action, this.output);
+      else if (script !== null) void handleMetadataFormMessage(script, message, panel.webview, this.output, this.deps.service);
     });
     return panel;
   }
@@ -115,7 +126,7 @@ class MetadataPanel implements vscode.Disposable {
     if (panel === undefined || target === undefined) return;
     const render = ++this.renders;
     try {
-      const view = await buildMetadataView(target, panel.webview, this.output, this.deps);
+      const view = await ("uri" in target ? buildDetailsView(target, panel.webview, this.output, this.deps) : buildMetadataView(target, panel.webview, this.output, this.deps));
       if (render === this.renders && this.panel === panel) await this.presenter.present(panel.webview, target.codePath, view);
     } catch (error) {
       log(this.output, `Could not show the metadata of ${target.codePath}`, error);
@@ -126,14 +137,14 @@ class MetadataPanel implements vscode.Disposable {
 let instance: MetadataPanel | undefined;
 
 /** Opens (or reveals) the Metadata panel for `target` and resumes following the active script. */
-export function showMetadataPanel(target: ScriptTarget): void {
+export function showMetadataPanel(target: PanelTarget): void {
   instance?.open(target);
 }
 
 /** Opens a library script from the Argano CPQ Explorer and always shows its Metadata panel. */
 export async function openExplorerScript(uri: vscode.Uri): Promise<void> {
   await vscode.commands.executeCommand("vscode.open", uri, { preview: false });
-  const target = scriptTargetOf(uri.fsPath);
+  const target = panelTargetOf(uri);
   if (target !== null) showMetadataPanel(target);
 }
 
@@ -155,7 +166,8 @@ export function registerMetadataPanel(context: vscode.ExtensionContext, output: 
     vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argano.bml.customers") && refresh()),
     vscode.workspace.onDidChangeTextDocument((event) => panel.scheduleRender(event.document.uri)),
     vscode.workspace.onDidCloseTextDocument((document) => {
-      if (document.uri.scheme === "file" && isBmlPath(document.uri.fsPath)) panel.closeIfTarget(document.uri.fsPath);
+      const target = panelTargetOf(document.uri);
+      if (target !== null) panel.closeIfTarget(target.codePath);
     }),
     vscode.commands.registerCommand("argano.bml.openExplorerScript", (uri: vscode.Uri) => openExplorerScript(uri)),
   );

@@ -1,0 +1,168 @@
+// Reads and writes the Open Workspace: the copies of All Code that the user can edit. Where a copy lies and what its state
+// is comes from src/shared/open-workspace.ts. Nothing here calls CPQ.
+
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import * as vscode from "vscode";
+import type { ScriptOrigin } from "../shared/all-code.ts";
+import { isBmlPath } from "../shared/file-kinds.ts";
+import { buildCopyMetadata } from "../shared/meta-actions.ts";
+import { createMetaTemplate, parseMeta, serializeMeta } from "../shared/meta.ts";
+import type { ScriptMeta } from "../shared/meta.ts";
+import { categoryOfFile, copyState, cpqVersion, originPathOf, pathIn, processVarNameOf, serializeOrigin, workspaceScriptOf } from "../shared/open-workspace.ts";
+import type { CopyOrigin, CopyState, WorkspaceScript } from "../shared/open-workspace.ts";
+import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER } from "../shared/pathing.ts";
+import type { ScriptTarget } from "../shared/pathing.ts";
+import type { SelectedProcesses } from "../shared/selected-processes.ts";
+import { COUNT_SERVER_SCRIPTS_SETTING, countedServerScripts } from "../shared/server-scripts.ts";
+import type { CountedScript } from "../shared/server-scripts.ts";
+import { metaPathOf, replaceTextFile, writeTextFile } from "./files.ts";
+import { loadKnownCommerceAttributes } from "./meta-context.ts";
+import { trackMetadataSync } from "./metadata-sync.ts";
+import { nameOf, processOfScript, readAllCodeIndex, readOrigin, textAt, workspaceTargetOf } from "./workspace-target.ts";
+
+const changedCopies = new vscode.EventEmitter<void>();
+/** A copy was made or reset. */
+export const onDidChangeCopies = changedCopies.event;
+
+/** Step 1a replaced All Code: a copy can now have another CPQ version. */
+export const allCodeReplaced = (): void => changedCopies.fire();
+
+/** The left side of Show Changes. */
+const CPQ_VERSION_SCHEME = "argano-cpq-version";
+
+export interface Copy {
+  origin: CopyOrigin;
+  state: CopyState;
+  /** The version in All Code now; null when it does not have the script. */
+  latest: string | null;
+}
+
+/** What is known of a copy; null when the file about its CPQ version is gone or cannot be read. */
+export function readCopy(codePath: string): Copy | null {
+  const script = workspaceScriptOf(codePath);
+  const origin = readOrigin(codePath);
+  if (script === null || origin === null) return null;
+  const open = vscode.workspace.textDocuments.find((d) => d.uri.scheme === "file" && d.uri.fsPath === vscode.Uri.file(codePath).fsPath);
+  const text = open?.getText() ?? textAt(codePath);
+  if (text === null) return null;
+  const latest = textAt(pathIn("allCode", script));
+  return { origin, latest, state: copyState(text, origin, latest) };
+}
+
+/** The downloaded library that is the same script; null for a rule, or when it was not downloaded. */
+export function downloadedLibraryOf(script: WorkspaceScript): string | null {
+  const { category, isLibrary } = categoryOfFile(script.segments);
+  if (!isLibrary) return null;
+  const name = nameOf(script.segments);
+  const file = `${name}.bml`.toLowerCase();
+  if (category === "Util") {
+    const path = join(script.root, "developerTools", "bmlLibrary", name, `${name}.bml`);
+    return existsSync(path) ? path : null;
+  }
+  const process = processOfScript(script);
+  const folder = process === null ? "" : join(script.root, "commerceAndDocuments", "processDefinition", process);
+  if (folder === "" || !existsSync(folder)) return null;
+  const found = readdirSync(folder, { recursive: true, encoding: "utf8" }).find((path) => path.split(/[\\/]/).pop()?.toLowerCase() === file);
+  return found === undefined ? null : join(folder, found);
+}
+
+export interface CopySource extends ScriptOrigin {
+  root: string;
+  segments: readonly string[];
+  code: string;
+}
+
+/** The metadata a script would get. Used for the read-only lists, and written when a copy is made. */
+export async function metadataFor(target: ScriptTarget, source: string, output: vscode.OutputChannel): Promise<{ meta: ScriptMeta; attributesKnown: boolean }> {
+  const knownAttributes = await loadKnownCommerceAttributes(target.codePath, target.process, output);
+  return { meta: buildCopyMetadata({ kind: target.kind, variableName: target.varName, source, knownAttributes }), attributesKnown: knownAttributes !== undefined };
+}
+
+/** Makes the copy and gives its path. A copy that is there already stays as it is. */
+export async function copyToOpenWorkspace(source: CopySource, output: vscode.OutputChannel): Promise<string> {
+  const { root, segments, code, location, added, modified } = source;
+  const script = { root, segments: [...segments] };
+  const path = pathIn("openWorkspace", script);
+  if (existsSync(path)) return path;
+  const inAllCode = textAt(pathIn("allCode", script));
+  const process = processVarNameOf(categoryOfFile(segments).process, readAllCodeIndex(root).processes);
+  await writeTextFile(originPathOf(path), serializeOrigin({ code, location, added, modified, process, seen: inAllCode }));
+  const target = workspaceTargetOf(path);
+  if (target !== null) await writeTextFile(metaPathOf(path), serializeMeta((await metadataFor(target, code, output)).meta));
+  // Last, so that the checks find the metadata when they see the script.
+  await writeTextFile(path, code);
+  changedCopies.fire();
+  return path;
+}
+
+/** Puts the CPQ version back in a copy. The description of the user stays. */
+export async function resetCopy(codePath: string, output: vscode.OutputChannel): Promise<void> {
+  const copy = readCopy(codePath);
+  const script = workspaceScriptOf(codePath);
+  if (copy === null || script === null) throw new Error("the CPQ version of this copy is not known");
+  const code = cpqVersion(copy.origin, copy.latest);
+  const dates = copy.state.changedInCpq ? readAllCodeIndex(script.root).files.get(script.segments.join("/")) : undefined;
+  await replaceTextFile(codePath, code);
+  await writeTextFile(originPathOf(codePath), serializeOrigin({ ...copy.origin, ...dates, code, seen: copy.latest }));
+  changedCopies.fire();
+  const target = workspaceTargetOf(codePath);
+  if (target === null) return;
+  await trackMetadataSync(codePath, async () => {
+    const { meta } = await metadataFor(target, code, output);
+    const old = parseMeta(textAt(metaPathOf(codePath)) ?? "").meta;
+    const text = serializeMeta({ ...meta, description: old?.description ?? meta.description });
+    if (existsSync(metaPathOf(codePath))) await replaceTextFile(metaPathOf(codePath), text);
+    else await writeTextFile(metaPathOf(codePath), text);
+  });
+}
+
+/** The metadata file of a configuration copy holds only a description, so it is made when there is one to save. */
+export async function ensureDescriptionFile(codePath: string): Promise<void> {
+  const script = workspaceScriptOf(codePath);
+  if (script?.area !== "openWorkspace" || existsSync(metaPathOf(codePath))) return;
+  const name = nameOf(script.segments);
+  const { name: shown, variableName, description, libraryFunctions, returnType, parameters } = createMetaTemplate("util", name, name);
+  await writeTextFile(metaPathOf(codePath), serializeMeta({ name: shown, variableName, description, libraryFunctions, returnType, parameters }));
+}
+
+export function descriptionOf(codePath: string): string {
+  return parseMeta(textAt(metaPathOf(codePath)) ?? "").meta?.description ?? "";
+}
+
+export async function showChanges(codePath: string): Promise<void> {
+  const uri = vscode.Uri.file(codePath);
+  const name = codePath.split(/[\\/]/).pop() ?? codePath;
+  await vscode.commands.executeCommand("vscode.diff", vscode.Uri.from({ scheme: CPQ_VERSION_SCHEME, path: `/cpq-version/${name}`, query: uri.fsPath }), uri, `${name}: CPQ version ↔ Open Workspace`);
+}
+
+export function registerCpqVersions(context: vscode.ExtensionContext): void {
+  const changedVersions = new vscode.EventEmitter<vscode.Uri>();
+  context.subscriptions.push(
+    changedCopies,
+    changedVersions,
+    onDidChangeCopies(() => {
+      for (const { uri } of vscode.workspace.textDocuments) if (uri.scheme === CPQ_VERSION_SCHEME) changedVersions.fire(uri);
+    }),
+    vscode.workspace.registerTextDocumentContentProvider(CPQ_VERSION_SCHEME, {
+      onDidChange: changedVersions.event,
+      provideTextDocumentContent: (uri) => {
+        const copy = readCopy(uri.query);
+        return copy === null ? "" : cpqVersion(copy.origin, copy.latest);
+      },
+    }),
+  );
+}
+
+/** The scripts below All Code or the Open Workspace, each as its folders and its file. */
+export function scriptFilesIn(folder: string): string[][] {
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder, { recursive: true, encoding: "utf8" }).filter(isBmlPath).map((file) => file.split(/[\\/]/));
+}
+
+/** The scripts that count besides the download, each once; none when the user turned the setting off. */
+export function serverScriptsOf(root: string, selected: SelectedProcesses): CountedScript[] {
+  if (vscode.workspace.getConfiguration().get<boolean>(COUNT_SERVER_SCRIPTS_SETTING) === false) return [];
+  const paths = [ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER].flatMap((folder) => scriptFilesIn(join(root, folder)).map((file) => join(root, folder, ...file)));
+  return countedServerScripts(paths, readAllCodeIndex(root).processes, selected);
+}

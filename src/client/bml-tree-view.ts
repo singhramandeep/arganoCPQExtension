@@ -2,7 +2,7 @@
 // Data Tables / Commerce Attributes (-> process) / Metadata Files. Only selected commerce processes are shown.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import * as vscode from "vscode";
 import {
   attributeMetadataStatus,
@@ -38,7 +38,9 @@ import type { CpqTaskStore } from "./cpq-tasks.ts";
 import { loadDataTableUsage } from "./data-table-usage-store.ts";
 import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
-import { ALL_CODE_FOLDER, scriptTargetOf } from "../shared/pathing.ts";
+import { isOpenWorkspacePath } from "../shared/open-workspace.ts";
+import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER, scriptTargetOf } from "../shared/pathing.ts";
+import { readCopy, scriptFilesIn } from "./open-workspace.ts";
 import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
 import { processFolders } from "./commands/pick-process.ts";
 import type { EnvironmentService } from "./environment-service.ts";
@@ -81,6 +83,8 @@ export interface BmlTreeNode {
     | "allCodeMissing"
     | "allCodeFolder"
     | "allCodeScript"
+    | "openWorkspace"
+    | "openWorkspaceScript"
     | "bmlSearch"
     | "bmlSearchResult"
     | "dataTableFolder"
@@ -165,8 +169,9 @@ function listBmlScripts(dir: string): { label: string; path: string }[] {
 
 /** All Code as it is on disk, arranged for the Explorer. */
 function allCodeRoot(path: string): AllCodeFolder {
-  const files = readdirSync(path, { recursive: true, encoding: "utf8" }).filter(isBmlPath).map((file) => file.split(/[\\/]/));
-  const hideLibraries = vscode.workspace.getConfiguration("argano.bml").get("globalWorkspace.hideLibraries", false);
+  const files = scriptFilesIn(path);
+  const isCopies = basename(path) === OPEN_WORKSPACE_FOLDER;
+  const hideLibraries = !isCopies && vscode.workspace.getConfiguration("argano.bml").get("globalWorkspace.hideLibraries", false);
   return arrangeAllCode(files, { hideLibraries });
 }
 
@@ -174,8 +179,15 @@ function allCodeRoot(path: string): AllCodeFolder {
 function allCodeRows(root: string, { folders, files }: AllCodeFolder): BmlTreeNode[] {
   return [
     ...folders.map((folder): BmlTreeNode => ({ kind: "allCodeFolder", label: folder.label, path: root, allCode: folder })),
-    ...files.map((file): BmlTreeNode => ({ kind: "allCodeScript", label: file[file.length - 1], tooltip: file[file.length - 1], path: join(root, ...file) })),
+    ...files.map((file): BmlTreeNode => scriptRow(join(root, ...file), file[file.length - 1])),
   ];
+}
+
+function scriptRow(path: string, label: string): BmlTreeNode {
+  if (!isOpenWorkspacePath(path)) return { kind: "allCodeScript", label, tooltip: `${label}\nRead-only copy from CPQ`, path };
+  const state = readCopy(path)?.state;
+  const marks = [state?.edited === true ? "changed" : "", state?.changedInCpq === true ? "changed in CPQ" : ""].filter((mark) => mark !== "");
+  return { kind: "openWorkspaceScript", label, description: marks.join(", "), tooltip: label, path };
 }
 
 /** The library scripts of one commerce process. */
@@ -459,13 +471,16 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
 
   private workspaceRows({ customerName, environmentName }: BmlTreeNode, envPath: string): BmlTreeNode[] {
     const path = join(envPath, ALL_CODE_FOLDER);
+    const copies = join(envPath, OPEN_WORKSPACE_FOLDER);
+    const hasCopies = scriptFilesIn(copies).length > 0;
     const row = { customerName, environmentName };
     const search = this.searchOf(row);
     return [
       existsSync(path)
-        ? { ...row, kind: "allCode", label: "All Code [WIP]", tooltip: "Every script of this environment. These files cannot be sent to CPQ.", path }
+        ? { ...row, kind: "allCode", label: "All Code [WIP]", tooltip: "Every script of this environment, read-only", path }
         : { ...row, kind: "allCodeMissing", label: "All Code [WIP]", description: `run step ${ALL_CODE_STEP.number}`, tooltip: `Open Manage Customer Environments and run step ${ALL_CODE_STEP.number}.` },
       { ...row, kind: "bmlSearch", label: "BML Search", description: search === undefined ? "" : `${search.text} (${search.results.length})`, tooltip: "Search the code of every script on the CPQ server" },
+      { ...row, kind: "openWorkspace", label: "Open Workspace", description: hasCopies ? "" : "empty", tooltip: "Your copies, which you can edit. To add one, open a script of All Code or a search result and choose Edit in Open Workspace.", path: copies },
     ];
   }
 
@@ -482,6 +497,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     const leaf =
       node.kind === "script" ||
       node.kind === "allCodeScript" ||
+      node.kind === "openWorkspaceScript" ||
+      (node.kind === "openWorkspace" && node.description === "empty") ||
       node.kind === "allCodeMissing" ||
       node.kind === "bmlSearchResult" ||
       (node.kind === "bmlSearch" && (this.searchOf(node)?.results.length ?? 0) === 0) ||
@@ -522,8 +539,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.iconPath = new vscode.ThemeIcon("file-code");
       item.command = { title: "Show Search Result", command: "argano.bml.openSearchResult", arguments: [node] };
     }
-    else if (node.kind === "allCodeScript" && node.path !== undefined) {
-      item.iconPath = new vscode.ThemeIcon("file-code");
+    else if (node.kind === "openWorkspace") item.iconPath = new vscode.ThemeIcon("edit");
+    else if ((node.kind === "allCodeScript" || node.kind === "openWorkspaceScript") && node.path !== undefined) {
+      item.iconPath = new vscode.ThemeIcon(node.kind === "allCodeScript" ? "lock" : "file-code");
       item.command = { title: "Open BML Script", command: "argano.bml.openExplorerScript", arguments: [vscode.Uri.file(node.path)] };
     } else if (node.kind === "customer") item.iconPath = new vscode.ThemeIcon("organization");
     else if (node.kind === "environment") {
@@ -684,7 +702,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       ];
     }
     if (element.kind === "globalWorkspace" && element.envPath !== undefined) return this.workspaceRows(element, element.envPath);
-    if (element.kind === "allCode" && element.path !== undefined) return existsSync(element.path) ? allCodeRows(element.path, allCodeRoot(element.path)) : [];
+    if ((element.kind === "allCode" || element.kind === "openWorkspace") && element.path !== undefined) return existsSync(element.path) ? allCodeRows(element.path, allCodeRoot(element.path)) : [];
     if (element.kind === "allCodeFolder" && element.path !== undefined && element.allCode !== undefined) return allCodeRows(element.path, element.allCode);
     if (element.kind === "bmlSearch") return this.searchRows(element);
     if (element.kind === "taskCategory") return this.taskRows(element);

@@ -26,6 +26,7 @@ import { SEMANTIC_TOKEN_MODIFIERS, SEMANTIC_TOKEN_TYPES, semanticTokenEncoding }
 import { NOT_RENAMABLE_MESSAGE } from "../shared/features/navigation.ts";
 import { parseCustomers } from "../shared/environments.ts";
 import { readDiagnosticOptions } from "../shared/options.ts";
+import { COUNT_SERVER_SCRIPTS_SETTING } from "../shared/server-scripts.ts";
 import { isJudgedText } from "../shared/duplicate-declaration-fix.ts";
 import { RENAME_SECOND_COMMAND, RENAME_SECOND_REQUEST } from "../shared/duplicate-declaration-rename.ts";
 import type { RenameSecondArg, RenameSecondParams } from "../shared/duplicate-declaration-rename.ts";
@@ -58,8 +59,9 @@ function createService(resourcesPath: string): LanguageService {
   return new LanguageService(createCatalog(readJson<RawCatalog>(join(resourcesPath, "catalog.json")), observed));
 }
 
+/** Only files: the CPQ version beside a copy in Show Changes, and a search result, are not checked. */
 function isBml(uri: string): boolean {
-  return isBmlPath(uri);
+  return uri.startsWith("file:") && isBmlPath(uri);
 }
 
 function validate(document: TextDocument): void {
@@ -81,6 +83,7 @@ function scheduleValidation(): void {
 async function refreshSettings(): Promise<void> {
   try {
     service.options = readDiagnosticOptions(await connection.workspace.getConfiguration("argano.bml.diagnostics"));
+    service.index.countServerScripts = (await connection.workspace.getConfiguration(COUNT_SERVER_SCRIPTS_SETTING)) !== false;
     loader.setCustomers(parseCustomers((await connection.workspace.getConfiguration("argano.bml.customers")) ?? undefined).customers);
   } catch (error) {
     connection.console.error(`Could not read settings: ${error instanceof Error ? error.message : String(error)}`);

@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.108",
+  "version": "0.1.109",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -856,7 +856,7 @@
       "argano.bml.contextMenu": [
         {
           "command": "argano.bml.validateOnServer",
-          "when": "(resourceExtname == .bml || editorLangId == bml) && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
+          "when": "(resourceExtname == .bml || editorLangId == bml) && !(resourcePath =~ /[\\\\\\/](all-code|open-workspace)[\\\\\\/]/)",
           "group": "1_server@1"
         },
         {
@@ -866,12 +866,12 @@
         },
         {
           "command": "argano.bml.saveToServer",
-          "when": "(resourceExtname == .bml || editorLangId == bml) && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
+          "when": "(resourceExtname == .bml || editorLangId == bml) && !(resourcePath =~ /[\\\\\\/](all-code|open-workspace)[\\\\\\/]/)",
           "group": "1_server@3"
         },
         {
           "command": "argano.bml.deployToServer",
-          "when": "(resourceExtname == .bml || editorLangId == bml) && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
+          "when": "(resourceExtname == .bml || editorLangId == bml) && !(resourcePath =~ /[\\\\\\/](all-code|open-workspace)[\\\\\\/]/)",
           "group": "1_server@4"
         },
         {
@@ -948,17 +948,17 @@
       "editor/title": [
         {
           "command": "argano.bml.validateOnServer",
-          "when": "editorLangId == bml && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
+          "when": "editorLangId == bml && !(resourcePath =~ /[\\\\\\/](all-code|open-workspace)[\\\\\\/]/)",
           "group": "navigation"
         },
         {
           "command": "argano.bml.saveToServer",
-          "when": "editorLangId == bml && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
+          "when": "editorLangId == bml && !(resourcePath =~ /[\\\\\\/](all-code|open-workspace)[\\\\\\/]/)",
           "group": "navigation@2"
         },
         {
           "command": "argano.bml.deployToServer",
-          "when": "editorLangId == bml && !(resourcePath =~ /[\\\\\\/]all-code[\\\\\\/]/)",
+          "when": "editorLangId == bml && !(resourcePath =~ /[\\\\\\/](all-code|open-workspace)[\\\\\\/]/)",
           "group": "navigation@3"
         },
         {
@@ -1153,6 +1153,9 @@
       }
     ],
     "configurationDefaults": {
+      "files.readonlyInclude": {
+        "**/all-code/**": true
+      },
       "[bml]": {
         "editor.insertSpaces": false,
         "editor.detectIndentation": false,
@@ -1291,6 +1294,11 @@
           "type": "boolean",
           "default": false,
           "description": "Hide the Commerce Library Function and BML Utility folders of All Code in the Explorer. The normal download already has these libraries. No file is deleted."
+        },
+        "argano.bml.globalWorkspace.countInAnalysis": {
+          "type": "boolean",
+          "default": true,
+          "description": "Count the scripts of All Code and the Open Workspace when a hover or Analyze Code lists where an attribute or a data table is used. Each script counts once, and libraries count only from the normal download."
         },
         "argano.bml.showMetadataBeside": {
           "type": "boolean",

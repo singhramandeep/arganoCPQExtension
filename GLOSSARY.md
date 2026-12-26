@@ -26,9 +26,29 @@ _Avoid_: scratch file
 Every BML script of one **Environment** as CPQ's global search returns it, including scripts of rules and configuration, arranged by the location CPQ gives. It covers all **Commerce processes**, also those that are not a **Selected process**. An entry has code and a location but no **Meta file**, so it is not a **Script**.
 _Avoid_: full download, all scripts
 
+**Script type**:
+What a script of the **CPQ server** is for, as CPQ names it in the script's location, for example "Constraint Rule Action". It decides what the script may read and what it must return. A type that the extension does not know is an unknown type.
+_Avoid_: category, kind
+
+**Rule group**:
+The rules that belong together because they do the same job, for example "Constraint Rule". It holds one or more **Script types**.
+_Avoid_: category, type folder
+
+**Product level**:
+Where a configuration attribute or rule belongs: All Products, a product family, a product line or a model. A script may use the attributes of its own level and of every level above it, never those below it or of another product beside it.
+_Avoid_: product, segment
+
 **Global BML Workspace**:
-The place where a user looks at the code of a whole **Environment**, across all **Commerce processes** and the configuration. It holds **All Code** and **BML Search**, and is for reading, not for changing code on the **CPQ server**.
+The place where a user looks at the code of a whole **Environment**, across all **Commerce processes** and the configuration. It holds **All Code**, **BML Search** and the **Open Workspace**. Nothing in it changes code on the **CPQ server**.
 _Avoid_: BML Workbench (a planned page with statistics, TODO #19)
+
+**Open Workspace**:
+The copies of **All Code** scripts that a user edits. It is part of the **Global BML Workspace**. A copy is never validated, saved or deployed from here; the user pastes it into CPQ.
+_Avoid_: Workbench, workbench folder
+
+**Names from CPQ**:
+The names that the CPQ version of a script uses and that are in none of its attribute lists. They count as known in its copy in the **Open Workspace**.
+_Avoid_: unknown attributes, unverified names
 
 **BML Search**:
 A search by the user for a text in every BML script of one **Environment**, answered by the **CPQ server**. Its results are not part of **All Code**.

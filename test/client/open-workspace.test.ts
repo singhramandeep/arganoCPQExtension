@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, test } from "node:test";
+import { env, output, read, reset, seen, write } from "../helpers/vscode-stub.ts";
+import type { ScriptDetails } from "../../src/client/webviews/script-details-html.ts";
+import { parseMeta } from "../../src/shared/meta.ts";
+import { regenerateMetaText } from "../../src/shared/meta-actions.ts";
+import { categoryOfFile, workspaceScriptOf } from "../../src/shared/open-workspace.ts";
+
+const { collectScripts } = await import("../../src/client/script-files.ts");
+const { copyToOpenWorkspace, downloadedLibraryOf, ensureDescriptionFile, metadataFor, readCopy, resetCopy, scriptFilesIn, serverScriptsOf } = await import("../../src/client/open-workspace.ts");
+const { attributesHint, detailsHtml, scriptDetailsHtml } = await import("../../src/client/webviews/script-details-html.ts");
+const { editableTargetOf, workspaceTargetOf } = await import("../../src/client/workspace-target.ts");
+
+const RULE = ["Commerce Process", "Alpha Quotes", "Access Rule Action", "Check.bml"];
+const CODE = 'if (status_t == "x") {\n  return util.trimAll(oddName);\n}\nreturn "";\n';
+const at = (area: string, segments: readonly string[]): string => join(env, area, ...segments);
+const source = (segments: string[], code = CODE) => ({ root: env, segments, code, location: segments.join(" : "), added: "2026-01-02", modified: "2026-02-03" });
+
+beforeEach(() => {
+  reset();
+  write("all-code/all-code-index.json", JSON.stringify({ processes: { "Alpha Quotes": "alpha", "Beta Quotes": "beta" }, files: { [RULE.join("/")]: { location: "L", added: "2026-05-05", modified: "2026-06-06" } } }));
+  write(`all-code/${RULE.join("/")}`, CODE);
+  write("metadata/alpha/attributes.json", JSON.stringify({ processVarName: "alpha", transaction: [{ variableName: "status_t", label: "Status", dataType: "Text" }], transactionLine: [] }));
+});
+
+test("a commerce copy lies in the same folders, with its CPQ version and its metadata", async () => {
+  const path = await copyToOpenWorkspace(source(RULE), output);
+  assert.equal(read(`open-workspace/${RULE.join("/")}`), CODE);
+  const { meta } = parseMeta(read("open-workspace/Commerce Process/Alpha Quotes/Access Rule Action/Check-meta.json"));
+  assert.deepEqual([meta?.mainDocAttributes, meta?.libraryFunctions, meta?.namesFromCpq], [["status_t"], ["util.trimAll"], ["oddName"]]);
+  assert.deepEqual(readCopy(path)?.state, { edited: false, changedInCpq: false });
+  assert.equal(editableTargetOf(path)?.process, "alpha");
+  assert.equal(editableTargetOf(at("all-code", RULE)), null, "a read-only file has no metadata to change");
+});
+
+test("a second Edit keeps the user's copy", async () => {
+  const path = await copyToOpenWorkspace(source(RULE), output);
+  write(`open-workspace/${RULE.join("/")}`, "return 5;");
+  assert.equal(await copyToOpenWorkspace(source(RULE), output), path);
+  assert.equal(read(`open-workspace/${RULE.join("/")}`), "return 5;");
+  assert.equal(readCopy(path)?.state.edited, true);
+});
+
+test("Reset takes the new CPQ version and keeps the description", async () => {
+  const path = await copyToOpenWorkspace(source(RULE), output);
+  const metaFile = "open-workspace/Commerce Process/Alpha Quotes/Access Rule Action/Check-meta.json";
+  write(metaFile, read(metaFile).replace('"description": ""', '"description": "Mine"'));
+  write(`open-workspace/${RULE.join("/")}`, "return 5;");
+  write(`all-code/${RULE.join("/")}`, "return newName;");
+  assert.deepEqual(readCopy(path)?.state, { edited: true, changedInCpq: true });
+  await resetCopy(path, output);
+  assert.equal(read(`open-workspace/${RULE.join("/")}`), "return newName;");
+  assert.deepEqual(readCopy(path)?.state, { edited: false, changedInCpq: false });
+  assert.equal(readCopy(path)?.origin.modified, "2026-06-06", "the date of the new version");
+  const { meta } = parseMeta(read(metaFile));
+  assert.deepEqual([meta?.description, meta?.namesFromCpq], ["Mine", ["newName"]]);
+});
+
+test("Generate / Update Metadata keeps the names from CPQ", async () => {
+  await copyToOpenWorkspace(source(RULE), output);
+  const text = read("open-workspace/Commerce Process/Alpha Quotes/Access Rule Action/Check-meta.json");
+  assert.deepEqual(parseMeta(regenerateMetaText(text, CODE, "commerce", "Check")).meta?.namesFromCpq, ["oddName"]);
+});
+
+test("a configuration copy has no metadata until it gets a description", async () => {
+  const segments = ["Configuration Price Amount", "allEquipment", "Price.bml"];
+  const path = await copyToOpenWorkspace(source(segments), output);
+  const metaPath = path.replace(".bml", "-meta.json");
+  assert.equal(existsSync(metaPath), false);
+  assert.equal(workspaceTargetOf(path), null);
+  await ensureDescriptionFile(path);
+  assert.equal(existsSync(metaPath), true);
+});
+
+test("a downloaded library is found by its name in its own process", () => {
+  const library = (process: string, name: string): string | null => downloadedLibraryOf(workspaceScriptOf(at("all-code", ["Commerce Library Function", process, "Transaction", `${name}.bml`]))!);
+  const file = write("commerceAndDocuments/processDefinition/alpha/transaction/libraries/total/total.bml", "return 1;");
+  assert.equal(library("Alpha Quotes", "Total")?.toLowerCase(), file.toLowerCase());
+  assert.equal(library("Beta Quotes", "total"), null);
+  assert.equal(library("Unknown", "total"), null);
+  const util = write("developerTools/bmlLibrary/trimAll/trimAll.bml", "return 1;");
+  assert.equal(downloadedLibraryOf(workspaceScriptOf(at("all-code", ["Util Library Function", "trimAll.bml"]))!)?.toLowerCase(), util.toLowerCase());
+  assert.equal(downloadedLibraryOf(workspaceScriptOf(at("all-code", RULE))!), null, "a rule is no library");
+});
+
+test("Analyze Code counts a rule once, and no library a second time", async () => {
+  write("commerceAndDocuments/processDefinition/alpha/transaction/libraries/total/total.bml", "return 1;");
+  write("all-code/Commerce Library Function/Alpha Quotes/Transaction/total.bml", "return 1;");
+  await copyToOpenWorkspace(source(RULE), output);
+  const selected = new Set(["alpha"]);
+  assert.deepEqual(serverScriptsOf(env, selected).map((s) => [s.path.includes("open-workspace"), s.process]), [[true, "alpha"]]);
+  assert.equal(collectScripts(env, selected).length, 2);
+  assert.equal(scriptFilesIn(join(env, "all-code")).length, 2);
+});
+
+const details = (status: ScriptDetails["status"], segments: string[] = RULE, dates = "2026-01-02"): ScriptDetails =>
+  ({ name: "<Check>", category: categoryOfFile(segments), origin: { location: dates && "A : <b>", added: dates, modified: dates }, status });
+
+test("the details say what the script is and offer only what fits", () => {
+  const readOnly = detailsHtml(details({ kind: "readOnly", next: "edit" }));
+  assert.match(readOnly, /Read-only copy from CPQ/);
+  assert.match(readOnly, /<dt>Category<\/dt><dd>Commerce<\/dd><dt>Process<\/dt><dd>Alpha Quotes<\/dd><dt>Kind<\/dt><dd>Rules &gt; Access Rule Action<\/dd><dt>CPQ path<\/dt><dd>A : &lt;b&gt;<\/dd>/);
+  const actions = (html: string): string[] => [...html.matchAll(/data-details="(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(actions(readOnly), ["copy", "edit", "review", "document"]);
+  const copy = detailsHtml(details({ kind: "copy", state: { edited: true, changedInCpq: true } }));
+  assert.deepEqual(actions(copy), ["copy", "showChanges", "reset", "describe", "review", "document"]);
+  assert.match(copy, /Changed in CPQ since you copied it/);
+  assert.deepEqual(actions(detailsHtml(details({ kind: "copy", state: null }))), ["copy", "describe", "review", "document"]);
+  assert.match(detailsHtml(details({ kind: "readOnly", next: "edit" }, RULE, "")), /Run step 1a again to see the dates/);
+});
+
+test("the page of a read-only script lists its metadata and says when attributes are missing", async () => {
+  const { meta, attributesKnown } = await metadataFor(workspaceTargetOf(at("all-code", RULE))!, CODE, output);
+  assert.equal(attributesKnown, true);
+  const commerce = categoryOfFile(RULE);
+  assert.equal(attributesHint(commerce, "alpha", true), "");
+  assert.match(attributesHint(commerce, "alpha", false), /Fetch Commerce Attributes/);
+  assert.match(attributesHint(commerce, null, false), /step 1a/);
+  const html = scriptDetailsHtml({ details: details({ kind: "readOnly", next: "edit" }), script: "p", metadata: { meta, hint: "" }, description: "", place: null, nonce: "n", cspSource: "c" });
+  assert.match(html, /Header attributes[\s\S]*status_t[\s\S]*Libraries[\s\S]*util\.trimAll[\s\S]*Names from CPQ[\s\S]*oddName/);
+  assert.doesNotMatch(html, /<input|<Check>/);
+  assert.equal(seen.messages.length, 0);
+});

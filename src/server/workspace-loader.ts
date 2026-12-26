@@ -5,15 +5,16 @@ import { dirname, join } from "node:path";
 import { ATTRIBUTE_NOTES_JSON } from "../shared/attribute-notes.ts";
 import { ENV_MARKER, parseMarker } from "../shared/environments.ts";
 import type { Customer, EnvironmentMarker } from "../shared/environments.ts";
-import { ALL_CODE_FOLDER, normalizePath } from "../shared/pathing.ts";
+import { normalizePath } from "../shared/pathing.ts";
 import { RULES_FILE, parseRulesFile } from "../shared/suppressions.ts";
 import { SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
 import { selectionsByRoot } from "../shared/selected-processes.ts";
 import type { WorkspaceIndex } from "../shared/workspace-index.ts";
-import { isAllCodePath } from "../shared/all-code.ts";
+import { ALL_CODE_INDEX_FILE } from "../shared/all-code.ts";
+import { isOriginPath } from "../shared/open-workspace.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 
-const SKIP_DIRECTORIES = new Set(["node_modules", ".git", ALL_CODE_FOLDER]);
+const SKIP_DIRECTORIES = new Set(["node_modules", ".git"]);
 export const DEFAULT_MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const DEFAULT_MAX_FILES = 50_000;
 
@@ -23,7 +24,7 @@ export interface WorkspaceLoaderOptions {
 }
 
 function isRelevant(name: string): boolean {
-  return isBmlPath(name) || isMetaPath(name) || name === ENV_MARKER || name === "attributes.json" || name === SYSTEM_ATTRIBUTES_JSON || name === ATTRIBUTE_NOTES_JSON || name === "dataTables.json" || name === RULES_FILE;
+  return isBmlPath(name) || isMetaPath(name) || name === ENV_MARKER || name === "attributes.json" || name === SYSTEM_ATTRIBUTES_JSON || name === ATTRIBUTE_NOTES_JSON || name === "dataTables.json" || name === RULES_FILE || name === ALL_CODE_INDEX_FILE;
 }
 
 function walk(dir: string, found: string[], maxFiles: number, onError: (path: string, error: unknown) => void): void {
@@ -42,7 +43,7 @@ function walk(dir: string, found: string[], maxFiles: number, onError: (path: st
     }
     if (entry.isDirectory()) {
       if (!SKIP_DIRECTORIES.has(entry.name)) walk(join(dir, entry.name), found, maxFiles, onError);
-    } else if (entry.isFile() && isRelevant(entry.name)) {
+    } else if (entry.isFile() && (isRelevant(entry.name) || isOriginPath(join(dir, entry.name)))) {
       found.push(join(dir, entry.name));
     }
   }
@@ -99,11 +100,6 @@ export class WorkspaceLoader {
   }
 
   private load(path: string): void {
-    // Copies of other scripts: a lookup or a usage count must never find them.
-    if (isAllCodePath(path)) {
-      this.index.removeFile(path);
-      return;
-    }
     let stat;
     try {
       stat = lstatSync(path);

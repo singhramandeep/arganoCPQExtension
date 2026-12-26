@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import { addAttributeToMetaText, addLibraryToMetaText, addParameterToMetaText, regenerateMetaText } from "../../shared/meta-actions.ts";
 import type { AttributeList } from "../../shared/meta-actions.ts";
 import { parseMeta } from "../../shared/meta.ts";
-import { classifyScriptFile, isWorkspaceLibraryCodePath, scriptTargetOf } from "../../shared/pathing.ts";
+import { isWorkspaceLibraryCodePath, scriptTargetOf } from "../../shared/pathing.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
 import type { EnvironmentService } from "../environment-service.ts";
@@ -12,6 +12,8 @@ import { log, metaPathOf, readTextFile, replaceTextFile, writeTextFile } from ".
 import { loadKnownCommerceAttributes } from "../meta-context.ts";
 import { loadMetaSync, syncEnabled, trackMetadataSync } from "../metadata-sync.ts";
 import { showMetadataPanel } from "../metadata-panel.ts";
+import { detailsTargetOf } from "../script-details.ts";
+import { editableTargetOf } from "../workspace-target.ts";
 import { isBmlPath, isMetaPath } from "../../shared/file-kinds.ts";
 
 type Transform = (text: string) => string | null;
@@ -25,7 +27,7 @@ function activeScriptPath(): string | undefined {
 
 function isEditableWorkspaceScript(codePath: string): boolean {
   const inWorkspace = typeof codePath === "string" && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(codePath)) !== undefined;
-  return isWorkspaceLibraryCodePath(codePath, inWorkspace);
+  return isWorkspaceLibraryCodePath(codePath, inWorkspace) || (inWorkspace && isBmlPath(codePath) && editableTargetOf(codePath) !== null);
 }
 
 async function editMeta(codePath: string, transform: Transform, output: vscode.OutputChannel): Promise<void> {
@@ -71,8 +73,8 @@ function isRefused(service: EnvironmentService, codePath: string): boolean {
 
 /** Creates the script's metadata file, or updates it from the code and the attributes and keeps what the user wrote. */
 async function generateOrUpdateMetadata(codePath: string | undefined, output: vscode.OutputChannel, service: EnvironmentService): Promise<void> {
-  const classified = codePath === undefined ? null : classifyScriptFile(codePath);
-  if (codePath === undefined || classified === null) {
+  const target = codePath === undefined ? null : editableTargetOf(codePath);
+  if (codePath === undefined || target === null) {
     void vscode.window.showErrorMessage("Open a script inside developerTools/bmlLibrary/<name>/ or a commerce libraries/<name>/ folder first.");
     return;
   }
@@ -80,7 +82,7 @@ async function generateOrUpdateMetadata(codePath: string | undefined, output: vs
   const metaPath = metaPathOf(codePath);
   try {
     const source = (await vscode.workspace.openTextDocument(vscode.Uri.file(codePath))).getText();
-    const { kind, process, varName } = classified.location;
+    const { kind, process, varName } = target;
     const knownAttributes = await loadKnownCommerceAttributes(codePath, process, output);
     const existing = await readTextFile(metaPath);
     if (existing !== null && parseMeta(existing).meta === null) {
@@ -101,7 +103,7 @@ async function generateOrUpdateMetadata(codePath: string | undefined, output: vs
 /** Opens the Metadata panel for the active script; it shows a Generate button when the script has no metadata file. */
 function openMetadataForm(): void {
   const codePath = activeScriptPath();
-  const target = codePath === undefined ? null : scriptTargetOf(codePath);
+  const target = codePath === undefined ? null : (detailsTargetOf(vscode.Uri.file(codePath)) ?? scriptTargetOf(codePath));
   if (target === null) {
     void vscode.window.showErrorMessage("Open a script inside developerTools/bmlLibrary/<name>/ or a commerce libraries/<name>/ folder first.");
     return;
@@ -113,7 +115,7 @@ async function syncOnSave(document: vscode.TextDocument, output: vscode.OutputCh
   if (!isBmlPath(document.uri.fsPath)) return;
   const codePath = document.uri.fsPath;
   if (!syncEnabled()) return;
-  if (classifyScriptFile(codePath) === null || service.isUnselected(codePath)) return;
+  if (editableTargetOf(codePath) === null || service.isUnselected(codePath)) return;
   await trackMetadataSync(codePath, async () => {
     const sync = await loadMetaSync(codePath, output);
     await editMeta(codePath, (text) => sync(text, document.getText()), output);

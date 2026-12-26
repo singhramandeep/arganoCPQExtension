@@ -18,6 +18,8 @@ type Until = <T>(description: string, probe: () => T | undefined | Promise<T | u
 const PASSWORD = "e2e-only";
 const REST = "/rest/v18";
 const LIBRARIES = "developerTools/bmlLibrary";
+const RULE_PATH = "Commerce Process : Quote : Access Rule Action : Check";
+const RULE_CODE = 'x = util.tax();\nif (oddName == "a") {\n  x = 2;\n}\nreturn x;\n';
 /** Different in every run, because VS Code keeps the last deployment between runs. */
 const FIRST_TASK = Math.floor(Date.now() / 1000);
 
@@ -65,7 +67,7 @@ class FakeCpq {
       const offset = Number(/&offset=(\d+)/.exec(route)?.[1]);
       if (offset > 0 && this.searchFails) return json({ message: "Broken page" }, 500);
       const rule = "Configuration Recommended Item : allEquipment:vision:servers : Recommended Items Rule (SLA Parts)";
-      return offset === 0 ? json({ items: [{ path: rule, scriptText: this.code }, { path: rule, scriptText: "return 2;" }], hasMore: true }) : json({ items: [{ path: "Util Library Function : tax", scriptText: "return 3;" }], hasMore: false });
+      return offset === 0 ? json({ items: [{ path: rule, scriptText: this.code }, { path: rule, scriptText: "return 2;" }], hasMore: true }) : json({ items: [{ path: "Util Library Function : tax", scriptText: "return 3;" }, { path: RULE_PATH, scriptText: RULE_CODE, dateAdded: "2026-01-02", dateModified: "2026-02-03" }], hasMore: false });
     }
     if (route === "/adminMeta") return send(200, "application/zip", this.download());
     if (route.startsWith("/tasks?")) return json({ items: Array.from({ length: 12 }, (_, i) => this.exportTask(i + 1)) });
@@ -188,7 +190,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       assert.equal(textOf(rule), cpq.code);
       assert.equal(textOf(join(servers, "Recommended Items Rule (SLA Parts) (duplicate).bml")), "return 2;");
       assert.equal(textOf(join(site, "all-code/Util Library Function/tax.bml")), "return 3;");
-      assert.equal(textOf(join(site, "all-code/all-code-paths.txt")), "Configuration Recommended Item : allEquipment:vision:servers : Recommended Items Rule (SLA Parts)\nUtil Library Function : tax\n");
+      assert.equal(textOf(join(site, "all-code/all-code-paths.txt")), "Configuration Recommended Item : allEquipment:vision:servers : Recommended Items Rule (SLA Parts)\nUtil Library Function : tax\n".replace(/^/, `${RULE_PATH}\n`));
 
       put(rule, "return 9;");
       cpq.searchFails = true;
@@ -214,9 +216,46 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await vscode.window.showTextDocument(vscode.Uri.file(rule));
       const requests = cpq.requests.length;
       await run("argano.bml.validateOnServer", vscode.Uri.file(rule));
-      assert.match(said.messages.at(-1) ?? "", /comes from All Code/);
+      assert.match(said.messages.at(-1) ?? "", /cannot be sent to CPQ/);
       assert.equal(cpq.requests.length, requests);
       assert.ok(!said.questions.slice(asked).some((q) => /outside a Util library/.test(q)), "no message about the place of the file");
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("a script of All Code is read-only, and Edit makes a copy with metadata and changes", async () => {
+      const segments = "Commerce Process/Quote/Access Rule Action/Check";
+      const original = vscode.Uri.file(join(site, `all-code/${segments}.bml`));
+      await run("argano.bml.openExplorerScript", original);
+      await until("the details", () => inWebview('button[data-details="edit"]', "doc.body.textContent.includes('Rules > Access Rule Action') || undefined"));
+      await run("workbench.action.focusActiveEditorGroup");
+      await run("type", { text: "x" });
+      assert.equal(vscode.window.activeTextEditor?.document.getText(), RULE_CODE, "typing changes nothing");
+      assert.equal(vscode.window.activeTextEditor?.document.isDirty, false);
+
+      await until("a click on Edit", () => inWebview('button[data-details="edit"]', `doc.querySelector('button[data-details="edit"]').click() || true`));
+      const copy = join(site, `open-workspace/${segments}.bml`);
+      const editor = await until("the copy in the editor", () => (vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === copy.toLowerCase() ? vscode.window.activeTextEditor : undefined));
+      const meta = JSON.parse(textOf(join(site, `open-workspace/${segments}-meta.json`)));
+      assert.deepEqual([meta.libraryFunctions, meta.namesFromCpq], [["util.tax"], ["oddName"]]);
+      await until("the form of the copy", () => inWebview('button[data-details="showChanges"]', "true"));
+      await editor.edit((edit) => edit.insert(new vscode.Position(0, 0), "y = laterName;\n"));
+      const problems = await until("a warning about the new name", () => {
+        const found = vscode.languages.getDiagnostics(editor.document.uri).map((d) => d.message);
+        return found.some((m) => m.includes("laterName")) ? found : undefined;
+      });
+      assert.ok(!problems.some((m) => m.includes("oddName")), "a name from CPQ is not reported");
+      await editor.document.save();
+      await until("a click on Show Changes", () => inWebview('button[data-details="showChanges"]', `doc.querySelector('button[data-details="showChanges"]').click() || true`));
+      const diff = await until("the comparison", () => {
+        const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+        return input instanceof vscode.TabInputTextDiff ? input : undefined;
+      });
+      assert.equal((await vscode.workspace.openTextDocument(diff.original)).getText(), RULE_CODE);
+      await new Promise((done) => setTimeout(done, 1500));
+      assert.deepEqual(vscode.languages.getDiagnostics(diff.original).map((d) => d.message), [], "the CPQ version is not checked");
+      const requests = cpq.requests.length;
+      await run("argano.bml.deployToServer", vscode.Uri.file(copy));
+      assert.equal(cpq.requests.length, requests, "a copy is never sent");
       await run("workbench.action.closeAllEditors");
     });
 
@@ -233,6 +272,10 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       assert.match(request, /orderby=dateAdded:DESC,dateModified/);
       await until("the copy button of the last result", () => inWebview('button[data-copy="2"]', `doc.querySelector('button[data-copy="2"]').click()`));
       await until("the copied code", async () => ((await vscode.env.clipboard.readText()) === "return 3;" ? true : undefined));
+      await run("argano.bml.openSearchResult", { customerName: "acme", environmentName: "site", resultIndex: 1 });
+      const opened = await until("the result as a script", () => vscode.window.activeTextEditor?.document);
+      assert.deepEqual([opened.getText(), opened.uri.fsPath.endsWith("(duplicate).bml")], ["return 2;", true]);
+      await until("the details of the result", () => inWebview('button[data-details="edit"]', "doc.body.textContent.includes('Recommended Items Rule') || undefined"));
       await run("argano.bml.explorer.focus");
       for (const name of ["acme", "site", "BML", "Global BML Workspace"]) await until(`the open row ${name}`, () => clickRow(name, "expand"));
       await until("a result under BML Search", async () => (await clickRow("tax", "find")) ?? scrollExplorer(60));
