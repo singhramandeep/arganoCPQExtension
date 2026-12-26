@@ -162,7 +162,7 @@ export async function fetchConfigAttributesCommand(service: EnvironmentService, 
     const file: ConfigAttributesFile = { fetchedAt: new Date().toISOString(), environment: selected.environment.name, families: families.map((f) => ({ ...f, isChosen: chosen.has(f.variableName) })), isAllProductsKnown, products };
     await writeTextFile(path, `${JSON.stringify(file)}\n`);
     const total = products.reduce((sum, p) => sum + p.attributes.length, 0);
-    const notes = [failures > 0 ? `${counted(failures, "list")} could not be read, see Output > Argano BML.` : "", isAllProductsKnown ? "" : "The attributes of All Products are not known. Choose at least three product families, so that they can be recognised."].filter((note) => note !== "");
+    const notes = [failures > 0 ? `${counted(failures, "list")} could not be read, see Output > Argano BML.` : "", isAllProductsKnown ? "" : "The attributes of All Products are not known. They can be recognised only from three or more product families."].filter((note) => note !== "");
     const message = [`Saved ${counted(total, "configuration attribute")} of ${counted(products.length, "product")} for ${label}.`, ...notes].join(" ");
     log(output, message);
     void vscode.window.showInformationMessage(message);

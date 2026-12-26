@@ -7,8 +7,8 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 ## 0.1.112 (2026-12-26)
 
-- **Types of configuration attributes**: a copy of a configuration script gets an `attribute-type` warning when a value of another type goes into an attribute, for example text into an Integer attribute, with the function that converts it. A whole number may go into a Float attribute. Nothing is reported when the type of the value is not certain, or for HTML attributes. The hover shows the type as BML has it.
-- **All Products attributes** are recognised when CPQ repeats them in every product family, for downloads with at least three families. They have their own row in the Explorer, and an unknown name then gets a warning in place of a hint. You do not have to fetch the attributes again.
+- **Types of configuration attributes**: a copy of a configuration script gets an `attribute-type` warning when a value of another type goes into an attribute, for example text into an Integer attribute, with the function that converts it. A whole number may go into a Float attribute. Nothing is reported when the type of the value is not certain, or for HTML and Date attributes and menus with several values. The hover shows the type as BML has it.
+- **All Products attributes** are recognised when CPQ repeats them in every product family, when at least three families were downloaded and one of them has no attributes of its own. They have their own row in the Explorer, and an unknown name then gets a warning in place of a hint. You do not have to fetch the attributes again.
 - Fixed: lines and models without attributes of their own showed **0 attributes**. The Explorer now shows how many a script of the product can use, and how many of them are its own.
 - Fixed: a configuration attribute that a script only gives a value to was marked as an unused variable.
 - Fixed: **Review Script** on a result of **BML Search** saved the review, with customer code, in a file. Such a review now stays in memory.

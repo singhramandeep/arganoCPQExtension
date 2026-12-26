@@ -2,8 +2,7 @@
 // parameters of a library, a column of a saved table, the text of a query. That it reports nothing there says nothing
 // about the code. Rules that cannot judge the whole script are in `rulesNotJudged` (`skipped-checks.ts`).
 
-import { attributeAssignments } from "./rules/attribute-type.ts";
-import { expressionTypesIn } from "./value-types.ts";
+import { attributeAssignments, expressionTypesIn } from "./value-types.ts";
 import { assignedNames, directCalls, libraryCalls, readIdentifiers, walk } from "./analysis.ts";
 import type { CallExpression, ForStatement } from "./ast.ts";
 import { ATTRIBUTE_LISTS, isSystemAttribute } from "./attribute-lists.ts";

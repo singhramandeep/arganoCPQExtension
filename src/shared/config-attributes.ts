@@ -111,12 +111,14 @@ export function withoutInherited(products: readonly ProductAttributes[]): Produc
   });
 }
 
-/** Fewer families can share an attribute by chance. */
+/** Fewer families, or fewer attributes, can be the same because someone copied them. */
 const MIN_FAMILIES = 3;
+const MIN_SHARED = 20;
 
 /**
  * CPQ can repeat the attributes of All Products in every family, without saying where they belong. What all families
- * that were read have, with the same details, is of All Products.
+ * that were read have, with the same details, is of All Products. One family must have nothing else: that shows that
+ * CPQ repeats a list from above. In doubt nothing changes, and an unknown name stays a hint.
  */
 export function withAllProducts<T extends Pick<ConfigAttributesFile, "products" | "isAllProductsKnown">>(file: T): T {
   const families = file.products.filter((p) => p.path.length === 1);
@@ -124,7 +126,7 @@ export function withAllProducts<T extends Pick<ConfigAttributesFile, "products" 
   const [first, ...others] = families;
   const details = others.map((p) => new Set(p.attributes.map((a) => JSON.stringify(a))));
   const attributes = first.attributes.filter((a) => details.every((known) => known.has(JSON.stringify(a))));
-  if (attributes.length === 0) return file;
+  if (attributes.length < MIN_SHARED || !families.some((p) => p.attributes.length === attributes.length)) return file;
   const setNames = new Set(attributes.map((a) => a.arraySet));
   const all: ProductAttributes = { path: [], label: "All Products", attributes, arraySets: first.arraySets.filter((s) => setNames.has(s.variableName)), isComplete: true };
   const products = withoutInherited([all, ...file.products]).map((product) =>
@@ -179,6 +181,8 @@ export interface UsableAttribute {
 }
 
 export interface UsableAttributes {
+  /** For a rule of all products: the attributes of the families are only suggestions. */
+  isAllProducts: boolean;
   attributes: UsableAttribute[];
   /**
    * What a name that is not in the list means. "wrong": every level is known. "maybeAllProducts": only the attributes of
@@ -225,25 +229,27 @@ export function usableAttributes(file: ConfigAttributesFile, path: readonly stri
   });
   const own = products.filter((p) => p.path.length > 0);
   const isKnown = !isAllProducts && own.length === path.length && own.every((p) => p.isComplete);
-  return { attributes: ranked.map((r) => r.entry), missing: !isKnown ? "unknown" : file.isAllProductsKnown ? "wrong" : "maybeAllProducts" };
+  return { attributes: ranked.map((r) => r.entry), isAllProducts, missing: !isKnown ? "unknown" : file.isAllProductsKnown ? "wrong" : "maybeAllProducts" };
 }
 
-/** The types of CPQ as BML has them. Others, such as HTML, are not certain. */
-const BML_TYPES: Readonly<Record<string, string>> = { Text: "String", Integer: "Integer", Float: "Float", Currency: "Float", Boolean: "Boolean", Date: "Date" };
+/** The types of CPQ as BML has them. Others, such as HTML and Date, are not certain. */
+const BML_TYPES: Readonly<Record<string, string>> = { Text: "String", Integer: "Integer", Float: "Float", Currency: "Float", Boolean: "Boolean" };
+/** They can hold several values at once, and Oracle does not say how a script gets them. */
+const SEVERAL_VALUES = /multi|^checkbox/i;
 
-export function bmlTypeOf({ type, isArray }: ConfigAttribute): string | null {
-  const known = BML_TYPES[type];
+export function bmlTypeOf({ type, displayType, isArray }: ConfigAttribute): string | null {
+  const known = SEVERAL_VALUES.test(displayType) ? undefined : BML_TYPES[type];
   return known === undefined ? null : `${known}${isArray ? "[]" : ""}`;
 }
 
-/** By name. Left out: a name that has another type in another family, for a rule of all products. */
-export function bmlTypesOf({ attributes }: UsableAttributes): Map<string, string> {
-  const types = new Map<string, string | null>();
-  for (const { attribute } of attributes) {
-    const type = bmlTypeOf(attribute);
-    types.set(attribute.variableName, types.has(attribute.variableName) && types.get(attribute.variableName) !== type ? null : type);
-  }
-  return new Map([...types].flatMap(([name, type]) => (type === null ? [] : [[name, type] as const])));
+/** By name. In a rule of all products, an attribute of one family can also be a variable of the script, so it has no type. */
+export function bmlTypesOf({ attributes, isAllProducts }: UsableAttributes): Map<string, string> {
+  return new Map(
+    attributes.flatMap(({ attribute, product }) => {
+      const type = isAllProducts && product.path.length > 0 ? null : bmlTypeOf(attribute);
+      return type === null ? [] : [[attribute.variableName, type] as const];
+    }),
+  );
 }
 
 /** Counts each script once per name. `scripts` hold the names that a script reads without assigning them. */

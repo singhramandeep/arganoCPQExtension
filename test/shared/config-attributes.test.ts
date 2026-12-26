@@ -69,17 +69,20 @@ test("the number of uses leaves out an attribute of another family with the same
 
 test("what every family repeats belongs to All Products, and nothing else does", () => {
   const families = (...lists: string[][]): ConfigAttributesFile => ({ ...file(false), products: [...lists.map((names, i) => product([`f${i}`], names)), product(["f0", "desk"], [])] });
-  const split = withAllProducts(families(["region", "colour"], ["region", "arm"], ["region"]));
-  assert.deepEqual(split.products.map((p) => [p.path.join("/"), p.attributes.map((a) => a.variableName)]), [["", ["region"]], ["f0", ["colour"]], ["f1", ["arm"]], ["f2", []], ["f0/desk", []]]);
+  const shared = Array.from({ length: 20 }, (_, i) => `shared${i}`);
+  const split = withAllProducts(families([...shared, "colour"], [...shared, "arm"], shared));
+  assert.deepEqual(split.products.map((p) => [p.path.join("/"), p.attributes.map((a) => a.variableName)]), [["", shared], ["f0", ["colour"]], ["f1", ["arm"]], ["f2", []], ["f0/desk", []]]);
   assert.equal(split.isAllProductsKnown, true);
-  assert.deepEqual(attributeCounts(split, ["f0", "desk"]), { own: 0, above: 2 });
+  assert.deepEqual(attributeCounts(split, ["f0", "desk"]), { own: 0, above: 21 });
   assert.equal(withAllProducts(split), split, "a second time changes nothing");
 
-  const two = families(["region"], ["region"]);
-  assert.equal(withAllProducts(two), two, "two families can share an attribute by chance");
-  const other = families(["region"], ["region"], ["region"]);
+  const unchanged = (from: ConfigAttributesFile, why: string): void => assert.equal(withAllProducts(from), from, why);
+  unchanged(families(shared, shared), "two families can be copies");
+  unchanged(families(["region"], ["region"], ["region"]), "a few attributes can be copied");
+  unchanged(families([...shared, "a"], [...shared, "b"], [...shared, "c"]), "no family shows that the list comes from above");
+  const other = families(shared, shared, shared);
   other.products[1].attributes[0].type = "Integer";
-  assert.equal(withAllProducts(other), other, "the same name with another type is another attribute");
+  unchanged(other, "the same name with another type is another attribute");
 });
 
 test("CPQ's names for lines and models are read, and inherited attributes stay at their own level", () => {

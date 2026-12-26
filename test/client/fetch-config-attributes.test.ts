@@ -58,11 +58,11 @@ test("the chosen families are read with their lines and models, and All Products
 });
 
 test("the options of an All Products attribute are read from a family", async (t) => {
-  const repeated = Object.fromEntries(["lamps", "chairs", "tables"].map((name) => [`/${name}/attributes`, [attribute("region", "Single Select Menu"), attribute(name)]]));
+  const repeated = Object.fromEntries(["lamps", "chairs", "tables"].map((name) => [`/${name}/attributes`, [attribute("region", "Single Select Menu"), ...Array.from({ length: 20 }, (_, i) => attribute(`shared${i}`)), ...(name === "lamps" ? [attribute("bulb")] : [])]]));
   const requested: string[] = [];
   serve(t, { "": ["lamps", "chairs", "tables"].map((name) => ({ variableName: name, label: `Lamps ${name}` })), ...repeated });
   assert.equal(await fetchConfigAttributesCommand(service, output, preselected), true, seen.messages.join());
-  assert.deepEqual(parseConfigAttributesFile(read(FILE))?.products[0].attributes.map((a) => a.variableName), ["region"]);
+  assert.deepEqual(parseConfigAttributesFile(read(FILE))?.products.map((p) => [p.path.join("/"), p.attributes.length]), [["", 21], ["chairs", 0], ["lamps", 1], ["tables", 0]]);
   const pages = new ConfigAttributesPages(service, output);
   t.after(() => pages.dispose());
   await pages.open({ customerName: "Acme", environmentName: "DEV", configPath: ["lamps"] });

@@ -107,7 +107,7 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Configuration attributes (0.1.111): `src/shared/config-attributes.ts` alone decides which attributes a script of a product can use, their order and whether an unknown name is wrong, a hint or not known (`missing`). Every reader asks `index.configAttributes(path)` in the server or `usableAttributes` in the client. A product with a request that failed is not complete, so nothing is reported there. Menu options are read only after a click and are not saved.
 
-- Types of configuration attributes (0.1.112): `bmlTypeOf` in `src/shared/config-attributes.ts` alone turns a CPQ type into a BML type. Ask for the type of a value with `expressionTypesIn(ctx)` (`src/shared/value-types.ts`), never with `expressionTypes` alone in a rule. `attribute-type` reports only where both types are certain. All Products comes from `withAllProducts`, also for files that were saved before.
+- Types of configuration attributes (0.1.112): `bmlTypeOf` in `src/shared/config-attributes.ts` alone turns a CPQ type into a BML type. Ask for the type of a value with `expressionTypesIn(ctx)` (`src/shared/value-types.ts`), never with `expressionTypes` alone in a rule; only the JSON array loops do, because no attribute is a JSON array. Wrong warnings are worse than none: a type that Oracle does not describe clearly (HTML, Date, a menu with several values) stays unknown. `attribute-type` reports only where both types are certain. All Products comes from `withAllProducts`, also for files that were saved before; in doubt it changes nothing.
 
 - Reviews of search results (0.1.112): stay in memory (user decision, 2026-12-26). Save a review only with `writeSavedReview(uri, ...)`, which checks that.
 

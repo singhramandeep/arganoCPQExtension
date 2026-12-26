@@ -11,8 +11,8 @@ import { catalog } from "../helpers/script.ts";
 
 const ROOT = "/ws/Acme/DEV";
 const COPY = `${ROOT}/open-workspace/Configuration Rule Action/allEquipment/lamps/Recommendation Rule (A).bml`;
-const attribute = (variableName: string, type: string, array = false) => parseConfigAttribute({ variableName, name: variableName, type: { displayValue: type }, array });
-const ATTRIBUTES = [attribute("title", "Text"), attribute("quantity", "Integer"), attribute("weight", "Float"), attribute("isTall", "Boolean"), attribute("banner", "HTML"), attribute("rowSizes", "Integer", true)];
+const attribute = (variableName: string, type: string, array = false, displayType = "Text") => parseConfigAttribute({ variableName, name: variableName, type: { displayValue: type }, displayType: { displayValue: displayType }, array });
+const ATTRIBUTES = [attribute("title", "Text"), attribute("quantity", "Integer"), attribute("weight", "Float"), attribute("isTall", "Boolean"), attribute("banner", "HTML"), attribute("shipDate", "Date"), attribute("choices", "Integer", false, "Multi Select Menu"), attribute("rowSizes", "Integer", true)];
 
 function indexWith(code: string, path = COPY): WorkspaceIndex {
   const index = new WorkspaceIndex();
@@ -20,7 +20,7 @@ function indexWith(code: string, path = COPY): WorkspaceIndex {
   index.upsertFile(path, code);
   return index;
 }
-const found = (code: string, rule = "attribute-type"): string[] => diagnose({ path: COPY, index: indexWith(code), catalog, options: DEFAULT_OPTIONS }).filter((d) => d.code === rule).map((d) => d.message);
+const found = (code: string, rule = "attribute-type", path = COPY): string[] => diagnose({ path, index: indexWith(code, path), catalog, options: DEFAULT_OPTIONS }).filter((d) => d.code === rule).map((d) => d.message);
 
 test("a value of another type gets a warning with the way to convert it", () => {
   assert.deepEqual(found("title = 5;"), ["'title' is a configuration attribute of type String, but this value is Integer; use string(value)"]);
@@ -38,7 +38,14 @@ test("the type of an attribute that is read counts too", () => {
 
 test("nothing is reported for a value that fits or a type that is not certain", () => {
   assert.deepEqual(found('title = "a"; quantity = 5; weight = 5; weight = 5.5; isTall = quantity > 3;'), []);
-  assert.deepEqual(found('banner = 5; quantity = get(someDict, "key"); other = 5; other = "a";'), []);
+  assert.deepEqual(found('banner = 5; shipDate = "01/01/2026"; choices = "1~2"; quantity = get(someDict, "key"); other = 5; other = "a";'), []);
+});
+
+test("a rule of all products has no types from one family, because the name can be its own variable", () => {
+  const everywhere = COPY.replace("/lamps/", "/");
+  assert.deepEqual(found('quantity = "big";', "attribute-type", everywhere), []);
+  const condition = everywhere.replace("Rule Action", "Rule Condition");
+  assert.deepEqual(found("title = 1 == 1; return title;", "script-type-return", condition), []);
 });
 
 test("rows of an array attribute are checked by the type of one row", () => {
