@@ -52,13 +52,21 @@ function buttonsHtml(status: ScriptDetails["status"]): string {
   return `<p class="bar">${button("copy", "Copy BML")}${own}${button("review", "Review Code")}${button("document", "Developer Document")}</p>`;
 }
 
+const UNKNOWN_TYPE = "The extension does not know this Script type yet, so it checks only the syntax.";
+
+function scriptTypeHtml({ kind, scriptType }: ScriptCategory): string {
+  const name = escapeHtml(kind === "" ? "No type" : kind);
+  return scriptType?.isKnown === false ? `&#9888; ${name}<br><span class="soft">${UNKNOWN_TYPE}</span>` : name;
+}
+
 /** The part above the metadata; the form of a copy shows it too. */
 export function detailsHtml({ category, origin, status }: ScriptDetails): string {
   const date = (value: string): string => (value === "" ? `<span class="soft">${NO_DATE}</span>` : escapeHtml(value));
   const placeLabel = category.category === "Commerce" ? "Process" : "Product";
   const rows: [string, string][] = [["Category", category.category]];
   if (category.place !== "") rows.push([placeLabel, escapeHtml(category.place)]);
-  rows.push(["Kind", escapeHtml(category.kind)], ["CPQ path", origin.location === "" ? '<span class="soft">Run step 1a again to see the path</span>' : escapeHtml(origin.location)], ["Date added", date(origin.added)], ["Date modified", date(origin.modified)]);
+  if (category.level !== null) rows.push(["Level", category.level]);
+  rows.push(["Script type", scriptTypeHtml(category)], ["CPQ path", origin.location === "" ? '<span class="soft">Run step 1a again to see the path</span>' : escapeHtml(origin.location)], ["Date added", date(origin.added)], ["Date modified", date(origin.modified)]);
   return `${statusHtml(status)}${buttonsHtml(status)}${facts(rows)}`;
 }
 

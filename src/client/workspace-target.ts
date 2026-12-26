@@ -1,6 +1,6 @@
 // What a script of All Code or the Open Workspace is for the metadata code: its kind, its process and its name.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ALL_CODE_INDEX_FILE, isAllCodePath, parseAllCodeIndex } from "../shared/all-code.ts";
 import type { AllCodeIndex } from "../shared/all-code.ts";
@@ -18,8 +18,19 @@ export function textAt(path: string): string | null {
   }
 }
 
+const indexes = new Map<string, { stamp: string; index: AllCodeIndex }>();
+
+/** The index has a row for every script, so it is read again only when it changed. */
 export function readAllCodeIndex(root: string): AllCodeIndex {
-  return parseAllCodeIndex(textAt(join(root, ALL_CODE_FOLDER, ALL_CODE_INDEX_FILE)) ?? "");
+  const path = join(root, ALL_CODE_FOLDER, ALL_CODE_INDEX_FILE);
+  const stat = statSync(path, { throwIfNoEntry: false });
+  if (stat === undefined) return parseAllCodeIndex("");
+  const stamp = `${stat.mtimeMs}:${stat.size}`;
+  const known = indexes.get(path);
+  if (known?.stamp === stamp) return known.index;
+  const index = parseAllCodeIndex(textAt(path) ?? "");
+  indexes.set(path, { stamp, index });
+  return index;
 }
 
 export function readOrigin(codePath: string): CopyOrigin | null {

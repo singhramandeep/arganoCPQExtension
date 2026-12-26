@@ -27,6 +27,8 @@ export interface BmlSearchResult {
 
 export interface BmlSearch extends BmlSearchQuery {
   results: BmlSearchResult[];
+  /** How many results are not shown, because their commerce process is not selected. */
+  hidden: number;
 }
 
 function describeLocation(location: string): Pick<BmlSearchResult, "name" | "kind" | "place"> {

@@ -1,5 +1,5 @@
-// "BML Search" in the Global BML Workspace: asks for a text, searches every script of the site, and shows the results as
-// rows and on a page. The results hold customer code, so they stay in memory: never in a file, a log or an AI tool.
+// "BML Search" in the Global BML Workspace: a page with a field for the text and the results below it, which are also rows
+// in the Explorer. The results hold customer code, so they stay in memory: never in a file, a log or an AI tool.
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
@@ -8,48 +8,37 @@ import type { BmlSearch, BmlSearchQuery, BmlSearchResult } from "../../shared/bm
 import { counted } from "../../shared/counted.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
+import { isExcludedScript } from "../../shared/server-scripts.ts";
+import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import { searchScripts } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { editSearchResult, libraryOfResult, openSearchResult } from "../script-details.ts";
 import { bmlSearchHtml } from "../webviews/bml-search-html.ts";
+import type { BmlSearchHtmlInput } from "../webviews/bml-search-html.ts";
+import { readAllCodeIndex } from "../workspace-target.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
-import { environmentArgument, rootFor } from "./get-all-code.ts";
+import { environmentArgument, processNames, rootFor } from "./get-all-code.ts";
 
 interface PageMessage {
   type?: unknown;
   index?: unknown;
   page?: unknown;
+  text?: unknown;
+  newestFirst?: unknown;
 }
 
 interface OpenPage {
   panel: vscode.WebviewPanel;
-  show(pageIndex: number): void;
-}
-
-async function askQuery(previous: BmlSearch | undefined): Promise<BmlSearchQuery | null> {
-  const text = await vscode.window.showInputBox({
-    title: "BML Search",
-    prompt: "Text to find in every BML script of the environment",
-    value: previous?.text,
-    ignoreFocusOut: true,
-    validateInput: (value) => (value.trim() === "" ? "Enter a text to search for." : undefined),
-  });
-  if (text === undefined || text.trim() === "") return null;
-  const order = await vscode.window.showQuickPick(
-    [
-      { label: "Default", description: "Oldest scripts first", newestFirst: false },
-      { label: "Newest first", description: "By the date the script was added", newestFirst: true },
-    ],
-    { title: "BML Search", placeHolder: "Order of the results" },
-  );
-  return order === undefined ? null : { text, newestFirst: order.newestFirst };
 }
 
 /** The last search of each environment, until the window is reloaded. */
 export class BmlSearches implements vscode.Disposable {
   private readonly searches = new Map<string, { url: string; search: BmlSearch }>();
   private readonly pages = new Map<string, OpenPage>();
+  private readonly changed = new vscode.EventEmitter<void>();
+  /** After a search, because the Explorer shows its results too. */
+  readonly onDidSearch = this.changed.event;
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
 
@@ -64,37 +53,42 @@ export class BmlSearches implements vscode.Disposable {
     return last !== undefined && last.url === this.service.findEnvironment(customer, environment)?.environment.url ? last.search : undefined;
   }
 
+  /** Opens the page with the last search, or an empty one. */
   async run(source: unknown): Promise<boolean> {
     const selected = await resolveSelectedEnvironment(this.service, this.output, environmentArgument(source));
     if (selected === null) return false;
     const { customer, environment } = selected;
-    const label = `${customer} / ${environment.name}`;
-    const query = await askQuery(this.of(customer, environment.name));
-    if (query === null) return false;
-    const password = await resolvePassword(this.service, selected);
-    if (password === null) return false;
-    const controller = new AbortController();
-    try {
-      const items = await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: `Searching the BML of ${label}...`, cancellable: true },
-        async (progress, token) => {
-          token.onCancellationRequested(() => controller.abort());
-          return searchScripts(environment, password, { ...query, ignoreCase: true }, controller.signal, (count) => progress.report({ message: counted(count, "script") }));
-        },
-      );
-      controller.signal.throwIfAborted();
-      const search = { ...query, results: searchResults(items) };
-      this.searches.set(environmentKey(customer, environment.name), { url: environment.url, search });
-      if (search.results.length === 0) void vscode.window.showInformationMessage(`No script of ${label} contains this text.`);
-      this.open({ customer, environment: environment.name, type: environment.type });
-      return true;
-    } catch (error) {
-      if (controller.signal.aborted) return false;
-      // The text of the search is not logged: it can be customer code.
-      log(this.output, `BML Search in ${label} failed`, error);
-      void vscode.window.showErrorMessage(`BML Search failed: ${error instanceof Error ? error.message : String(error)}`);
-      return false;
-    }
+    const key = environmentKey(customer, environment.name);
+    const page = this.pages.get(key) ?? this.create(key, { customer, environment: environment.name, type: environment.type });
+    page.panel.reveal();
+    return true;
+  }
+
+  /** Null when the user cancelled or closed the page. */
+  private async search(place: EnvironmentPlace, query: BmlSearchQuery, controller: AbortController): Promise<BmlSearch | null> {
+    const found = this.service.findEnvironment(place.customer, place.environment);
+    if (found === null || found === undefined) throw new Error("This environment is no longer in the settings.");
+    const { environment } = found;
+    const password = await resolvePassword(this.service, { customer: place.customer, environment });
+    if (password === null) return null;
+    const items = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Searching the BML of ${place.customer} / ${place.environment}...`, cancellable: true },
+      async (progress, token) => {
+        token.onCancellationRequested(() => controller.abort());
+        return searchScripts(environment, password, { ...query, ignoreCase: true }, controller.signal, (count) => progress.report({ message: counted(count, "script") }));
+      },
+    );
+    const selected = selectedProcessesOf(environment);
+    const root = this.rootOf(place.customer, place.environment);
+    const saved = root === null ? new Map<string, string>() : readAllCodeIndex(root).processes;
+    // Without All Code the names of the processes are not on disk yet.
+    const processes = selected === null || saved.size > 0 ? saved : await processNames(environment, password, controller.signal, this.output);
+    controller.signal.throwIfAborted();
+    const all = searchResults(items);
+    const results = all.filter(({ segments }) => !isExcludedScript(segments, processes, selected));
+    const search = { ...query, results, hidden: all.length - results.length };
+    this.searches.set(environmentKey(place.customer, place.environment), { url: environment.url, search });
+    return search;
   }
 
   /** Opens one result as a read-only script, with its details beside it. */
@@ -109,34 +103,53 @@ export class BmlSearches implements vscode.Disposable {
     return workspace === undefined ? null : rootFor(this.service, workspace, customer, environment);
   }
 
-  private open(place: EnvironmentPlace): void {
-    const key = environmentKey(place.customer, place.environment);
-    const page = this.pages.get(key) ?? this.create(key, place);
-    page.show(0);
-    page.panel.reveal();
-  }
-
   private create(key: string, place: EnvironmentPlace): OpenPage {
     const panel = vscode.window.createWebviewPanel("argano.bml.search", `BML Search: ${place.environment}`, vscode.ViewColumn.Active, { enableScripts: true });
-    const show = (pageIndex: number): void => {
-      const search = this.of(place.customer, place.environment);
-      if (search === undefined) return;
+    const last = (): BmlSearch | undefined => this.of(place.customer, place.environment);
+    let query: BmlSearchQuery = { text: last()?.text ?? "", newestFirst: last()?.newestFirst ?? false };
+    let running: AbortController | null = null;
+    const show = (state: BmlSearchHtmlInput["state"], pageIndex = 0): void => {
       const root = this.rootOf(place.customer, place.environment);
-      panel.webview.html = bmlSearchHtml({ search, place, isDownloaded: (result) => root !== null && libraryOfResult(root, result) !== null, pageIndex, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
+      const isDownloaded = (result: BmlSearchResult): boolean => root !== null && libraryOfResult(root, result) !== null;
+      panel.webview.html = bmlSearchHtml({ query, search: last() ?? null, state, place, isDownloaded, pageIndex, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
     };
-    const page = { panel, show };
+    const start = async (next: BmlSearchQuery): Promise<void> => {
+      if (running !== null) return;
+      const controller = new AbortController();
+      running = controller;
+      query = next;
+      show({ kind: "searching" });
+      let state: BmlSearchHtmlInput["state"] = { kind: "ready" };
+      try {
+        if ((await this.search(place, next, controller)) !== null) this.changed.fire();
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          // The text of the search is not logged: it can be customer code.
+          log(this.output, `BML Search in ${place.customer} / ${place.environment} failed`, error);
+          state = { kind: "failed", message: error instanceof Error ? error.message : String(error) };
+        }
+      }
+      running = null;
+      if (this.pages.get(key)?.panel === panel) show(state);
+    };
+    const page = { panel };
     this.pages.set(key, page);
-    panel.onDidDispose(() => this.pages.delete(key));
+    panel.onDidDispose(() => {
+      this.pages.delete(key);
+      running?.abort();
+    });
     panel.webview.onDidReceiveMessage(async (message: PageMessage) => {
-      if (message.type === "page" && typeof message.page === "number") show(message.page);
+      if (message.type === "search" && typeof message.text === "string" && message.text.trim() !== "") return void (await start({ text: message.text, newestFirst: message.newestFirst === true }));
+      if (message.type === "page" && typeof message.page === "number") show({ kind: "ready" }, message.page);
       if ((message.type !== "copy" && message.type !== "edit") || typeof message.index !== "number") return;
-      const result = this.of(place.customer, place.environment)?.results[message.index];
+      const result = last()?.results[message.index];
       if (result === undefined) return;
       const root = this.rootOf(place.customer, place.environment);
       if (message.type === "edit") return void (root !== null && (await this.edit(root, result)));
       await vscode.env.clipboard.writeText(result.code);
       await panel.webview.postMessage({ type: "copied", index: message.index });
     });
+    show({ kind: "ready" });
     return page;
   }
 
@@ -150,6 +163,7 @@ export class BmlSearches implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.changed.dispose();
     for (const { panel } of [...this.pages.values()]) panel.dispose();
   }
 }

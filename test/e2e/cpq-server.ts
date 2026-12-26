@@ -226,7 +226,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       const segments = "Commerce Process/Quote/Access Rule Action/Check";
       const original = vscode.Uri.file(join(site, `all-code/${segments}.bml`));
       await run("argano.bml.openExplorerScript", original);
-      await until("the details", () => inWebview('button[data-details="edit"]', "doc.body.textContent.includes('Rules > Access Rule Action') || undefined"));
+      await until("the details", () => inWebview('button[data-details="edit"]', "doc.body.textContent.includes('Access Rule > Access Rule Action') || undefined"));
       await run("workbench.action.focusActiveEditorGroup");
       await run("type", { text: "x" });
       assert.equal(vscode.window.activeTextEditor?.document.getText(), RULE_CODE, "typing changes nothing");
@@ -260,13 +260,9 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
     });
 
     await check("BML Search shows its results as rows and blocks, and copies one", async () => {
-      const { showInputBox, showQuickPick } = vscode.window;
-      Object.assign(vscode.window, { showInputBox: async () => "return", showQuickPick: async (items: { newestFirst: boolean }[]) => items.find((i) => i.newestFirst) });
-      try {
-        assert.equal(await run("argano.bml.searchCode", { customerName: "acme", environmentName: "site" }), true);
-      } finally {
-        Object.assign(vscode.window, { showInputBox, showQuickPick });
-      }
+      assert.equal(await run("argano.bml.searchCode", { customerName: "acme", environmentName: "site" }), true);
+      await until("the search form", () => inWebview("#text", `(doc.querySelector("#text").value = "return", doc.querySelector("#newestFirst").checked = true, doc.querySelector('button[type="submit"]').click(), true)`));
+      await until("the results", () => inWebview('button[data-copy="2"]', "true"));
       const request = decodeURIComponent(cpq.requests.filter((r) => r.includes("/bml/scripts?")).at(-2) ?? "");
       assert.match(request, /\$contains:'return', \$options:"I"/);
       assert.match(request, /orderby=dateAdded:DESC,dateModified/);

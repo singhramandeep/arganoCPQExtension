@@ -249,11 +249,8 @@ export function activate(context: vscode.ExtensionContext): void {
     onDidChangeCopies(() => treeProvider.refresh({ keepCounts: true })),
     // The row of a copy says whether it was changed.
     vscode.workspace.onDidSaveTextDocument(({ uri }) => isOpenWorkspacePath(uri.fsPath) && treeProvider.refresh({ keepCounts: true })),
-    vscode.commands.registerCommand("argano.bml.searchCode", async (source?: unknown) => {
-      const ok = await searches.run(source);
-      treeProvider.refresh({ keepCounts: true });
-      return ok;
-    }),
+    vscode.commands.registerCommand("argano.bml.searchCode", (source?: unknown) => searches.run(source)),
+    searches.onDidSearch(() => treeProvider.refresh({ keepCounts: true })),
     vscode.commands.registerCommand("argano.bml.openSearchResult", ({ customerName, environmentName, resultIndex }: BmlTreeNode) => {
       if (customerName !== undefined && environmentName !== undefined && resultIndex !== undefined) return searches.openResult(customerName, environmentName, resultIndex);
     }),

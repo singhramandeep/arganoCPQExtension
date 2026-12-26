@@ -2,6 +2,7 @@
 // CPQ into a place on disk. Pure: the caller sends the requests and writes the files.
 
 import { isDeletedScript, isProductRoot, LIBRARY_FOLDER } from "./all-code-tree.ts";
+import type { AllCodeTotals } from "./all-code-tree.ts";
 import { ALL_CODE_FOLDER } from "./pathing.ts";
 
 /** One row for each different location, exactly as CPQ sent it. */
@@ -97,14 +98,21 @@ export interface AllCodeIndex {
   files: Map<string, ScriptOrigin>;
   /** The variable name of each commerce process, by the name that CPQ shows in a location. */
   processes: Map<string, string>;
+  /** Null in a download made before 0.1.110. */
+  totals: AllCodeTotals | null;
 }
 
-export function serializeAllCodeIndex(files: readonly AllCodeFile[], processes: ReadonlyMap<string, string>): string {
+export function serializeAllCodeIndex(files: readonly AllCodeFile[], processes: ReadonlyMap<string, string>, totals: AllCodeTotals | null = null): string {
   const entries = files.map(({ segments, location, added, modified }) => [segments.join("/"), { location, added, modified }]);
-  return `${JSON.stringify({ processes: Object.fromEntries(processes), files: Object.fromEntries(entries) }, null, 1)}\n`;
+  return `${JSON.stringify({ ...(totals !== null && { totals }), processes: Object.fromEntries(processes), files: Object.fromEntries(entries) }, null, 1)}\n`;
 }
 
 const entriesOf = (value: unknown): [string, unknown][] => (typeof value === "object" && value !== null && !Array.isArray(value) ? Object.entries(value) : []);
+
+function totalsOf(value: unknown): AllCodeTotals | null {
+  const { found, deleted, withoutCode } = (value ?? {}) as Record<string, unknown>;
+  return typeof found === "number" && typeof deleted === "number" && typeof withoutCode === "number" ? { found, deleted, withoutCode } : null;
+}
 
 /** Empty for a file that cannot be read: the panel then says that the dates are missing. */
 export function parseAllCodeIndex(text: string): AllCodeIndex {
@@ -114,7 +122,7 @@ export function parseAllCodeIndex(text: string): AllCodeIndex {
   } catch {
     raw = null;
   }
-  const { files, processes } = (raw ?? {}) as Record<string, unknown>;
+  const { files, processes, totals } = (raw ?? {}) as Record<string, unknown>;
   return {
     files: new Map(
       entriesOf(files).map(([file, entry]) => {
@@ -123,6 +131,7 @@ export function parseAllCodeIndex(text: string): AllCodeIndex {
       }),
     ),
     processes: new Map(entriesOf(processes).flatMap(([name, varName]) => (typeof varName === "string" ? [[name, varName] as const] : []))),
+    totals: totalsOf(totals),
   };
 }
 

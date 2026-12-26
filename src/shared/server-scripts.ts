@@ -14,6 +14,12 @@ export interface CountedScript {
   process: string | null;
 }
 
+/** A library or rule of a commerce process that is not selected. A process whose variable name is not known is never excluded. */
+export function isExcludedScript(segments: readonly string[], processes: ReadonlyMap<string, string>, selected: SelectedProcesses): boolean {
+  const process = processVarNameOf(categoryOfFile(segments).process, processes);
+  return process !== null && !isProcessSelected(process, selected);
+}
+
 /**
  * The copy in the Open Workspace counts in place of its All Code file. Libraries never count, because the download has
  * them. A rule counts only when its process is known and selected.

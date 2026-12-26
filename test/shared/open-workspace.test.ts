@@ -15,9 +15,17 @@ test("both areas have the same place for a script, and other paths have none", (
 });
 
 test("the category names what a script belongs to", () => {
-  assert.deepEqual(categoryOfFile(["Commerce Process", "Quotes", "Access Rule Action", "Check.bml"]), { category: "Commerce", place: "Quotes", kind: "Rules > Access Rule Action", process: "Quotes", isLibrary: false });
-  assert.deepEqual(categoryOfFile(["Commerce Library Function", "Quotes", "Transaction", "sum.bml"]), { category: "Commerce", place: "Quotes", kind: "Commerce Library Function", process: "Quotes", isLibrary: true });
-  assert.deepEqual(categoryOfFile(["Configuration Recommended Item", "allEquipment", "vision", "Parts.bml"]), { category: "Configuration", place: "allEquipment > vision", kind: "Configuration Recommended Item", process: null, isLibrary: false });
+  assert.deepEqual(categoryOfFile(["Commerce Process", "Quotes", "Access Rule Action", "Check.bml"]), { category: "Commerce", place: "Quotes", kind: "Access Rule > Access Rule Action", process: "Quotes", isLibrary: false, level: null, scriptType: { group: "Access Rule", type: "Access Rule Action", isKnown: true } });
+  assert.deepEqual(categoryOfFile(["Commerce Library Function", "Quotes", "Transaction", "sum.bml"]), { category: "Commerce", place: "Quotes", kind: "Commerce Library Function", process: "Quotes", isLibrary: true, level: null, scriptType: null });
+  assert.deepEqual(categoryOfFile(["Configuration Recommended Item", "allEquipment", "vision", "Recommended Items Rule (Parts).bml"]), {
+    category: "Configuration",
+    place: "allEquipment > vision",
+    kind: "Recommended Items Rule > Configuration Recommended Item",
+    process: null,
+    isLibrary: false,
+    level: "Product Family",
+    scriptType: { group: "Recommended Items Rule", type: "Configuration Recommended Item", isKnown: true },
+  });
   assert.equal(categoryOfFile(["Util Library Function", "trim.bml"]).category, "Util");
   assert.equal(categoryOfFile(["Something new", "x.bml"]).category, "Other");
 });
@@ -28,6 +36,9 @@ test("the index keeps the origin of each file and the processes, and a broken on
   assert.deepEqual(index.files.get(plan.files[0].segments.join("/")), { location: "Commerce Process : Quotes : Rule : Check?", added: "2026-01-02", modified: "2026-03-04" });
   assert.equal(processVarNameOf("Quotes - EU", index.processes), "quotes_eu", "the name of the folder also finds it");
   assert.equal(processVarNameOf("Other", index.processes), null);
+  assert.equal(index.totals, null, "a download made before the totals were kept");
+  const totals = { found: 5, deleted: 1, withoutCode: 2 };
+  assert.deepEqual(parseAllCodeIndex(serializeAllCodeIndex([], new Map(), totals)).totals, totals);
   for (const broken of ["", "[]", "null", '{"files":3}']) assert.equal(parseAllCodeIndex(broken).files.size, 0);
 });
 

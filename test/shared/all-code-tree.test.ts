@@ -1,7 +1,8 @@
 // How the Explorer arranges All Code, and which warnings its files show. All names here are made up.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrangeAllCode, isDeletedScript } from "../../src/shared/all-code-tree.ts";
+import { allCodeCount, arrangeAllCode, isDeletedScript, scriptCount } from "../../src/shared/all-code-tree.ts";
+import { isExcludedScript } from "../../src/shared/server-scripts.ts";
 import type { AllCodeFolder } from "../../src/shared/all-code-tree.ts";
 import { planAllCode } from "../../src/shared/all-code.ts";
 import { diagnose } from "../../src/shared/diagnostics-engine.ts";
@@ -33,14 +34,14 @@ const filesOf = (locations: string[]): string[][] => planAllCode(locations.map((
 test("scripts are grouped by process, by product level and by kind", () => {
   assert.deepEqual(lines(arrangeAllCode(filesOf(LOCATIONS), { hideLibraries: false })), [
     "Commerce/Quote A/Commerce Library Function/Totals.bml",
-    "Commerce/Quote A/Rules/Access Rule Action/Hide field when address not found.bml",
-    "Commerce/Quote A/Rules/Validations/Check.bml",
+    "Commerce/Quote A/Access Rule/Access Rule Action/Hide field when address not found.bml",
+    "Commerce/Quote A/Validation Rule/Validations/Check.bml",
     "Commerce/Quote B/Commerce Library Function/Totals.bml",
-    "Configuration/allEquipment/Configuration Price Amount/Pricing Rule (Base).bml",
-    "Configuration/allEquipment/Configuration Rule Comment - Price Comment/Pricing Rule (Base).bml",
-    "Configuration/allEquipment/lamps/Configuration Rule Action/Constraint Rule (Size).bml",
-    "Configuration/allEquipment/lamps/desk/Configuration Rule Action/Constraint Rule (Line).bml",
-    "Configuration/allEquipment/lamps/desk/small/Configuration Rule Condition/Constraint Rule (Model).bml",
+    "Configuration/allEquipment/Pricing Rule/Configuration Price Amount/Pricing Rule (Base).bml",
+    "Configuration/allEquipment/Pricing Rule/Configuration Rule Comment - Price Comment/Pricing Rule (Base).bml",
+    "Configuration/allEquipment/lamps/Constraint Rule/Configuration Rule Action/Constraint Rule (Size).bml",
+    "Configuration/allEquipment/lamps/desk/Constraint Rule/Configuration Rule Action/Constraint Rule (Line).bml",
+    "Configuration/allEquipment/lamps/desk/small/Constraint Rule/Configuration Rule Condition/Constraint Rule (Model).bml",
     "BML Utility/Get Rate.bml",
     "Other/Something New/here/Script.bml",
   ]);
@@ -49,8 +50,8 @@ test("scripts are grouped by process, by product level and by kind", () => {
 test("a name keeps its own separators and never becomes a folder", () => {
   const files = filesOf(["Configuration Rule Action : allEquipment:lamps : Discount : EMEA", "Commerce Process : Q : Validations : A : B", "Util Library Function : C : D"]);
   assert.deepEqual(lines(arrangeAllCode(files, { hideLibraries: false })), [
-    "Commerce/Q/Rules/Validations/A - B.bml",
-    "Configuration/allEquipment/lamps/Configuration Rule Action/Discount - EMEA.bml",
+    "Commerce/Q/Validation Rule/Validations/A - B.bml",
+    "Configuration/allEquipment/lamps/Other Rules/Configuration Rule Action/Discount - EMEA.bml",
     "BML Utility/C - D.bml",
   ]);
 });
@@ -58,6 +59,29 @@ test("a name keeps its own separators and never becomes a folder", () => {
 test("the setting hides both library folders and nothing else", () => {
   const all = lines(arrangeAllCode(filesOf(LOCATIONS), { hideLibraries: false }));
   assert.deepEqual(lines(arrangeAllCode(filesOf(LOCATIONS), { hideLibraries: true })), all.filter((l) => !/Library Function|Utility/.test(l)));
+});
+
+test("All Code says how many of the scripts CPQ found are shown, and why the others are not", () => {
+  const files = filesOf(LOCATIONS);
+  const processes = new Map([["Quote A", "quote_a"], ["Quote B", "quote_b"]]);
+  const isExcluded = (segments: readonly string[]): boolean => isExcludedScript(segments, processes, new Set(["quote_a"]));
+  const totals = { found: 1700, deleted: 3, withoutCode: 1 };
+  assert.deepEqual(allCodeCount(files, { hideLibraries: false }, null), { text: "11 scripts", reasons: [] });
+  assert.deepEqual(allCodeCount(files, { hideLibraries: true, isExcluded }, totals), {
+    text: "8 of 1,700 scripts",
+    reasons: ["3 scripts deleted in CPQ", "1 result without code", "1 script of commerce processes that are not selected", "2 libraries hidden by the setting"],
+  });
+  const shown = arrangeAllCode(files, { hideLibraries: false, isExcluded });
+  assert.equal(scriptCount(shown), 10);
+  assert.ok(!lines(shown).some((line) => line.includes("Quote B")));
+});
+
+test("nothing is excluded without a selection or without the name of the process", () => {
+  const rule = ["Commerce Process", "Quote B", "Validations", "Check.bml"];
+  assert.equal(isExcludedScript(rule, new Map([["Quote B", "quote_b"]]), null), false);
+  assert.equal(isExcludedScript(rule, new Map(), new Set(["quote_a"])), false);
+  assert.equal(isExcludedScript(["Util Library Function", "a.bml"], new Map(), new Set(["quote_a"])), false);
+  assert.equal(isExcludedScript(rule, new Map([["Quote B", "quote_b"]]), new Set(["quote_a"])), true);
 });
 
 test("a second document of a process keeps the document folders", () => {

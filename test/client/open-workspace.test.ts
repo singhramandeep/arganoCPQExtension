@@ -101,7 +101,7 @@ const details = (status: ScriptDetails["status"], segments: string[] = RULE, dat
 test("the details say what the script is and offer only what fits", () => {
   const readOnly = detailsHtml(details({ kind: "readOnly", next: "edit" }));
   assert.match(readOnly, /Read-only copy from CPQ/);
-  assert.match(readOnly, /<dt>Category<\/dt><dd>Commerce<\/dd><dt>Process<\/dt><dd>Alpha Quotes<\/dd><dt>Kind<\/dt><dd>Rules &gt; Access Rule Action<\/dd><dt>CPQ path<\/dt><dd>A : &lt;b&gt;<\/dd>/);
+  assert.match(readOnly, /<dt>Category<\/dt><dd>Commerce<\/dd><dt>Process<\/dt><dd>Alpha Quotes<\/dd><dt>Script type<\/dt><dd>Access Rule &gt; Access Rule Action<\/dd><dt>CPQ path<\/dt><dd>A : &lt;b&gt;<\/dd>/);
   const actions = (html: string): string[] => [...html.matchAll(/data-details="(\w+)"/g)].map((m) => m[1]);
   assert.deepEqual(actions(readOnly), ["copy", "edit", "review", "document"]);
   const copy = detailsHtml(details({ kind: "copy", state: { edited: true, changedInCpq: true } }));

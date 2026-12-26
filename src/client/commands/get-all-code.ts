@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { ALL_CODE_INDEX_FILE, ALL_CODE_PATHS_FILE, planAllCode, serializeAllCodeIndex } from "../../shared/all-code.ts";
 import type { AllCodePlan } from "../../shared/all-code.ts";
+import { unknownTypesIn } from "../../shared/all-code-tree.ts";
 import { counted } from "../../shared/counted.ts";
 import { environmentFolderName } from "../../shared/environments.ts";
 import { ALL_CODE_FOLDER } from "../../shared/pathing.ts";
@@ -28,19 +29,19 @@ async function confirmOverwrite(folder: string, label: string): Promise<boolean>
   return choice === "Replace";
 }
 
-async function writeAllCode(folder: string, { files, locations }: AllCodePlan, processes: ReadonlyMap<string, string>): Promise<void> {
+async function writeAllCode(folder: string, { files, locations, deleted, withoutCode }: AllCodePlan, found: number, processes: ReadonlyMap<string, string>): Promise<void> {
   await rm(folder, { recursive: true, force: true, maxRetries: 3 });
   for (const file of files) {
     const path = join(folder, ...file.segments);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, file.text, "utf8");
   }
-  await writeFile(join(folder, ALL_CODE_INDEX_FILE), serializeAllCodeIndex(files, processes), "utf8");
+  await writeFile(join(folder, ALL_CODE_INDEX_FILE), serializeAllCodeIndex(files, processes, { found, deleted, withoutCode }), "utf8");
   await writeFile(join(folder, ALL_CODE_PATHS_FILE), `${locations.join("\n")}\n`, "utf8");
 }
 
 /** The variable name of each commerce process. The scripts are useful without it, so a failure stops nothing. */
-async function processNames(environment: Target["selected"]["environment"], password: string, signal: AbortSignal, output: vscode.OutputChannel): Promise<Map<string, string>> {
+export async function processNames(environment: Target["selected"]["environment"], password: string, signal: AbortSignal, output: vscode.OutputChannel): Promise<Map<string, string>> {
   try {
     const { processes } = await fetchCommerceProcesses(environment, password, signal);
     return new Map(processes.map(({ name, variableName }) => [name, variableName]));
@@ -113,11 +114,13 @@ async function getAllCode(service: EnvironmentService, output: vscode.OutputChan
     if (plan.files.length === 0) throw new Error("CPQ returned no scripts.");
     writing = true;
     // No Cancel here: stopping halfway would leave a mix of old and new files.
-    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Writing ${counted(plan.files.length, "script")} of ${label}...` }, () => writeAllCode(folder, plan, processes));
+    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Writing ${counted(plan.files.length, "script")} of ${label}...` }, () => writeAllCode(folder, plan, items.length, processes));
+    const unknown = unknownTypesIn(plan.files.map((file) => file.segments));
     const notes = [
       plan.duplicates > 0 ? `${counted(plan.duplicates, "script")} marked as duplicate.` : "",
       plan.withoutCode > 0 ? `${counted(plan.withoutCode, "result")} without code left out.` : "",
       plan.deleted > 0 ? `${counted(plan.deleted, "deleted script")} left out.` : "",
+      unknown.length > 0 ? `${counted(unknown.length, "unknown Script type")}, checked for syntax only: ${unknown.join(", ")}.` : "",
     ].filter((note) => note !== "");
     const message = [`Got ${counted(plan.files.length, "script")} from ${label}. See BML > Global BML Workspace in the Explorer.`, ...notes].join(" ");
     log(output, `${message} Folder: ${folder}`);

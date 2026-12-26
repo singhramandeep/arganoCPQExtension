@@ -1,5 +1,9 @@
 // How the Explorer arranges All Code. The files keep the folders CPQ gives them; only the rows are arranged here. Pure.
 
+import { counted } from "./counted.ts";
+import { commerceTypeOf, configurationTypeOf, productLevelOf } from "./script-types.ts";
+import type { FoundScriptType, ProductLevel } from "./script-types.ts";
+
 export const LIBRARY_FOLDER = "Commerce Library Function";
 export const UTILITY_FOLDER = "BML Utility";
 const COMMERCE = "Commerce";
@@ -15,6 +19,8 @@ export interface AllCodeFolder {
   label: string;
   /** A product family, product line or model, or their root. */
   isProduct: boolean;
+  /** A Script type that is not in the master list. */
+  isUnknownType: boolean;
   folders: AllCodeFolder[];
   /** The scripts here, each with its folders and file name below `all-code`. */
   files: string[][];
@@ -32,31 +38,42 @@ interface Place {
   /** The folders of products: from this position up to, but not including, `productsEnd`. */
   productsStart: number;
   productsEnd: number;
+  /** Null for libraries. */
+  found: FoundScriptType | null;
 }
 
-const place = (folders: string[], productsStart = 0, productsEnd = 0): Place => ({ folders, productsStart, productsEnd });
+const place = (folders: string[], found: FoundScriptType | null, productsStart = 0, productsEnd = 0): Place => ({ folders, productsStart, productsEnd, found });
+const typeFolders = ({ group, type }: FoundScriptType): string[] => (group === "" ? [type] : [group, type]);
 
 function placeOf(segments: readonly string[]): Place {
   const [kind] = segments;
   const between = segments.slice(1, -1);
-  if (kind === LIBRARY_FOLDER && between.length > 0) return place([COMMERCE, between[0], LIBRARY_FOLDER, ...between.slice(1)]);
-  if (kind === "Commerce Process" && between.length > 0) return place([COMMERCE, between[0], "Rules", ...between.slice(1)]);
-  if (kind === "Util Library Function") return place([UTILITY_FOLDER, ...between]);
+  if (kind === LIBRARY_FOLDER && between.length > 0) return place([COMMERCE, between[0], LIBRARY_FOLDER, ...between.slice(1)], null);
+  if (kind === "Commerce Process" && between.length > 1) {
+    const found = commerceTypeOf(between.slice(1).join(" - "));
+    return place([COMMERCE, between[0], ...typeFolders(found)], found);
+  }
+  if (kind === "Util Library Function") return place([UTILITY_FOLDER, ...between], null);
   const root = segments.slice(0, -1).findIndex(isProductRoot);
   if (/^configuration\b/i.test(kind) && root > 0) {
     const products = segments.slice(root, -1);
     // Some kinds have two parts, for example "Configuration Rule Comment" and "Price Comment".
-    return place([CONFIGURATION, ...products, segments.slice(0, root).join(" - ")], 1, 1 + products.length);
+    const found = configurationTypeOf(segments.slice(0, root).join(" - "), segments[segments.length - 1]);
+    return place([CONFIGURATION, ...products, ...typeFolders(found)], found, 1, 1 + products.length);
   }
-  return place([OTHER, ...segments.slice(0, -1)]);
+  return place([OTHER, ...segments.slice(0, -1)], { group: "", type: segments.slice(0, -1).join(" > "), isKnown: false });
 }
 
 export interface ScriptCategory {
   category: "Commerce" | "Configuration" | "Util" | "Other";
   /** The process or the product; empty for a Util library. */
   place: string;
-  /** For example "Rules > Access Rule Action". */
+  /** For example "Access Rule > Access Rule Action". */
   kind: string;
+  /** Null for a library. */
+  scriptType: FoundScriptType | null;
+  /** Only for configuration. */
+  level: ProductLevel | null;
   /** The name of the commerce process as CPQ shows it. */
   process: string | null;
   isLibrary: boolean;
@@ -64,24 +81,34 @@ export interface ScriptCategory {
 
 /** Where a script belongs, for the Script details panel. `segments` are its folders and its name. */
 export function categoryOf(segments: readonly string[]): ScriptCategory {
-  const { folders, productsStart, productsEnd } = placeOf(segments);
+  const { folders, productsStart, productsEnd, found: scriptType } = placeOf(segments);
+  const shared = { scriptType, level: null };
   const [top, process] = folders;
-  if (top === UTILITY_FOLDER) return { category: "Util", place: "", kind: "Util Library Function", process: null, isLibrary: true };
+  if (top === UTILITY_FOLDER) return { ...shared, category: "Util", place: "", kind: "Util Library Function", process: null, isLibrary: true };
   if (top === COMMERCE) {
     const isLibrary = folders[2] === LIBRARY_FOLDER;
-    return { category: "Commerce", place: process, kind: isLibrary ? LIBRARY_FOLDER : folders.slice(2).join(" > "), process, isLibrary };
+    return { ...shared, category: "Commerce", place: process, kind: isLibrary ? LIBRARY_FOLDER : folders.slice(2).join(" > "), process, isLibrary };
   }
   if (top === CONFIGURATION) {
-    return { category: "Configuration", place: folders.slice(productsStart, productsEnd).join(" > "), kind: folders.slice(productsEnd).join(" > "), process: null, isLibrary: false };
+    return { ...shared, level: productLevelOf(productsEnd - productsStart - 1), category: "Configuration", place: folders.slice(productsStart, productsEnd).join(" > "), kind: folders.slice(productsEnd).join(" > "), process: null, isLibrary: false };
   }
-  return { category: "Other", place: "", kind: folders.slice(1).join(" > "), process: null, isLibrary: false };
+  return { ...shared, category: "Other", place: "", kind: folders.slice(1).join(" > "), process: null, isLibrary: false };
 }
 
-const newFolder = (label: string, isProduct = false): AllCodeFolder => ({ label, isProduct, folders: [], files: [] });
+/** The Script types that are not in the master list, sorted, each once. */
+export function unknownTypesIn(files: readonly (readonly string[])[]): string[] {
+  const unknown = files.flatMap((file) => {
+    const { found } = placeOf(file);
+    return found === null || found.isKnown || found.type === "" ? [] : [typeFolders(found).join(" > ")];
+  });
+  return [...new Set(unknown)].sort((a, b) => a.localeCompare(b));
+}
 
-/** Folders of rules before the products below them, both by name. */
+const newFolder = (label: string, isProduct = false, isUnknownType = false): AllCodeFolder => ({ label, isProduct, isUnknownType, folders: [], files: [] });
+
+/** The libraries first, then folders of rules before the products below them, by name. */
 function sortFolder(folder: AllCodeFolder): void {
-  folder.folders.sort((a, b) => Number(a.isProduct) - Number(b.isProduct) || a.label.localeCompare(b.label));
+  folder.folders.sort((a, b) => Number(b.label === LIBRARY_FOLDER) - Number(a.label === LIBRARY_FOLDER) || Number(a.isProduct) - Number(b.isProduct) || a.label.localeCompare(b.label));
   folder.files.sort((a, b) => a[a.length - 1].localeCompare(b[b.length - 1]));
   folder.folders.forEach(sortFolder);
 }
@@ -94,19 +121,59 @@ function liftOnlyDocument(library: AllCodeFolder): void {
   library.files = only.files;
 }
 
-export function arrangeAllCode(files: readonly string[][], { hideLibraries }: { hideLibraries: boolean }): AllCodeFolder {
+export interface ShownScripts {
+  hideLibraries: boolean;
+  /** True for a script of a commerce process that is not selected. */
+  isExcluded?: (segments: readonly string[]) => boolean;
+}
+
+type HiddenReason = "deleted" | "excluded" | "library";
+
+function hiddenReason(file: readonly string[], { hideLibraries, isExcluded }: ShownScripts): HiddenReason | null {
+  if (file.length === 0 || isDeletedScript(file)) return "deleted";
+  if (isExcluded?.(file) === true) return "excluded";
+  return hideLibraries && categoryOf(file).isLibrary ? "library" : null;
+}
+
+export const scriptCount = ({ folders, files }: AllCodeFolder): number => folders.reduce((sum, folder) => sum + scriptCount(folder), files.length);
+
+/** What CPQ's search found when All Code was made, and what was not written. */
+export interface AllCodeTotals {
+  found: number;
+  deleted: number;
+  withoutCode: number;
+}
+
+/** `1,640 of 1,700 scripts`, with the reasons for the difference. `totals` is null for a download that did not keep them. */
+export function allCodeCount(files: readonly string[][], shown: ShownScripts, totals: AllCodeTotals | null): { text: string; reasons: string[] } {
+  const hidden = { deleted: totals?.deleted ?? 0, excluded: 0, library: 0 };
+  let visible = 0;
+  for (const file of files) {
+    const reason = hiddenReason(file, shown);
+    if (reason === null) visible++;
+    else hidden[reason]++;
+  }
+  const found = totals?.found ?? files.length;
+  const reasons = [
+    hidden.deleted > 0 ? `${counted(hidden.deleted, "script")} deleted in CPQ` : "",
+    (totals?.withoutCode ?? 0) > 0 ? `${counted(totals?.withoutCode ?? 0, "result")} without code` : "",
+    hidden.excluded > 0 ? `${counted(hidden.excluded, "script")} of commerce processes that are not selected` : "",
+    hidden.library > 0 ? `${counted(hidden.library, "library", "libraries")} hidden by the setting` : "",
+  ].filter((reason) => reason !== "");
+  return { text: visible === found ? counted(found, "script") : `${visible.toLocaleString("en-US")} of ${counted(found, "script")}`, reasons };
+}
+
+export function arrangeAllCode(files: readonly string[][], shown: ShownScripts): AllCodeFolder {
   const root = newFolder("");
   for (const file of files) {
-    if (file.length === 0 || isDeletedScript(file)) continue;
-    const { folders, productsStart, productsEnd } = placeOf(file);
-    const isLibrary = folders[0] === UTILITY_FOLDER || (folders[0] === COMMERCE && folders[2] === LIBRARY_FOLDER);
-    if (hideLibraries && isLibrary) continue;
+    if (hiddenReason(file, shown) !== null) continue;
+    const { folders, productsStart, productsEnd, found } = placeOf(file);
     let at = root;
     folders.forEach((label, i) => {
       const isProduct = i >= productsStart && i < productsEnd;
       let next = at.folders.find((f) => f.label === label && f.isProduct === isProduct);
       if (next === undefined) {
-        next = newFolder(label, isProduct);
+        next = newFolder(label, isProduct, found?.isKnown === false && i > 0 && i === folders.length - 1);
         at.folders.push(next);
       }
       at = next;
