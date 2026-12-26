@@ -280,6 +280,7 @@ const CANNOT_JUDGE: Record<string, [line: string, setup?: Parameters<typeof isMa
   "undeclared-library": ["x = util.helper(1);"],
   "library-arg-count": ["x = util.helper(1);"],
   "script-type-return": ["x = 1;"],
+  "attribute-type": ["x = 1;"],
   "missing-return": ["x = 1;", { meta: { returnType: "" } }],
   "unreachable-code": ["x = 1;", { options: only({ unreachableCode: false }) }],
   "json-array-loop": ["for item in items {", { after: "}\n" }],

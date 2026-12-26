@@ -57,6 +57,20 @@ test("the chosen families are read with their lines and models, and All Products
   assert.ok(!requests.some((path) => path.startsWith("/chairs")), "a family that is not ticked is not read");
 });
 
+test("the options of an All Products attribute are read from a family", async (t) => {
+  const repeated = Object.fromEntries(["lamps", "chairs", "tables"].map((name) => [`/${name}/attributes`, [attribute("region", "Single Select Menu"), attribute(name)]]));
+  const requested: string[] = [];
+  serve(t, { "": ["lamps", "chairs", "tables"].map((name) => ({ variableName: name, label: `Lamps ${name}` })), ...repeated });
+  assert.equal(await fetchConfigAttributesCommand(service, output, preselected), true, seen.messages.join());
+  assert.deepEqual(parseConfigAttributesFile(read(FILE))?.products[0].attributes.map((a) => a.variableName), ["region"]);
+  const pages = new ConfigAttributesPages(service, output);
+  t.after(() => pages.dispose());
+  await pages.open({ customerName: "Acme", environmentName: "DEV", configPath: ["lamps"] });
+  requests = requested;
+  await seen.pages[0].send({ type: "options", name: "region", path: [] });
+  assert.deepEqual(requested, ["/chairs/attributes/region/menuItems"]);
+});
+
 test("a refused request stops everything and writes nothing", async (t) => {
   serve(t, { ...ANSWERS, "/lamps/productLines/desk/attributes": 403 });
   assert.equal(await fetchConfigAttributesCommand(service, output, preselected), false);

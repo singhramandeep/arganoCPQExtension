@@ -28,7 +28,7 @@ import { loadReviewKnowledge, requestFindings, requestRewrite } from "./script-r
 import type { ReviewKnowledge, ReviewRequest } from "./script-review-model.ts";
 import { registerReviewButton } from "./script-review-button.ts";
 import { ReviewPanels } from "./script-review-panel.ts";
-import { clearSavedReviews, locateReview, readSavedReview, writeSavedReview } from "./script-review-store-io.ts";
+import { clearSavedReviews, isKeptInMemory, locateReview, readSavedReview, writeSavedReview } from "./script-review-store-io.ts";
 
 export const SCRIPT_REVIEW_SETTING = "ai.scriptReview";
 export const SCRIPT_REVIEW_MODEL_KEY = "argano.bml.scriptReviewModelId";
@@ -99,6 +99,7 @@ export class ScriptReviewer implements vscode.Disposable {
   async showLast(targetArg?: vscode.Uri): Promise<void> {
     const uri = resolveTargetUri(targetArg);
     if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to see its last review.");
+    if (isKeptInMemory(uri)) return void vscode.window.showInformationMessage("Reviews of search results are not saved. Run BML: Review Script again.");
     const location = locateReview(uri.fsPath);
     if (location === null) return void vscode.window.showInformationMessage("Reviews are saved per environment, and this script is not inside an environment folder.");
     const saved = await readSavedReview(location, this.deps.output);
@@ -134,7 +135,7 @@ export class ScriptReviewer implements vscode.Disposable {
     );
     if (!findings.ok) return this.reportBadReply(findings);
     const entry = this.baseEntry(input.code, findings.review, model);
-    const note = await writeSavedReview(locateReview(uri.fsPath), entry, this.deps.output);
+    const note = await writeSavedReview(uri, entry, this.deps.output);
     const hasNegatives = findings.review.negatives.length > 0;
     await this.panels.show(uri, entry, note, hasNegatives ? { state: "generating", message: "Generating rewrite in the background..." } : { state: "idle" });
     if (hasNegatives) void this.runRewriteInBackground(uri, input, knowledge, entry, model);
@@ -212,7 +213,7 @@ export class ScriptReviewer implements vscode.Disposable {
       if (isActive()) await this.panels.updateIfOpen(uri, entry, null, { state: "cancelled" });
       return;
     }
-    const note = await writeSavedReview(locateReview(uri.fsPath), completed, this.deps.output);
+    const note = await writeSavedReview(uri, completed, this.deps.output);
     if (isActive()) await this.panels.updateIfOpen(uri, completed, note, { state: "idle" });
   }
 

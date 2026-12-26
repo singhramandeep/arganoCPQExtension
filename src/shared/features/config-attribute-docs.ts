@@ -1,6 +1,7 @@
 // Hover and suggestions for the attributes of configuration.
 
 import { counted } from "../counted.ts";
+import { bmlTypeOf } from "../config-attributes.ts";
 import type { UsableAttribute } from "../config-attributes.ts";
 import type { ScriptContext } from "../script-context.ts";
 import type { CompletionEntry } from "./completion.ts";
@@ -12,11 +13,13 @@ const placeText = ({ level, product }: UsableAttribute): string => (product.path
 export function configAttributeMarkdown(entry: UsableAttribute): string {
   const { attribute, product, uses } = entry;
   const setLabel = attribute.arraySet === null ? "" : (product.arraySets.find((s) => s.variableName === attribute.arraySet)?.label ?? attribute.arraySet);
+  const bmlType = bmlTypeOf(attribute);
   const lines = [
     attribute.label === "" ? "" : `**Label**: ${escapeMarkdown(attribute.label)}`,
     `**Belongs to**: ${escapeMarkdown(placeText(entry))}`,
     setLabel === "" ? "" : `**Array set**: ${escapeMarkdown(setLabel)}`,
     attribute.displayType === "" ? "" : `**Shown as**: ${escapeMarkdown(attribute.displayType)}`,
+    bmlType === null ? "" : `**Type in BML**: ${bmlType}`,
     `**Required**: ${attribute.required ? "Yes" : "No"}`,
     attribute.status === "" || attribute.status === "Active" ? "" : `**Status**: ${escapeMarkdown(attribute.status)}`,
     uses === undefined ? "" : `**Used in**: ${counted(uses, "configuration script")}`,

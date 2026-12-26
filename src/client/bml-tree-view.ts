@@ -45,6 +45,7 @@ import { commerceProcessesOf, environmentFolderName } from "../shared/environmen
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { isOpenWorkspacePath, NOT_IN_CPQ, originPathOf, pathIn, workspaceScriptOf } from "../shared/open-workspace.ts";
 import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER, scriptTargetOf } from "../shared/pathing.ts";
+import { attributeCounts } from "../shared/config-attributes.ts";
 import { readConfigAttributes } from "./config-attributes.ts";
 import { readChosenTypes, readCopy, scriptFilesIn } from "./open-workspace.ts";
 import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
@@ -337,11 +338,13 @@ function configProductRows({ configPath, customerName, environmentName, envPath 
   const isBelow = (path: readonly string[]): boolean => path.length === above.length + 1 && above.every((name, i) => path[i] === name);
   return file.products
     .filter(({ path }) => isBelow(path) || (configPath === undefined && path.length === 0))
-    .map((p) => ({
+    .map((p) => ({ p, ...attributeCounts(file, p.path) }))
+    .map(({ p, own, above }) => ({
       kind: "configProduct",
       label: p.label,
-      description: `${counted(p.attributes.length, "attribute")}${p.isComplete ? "" : ", incomplete"}`,
-      tooltip: [p.path.join(" > ") || "All Products", ...(p.isComplete ? [] : ["CPQ did not answer every request for this product."])].join("\n"),
+      // Most lines and models have none of their own, so the number a script can use comes first.
+      description: `${counted(own + above, "attribute")}${above === 0 ? "" : `, ${own} own`}${p.isComplete ? "" : ", incomplete"}`,
+      tooltip: [p.path.join(" > ") || "All Products", ...(above === 0 ? [] : [`${own} belong to this product, ${above} to the levels above it. A script of this product can use all of them.`]), ...(p.isComplete ? [] : ["CPQ did not answer every request for this product."])].join("\n"),
       configPath: p.path,
       customerName,
       environmentName,

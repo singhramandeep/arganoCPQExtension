@@ -99,6 +99,7 @@ function rulesNotJudged(ctx: ScriptContext): ReadonlySet<string> {
     [kind !== null && meta === null, META_RULES],
     [meta?.returnType === "", ["missing-return"]],
     [scriptType === null || expectedReturnOf(scriptType) === null, ["script-type-return"]],
+    [index.configAttributes(path) === null, ["attribute-type"]],
   ];
   return new Set(groups.flatMap(([notJudged, rules]) => (notJudged ? rules : [])));
 }

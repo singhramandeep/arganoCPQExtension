@@ -111,6 +111,34 @@ export function withoutInherited(products: readonly ProductAttributes[]): Produc
   });
 }
 
+/** Fewer families can share an attribute by chance. */
+const MIN_FAMILIES = 3;
+
+/**
+ * CPQ can repeat the attributes of All Products in every family, without saying where they belong. What all families
+ * that were read have, with the same details, is of All Products.
+ */
+export function withAllProducts<T extends Pick<ConfigAttributesFile, "products" | "isAllProductsKnown">>(file: T): T {
+  const families = file.products.filter((p) => p.path.length === 1);
+  if (file.products.some((p) => p.path.length === 0) || families.length < MIN_FAMILIES || !families.every((p) => p.isComplete)) return file;
+  const [first, ...others] = families;
+  const details = others.map((p) => new Set(p.attributes.map((a) => JSON.stringify(a))));
+  const attributes = first.attributes.filter((a) => details.every((known) => known.has(JSON.stringify(a))));
+  if (attributes.length === 0) return file;
+  const setNames = new Set(attributes.map((a) => a.arraySet));
+  const all: ProductAttributes = { path: [], label: "All Products", attributes, arraySets: first.arraySets.filter((s) => setNames.has(s.variableName)), isComplete: true };
+  const products = withoutInherited([all, ...file.products]).map((product) =>
+    product.path.length === 0 ? product : { ...product, arraySets: product.arraySets.filter((s) => !setNames.has(s.variableName) || product.attributes.some((a) => a.arraySet === s.variableName)) },
+  );
+  return { ...file, products, isAllProductsKnown: true };
+}
+
+/** How many attributes a script of this product gets from the product itself, and from the levels above it. */
+export function attributeCounts(file: ConfigAttributesFile, path: readonly string[]): { own: number; above: number } {
+  const countAt = (length: number): number => file.products.filter((p) => p.path.length === length && keyOf(p.path) === keyOf(path.slice(0, length))).reduce((sum, p) => sum + p.attributes.length, 0);
+  return { own: countAt(path.length), above: path.reduce((sum, _, length) => sum + countAt(length), 0) };
+}
+
 export function parseConfigAttributesFile(text: string): ConfigAttributesFile | null {
   let raw: unknown;
   try {
@@ -120,7 +148,7 @@ export function parseConfigAttributesFile(text: string): ConfigAttributesFile | 
   }
   if (!isRecord(raw) || !Array.isArray(raw.products) || !Array.isArray(raw.families)) return null;
   const isProduct = (p: unknown): boolean => isRecord(p) && Array.isArray(p.path) && Array.isArray(p.attributes) && Array.isArray(p.arraySets);
-  return raw.products.every(isProduct) ? (raw as unknown as ConfigAttributesFile) : null;
+  return raw.products.every(isProduct) ? withAllProducts(raw as unknown as ConfigAttributesFile) : null;
 }
 
 /** How often each attribute is used, per product: `family/line` -> name -> number of scripts. */
@@ -198,6 +226,24 @@ export function usableAttributes(file: ConfigAttributesFile, path: readonly stri
   const own = products.filter((p) => p.path.length > 0);
   const isKnown = !isAllProducts && own.length === path.length && own.every((p) => p.isComplete);
   return { attributes: ranked.map((r) => r.entry), missing: !isKnown ? "unknown" : file.isAllProductsKnown ? "wrong" : "maybeAllProducts" };
+}
+
+/** The types of CPQ as BML has them. Others, such as HTML, are not certain. */
+const BML_TYPES: Readonly<Record<string, string>> = { Text: "String", Integer: "Integer", Float: "Float", Currency: "Float", Boolean: "Boolean", Date: "Date" };
+
+export function bmlTypeOf({ type, isArray }: ConfigAttribute): string | null {
+  const known = BML_TYPES[type];
+  return known === undefined ? null : `${known}${isArray ? "[]" : ""}`;
+}
+
+/** By name. Left out: a name that has another type in another family, for a rule of all products. */
+export function bmlTypesOf({ attributes }: UsableAttributes): Map<string, string> {
+  const types = new Map<string, string | null>();
+  for (const { attribute } of attributes) {
+    const type = bmlTypeOf(attribute);
+    types.set(attribute.variableName, types.has(attribute.variableName) && types.get(attribute.variableName) !== type ? null : type);
+  }
+  return new Map([...types].flatMap(([name, type]) => (type === null ? [] : [[name, type] as const])));
 }
 
 /** Counts each script once per name. `scripts` hold the names that a script reads without assigning them. */

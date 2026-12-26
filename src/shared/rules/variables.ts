@@ -177,12 +177,14 @@ export function undefinedVariableRule(ctx: ScriptContext): Diagnostic[] {
 export function unusedVariableRule(ctx: ScriptContext): Diagnostic[] {
   if (!ctx.options.standards.unusedVariable) return [];
   const reads = usedVariableNames(ctx.program);
+  // The value of an attribute is read by CPQ, not by the script.
+  const attributes = new Set(ctx.index.configAttributes(ctx.path)?.attributes.map((a) => a.attribute.variableName));
   const reported = new Set<string>();
   const result: Diagnostic[] = [];
   walk(ctx.program, (node) => {
     if (node.kind !== "Assign" || node.target.kind !== "Identifier") return;
     const { name } = node.target;
-    if (reads.has(name) || reported.has(name) || name.startsWith("_")) return;
+    if (reads.has(name) || attributes.has(name) || reported.has(name) || name.startsWith("_")) return;
     reported.add(name);
     result.push({ code: "unused-variable", severity: "hint", message: `'${name}' is assigned but never used`, start: node.target.start, end: node.target.end, tag: "unnecessary" });
   });

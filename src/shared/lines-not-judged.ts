@@ -2,6 +2,8 @@
 // parameters of a library, a column of a saved table, the text of a query. That it reports nothing there says nothing
 // about the code. Rules that cannot judge the whole script are in `rulesNotJudged` (`skipped-checks.ts`).
 
+import { attributeAssignments } from "./rules/attribute-type.ts";
+import { expressionTypesIn } from "./value-types.ts";
 import { assignedNames, directCalls, libraryCalls, readIdentifiers, walk } from "./analysis.ts";
 import type { CallExpression, ForStatement } from "./ast.ts";
 import { ATTRIBUTE_LISTS, isSystemAttribute } from "./attribute-lists.ts";
@@ -97,10 +99,16 @@ function noteLoops(ctx: ScriptContext, note: Note): void {
 function noteScriptTypeReturns(ctx: ScriptContext, note: Note): void {
   const scriptType = ctx.index.scriptTypeOf(ctx.path);
   if (scriptType === null || expectedReturnOf(scriptType) === null) return;
-  const typeOf = expressionTypes(ctx.program, ctx.parameters ?? []);
+  const typeOf = expressionTypesIn(ctx);
   walk(ctx.program, (node) => {
     if (node.kind === "Return" && node.value !== null && typeOf(node.value) === null) note(node, "script-type-return");
   });
+}
+
+/** Values of an uncertain type that go into a configuration attribute. */
+function noteAttributeTypes(ctx: ScriptContext, note: Note): void {
+  const typeOf = expressionTypesIn(ctx);
+  for (const { statement } of attributeAssignments(ctx)) if (typeOf(statement.value) === null) note(statement, "attribute-type");
 }
 
 /** Attribute names that the saved attributes do not have. */
@@ -135,6 +143,6 @@ export function linesNotJudged(ctx: ScriptContext, lineStarts: readonly number[]
   const note: Note = ({ start, end }, ...rules) => {
     for (let line = lineOf(lineStarts, start); line <= lineOf(lineStarts, end); line++) for (const rule of rules) found.add(`${line} ${rule}`);
   };
-  for (const noteIn of [noteFunctions, noteLibraries, noteQueries, noteLoops, noteAttributes, noteReturnStrings, noteScriptTypeReturns]) noteIn(ctx, note);
+  for (const noteIn of [noteFunctions, noteLibraries, noteQueries, noteLoops, noteAttributes, noteReturnStrings, noteScriptTypeReturns, noteAttributeTypes]) noteIn(ctx, note);
   return found;
 }

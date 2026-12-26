@@ -5,6 +5,14 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.112 (2026-12-26)
+
+- **Types of configuration attributes**: a copy of a configuration script gets an `attribute-type` warning when a value of another type goes into an attribute, for example text into an Integer attribute, with the function that converts it. A whole number may go into a Float attribute. Nothing is reported when the type of the value is not certain, or for HTML attributes. The hover shows the type as BML has it.
+- **All Products attributes** are recognised when CPQ repeats them in every product family, for downloads with at least three families. They have their own row in the Explorer, and an unknown name then gets a warning in place of a hint. You do not have to fetch the attributes again.
+- Fixed: lines and models without attributes of their own showed **0 attributes**. The Explorer now shows how many a script of the product can use, and how many of them are its own.
+- Fixed: a configuration attribute that a script only gives a value to was marked as an unused variable.
+- Fixed: **Review Script** on a result of **BML Search** saved the review, with customer code, in a file. Such a review now stays in memory.
+
 ## 0.1.111 (2026-12-26)
 
 - **Configuration attributes**: the new optional **Step 6: Get Configuration Attributes** reads the attributes and array sets of the product families you choose, with their product lines and models.

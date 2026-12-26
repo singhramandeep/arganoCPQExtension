@@ -3,7 +3,7 @@
 
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { allProductsLink, CONFIG_ATTRIBUTES_JSON, mergeAttributes, parseArraySet, parseConfigAttribute, parseConfigAttributesFile, parseProduct, withoutInherited } from "../../shared/config-attributes.ts";
+import { allProductsLink, CONFIG_ATTRIBUTES_JSON, mergeAttributes, parseArraySet, parseConfigAttribute, parseConfigAttributesFile, parseProduct, withAllProducts, withoutInherited } from "../../shared/config-attributes.ts";
 import type { ArraySet, ConfigAttribute, ConfigAttributesFile, Product, ProductAttributes } from "../../shared/config-attributes.ts";
 import { counted } from "../../shared/counted.ts";
 import { CpqHttpError, fetchArraySetAttributes, fetchArraySets, fetchConfigAttributes, fetchLinkedConfigAttributes, fetchProducts } from "../cpq-api.ts";
@@ -120,7 +120,7 @@ async function readChosen(reading: Reading, link: string | null, families: reado
   const allProducts = family === undefined ? null : await readAllProducts(reading, link, family);
   if (allProducts !== null) products.push({ ...emptyProduct([], "All Products"), attributes: allProducts });
   products.sort((a, b) => a.path.join("/").localeCompare(b.path.join("/")));
-  return { products: withoutInherited(products), isAllProductsKnown: allProducts !== null && reading.areSetsListed };
+  return withAllProducts({ products: withoutInherited(products), isAllProductsKnown: allProducts !== null && reading.areSetsListed });
 }
 
 export async function fetchConfigAttributesCommand(service: EnvironmentService, output: vscode.OutputChannel, source?: unknown): Promise<boolean> {
@@ -162,7 +162,7 @@ export async function fetchConfigAttributesCommand(service: EnvironmentService, 
     const file: ConfigAttributesFile = { fetchedAt: new Date().toISOString(), environment: selected.environment.name, families: families.map((f) => ({ ...f, isChosen: chosen.has(f.variableName) })), isAllProductsKnown, products };
     await writeTextFile(path, `${JSON.stringify(file)}\n`);
     const total = products.reduce((sum, p) => sum + p.attributes.length, 0);
-    const notes = [failures > 0 ? `${counted(failures, "list")} could not be read, see Output > Argano BML.` : "", isAllProductsKnown ? "" : "CPQ did not give the attributes of All Products."].filter((note) => note !== "");
+    const notes = [failures > 0 ? `${counted(failures, "list")} could not be read, see Output > Argano BML.` : "", isAllProductsKnown ? "" : "The attributes of All Products are not known. Choose at least three product families, so that they can be recognised."].filter((note) => note !== "");
     const message = [`Saved ${counted(total, "configuration attribute")} of ${counted(products.length, "product")} for ${label}.`, ...notes].join(" ");
     log(output, message);
     void vscode.window.showInformationMessage(message);

@@ -31,6 +31,11 @@ export function locateReview(filePath: string): ReviewLocation | null {
   return envRoot === null || key === null ? null : { envRoot, key };
 }
 
+const SEARCH_RESULT_NOTE = "Not saved: the code of a search result stays in memory. Choose Edit in Open Workspace to keep a review.";
+
+/** Search results have the path of All Code, but their code must never reach a file. */
+export const isKeptInMemory = (uri: vscode.Uri): boolean => uri.scheme !== "file" && workspaceScriptOf(uri.fsPath) !== null;
+
 /** Reads the environment's store. A file that cannot be used comes back with `problem` set, and must not be overwritten. */
 export async function loadReviewStore(envRoot: string, output: vscode.OutputChannel): Promise<StoreParse> {
   const uri = vscode.Uri.file(reviewStorePath(envRoot));
@@ -63,7 +68,9 @@ export async function readSavedReview(location: ReviewLocation | null, output: v
 }
 
 /** Saves a review. Returns why it was not saved (to show in the panel), or null when it was. */
-export async function writeSavedReview(location: ReviewLocation | null, entry: StoredReview, output: vscode.OutputChannel): Promise<string | null> {
+export async function writeSavedReview(uri: vscode.Uri, entry: StoredReview, output: vscode.OutputChannel): Promise<string | null> {
+  if (isKeptInMemory(uri)) return SEARCH_RESULT_NOTE;
+  const location = locateReview(uri.fsPath);
   if (location === null) return NOT_IN_ENVIRONMENT_NOTE;
   const parsed = await loadReviewStore(location.envRoot, output);
   if (parsed.problem !== null) return `Not saved: ${REVIEW_STORE_FILE} could not be read (${parsed.problem}) and was left as it is. Fix or delete it.`;

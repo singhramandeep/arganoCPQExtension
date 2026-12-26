@@ -92,13 +92,16 @@ export class ConfigAttributesPages implements vscode.Disposable {
 
   /** Null when they could not be read; the user can then try again. */
   private async optionsOf(place: EnvironmentPlace, path: string[], name: string): Promise<string | null> {
-    const attribute = this.read(place)?.file.products.find((p) => JSON.stringify(p.path) === JSON.stringify(path))?.attributes.find((a) => a.variableName === name);
+    const file = this.read(place)?.file;
+    const attribute = file?.products.find((p) => JSON.stringify(p.path) === JSON.stringify(path))?.attributes.find((a) => a.variableName === name);
     const selected = this.service.findEnvironment(place.customer, place.environment);
-    if (attribute === undefined || selected === null) return null;
+    // CPQ has no address for All Products; every family has its attributes too.
+    const source = path.length > 0 ? path : file?.products.find((p) => p.path.length === 1)?.path;
+    if (attribute === undefined || source === undefined || selected === null) return null;
     const password = await resolvePassword(this.service, selected);
     if (password === null) return null;
     try {
-      const items = await fetchConfigMenuItems(selected.environment, password, path, attribute);
+      const items = await fetchConfigMenuItems(selected.environment, password, source, attribute);
       return menuOptionsHtml(items.map(optionOf));
     } catch (error) {
       log(this.output, `The options of ${name} could not be read`, error);

@@ -3,7 +3,7 @@
 
 import { productLevelOf } from "../../shared/script-types.ts";
 import type { ConfigAttributesFile, ProductAttributes, UsableAttribute, UsableAttributes } from "../../shared/config-attributes.ts";
-import { productTitle } from "../../shared/config-attributes.ts";
+import { attributeCounts, productTitle } from "../../shared/config-attributes.ts";
 import { counted } from "../../shared/counted.ts";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
@@ -50,7 +50,7 @@ function filter() {
     group.hidden = inGroup === 0;
     shown += inGroup;
   }
-  document.getElementById('shown').textContent = shown + ' shown.';
+  document.getElementById('shown').textContent = shown + ' of ' + document.querySelectorAll('[data-group] tbody tr').length + ' shown.';
 }
 search.addEventListener('input', filter);
 document.getElementById('product').addEventListener('change', (e) => vscode.postMessage({ type: 'product', path: JSON.parse(e.target.value) }));
@@ -92,11 +92,12 @@ export function configAttributesHtml(input: ConfigAttributesPageInput): string {
   }
   // Its own attributes first, then level by level up.
   const levels = [...byProduct.values()].sort((a, b) => b.product.path.length - a.product.path.length);
+  const { own } = attributeCounts(file, path);
   const isCounted = usable.attributes.some((e) => e.uses !== undefined);
   const notes = [
     file.isAllProductsKnown ? "" : note("<p>CPQ did not give a complete list of the attributes of All Products, so some can be missing here.</p>"),
     isCounted || usable.attributes.length === 0 ? "" : note(`<p>Nothing is known about use yet. Run <b>${setupStepTitle("getAllCode")}</b> and then <b>${setupStepTitle("analyzeCode")}</b> to see the most used attributes first.</p>`),
-    usable.attributes.length === 0 ? note("<p>This product has no attributes.</p>") : "",
+    usable.attributes.length === 0 ? note("<p>This product has no attributes.</p>") : own === 0 && path.length > 0 ? note("<p>CPQ has no attributes of its own for this product. These come from the levels above it.</p>") : "",
   ].join("");
   const about = path.length === 0 ? "A rule for all products. The attributes of the families are suggestions." : "What a script of this product can use: its own attributes and those of every level above it.";
   const body = `${lead(`<p>${about}</p>`)}

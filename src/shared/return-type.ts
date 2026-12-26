@@ -49,7 +49,7 @@ class TypeReader {
   private readonly assigned = new Map<string, Expression[]>();
   private readonly known = new Map<string, string | null>();
 
-  constructor(program: Program, parameters: readonly MetaParameter[]) {
+  constructor(program: Program, parameters: readonly MetaParameter[], attributes: ReadonlyMap<string, string> = new Map()) {
     walk(program, (node) => {
       if (node.kind === "Assign" && node.target.kind === "Identifier") {
         const values = this.assigned.get(node.target.name) ?? [];
@@ -57,6 +57,8 @@ class TypeReader {
         this.assigned.set(node.target.name, values);
       }
     });
+    // An attribute keeps its type, whatever the script gives it.
+    for (const [name, type] of attributes) this.known.set(name, type);
     // Not certain: a parameter that is also assigned can hold either value, and String is what a new parameter
     // gets before anyone sets its type.
     for (const p of parameters) this.known.set(p.name, this.assigned.has(p.name) || p.type === "" || p.type === "String" ? null : p.type);
@@ -124,9 +126,9 @@ class TypeReader {
   }
 }
 
-/** Reads the type of any expression of the script, spelled as in `-meta.json`; null when it is not certain. */
-export function expressionTypes(program: Program, parameters: readonly MetaParameter[]): (node: Expression) => string | null {
-  const reader = new TypeReader(program, parameters);
+/** Reads the type of any expression of the script, spelled as in `-meta.json`; null when it is not certain. `attributes`: the types of attributes by name. */
+export function expressionTypes(program: Program, parameters: readonly MetaParameter[], attributes?: ReadonlyMap<string, string>): (node: Expression) => string | null {
+  const reader = new TypeReader(program, parameters, attributes);
   return (node) => reader.typeOf(node);
 }
 

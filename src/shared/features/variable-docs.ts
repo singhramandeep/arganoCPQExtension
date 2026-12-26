@@ -4,7 +4,7 @@ import { walk } from "../analysis.ts";
 import type { AssignStatement, Expression, ForStatement } from "../ast.ts";
 import { buildLineStarts, lineOf } from "../lines.ts";
 import type { MetaParameter } from "../meta.ts";
-import { expressionTypes } from "../return-type.ts";
+import { expressionTypesIn } from "../value-types.ts";
 import type { ScriptContext } from "../script-context.ts";
 import { commandLink, OPEN_SCRIPT_LINE_COMMAND } from "./hover-commands.ts";
 import type { ScriptLineArg } from "./hover-commands.ts";
@@ -47,7 +47,7 @@ function lineLink(ctx: ScriptContext, offset: number): string {
 /** The type of a variable, or null when the code does not make it certain. A syntax error can hide an assignment. */
 function certainType(ctx: ScriptContext, variable: Expression): string | null {
   if (ctx.parsed.diagnostics.some((d) => d.severity === "error")) return null;
-  return expressionTypes(ctx.program, ctx.parameters ?? [])(variable);
+  return expressionTypesIn(ctx)(variable);
 }
 
 /** A name that the script assigns or uses as a loop variable. `offset` is the place of the hover. */

@@ -2,10 +2,10 @@
 
 import { walk } from "../analysis.ts";
 import type { Diagnostic } from "../diagnostics.ts";
-import { expressionTypes } from "../return-type.ts";
 import type { ScriptContext } from "../script-context.ts";
 import { expectedReturnOf } from "../script-types.ts";
 import type { ExpectedReturn } from "../script-types.ts";
+import { expressionTypesIn } from "../value-types.ts";
 
 const EXPECTED: Readonly<Record<ExpectedReturn, string>> = {
   boolean: "a Boolean",
@@ -17,7 +17,7 @@ export function scriptTypeReturnRule(ctx: ScriptContext): Diagnostic[] {
   const expected = scriptType === null ? null : expectedReturnOf(scriptType);
   if (scriptType === null || expected === null) return [];
   const rule = `A script of the type ${scriptType.type} must return ${EXPECTED[expected]}`;
-  const typeOf = expressionTypes(ctx.program, ctx.parameters ?? []);
+  const typeOf = expressionTypesIn(ctx);
   const found: Diagnostic[] = [];
   let returnsValue = false;
   walk(ctx.program, (node) => {

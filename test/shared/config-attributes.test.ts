@@ -1,7 +1,7 @@
 // Which configuration attributes a script of a product can use. All names here are made up.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allProductsLink, countConfigUses, parseConfigAttribute, parseProduct, usableAttributes, withoutInherited } from "../../src/shared/config-attributes.ts";
+import { allProductsLink, attributeCounts, countConfigUses, parseConfigAttribute, parseProduct, usableAttributes, withAllProducts, withoutInherited } from "../../src/shared/config-attributes.ts";
 import type { ConfigAttributesFile, ProductAttributes } from "../../src/shared/config-attributes.ts";
 import { searchConfigAttributes } from "../../src/shared/ai-lookups.ts";
 
@@ -65,6 +65,21 @@ test("the number of uses leaves out an attribute of another family with the same
   both.products.push(product(["chairs"], ["colour"]));
   const uses = countConfigUses(both, [{ path: ["lamps"], names: new Set(["colour"]) }, ...Array.from({ length: 5 }, () => ({ path: ["chairs"], names: new Set(["colour"]) }))]);
   assert.equal(usableAttributes(both, ["lamps"], uses).attributes.find((a) => a.attribute.variableName === "colour")?.uses, 1);
+});
+
+test("what every family repeats belongs to All Products, and nothing else does", () => {
+  const families = (...lists: string[][]): ConfigAttributesFile => ({ ...file(false), products: [...lists.map((names, i) => product([`f${i}`], names)), product(["f0", "desk"], [])] });
+  const split = withAllProducts(families(["region", "colour"], ["region", "arm"], ["region"]));
+  assert.deepEqual(split.products.map((p) => [p.path.join("/"), p.attributes.map((a) => a.variableName)]), [["", ["region"]], ["f0", ["colour"]], ["f1", ["arm"]], ["f2", []], ["f0/desk", []]]);
+  assert.equal(split.isAllProductsKnown, true);
+  assert.deepEqual(attributeCounts(split, ["f0", "desk"]), { own: 0, above: 2 });
+  assert.equal(withAllProducts(split), split, "a second time changes nothing");
+
+  const two = families(["region"], ["region"]);
+  assert.equal(withAllProducts(two), two, "two families can share an attribute by chance");
+  const other = families(["region"], ["region"], ["region"]);
+  other.products[1].attributes[0].type = "Integer";
+  assert.equal(withAllProducts(other), other, "the same name with another type is another attribute");
 });
 
 test("CPQ's names for lines and models are read, and inherited attributes stay at their own level", () => {

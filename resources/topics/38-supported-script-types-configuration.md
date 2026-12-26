@@ -50,6 +50,18 @@ A script can use the attributes of its own level and of **every level above it**
 - `argano_bml_find_attribute` with `filePath` of the script, or with `level` `configuration` and `product`, gives the names, types and number of uses for one product. It needs **Get Configuration Attributes**.
 - A rule of All Products can only be sure of All Products attributes; the attributes of the families are suggestions.
 
+## Types
+Give an attribute only a value of its own type. The editor reports another type as `attribute-type`.
+
+| Type in CPQ | Type in BML | Convert with |
+|---|---|---|
+| Text, also a menu of the type Text | String | `string(value)` |
+| Integer | Integer | `atoi(text)`, or `integer(round(value, 0))` for a Float |
+| Float, Currency | Float; an Integer fits too | `atof(text)` |
+| Boolean | Boolean | a condition, never the text `"true"` |
+
+An attribute in an array set is an array of that type.
+
 ## What they can read
 - Configuration attributes, directly by variable name (`panelCount`). An attribute in an array set is an array.
 - Util libraries (`util.<name>`) and data tables (`bmql`).

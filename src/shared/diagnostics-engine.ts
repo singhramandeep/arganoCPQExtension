@@ -6,6 +6,7 @@ import { wrongAttributeRule } from "./rules/wrong-attributes.ts";
 import { bmqlSchemaRule } from "./rules/bmql.ts";
 import { bmqlResultsetRule } from "./rules/bmql-resultset.ts";
 import { functionRule } from "./rules/functions.ts";
+import { attributeTypeRule } from "./rules/attribute-type.ts";
 import { scriptTypeReturnRule } from "./rules/script-type.ts";
 import { libraryRule, missingReturnRule } from "./rules/libraries.ts";
 import { collectedDebugTextRule, complexityRule, printStatementRule, stringConcatAppendRule, stringConcatInLoopRule, unreachableCodeRule } from "./rules/standards.ts";
@@ -38,6 +39,7 @@ const RULES: readonly Rule[] = [
   libraryRule,
   missingReturnRule,
   scriptTypeReturnRule,
+  attributeTypeRule,
   unreachableCodeRule,
   printStatementRule,
   collectedDebugTextRule,

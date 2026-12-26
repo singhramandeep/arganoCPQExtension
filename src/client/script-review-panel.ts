@@ -12,8 +12,7 @@ import { applyDecision, reviewToMarkdown } from "../shared/script-review-view.ts
 import { readLiveOrDiskText } from "./commands/validate.ts";
 import { withLogLine } from "./author.ts";
 import { log } from "./files.ts";
-import { locateReview, writeSavedReview } from "./script-review-store-io.ts";
-import type { ReviewLocation } from "./script-review-store-io.ts";
+import { writeSavedReview } from "./script-review-store-io.ts";
 import { renderReviewPage } from "./webviews/script-review-html.ts";
 import type { RewriteStatus } from "./webviews/script-review-html.ts";
 
@@ -25,7 +24,6 @@ interface HeldReview {
   entry: StoredReview;
   saveNote: string | null;
   rewriteStatus: RewriteStatus;
-  location: ReviewLocation | null;
   panel: vscode.WebviewPanel;
 }
 
@@ -95,7 +93,7 @@ export class ReviewPanels implements vscode.Disposable {
 
   private open(uri: vscode.Uri, entry: StoredReview, saveNote: string | null, rewriteStatus: RewriteStatus): HeldReview {
     const panel = vscode.window.createWebviewPanel("argano.bml.scriptReview", `Review: ${basename(uri.fsPath)}`, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true });
-    const held: HeldReview = { uri, entry, saveNote, rewriteStatus, location: locateReview(uri.fsPath), panel };
+    const held: HeldReview = { uri, entry, saveNote, rewriteStatus, panel };
     this.held.set(uri.toString(), held);
     panel.webview.onDidReceiveMessage((message: PanelMessage) => void this.handle(held, message));
     panel.onDidChangeViewState((e) => {
@@ -168,7 +166,7 @@ export class ReviewPanels implements vscode.Disposable {
     const code = withLogLine(rewrite.code, "Rewritten after a script review");
     await this.replaceText(held.uri, code);
     held.entry = markApplied(held.entry, new Date().toISOString(), code);
-    held.saveNote = await writeSavedReview(held.location, held.entry, this.output);
+    held.saveNote = await writeSavedReview(held.uri, held.entry, this.output);
     await this.render(held);
     void vscode.window.showInformationMessage("Rewrite applied to the editor, not saved. Run Validate and your tests before you save.");
   }
