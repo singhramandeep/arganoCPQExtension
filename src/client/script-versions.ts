@@ -153,9 +153,10 @@ export class ScriptVersions implements vscode.Disposable {
     await writeJson(this.file("conflicts", path), conflict);
   }
 
-  async clearConflict(path: string): Promise<void> {
+  /** `decided`: the conflict that the user decided about. Another one that was found since then stays open. */
+  async clearConflict(path: string, decided?: OpenConflict): Promise<void> {
     const conflict = this.open.get(keyOf(path));
-    if (conflict === undefined) return;
+    if (conflict === undefined || (decided !== undefined && conflict !== decided)) return;
     this.noteChange(path);
     await removeFile(this.file("conflicts", path));
     const newer = this.open.get(keyOf(path));

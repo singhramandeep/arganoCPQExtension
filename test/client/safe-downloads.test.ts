@@ -342,3 +342,24 @@ test("a conflict that is found while Keep Mine is stored stays open, also after 
     assert.equal(newVersions(folder).conflict(at(code("a")))?.cpq?.bml, "a3", "after a restart");
   }
 });
+
+test("a conflict that is found while Use CPQ's or an answer about a deleted script is carried out stays open", async () => {
+  for (const [theirs, choice] of [["a2", "Use CPQ's"], [null, "Delete"]] as const) {
+    reset();
+    deps = applyDeps(service);
+    const { versions } = deps;
+    await download({ [code("a")]: "a1" });
+    write(code("a"), "mine");
+    await download(theirs === null ? {} : { [code("a")]: theirs });
+    stub.window.showWarningMessage = async (text) => (seen.messages.push(text), choice);
+    const { backUp } = versions;
+    versions.backUp = async (path, text) => {
+      await backUp.call(versions, path, text);
+      await versions.setConflict(path, { bml: "a3", meta: null });
+    };
+    await resolveConflict(at(code("a")), { ...deps, service, output } as never);
+    write(code("a"), "still here"); // conflicts of a script that is gone are not listed
+    assert.equal(versions.conflict(at(code("a")))?.cpq?.bml, "a3", choice);
+    assert.ok(seen.messages.some((text) => /changed on CPQ again in the meantime/.test(text)), choice);
+  }
+});

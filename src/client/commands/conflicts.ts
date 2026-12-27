@@ -15,6 +15,7 @@ import { isUnchanged, sameMeta, sameScript } from "../../shared/update-decision.
 import { localScript, writeScriptText } from "../apply-download.ts";
 import type { ApplyDeps } from "../apply-download.ts";
 import { BACKUP_DAYS, CPQ_VERSION_DAYS } from "../script-versions.ts";
+import type { OpenConflict } from "../script-versions.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf } from "../files.ts";
 
@@ -65,13 +66,19 @@ async function replaceMine(codePath: string, text: LibraryText, { versions }: Co
   await writeScriptText(codePath, text);
 }
 
+/** A download, or the check of a Save, found another version of CPQ while the user decided. */
+function warnChangedAgain(name: string): void {
+  void vscode.window.showWarningMessage(`${name} changed on CPQ again in the meantime. Resolve the conflict again.`);
+}
+
 async function resolveDeleted(codePath: string, { versions }: ConflictDeps): Promise<void> {
   const name = nameOf(codePath);
   const choice = await vscode.window.showWarningMessage(`CPQ no longer has ${name}.`, { modal: true, detail: "Keep Mine leaves it on this computer as a new script. Delete moves its files to the Recycle Bin. Nothing changes on CPQ." }, "Keep Mine", "Delete");
   if (choice === undefined) return;
   // A download can find the script again while the question is open.
-  if (versions.conflict(codePath)?.cpq !== null) {
-    void vscode.window.showWarningMessage(`${name} changed on CPQ again while the question was open. Resolve the conflict again.`);
+  const decided = versions.conflict(codePath);
+  if (decided?.cpq !== null) {
+    warnChangedAgain(name);
     return;
   }
   if (choice === "Delete") {
@@ -79,8 +86,9 @@ async function resolveDeleted(codePath: string, { versions }: ConflictDeps): Pro
     if (mine !== null) await versions.backUp(codePath, mine);
     for (const path of [codePath, metaPathOf(codePath)]) if (existsSync(path)) await vscode.workspace.fs.delete(vscode.Uri.file(path), { useTrash: true });
   }
+  await versions.clearConflict(codePath, decided);
   await versions.forgetFetched(codePath);
-  await versions.clearConflict(codePath);
+  if (versions.conflict(codePath) !== undefined) warnChangedAgain(name);
 }
 
 /** Shows both versions and then asks. Without an answer the conflict stays open. */
@@ -92,21 +100,23 @@ export async function resolveConflict(codePath: string, deps: ConflictDeps): Pro
   const { cpq } = conflict;
   if (cpq === null) return resolveDeleted(codePath, deps);
   const name = nameOf(codePath);
-  // The conflict first, with nothing to wait for since it was checked: one that is found from now on stays open.
-  const accept = async (version: LibraryText): Promise<void> => {
-    await versions.clearConflict(codePath);
+  /** False, after telling the user, when CPQ changed again since `decided`. That conflict stays open. */
+  const accept = async (version: LibraryText, decided: OpenConflict): Promise<boolean> => {
+    await versions.clearConflict(codePath, decided);
+    // Also with a newer conflict: the user saw this version, and the next comparison needs it.
     await versions.setFetched(codePath, version);
+    if (versions.conflict(codePath) === undefined) return true;
+    warnChangedAgain(name);
+    return false;
   };
-  const record = async (version: LibraryText): Promise<void> => {
-    if (versions.conflict(codePath) === undefined) await tracker.recordDownloadedScript(codePath, version, service.detect(codePath)?.environment.name ?? "");
-  };
+  const record = (version: LibraryText): Promise<void> => tracker.recordDownloadedScript(codePath, version, service.detect(codePath)?.environment.name ?? "");
   /** Records the user's own text, because the status compares it exactly: other blank space at the end is no other version. */
-  const acceptSame = async (mine: LibraryText): Promise<void> => {
-    await accept(mine);
+  const acceptSame = async (mine: LibraryText, decided: OpenConflict): Promise<void> => {
+    if (!(await accept(mine, decided))) return;
     await record(mine);
     void vscode.window.showInformationMessage(`${name} is the same as on CPQ now.`);
   };
-  if (sameScript(local, cpq)) return acceptSame(local);
+  if (sameScript(local, cpq)) return acceptSame(local, conflict);
   await openComparison(codePath, cpq, local, "CPQ");
   const choice = await vscode.window.showWarningMessage(
     `${name} was changed on CPQ and on this computer. To combine them, edit your side of the comparison and choose Keep Mine.`,
@@ -119,17 +129,17 @@ export async function resolveConflict(codePath: string, deps: ConflictDeps): Pro
   // The question can stay open for hours. An answer is only about the version that was shown.
   const now = versions.conflict(codePath);
   if (now === undefined || now.cpq === null || !sameScript(now.cpq, cpq)) {
-    void vscode.window.showWarningMessage(`${name} changed on CPQ again after you opened the comparison. Resolve the conflict again.`);
+    warnChangedAgain(name);
     return;
   }
   if (choice === "Keep Mine") {
-    if (mine !== null && sameScript(mine, cpq)) return acceptSame(mine);
-    await accept(cpq);
+    if (mine !== null && sameScript(mine, cpq)) return acceptSame(mine, now);
+    if (!(await accept(cpq, now))) return;
     void vscode.window.showInformationMessage(`Your version of ${name} is kept. It differs from CPQ, so it turns green only after you deploy it.`);
     return;
   }
   await replaceMine(codePath, cpq, deps);
-  await accept(cpq);
+  if (!(await accept(cpq, now))) return;
   await record(cpq);
   void vscode.window.showInformationMessage(`${name} is now CPQ's version. Yours can be brought back for ${BACKUP_DAYS} days with Restore My Version.`);
 }

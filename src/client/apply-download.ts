@@ -143,8 +143,9 @@ export async function applyCpqVersion(codePath: string, sent: LibraryText, files
   if (local === null) {
     if (!(await writeScriptFiles(codePath, files, isStillSo))) return applyCpqVersion(codePath, sent, files, since, deps);
     if (versions.changedSince(codePath, since)) return { as: "outdated", known: null };
-    await versions.setFetched(codePath, sent);
+    // The conflict first: one that is found while this is stored stays open.
     await versions.clearConflict(codePath);
+    await versions.setFetched(codePath, sent);
     return { as: "created", known: sent };
   }
   const cpq = withMetaOf(sent, local);
@@ -164,8 +165,8 @@ export async function applyCpqVersion(codePath: string, sent: LibraryText, files
     if (!(await writeScriptFiles(codePath, files, isStillSo))) return applyCpqVersion(codePath, sent, files, since, deps);
     if (versions.changedSince(codePath, since)) return { as: "outdated", known: null };
   }
-  if (as !== "keep" || isOwn) await versions.setFetched(codePath, as === "same" ? local : cpq);
   await versions.clearConflict(codePath);
+  if (as !== "keep" || isOwn) await versions.setFetched(codePath, as === "same" ? local : cpq);
   return { as, known: as === "keep" && !isOwn ? null : as === "same" ? local : cpq };
 }
 

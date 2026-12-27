@@ -9,6 +9,8 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 - A script that you merged until it is the same as on CPQ turns green after **Keep Mine**, also with other blank space at the end or another layout of the Meta file.
 - The message after **Keep Mine** says that a version that differs from CPQ turns green only after you deploy it.
+- A newer change on CPQ that is found while you answer a conflict stays open, and you are told.
+- What you type just after a download updated an open script is kept.
 
 ## 0.1.117 (2026-12-28)
 
