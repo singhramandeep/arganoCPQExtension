@@ -2,7 +2,7 @@
 // This module alone decides that. Any doubt means a longer look or a question, never a silent "yes".
 
 import type { LibraryText } from "./latest-library.ts";
-import { sameScript, withMetaOf } from "./update-decision.ts";
+import { isOnCpq } from "./update-decision.ts";
 
 export interface BeforeSending {
   /** What CPQ has now; null when it does not have the script. */
@@ -14,12 +14,14 @@ export interface BeforeSending {
   sent: LibraryText | null;
   /** The script status says that CPQ had this text at the last download. Counts only when no fetched version is stored. */
   isKnown: boolean;
+  /** The script status says that CPQ had this script, in any version. */
+  wasOnCpq: boolean;
 }
 
-export function mayReplace({ cpq, upload, fetched, sent, isKnown }: BeforeSending): boolean {
-  // Never fetched and not on CPQ: a new script. Fetched and gone: somebody deleted it.
-  if (cpq === null) return fetched === null;
-  return (fetched === null && isKnown) || [upload, fetched, sent].some((version) => version !== null && sameScript(withMetaOf(cpq, version), version));
+export function mayReplace({ cpq, upload, fetched, sent, isKnown, wasOnCpq }: BeforeSending): boolean {
+  // Never on CPQ: a new script. Gone: somebody deleted it.
+  if (cpq === null) return fetched === null && !wasOnCpq;
+  return (fetched === null && isKnown) || [upload, fetched, sent].some((version) => version !== null && isOnCpq(cpq, version));
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

@@ -231,3 +231,117 @@ test("a Util library is read back, and other code there becomes a conflict", asy
   assert.equal(deps.versions.conflict(at(TAX))?.cpq?.bml, "theirs at the same moment");
   assert.ok(seen.messages.some((text) => text.startsWith("CPQ has other code for tax than you sent")));
 });
+
+for (const path of [TAX, COMMERCE]) {
+  test(`a download that brings somebody's change during the check stops the old text: ${path}`, async () => {
+    onUpload = () => {
+      setOnCpq(path, read(path));
+      return accepted();
+    };
+    await publish(path); // now the file is not changed any more, so a download updates it
+    if (path === TAX) await readBackDone();
+    let isFirst = true;
+    onRead = () => {
+      if (!isFirst) return undefined;
+      isFirst = false;
+      setOnCpq(path, "theirs");
+      return undefined;
+    };
+    // The answer of the check waits until the other download is done.
+    const { fetch } = globalThis;
+    globalThis.fetch = (async (...args: Parameters<typeof globalThis.fetch>) => {
+      const response = await fetch(...args);
+      if (args[1]?.method !== "POST" && read(path) !== "theirs") await fetchAll();
+      return response;
+    }) as typeof globalThis.fetch;
+    const count = uploads().length;
+    answers = ["Deploy"];
+    await publish(path, "deploy");
+    assert.equal(read(path), "theirs", "the download updated the file");
+    assert.equal(uploads().length, count, "the text from before is not sent");
+    assert.ok(seen.messages.some((text) => /was updated on this computer in the meantime/.test(text)), seen.messages.join("\n"));
+  });
+}
+
+test("a change that was found is never sent over, also when it cannot be stored", async () => {
+  setOnCpq(TAX, "theirs");
+  deps.versions.setConflict = async () => {
+    throw new Error("EBUSY");
+  };
+  answers = ["Save Anyway"];
+  await publish(TAX);
+  assert.deepEqual([uploads(), answers], [[], ["Save Anyway"]]);
+  assert.ok(seen.messages.some((text) => text.startsWith("Save stopped: somebody changed or deleted tax")));
+});
+
+test("without a store for CPQ's version, sending needs a clear yes", async () => {
+  deps.versions.keepCpqVersion = async () => {
+    throw new Error("ENOSPC");
+  };
+  await publish(TAX);
+  assert.equal(uploads().length, 0);
+  answers = ["Save Anyway"];
+  await publish(TAX);
+  assert.equal(uploads().length, 1);
+});
+
+test("a deleted script without a fetched version is not made again, until the user keeps it", async () => {
+  await deps.versions.forgetFetched(at(TAX));
+  delete cpq[TAX];
+  await publish(TAX);
+  assert.deepEqual([uploads(), stopped()], [[], 1]);
+  assert.equal(deps.versions.conflict(at(TAX))?.cpq, null);
+  await deps.versions.clearConflict(at(TAX)); // Keep Mine
+  await publish(TAX);
+  assert.equal(uploads().length, 1);
+});
+
+test("two Saves without an answer: the one that arrived is still the user's own", async () => {
+  onUpload = () => {
+    setOnCpq(TAX, "mine");
+    throw new TypeError("connection lost");
+  };
+  await publish(TAX);
+  write(TAX, "mine, second");
+  onUpload = () => {
+    throw new TypeError("connection lost");
+  };
+  await publish(TAX);
+  write(TAX, "mine, third");
+  onUpload = accepted;
+  await publish(TAX);
+  assert.deepEqual([uploads().length, stopped()], [3, 0]);
+});
+
+test("a slow read back of an earlier Save does not call the next Save a change of somebody else", async () => {
+  onUpload = () => {
+    setOnCpq(TAX, read(TAX));
+    return accepted();
+  };
+  const { fetch } = globalThis;
+  let release = (): void => undefined;
+  const isReleased = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  globalThis.fetch = (async (...args: Parameters<typeof globalThis.fetch>) => {
+    if (args[1]?.method !== "POST" && ++reads === 2) await isReleased; // 1 is the check, 2 the read back
+    return fetch(...args);
+  }) as typeof globalThis.fetch;
+  await publish(TAX);
+  write(TAX, "mine 2");
+  await publish(TAX);
+  release();
+  await readBackDone();
+  assert.equal(uploads().length, 2);
+  assert.equal(deps.versions.conflict(at(TAX)), undefined);
+});
+
+test("the user hears about a conflict that the check found in another script, once", async () => {
+  setOnCpq(TAX, "theirs");
+  const told = (): number => seen.messages.filter((text) => /needs your decision/.test(text)).length;
+  await publish(COMMERCE);
+  assert.equal(told(), 1);
+  setOnCpq(COMMERCE, read(COMMERCE));
+  write(COMMERCE, "calc mine 2");
+  await publish(COMMERCE);
+  assert.equal(told(), 1);
+});

@@ -7,10 +7,11 @@ import { libraryInDownload } from "../shared/latest-library.ts";
 import type { LibraryText } from "../shared/latest-library.ts";
 import { scriptTargetOf } from "../shared/pathing.ts";
 import { codeOfUtil, isCertainlySameUtil, mayReplace } from "../shared/publish-check.ts";
-import { sameScript, withMetaOf } from "../shared/update-decision.ts";
+import { isOnCpq, sameScript, withMetaOf } from "../shared/update-decision.ts";
 import { cpqRelativePath } from "../shared/validate.ts";
 import { extractZip } from "../shared/zip.ts";
 import type { ApplyDeps } from "./apply-download.ts";
+import { askAboutConflicts } from "./commands/conflicts.ts";
 import { writeExtractedFiles } from "./commands/download.ts";
 import type { ServerTarget } from "./commands/validate.ts";
 import { downloadAdminMeta, fetchUtilLibrary } from "./cpq-api.ts";
@@ -55,8 +56,10 @@ async function readFromCpq({ uri, selected, password }: ServerTarget, deps: Chec
   const cpq = libraryInDownload(extractZip(zip), cpqRelativePath(path) ?? "");
   const root = service.detect(path) === null ? null : service.folderOf(path);
   if (root !== null) {
+    const before = versions.conflicts(root).length;
     try {
       await writeExtractedFiles(root, zip, selected, deps, since, output, path);
+      if (versions.conflicts(root).length > before) askAboutConflicts(selected, root, versions);
     } catch (error) {
       // The answer for this script is known; the others are as they were.
       log(output, "Could not update the other scripts from the download", error);
@@ -65,19 +68,30 @@ async function readFromCpq({ uri, selected, password }: ServerTarget, deps: Chec
   return cpq === null ? null : { bml: cpq.bml, meta: cpq.meta };
 }
 
+/** Asks before sending in spite of a problem. Every other answer means no. */
+async function sendAnyway(verb: string, message: string, detail: string): Promise<boolean> {
+  const button = `${verb} Anyway`;
+  return (await vscode.window.showWarningMessage(message, { modal: true, detail }, button)) === button;
+}
+
 /**
  * False when the script must not be sent, after telling the user. A change on CPQ becomes a Conflict; the caller stops for it
  * as for every other one. CPQ's version is stored before it is replaced.
+ * `since`: `versions.mark()` from before `upload` was read. A download that ran since then can have put a newer version of
+ * CPQ in the file, and `upload` is still the old one.
  */
-export async function checkBeforeSending(target: ServerTarget, upload: LibraryText, verb: string, deps: CheckDeps): Promise<boolean> {
+export async function checkBeforeSending(target: ServerTarget, upload: LibraryText, since: number, verb: string, deps: CheckDeps): Promise<boolean> {
   if (isTurnedOff(target)) return true;
   const { service, tracker, versions, output } = deps;
   const { uri: { fsPath: path }, selected } = target;
   const name = scriptTargetOf(path)?.varName ?? path;
   const label = `${selected.customer} / ${selected.environment.name}`;
+  const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
   let isCancelled = false;
+  let cpq: LibraryText | null;
   try {
-    const cpq = await withElapsed(
+    cpq = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Checking whether ${name} changed on ${label}...`, cancellable: true },
       (_progress, token) => {
         const controller = new AbortController();
@@ -89,37 +103,68 @@ export async function checkBeforeSending(target: ServerTarget, upload: LibraryTe
       },
     );
     if (isCancelled) throw new Error("cancelled");
-    const isOwn = service.detect(path) !== null;
-    const isSafe = mayReplace({ cpq, upload, fetched: isOwn ? versions.fetched(path) : null, sent: isOwn ? versions.sent(path) : null, isKnown: cpq !== null && tracker.isKnownOnCpq(path, cpq) });
-    if (cpq !== null && !sameScript(withMetaOf(cpq, upload), upload)) await versions.keepCpqVersion(path, cpq);
-    if (isSafe) return true;
-    if (isOwn) {
-      const known = cpq === null ? null : withMetaOf(cpq, upload);
-      await versions.setConflict(path, known);
-      await tracker.recordDownloadedScript(path, known, selected.environment.name);
-      return true;
-    }
-    // The script is outside the folder of its environment, so no version of it is known and no Conflict can be kept.
-    const detail = "It has other code than yours, and sending replaces it. CPQ's version is stored: Restore CPQ's Earlier Version brings it back.";
-    return (await vscode.window.showWarningMessage(`${label} already has ${name}.`, { modal: true, detail }, `${verb} Anyway`)) === `${verb} Anyway`;
   } catch (error) {
     if (isCancelled) {
       void vscode.window.showInformationMessage(`${verb} cancelled. Nothing was sent to CPQ.`);
       return false;
     }
     log(output, `Checking ${name} on ${label} failed`, error);
-    const detail = `${error instanceof Error ? error.message : String(error)}\n\nIf somebody changed this script on CPQ, sending replaces that change without showing it to you.`;
-    return (await vscode.window.showWarningMessage(`Could not check whether ${name} changed on ${label}.`, { modal: true, detail }, `${verb} Anyway`)) === `${verb} Anyway`;
+    if (!(await sendAnyway(verb, `Could not check whether ${name} changed on ${label}.`, `${reasonOf(error)}\n\nIf somebody changed this script on CPQ, sending replaces that change without showing it to you.`))) return false;
+    return !changedHere();
+  }
+  if (changedHere()) return false;
+
+  const isOwn = service.detect(path) !== null;
+  const sent = isOwn ? versions.sent(path) : null;
+  const mayGo = mayReplace({
+    cpq,
+    upload,
+    sent,
+    fetched: isOwn ? versions.fetched(path) : null,
+    isKnown: cpq !== null && tracker.isKnownOnCpq(path, cpq),
+    wasOnCpq: isOwn && tracker.serverPresenceOf(path) === "present",
+  });
+  if (!mayGo && isOwn) {
+    const theirs = cpq === null ? null : withMetaOf(cpq, upload);
+    try {
+      await versions.setConflict(path, theirs);
+      await tracker.recordDownloadedScript(path, theirs, selected.environment.name);
+      return true;
+    } catch (error) {
+      // The change is certain, so there is no way to go on.
+      log(output, `Could not store the version of ${name} on ${label}`, error);
+      void vscode.window.showErrorMessage(`${verb} stopped: somebody changed or deleted ${name} on CPQ, and that version could not be stored on this computer: ${reasonOf(error)}`);
+      return false;
+    }
+  }
+  try {
+    if (cpq !== null && !isOnCpq(cpq, upload)) await versions.keepCpqVersion(path, cpq);
+    // The last Save did arrive. Its text is the fetched version now, because the next one takes its place in the store.
+    if (cpq !== null && sent !== null && isOnCpq(cpq, sent)) await versions.setFetched(path, sent);
+  } catch (error) {
+    log(output, `Could not store the version of ${name} on ${label}`, error);
+    if (!(await sendAnyway(verb, `Could not store CPQ's version of ${name} on this computer.`, `${reasonOf(error)}\n\nSending replaces it, and Restore CPQ's Earlier Version cannot bring it back.`))) return false;
+  }
+  // Outside the folder of its environment no version of the script is known, and no Conflict can be kept.
+  return mayGo || sendAnyway(verb, `${label} already has ${name}.`, "It has other code than yours, and sending replaces it. CPQ's version is stored: Restore CPQ's Earlier Version brings it back.");
+
+  function changedHere(): boolean {
+    // An open Conflict has its own message.
+    if (!versions.changedSince(path, since) || versions.conflict(path) !== undefined) return false;
+    void vscode.window.showWarningMessage(`${verb} stopped: ${name} was updated on this computer in the meantime, for example by a download. Nothing was sent. Look at the script, then try again.`);
+    return true;
   }
 }
 
 /** Reads a Util library back after CPQ accepted it. Other code than was sent becomes a Conflict. Commerce has no quick request for it. */
-export async function readBack({ uri, selected, password }: ServerTarget, upload: LibraryText, { service, versions, output }: CheckDeps): Promise<void> {
+export async function readBack({ uri, selected, password }: ServerTarget, upload: LibraryText, since: number, { service, versions, output }: CheckDeps): Promise<void> {
   const name = utilNameOf(uri.fsPath);
   if (name === null || service.detect(uri.fsPath) === null) return;
   try {
     const bml = codeOfUtil(await fetchUtilLibrary(selected.environment, password, name));
     if (bml === null || sameScript({ bml, meta: null }, { bml: upload.bml, meta: null })) return;
+    // A later Save, download or decision: this answer says nothing about it.
+    if (versions.changedSince(uri.fsPath, since)) return;
     await versions.setConflict(uri.fsPath, { bml, meta: upload.meta });
     const choice = await vscode.window.showWarningMessage(`CPQ has other code for ${name} than you sent. Somebody saved it at the same time, or CPQ changed it.`, "Compare");
     if (choice === "Compare") await vscode.commands.executeCommand("argano.bml.resolveConflicts", uri);

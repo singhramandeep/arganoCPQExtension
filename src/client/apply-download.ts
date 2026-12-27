@@ -10,7 +10,7 @@ import { sameText } from "../shared/latest-library.ts";
 import type { LibraryText } from "../shared/latest-library.ts";
 import { normalizePath } from "../shared/pathing.ts";
 import { processOfPath } from "../shared/selected-processes.ts";
-import { isUnchanged, sameScript, updateDecision, withMetaOf } from "../shared/update-decision.ts";
+import { isOnCpq, isUnchanged, sameScript, updateDecision, withMetaOf } from "../shared/update-decision.ts";
 import type { UpdateDecision } from "../shared/update-decision.ts";
 import type { ZipFileEntry } from "../shared/zip.ts";
 import { whilePublishing } from "./commands/validate.ts";
@@ -152,7 +152,7 @@ export async function applyCpqVersion(codePath: string, sent: LibraryText, files
   const mine = { bml: local.bml, meta: local.meta ?? sent.meta };
   // CPQ did not answer the last Save, but has exactly what was sent: that is the user's own version.
   const own = versions.sent(codePath);
-  const isOwn = own !== null && sameScript(withMetaOf(sent, own), own);
+  const isOwn = own !== null && isOnCpq(sent, own);
   const decision = updateDecision({ fetched: isOwn ? own : versions.fetched(codePath), local: mine, cpq: sent, isKnownUnchanged: tracker.isKnownOnCpq(codePath, local) });
   const as = decision === "same" && mine.meta !== local.meta ? "update" : decision;
   if (as === "conflict") {

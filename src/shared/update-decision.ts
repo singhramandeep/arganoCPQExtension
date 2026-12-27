@@ -42,6 +42,9 @@ export const sameScript = (a: LibraryText, b: LibraryText): boolean => sameText(
 /** A download without a Meta file says nothing about it, so the other one stays. */
 export const withMetaOf = (cpq: LibraryText, other: LibraryText): LibraryText => ({ bml: cpq.bml, meta: cpq.meta ?? other.meta });
 
+/** Whether CPQ has exactly this version. An answer without a Meta file says nothing about it. */
+export const isOnCpq = (cpq: LibraryText, version: LibraryText): boolean => sameScript(withMetaOf(cpq, version), version);
+
 /** Whether the user's script is still the version last fetched. */
 export const isUnchanged = (local: LibraryText, fetched: LibraryText): boolean => sameScript(local, withMetaOf(fetched, local));
 

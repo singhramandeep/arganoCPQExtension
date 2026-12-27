@@ -70,6 +70,13 @@ A **Script** that exists on the **CPQ server** and whose local copy has changed 
 A **Script** and its **Meta file** exactly as the **CPQ server** last sent them to this computer. The user never edits it; it is what a **Modified script** is compared with and reverted to.
 _Avoid_: baseline, original, last download
 
+**Sent version**:
+The script and Meta file of the last Save or Deploy, kept until CPQ's answer is certain. Found on CPQ later, it is the user's own version and not a change of somebody else.
+
+**CPQ's earlier version**:
+What CPQ had just before a Save or Deploy from this computer replaced it.
+_Avoid_: backup (that is the user's version)
+
 **Conflict**:
 A **Script** that both the user and somebody on the **CPQ server** changed since its **Fetched version**. Only the user can decide what it becomes.
 _Avoid_: clash, overwrite

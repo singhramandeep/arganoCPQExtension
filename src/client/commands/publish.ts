@@ -114,12 +114,14 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
     if (!(await passDirtyCheck(target, label, deps))) return;
     // A download can have found a conflict while the questions were open. No need to ask CPQ then.
     if (stopForConflict(target, verb, deps)) return;
+    // Before the script is read: what a download changes from now on is not in the text that is sent.
+    const since = deps.versions.mark();
     const beforeSend = async ({ bmlText: bml, metaText: meta }: ScriptUpload): Promise<boolean> => {
-      if (!(await checkBeforeSending(target, { bml, meta }, verb, deps)) || stopForConflict(target, verb, deps)) return false;
+      if (!(await checkBeforeSending(target, { bml, meta }, since, verb, deps)) || stopForConflict(target, verb, deps)) return false;
       if (deps.service.detect(target.uri.fsPath) !== null) await deps.versions.setSent(target.uri.fsPath, { bml, meta });
       return true;
     };
     const accepted = await runServerAction(adminAction, copy, target, deps, { beforeSend });
-    if (accepted !== null) void readBack(target, { bml: accepted.bmlText, meta: accepted.metaText }, deps);
+    if (accepted !== null) void readBack(target, { bml: accepted.bmlText, meta: accepted.metaText }, deps.versions.mark(), deps);
   });
 }

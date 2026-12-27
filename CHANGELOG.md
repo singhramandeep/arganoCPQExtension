@@ -13,6 +13,7 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 - **Restore CPQ's Earlier Version** brings back, in your file, what a Save or Deploy from this computer replaced on CPQ in the last 90 days.
 - After a Save or Deploy of a Util library, it is read back, and you get a warning when CPQ has other code than you sent.
 - When CPQ does not answer a Save, your own text on CPQ is no longer taken for a change of somebody else.
+- Blank space at the end of a script no longer counts as a change.
 
 ## 0.1.116 (2026-12-28)
 

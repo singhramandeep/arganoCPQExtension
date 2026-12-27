@@ -6,8 +6,8 @@ import { isCertainlySameUtil, mayReplace } from "../../src/shared/publish-check.
 const v = (bml: string, meta: string | null = '{"a":1}') => ({ bml, meta });
 
 test("sending is allowed only when it replaces a version that the user knows", () => {
-  const decide = (cpq: string | null, fetched: string | null, options: { sent?: string; isKnown?: boolean } = {}): boolean =>
-    mayReplace({ cpq: cpq === null ? null : v(cpq), upload: v("mine"), fetched: fetched === null ? null : v(fetched), sent: options.sent === undefined ? null : v(options.sent), isKnown: options.isKnown === true });
+  const decide = (cpq: string | null, fetched: string | null, options: { sent?: string; isKnown?: boolean; wasOnCpq?: boolean } = {}): boolean =>
+    mayReplace({ cpq: cpq === null ? null : v(cpq), upload: v("mine"), fetched: fetched === null ? null : v(fetched), sent: options.sent === undefined ? null : v(options.sent), isKnown: options.isKnown === true, wasOnCpq: options.wasOnCpq === true });
   assert.equal(decide("1", "1"), true, "CPQ did not change");
   assert.equal(decide("2", "1"), false, "somebody changed it");
   assert.equal(decide("mine", "1"), true, "CPQ already has this text");
@@ -15,13 +15,14 @@ test("sending is allowed only when it replaces a version that the user knows", (
   assert.equal(decide("2", "1", { sent: "sent" }), false);
   assert.equal(decide(null, null), true, "a new script");
   assert.equal(decide(null, "1"), false, "somebody deleted it");
+  assert.equal(decide(null, null, { wasOnCpq: true }), false, "deleted, and only the script status knows that CPQ had it");
   assert.equal(decide("1", null), false, "never fetched, but CPQ has one");
   assert.equal(decide("1", null, { isKnown: true }), true, "the script status knows it from the last download");
   assert.equal(decide("2", "1", { isKnown: true }), false, "a fetched version counts more than the script status");
 });
 
 test("a change of only the Meta file on CPQ counts, and blank space at the end does not", () => {
-  const input = { upload: v("mine"), fetched: v("1"), sent: null, isKnown: false };
+  const input = { upload: v("mine"), fetched: v("1"), sent: null, isKnown: false, wasOnCpq: false };
   assert.equal(mayReplace({ ...input, cpq: v("1", '{"a":2}') }), false);
   assert.equal(mayReplace({ ...input, cpq: v("1\r\n\n", '{ "a": 1 }') }), true);
 });
