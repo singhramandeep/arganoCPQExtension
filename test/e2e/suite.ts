@@ -202,19 +202,24 @@ async function runChecks(): Promise<void> {
     const typeAndAccept = async (line: number, before: string, text: string, expected: RegExp): Promise<void> => {
       const original = doc.lineAt(line).text;
       const at = new vscode.Position(line, before.length);
-      // Another part of the window can take the keyboard focus, and then the character goes there: type again until it arrives.
-      await until(`${text} to arrive in line ${line + 1}`, async () => {
+      const now = (): string => doc.lineAt(line).text;
+      // Another part of the window, or another program, can take the keyboard focus. Then the character goes there, or the
+      // list closes. So all of it starts again; the list is never opened by a command, because typing must open it.
+      let tries = 0;
+      await until(`the suggestion ${expected} in line ${line + 1}`, async () => {
+        tries++;
         await vscode.commands.executeCommand("workbench.action.focusActiveEditorGroup");
+        if (now() !== original) await editor.edit((edit) => edit.replace(doc.lineAt(line).range, original));
         editor.selection = new vscode.Selection(at, at);
         await vscode.commands.executeCommand("type", { text });
-        for (let i = 0; i < 10 && doc.lineAt(line).text === original; i++) await new Promise((r) => setTimeout(r, 50));
-        return doc.lineAt(line).text === original ? undefined : true;
+        for (let i = 0; i < 40; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          await vscode.commands.executeCommand("acceptSelectedSuggestion"); // does nothing until the list is open
+          if (expected.test(now())) return true;
+        }
+        return undefined;
       });
-      // Does nothing until the list is open.
-      await until(`the suggestion ${expected} in line ${line + 1}, which is now: ${doc.lineAt(line).text}`, async () => {
-        await vscode.commands.executeCommand("acceptSelectedSuggestion");
-        return expected.test(doc.lineAt(line).text) ? true : undefined;
-      });
+      if (tries > 1) console.log(`  note: ${text} in line ${line + 1} needed ${tries} tries`);
     };
 
     // 1) Typing '"' in get(rec, ) opens SELECT column autosuggest

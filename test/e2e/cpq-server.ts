@@ -373,7 +373,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
     await check("Deploy Process asks once, follows the task through the queue and shows the date on the process row", async () => {
       await until("the BML row", async () => (await clickRow("BML", "expand")) ?? scrollExplorer(-2000));
       await until("the Commerce row", () => clickRow("Commerce", "expand"));
-      assert.deepEqual(await until("the menu of the process", () => menuOfRow("Quote (oraclecpqo)")), ["New Library", "Commerce Operations"]);
+      assert.deepEqual(await until("the menu of the process", () => menuOfRow("Quote (oraclecpqo)")), ["New Library", "Commerce Operations", "Revert All Changes..."]);
       said.questions.length = 0;
       await run("argano.bml.deployProcess", row);
       assert.equal(cpq.posts.length, 0, "nothing is sent without an answer");
@@ -393,7 +393,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       const sent = cpq.requests.length;
       await setEnvironment({ type: "prod", restVersion: 18 });
       await until("the row of the production environment", async () => ((await workbenchText()).includes("sitePROD") ? true : undefined));
-      assert.deepEqual(await until("the menu of the process", () => menuOfRow("Quote (oraclecpqo)")), ["New Library"]);
+      assert.deepEqual(await until("the menu of the process", () => menuOfRow("Quote (oraclecpqo)")), ["New Library", "Revert All Changes..."]);
       for (const command of ["deployProcess", "repopulateColumnData"]) {
         await run(`argano.bml.${command}`, row);
         assert.match(said.messages.at(-1) ?? "", /not available for production/);
