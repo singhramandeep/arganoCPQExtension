@@ -97,12 +97,13 @@ export async function resolveConflict(codePath: string, deps: ConflictDeps): Pro
     await versions.clearConflict(codePath);
   };
   const record = (version: LibraryText): Promise<void> => tracker.recordDownloadedScript(codePath, version, service.detect(codePath)?.environment.name ?? "");
-  if (sameScript(local, cpq)) {
-    await accept(local);
-    await record(local);
-    void vscode.window.showInformationMessage(`${name} is the same as on CPQ now, so there is nothing to decide.`);
-    return;
-  }
+  /** Records the user's own text, because the status compares it exactly: other blank space at the end is no other version. */
+  const acceptSame = async (mine: LibraryText): Promise<void> => {
+    await accept(mine);
+    await record(mine);
+    void vscode.window.showInformationMessage(`${name} is the same as on CPQ now.`);
+  };
+  if (sameScript(local, cpq)) return acceptSame(local);
   await openComparison(codePath, cpq, local, "CPQ");
   const choice = await vscode.window.showWarningMessage(
     `${name} was changed on CPQ and on this computer. To combine them, edit your side of the comparison and choose Keep Mine.`,
@@ -117,8 +118,11 @@ export async function resolveConflict(codePath: string, deps: ConflictDeps): Pro
     return;
   }
   if (choice === "Keep Mine") {
+    // The user can have edited it in the comparison.
+    const mine = await localScript(codePath);
+    if (mine !== null && sameScript(mine, cpq)) return acceptSame(mine);
     await accept(cpq);
-    void vscode.window.showInformationMessage(`Your version of ${name} is kept. Validate it, then save or deploy it to CPQ.`);
+    void vscode.window.showInformationMessage(`Your version of ${name} is kept. It differs from CPQ, so it turns green only after you deploy it.`);
     return;
   }
   await replaceMine(codePath, cpq, deps);

@@ -296,3 +296,22 @@ test("Delete Modifications deletes the copy only after an answer when it was edi
   await deleteCopyCommand({ path } as never, output);
   assert.equal(existsSync(path), false);
 });
+
+test("a merge that ends up the same as CPQ's version is green, and any other kept version is not", async () => {
+  const merges: [string, string, string][] = [["a2\n", '{"description":"x"}', "green"], ["a2", '{ "description": "x" }', "green"], ["a2 and mine", '{"description":"x"}', "orange"]];
+  for (const [code2, meta2, color] of merges) {
+    await download({ [code("a")]: "a1\n", [metaOf("a")]: meta("x") });
+    write(code("a"), "mine");
+    await download({ [code("a")]: "a2\n", [metaOf("a")]: meta("x") });
+    stub.window.showWarningMessage = async () => {
+      write(code("a"), code2);
+      write(metaOf("a"), meta2);
+      return "Keep Mine";
+    };
+    await resolveConflict(at(code("a")), { ...deps, service, output } as never);
+    assert.equal(deps.versions.conflict(at(code("a"))), undefined);
+    assert.equal((await deps.tracker.shownStatus(at(code("a"))))?.color, color, code2);
+    reset();
+    deps = applyDeps(service);
+  }
+});

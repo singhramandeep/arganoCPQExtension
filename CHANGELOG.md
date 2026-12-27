@@ -5,6 +5,11 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
 
+## 0.1.118 (2026-12-28)
+
+- A script that you merged until it is the same as on CPQ turns green after **Keep Mine**, also with other blank space at the end or another layout of the Meta file.
+- The message after **Keep Mine** says that a version that differs from CPQ turns green only after you deploy it.
+
 ## 0.1.117 (2026-12-28)
 
 - **Save and Deploy check CPQ first.** When somebody changed or deleted the script on CPQ since you fetched it, nothing is sent, and you decide with **Resolve Conflicts with CPQ**. A Util library usually takes a second, a Commerce script as long as **Download Code**, which then also updates the scripts you did not change.
