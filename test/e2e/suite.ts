@@ -435,7 +435,7 @@ async function runChecks(): Promise<void> {
       await settings.update("customers", undefined, vscode.ConfigurationTarget.Global);
       await vscode.window.showTextDocument(skippedDocument);
       await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
-      rmSync(dirname(script), { recursive: true, force: true });
+      rmSync(dirname(script), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     }
   });
 
@@ -468,7 +468,7 @@ async function runChecks(): Promise<void> {
     } finally {
       await vscode.window.showTextDocument(twice);
       await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
-      rmSync(dirname(script), { recursive: true, force: true });
+      rmSync(dirname(script), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     }
   });
 

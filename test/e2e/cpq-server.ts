@@ -286,7 +286,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       assert.ok(!existsSync(old), "a second run creates the folder again");
       assert.equal(textOf(rule), cpq.code);
 
-      rmSync(join(site, "all-code"), { recursive: true });
+      rmSync(join(site, "all-code"), { recursive: true, maxRetries: 20, retryDelay: 100 });
       const both = await Promise.all([run("argano.bml.getAllCode", row), run("argano.bml.getAllCode", row)]);
       assert.deepEqual(both.sort(), [false, true], "two clicks give one run");
       assert.equal(textOf(rule), cpq.code);
