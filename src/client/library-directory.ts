@@ -25,6 +25,7 @@ import type { ScriptKind, ScriptTarget } from "../shared/pathing.ts";
 import { isInUnselectedProcess } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { log, writeTextFile } from "./files.ts";
+import { withElapsed } from "./progress.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { chooseModel, completeWithModel } from "./lm-models.ts";
 import type { LmChatModel } from "./lm-models.ts";
@@ -197,7 +198,7 @@ export async function generateLibraryDirectory(
   let aiCount = 0;
   let reusedCount = 0;
 
-  await vscode.window.withProgress(
+  await withElapsed(
     { location: vscode.ProgressLocation.Notification, title: `Building Library Directory for ${label}...`, cancellable: true },
     async (progress, token) => {
       const worker = async (): Promise<void> => {

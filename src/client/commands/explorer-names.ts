@@ -3,13 +3,14 @@
 import * as vscode from "vscode";
 import type { BmlTreeNode } from "../bml-tree-view.ts";
 
-/** The rows whose label is the name as code or a query needs it: attributes are listed under their BML name (attribute-lists.ts). */
+/** The rows with a name that code or a query needs. It is the label, except of a script, whose label is the CPQ name. */
 const NAMED: ReadonlySet<string> = new Set<BmlTreeNode["kind"]>(["script", "attribute", "dataTable", "dataTableIndex"]);
 
-export async function copyRowName(node?: Pick<BmlTreeNode, "kind" | "label">): Promise<void> {
+export async function copyRowName(node?: Pick<BmlTreeNode, "kind" | "label" | "variableName">): Promise<void> {
   if (node === undefined || !NAMED.has(node.kind)) return;
-  await vscode.env.clipboard.writeText(node.label);
-  vscode.window.setStatusBarMessage(`Copied ${node.label}`, 3000);
+  const name = node.variableName ?? node.label;
+  await vscode.env.clipboard.writeText(name);
+  vscode.window.setStatusBarMessage(`Copied ${name}`, 3000);
 }
 
 export async function revealScript(node?: { path?: string }): Promise<void> {

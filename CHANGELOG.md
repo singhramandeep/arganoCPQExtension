@@ -5,6 +5,25 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 overwrites local code, so deploy or back up your changes first.**
 
+## 0.1.115 (2026-12-27)
+
+- **Run All Steps** in **Manage Customer Environments** runs the setup steps you tick, one after the other. It asks everything before the first step and uses your answers of the last time, but always asks when changes that are not saved to CPQ would be replaced or folders deleted. A required step that fails, or Cancel, stops the run.
+- **One step at a time**: while a step runs, the other step buttons and Save, Apply and Delete are off, also when the step was started from the Explorer or the Command Palette. The page shows which step runs and for how long.
+- Steps that ask you something say **Requires input** in their description.
+- **Elapsed time**: every progress notification counts the seconds, and the message at the end says how long it took.
+- **Util Libraries** and **Commerce** in the Explorer show the name in CPQ, such as `Get Rate.bml`, with the variable name behind it, as All Code does. The files keep their names.
+- **All Code** marks the libraries that you also have as a download, such as **in Util Libraries, different code**. Right-click one and choose **Open Downloaded Library**.
+- **Delete Environment Folder** (right-click an environment) moves its folder to the Recycle Bin. The settings, the password and the CPQ server do not change.
+- **BML Search** says **Not certain** when several downloaded libraries have the name of a result.
+
+## 0.1.114 (2026-12-27)
+
+- **Names from CPQ**: commerce processes and product families, lines and models show the name in CPQ with the variable name behind it, such as `Oracle Quote to Order (oraclecpqo)`, in the Explorer, lists, pages, messages and hovers. The name in CPQ comes before the label in the settings. A product of a family that you did not choose shows what is known.
+- **Compare Libraries** (right-click **All Code**): shows why the number of Util and Commerce libraries in the download and in All Code differs, with the name of each library that is missing on one side or has different code. It changes nothing and does not call CPQ.
+- **BML Search** shows for each result whether the script is on this computer and whether its code is the same. When it differs, both versions are shown, with **Compare**. Opening the version on this computer also selects its row in the Explorer.
+- **Also search this computer**, a new option of BML Search, finds text that only your own files have.
+- Fixed: **Open Downloaded Library** did not find most libraries, because All Code uses the name in CPQ and the download uses the variable name.
+
 ## 0.1.113 (2026-12-26)
 
 - **Configuration Attributes in the Explorer** now have the same rows and icons as Commerce Attributes: each product shows its attributes by type, such as Boolean, Float, Integer and Text, and by array set.

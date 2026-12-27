@@ -11,6 +11,7 @@ import { CpqHttpError, downloadTaskFile, fetchMigrationTasks, fetchTask, fetchTa
 import type { CpqTaskStore } from "../cpq-tasks.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
+import { withElapsed } from "../progress.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 import type { SelectedEnvironment } from "./download.ts";
 
@@ -50,7 +51,7 @@ class TaskFiles implements vscode.TextDocumentContentProvider {
 const taskFiles = new TaskFiles();
 
 function withProgress<T>(title: string, run: (signal: AbortSignal) => Promise<T>): Thenable<T> {
-  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (_progress, token) => {
+  return withElapsed({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (_progress, token) => {
     const controller = new AbortController();
     token.onCancellationRequested(() => controller.abort());
     return run(controller.signal);

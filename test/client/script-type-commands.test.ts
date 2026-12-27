@@ -70,9 +70,9 @@ test("a read-only script and a library keep their type", async () => {
 });
 
 test("a new commerce script lies where CPQ would put it, with its metadata and its first lines", async () => {
-  const lists = answer([named("Constraint Rule Action"), named("Quotes")], "Only: one");
+  const lists = answer([named("Constraint Rule Action"), named("Quotes (alpha)")], "Only: one");
   assert.equal(await newWorkspaceScript(env, new Set(["alpha"]), output), true);
-  assert.deepEqual(lists[1].map((i) => i.label), ["Quotes"], "not the process that is not selected");
+  assert.deepEqual(lists[1].map((i) => i.label), ["Quotes (alpha)"], "not the process that is not selected");
   const base = "open-workspace/Commerce Process/Quotes/Constraint Rule Action/Only- one";
   assert.equal(read(`${base}.bml`), 'result = dict("dict<string>");\nreturn result;\n');
   assert.equal(parseMeta(read(`${base}-meta.json`)).errors.length, 0);
@@ -80,15 +80,15 @@ test("a new commerce script lies where CPQ would put it, with its metadata and i
 });
 
 test("a new configuration script gets the name CPQ gives such a rule, at the chosen level", async () => {
-  const lists = answer([named("Configuration Rule Condition", "Pricing Rule"), named("allEquipment > lamps")], "Discount");
+  const lists = answer([named("Configuration Rule Condition", "Pricing Rule"), named("lamps")], "Discount");
   assert.equal(await newWorkspaceScript(env, null, output), true);
-  assert.deepEqual(lists[1].map((i) => [i.label, i.description]), [["allEquipment", "All Products"], ["allEquipment > lamps", "Product Family"], ["allEquipment > lamps > desk", "Product Line"]]);
+  assert.deepEqual(lists[1].map((i) => [i.label, i.description]), [["All Products", "All Products"], ["lamps", "Product Family"], ["lamps > desk", "Product Line"]]);
   assert.equal(read("open-workspace/Configuration Rule Condition/allEquipment/lamps/Pricing Rule (Discount).bml"), "return false;\n");
 });
 
 test("a name that is taken, also in All Code, is refused", async () => {
   write("all-code/Commerce Process/Quotes/Validations/Taken.bml", "return 1;");
-  answer([named("Validations"), named("Quotes")], "Taken");
+  answer([named("Validations"), named("Quotes (alpha)")], "Taken");
   assert.equal(await newWorkspaceScript(env, null, output), false);
   assert.ok(!existsSync(join(env, "open-workspace/Commerce Process/Quotes/Validations")));
 });
@@ -97,7 +97,7 @@ test("a script does not get the chosen type of a deleted one with the same name"
   const path = "Commerce Process/Quotes/Validation Rule Condition/Again.bml";
   write("open-workspace/script-types.json", JSON.stringify({ [path.toLowerCase()]: { group: "Constraint Rule", type: "Constraint Rule Action" } }));
   assert.equal(readChosenTypes(env).size, 1);
-  answer([named("Validation Rule Condition"), named("Quotes")], "Again");
+  answer([named("Validation Rule Condition"), named("Quotes (alpha)")], "Again");
   assert.equal(await newWorkspaceScript(env, null, output), true);
   assert.equal(readChosenTypes(env).size, 0);
   assert.equal(read(`open-workspace/${path}`), "return false;\n");
@@ -105,7 +105,7 @@ test("a script does not get the chosen type of a deleted one with the same name"
 
 test("a script that was written here and is in CPQ now is compared with All Code", async () => {
   const path = "Commerce Process/Quotes/Validation Rule Condition/Mine.bml";
-  answer([named("Validation Rule Condition"), named("Quotes")], "Mine");
+  answer([named("Validation Rule Condition"), named("Quotes (alpha)")], "Mine");
   assert.equal(await newWorkspaceScript(env, null, output), true);
   assert.equal(readCopy(join(env, "open-workspace", path)), null);
   write(`all-code/${path}`, "return true;\n");

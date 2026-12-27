@@ -1,9 +1,11 @@
 // The "Manage Environments" page: pick an environment, then its connection, commerce processes and setup steps.
 // The panel owns the state and renders the page again after a message; the script reads fields, posts messages and handles small display changes.
 
+import { processTitle } from "../../shared/cpq-names.ts";
+import { elapsedText } from "../../shared/elapsed.ts";
 import { DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform, restVersionOf } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
-import { ALL_SETUP_ACTIONS, isOptionalStep, lastUpdatedAt, SETUP_GROUPS, SETUP_STEP_ACTIONS, setupStepGroup, setupStepNumber, setupStepPurpose, setupStepTitle } from "../../shared/environment-setup.ts";
+import { ALL_SETUP_ACTIONS, isOptionalStep, lastUpdatedAt, SETUP_GROUPS, SETUP_STEP_ACTIONS, setupStepGroup, setupStepInput, setupStepNumber, setupStepPurpose, setupStepTitle } from "../../shared/environment-setup.ts";
 import type { AnySetupStep, SetupRecordMap, VisibleSetupStep } from "../../shared/environment-setup.ts";
 import { formatLastRunHint, formatRelativeAgo, stepRunKey } from "../../shared/step-run.ts";
 import type { StepRun, StepRunMap } from "../../shared/step-run.ts";
@@ -39,6 +41,8 @@ export interface EnvironmentsPageInput {
   isVersionConfirmed?: boolean;
   /** A request is running, so the page takes no input. */
   busy?: boolean;
+  /** The step that runs now, of whichever environment; then no other one can start. */
+  running?: { action: AnySetupStep | null; title: string; place: string; startedAt: number } | null;
   stepRuns: StepRunMap;
   setupRecords: SetupRecordMap;
   authorName?: string;
@@ -139,23 +143,23 @@ ${field("transactionLineVarName", "Sub-document", row.transactionLineVarName)}
 <label class="choice"><input type="radio" data-proc="isDefault" name="default-process"${flag(row.isDefault === true, "checked")}> Default</label></div>`;
 }
 
-function savedProcessRow(row: CommerceProcessConfig, missing: boolean): string {
+/** The processes as CPQ sent them, for `processTitle`. */
+const cpqNamesOf = (loaded: SetupRecordMap[string]["processes"] | undefined): [string, string][] => (loaded ?? []).map((option) => [option.name, option.variableName]);
+
+function savedProcessRow(row: CommerceProcessConfig, missing: boolean, cpqNames: [string, string][]): string {
   const code = (value: string): string => `<code>${escapeHtml(value)}</code>`;
-  return `<tr data-saved-process><td>${code(row.processVarName)}${row.isDefault === true ? ' <span class="tag">Default</span>' : ""}${missing ? missingTag : ""}</td><td>${escapeHtml(row.label ?? "")}</td><td>${code(row.transactionVarName)}</td><td>${code(row.transactionLineVarName)}</td></tr>`;
+  return `<tr data-saved-process><td>${escapeHtml(processTitle(row.processVarName, cpqNames, row.label))}${row.isDefault === true ? ' <span class="tag">Default</span>' : ""}${missing ? missingTag : ""}</td><td>${escapeHtml(row.label ?? "")}</td><td>${code(row.transactionVarName)}</td><td>${code(row.transactionLineVarName)}</td></tr>`;
 }
 
 function processChoices(input: EnvironmentsPageInput, key: string, rows: readonly CommerceProcessConfig[]): string {
   const loaded = input.setupRecords[key]?.processes;
-  const names = new Map((loaded ?? []).map((option) => [option.variableName, option.name]));
-  for (const row of rows) if (!names.has(row.processVarName)) names.set(row.processVarName, row.label ?? "");
-  if (names.size === 0) names.set(DEFAULT_COMMERCE_PROCESS.processVarName, "");
+  const names = new Map((loaded ?? []).map((option) => [option.variableName, processTitle(option.variableName, cpqNamesOf(loaded))]));
+  for (const row of rows) if (!names.has(row.processVarName)) names.set(row.processVarName, processTitle(row.processVarName, [], row.label));
+  if (names.size === 0) names.set(DEFAULT_COMMERCE_PROCESS.processVarName, DEFAULT_COMMERCE_PROCESS.processVarName);
   const applied = rows.length > 0 ? rows.map((row) => row.processVarName) : [DEFAULT_COMMERCE_PROCESS.processVarName];
   const ticked = new Set(input.view.ticked ?? applied);
   return [...names]
-    .map(([name, label]) => {
-      const tag = label === "" || label === name ? "" : ` <span class="soft">${escapeHtml(label)}</span>`;
-      return `<label class="choice"><input type="checkbox" data-process-choice value="${escapeHtml(name)}"${flag(ticked.has(name), "checked")}> ${escapeHtml(name)}${tag}</label>`;
-    })
+    .map(([name, title]) => `<label class="choice"><input type="checkbox" data-process-choice value="${escapeHtml(name)}"${flag(ticked.has(name), "checked")}> ${escapeHtml(title)}</label>`)
     .join("");
 }
 
@@ -177,7 +181,7 @@ function processSection(input: EnvironmentsPageInput, key: string): string {
   }
   const refresh = `<button type="button" data-action="refreshProcesses">Refresh list</button>`;
   if (!isEditing) {
-    const rows = savedProcesses.map((row) => savedProcessRow(row, isMissing(row)));
+    const rows = savedProcesses.map((row) => savedProcessRow(row, isMissing(row), cpqNamesOf(input.setupRecords[key]?.processes)));
     return part("Commerce processes", `${status}${table(["Process", "Tag", "Main document", "Sub-document"], rows)}`, `${refresh}<button type="button" data-action="editProcesses">Edit</button>`);
   }
   const rows = draft ?? [];
@@ -196,7 +200,7 @@ function stepItem({ action, finished }: VisibleSetupStep, run: StepRun | undefin
   const title = escapeHtml(setupStepTitle(action));
   const lastRun = run === undefined ? "" : formatLastRunHint(run, now);
   // A step can have run while its files are missing here, for example in another workspace folder.
-  const about = finished ? lastRun || "Done earlier" : `${setupStepPurpose(action)} ${lastRun}`.trim();
+  const about = finished ? `${setupStepInput(action)} ${lastRun || "Done earlier"}`.trim() : `${setupStepPurpose(action)} ${lastRun}`.trim();
   const button = finished
     ? `<button type="button" data-action="${action}" aria-label="Run step ${number} again">Run again</button>`
     : `<button type="button" class="primary" data-action="${action}">Run step ${number}</button>`;
@@ -226,7 +230,7 @@ function stepSection(input: EnvironmentsPageInput, customer: string, environment
     return items === "" ? "" : `<p><strong>${group}</strong></p><ol class="steps">${items}</ol>`;
   });
   const more = steps.length < SETUP_STEP_ACTIONS.length ? `<p class="soft">The next step appears when this one has finished.</p>` : "";
-  return part("Setup steps", `${groups.join("")}${more}`, `<span class="soft">${done} of ${SETUP_STEP_ACTIONS.length} done</span>`);
+  return part("Setup steps", `${groups.join("")}${more}`, `<span class="soft">${done} of ${SETUP_STEP_ACTIONS.length} done</span><button type="button" data-action="runAllSteps">Run All Steps</button>`);
 }
 
 function environmentSection(input: EnvironmentsPageInput, customer: string, env: Environment): string {
@@ -265,7 +269,7 @@ function authorSection(name: string): string {
 
 function removeSection(hasEnvironment: boolean): string {
   const environment = hasEnvironment ? `<button type="button" class="danger" data-action="deleteEnvironment">Delete environment</button>` : "";
-  return part("Remove", `<p class="soft">Deletes the saved settings and password. Downloaded files stay.</p>`, `${environment}<button type="button" class="danger" data-action="deleteCustomer">Delete customer</button>`);
+  return part("Remove", `<p class="soft">Deletes the saved settings and password. Downloaded files stay. To delete them, right-click the environment in the Argano CPQ Explorer and choose <strong>Delete Environment Folder</strong>.</p>`, `${environment}<button type="button" class="danger" data-action="deleteCustomer">Delete customer</button>`);
 }
 
 const SCRIPT = `
@@ -298,7 +302,7 @@ function readConnection() {
   };
 }
 function showSelection() {
-  if (!document.getElementById('process-choices')) return;
+  if (!document.getElementById('process-choices') || !document.getElementById('running').hidden) return;
   const names = selectedProcesses();
   document.querySelector('[data-action="applyProcesses"]').disabled = names.length === 0;
   const save = document.querySelector('[data-action="saveProcesses"]');
@@ -308,7 +312,31 @@ function showSelection() {
   document.getElementById('apply-first').hidden = !save.disabled;
 }
 showSelection();
+const elapsed = ${elapsedText.toString()};
+const note = document.getElementById('running');
+const free = ['cancelEdit', 'saveAuthor'];
+const locked = Array.from(document.querySelectorAll('button[data-action]')).filter((b) => !free.includes(b.dataset.action));
+const texts = new Map(locked.map((b) => [b, b.textContent]));
+let ticking;
+function showRunning(running) {
+  clearInterval(ticking);
+  note.hidden = !running;
+  document.querySelectorAll('[data-locked]').forEach((b) => { b.disabled = false; delete b.dataset.locked; b.textContent = texts.get(b); });
+  if (!running) return showSelection();
+  for (const b of locked) if (!b.disabled) { b.disabled = true; b.dataset.locked = ''; }
+  note.querySelector('strong').textContent = running.title;
+  const button = block && note.dataset.place === running.place ? block.querySelector('[data-action="' + running.action + '"]') : null;
+  const tick = () => {
+    const time = elapsed(Date.now() - running.startedAt);
+    note.querySelector('[data-time]').textContent = time;
+    if (button) button.textContent = 'Running… ' + time;
+  };
+  tick();
+  ticking = setInterval(tick, 1000);
+}
+showRunning(JSON.parse(note.dataset.running));
 window.addEventListener('message', (e) => {
+  if (e.data.type === 'running') showRunning(e.data.running);
   if (e.data.type === 'busy') document.body.inert = e.data.busy;
 });
 document.addEventListener('change', (e) => {
@@ -360,7 +388,9 @@ export function environmentsHtml(input: EnvironmentsPageInput): string {
   let settings = "";
   if (addingTo !== null) settings = addSection(input.customers, addingTo);
   else if (selected !== null && env !== undefined) settings = environmentSection(input, selected.customer, env);
-  const body = `${settings}
+  // The time is not read aloud, because it changes every second.
+  const running = `<div id="running" class="note" role="status" data-running="${escapeHtml(JSON.stringify(input.running ?? null))}" data-place="${selected === null ? "" : escapeHtml(environmentKey(selected.customer, selected.environment))}" hidden><strong></strong> is running. <span aria-hidden="true" data-time></span></div>`;
+  const body = `${running}${settings}
 ${customerSection(input)}
 ${authorSection(input.authorName ?? "")}
 ${settings === "" ? "" : removeSection(addingTo === null)}

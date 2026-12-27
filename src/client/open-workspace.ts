@@ -79,23 +79,6 @@ export function readCopy(codePath: string): Copy | null {
   return { origin, latest, state: copyState(text, origin, latest) };
 }
 
-/** The downloaded library that is the same script; null for a rule, or when it was not downloaded. */
-export function downloadedLibraryOf(script: WorkspaceScript): string | null {
-  const { category, isLibrary } = categoryOfFile(script.segments);
-  if (!isLibrary) return null;
-  const name = nameOf(script.segments);
-  const file = `${name}.bml`.toLowerCase();
-  if (category === "Util") {
-    const path = join(script.root, "developerTools", "bmlLibrary", name, `${name}.bml`);
-    return existsSync(path) ? path : null;
-  }
-  const process = processOfScript(script);
-  const folder = process === null ? "" : join(script.root, "commerceAndDocuments", "processDefinition", process);
-  if (folder === "" || !existsSync(folder)) return null;
-  const found = readdirSync(folder, { recursive: true, encoding: "utf8" }).find((path) => path.split(/[\\/]/).pop()?.toLowerCase() === file);
-  return found === undefined ? null : join(folder, found);
-}
-
 export interface CopySource extends ScriptOrigin {
   root: string;
   segments: readonly string[];

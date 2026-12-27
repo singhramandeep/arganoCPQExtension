@@ -35,7 +35,14 @@ const stepOf = (action: AnySetupStep): (typeof ALL_STEPS)[number] => ALL_STEPS[A
 
 export const setupStepNumber = (action: AnySetupStep): number => ALL_SETUP_ACTIONS.indexOf(action) + 1;
 export const setupStepGroup = (action: AnySetupStep): SetupGroup => stepOf(action)[1];
-export const setupStepPurpose = (action: AnySetupStep): string => stepOf(action)[3];
+/** What a step asks the user when it runs. The settings page always shows it, also when the step is done. */
+const STEP_INPUT: Partial<Record<AnySetupStep, string>> = {
+  downloadEnvironment: "Requires input: whether to overwrite the files you have, and whether to delete the folders of processes that are not ticked.",
+  getAllCode: "Requires input: whether to replace All Code when you have it already.",
+  fetchConfigAttributes: "Requires input: which product families to read.",
+};
+export const setupStepInput = (action: AnySetupStep): string => STEP_INPUT[action] ?? "";
+export const setupStepPurpose = (action: AnySetupStep): string => [stepOf(action)[3], setupStepInput(action)].filter((text) => text !== "").join(" ");
 
 /** `Step 1: Download Code` */
 export function setupStepTitle(action: AnySetupStep): string {

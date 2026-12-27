@@ -1,6 +1,7 @@
 // Hover and suggestions for the attributes of configuration.
 
 import { counted } from "../counted.ts";
+import { withVariableName } from "../cpq-names.ts";
 import { bmlTypeOf } from "../config-attributes.ts";
 import type { UsableAttribute } from "../config-attributes.ts";
 import type { ScriptContext } from "../script-context.ts";
@@ -8,7 +9,7 @@ import type { CompletionEntry } from "./completion.ts";
 import { codeBlock, escapeMarkdown } from "./markdown.ts";
 
 const typeText = ({ attribute }: UsableAttribute): string => `${attribute.type || "attribute"}${attribute.isArray ? "[]" : ""}`;
-const placeText = ({ level, product }: UsableAttribute): string => (product.path.length === 0 ? level : `${level}: ${product.label}`);
+const placeText = ({ level, product }: UsableAttribute): string => (product.path.length === 0 ? level : `${level}: ${withVariableName(product.label, product.path[product.path.length - 1])}`);
 
 export function configAttributeMarkdown(entry: UsableAttribute): string {
   const { attribute, product, uses } = entry;

@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { withTook } from "../../shared/elapsed.ts";
 import { countAttributeUses } from "../../shared/analyze-code.ts";
 import { countUses } from "../../shared/attribute-notes.ts";
 import type { AttributeLevel } from "../../shared/attribute-notes.ts";
@@ -39,6 +40,7 @@ export async function analyzeCodeCommand(
     return false;
   }
 
+  const startedAt = Date.now();
   try {
     if ((await requireSystemAttributes(envRoot, label, selected)) === null) return false;
     const selectedProcesses = selectedProcessesOf(selected.environment);
@@ -59,7 +61,7 @@ export async function analyzeCodeCommand(
         continue;
       }
       const used = (level: AttributeLevel): number => saved.notes[level]?.uses?.size ?? 0;
-      summaries.push(`${process} (${used("header")} header, ${used("line")} line)`);
+      summaries.push(`${service.processTitle(selected.customer, selected.environment.name, process)}: ${used("header")} header, ${used("line")} line`);
     }
 
     const configScripts = await countConfigAttributeUses(envRoot, serverScriptsOf(envRoot, selectedProcesses));
@@ -77,7 +79,7 @@ export async function analyzeCodeCommand(
     if (configScripts > 0) parts.push(`configuration attributes counted in ${configScripts} rules`);
     const detail = parts.length > 0 ? `: ${parts.join(", ")}` : "";
     log(output, `Analyzed ${scripts.length} scripts in ${label}${detail}`);
-    void vscode.window.showInformationMessage(`Analyzed ${scripts.length} scripts in ${label}${detail}.`);
+    void vscode.window.showInformationMessage(withTook(`Analyzed ${scripts.length} scripts in ${label}${detail}.`, startedAt));
     return true;
   } catch (error) {
     log(output, `Analyze code for ${label} failed`, error);

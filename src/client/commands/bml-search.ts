@@ -3,8 +3,8 @@
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
-import { searchResults } from "../../shared/bml-search.ts";
-import type { BmlSearch, BmlSearchQuery, BmlSearchResult } from "../../shared/bml-search.ts";
+import { searchResults, withPlaceTitle } from "../../shared/bml-search.ts";
+import type { BmlSearch, BmlSearchQuery, BmlSearchResult, LocalVersion } from "../../shared/bml-search.ts";
 import { counted } from "../../shared/counted.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
@@ -13,10 +13,12 @@ import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import { searchScripts } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
-import { editSearchResult, libraryOfResult, openSearchResult } from "../script-details.ts";
+import { withElapsed } from "../progress.ts";
+import { productNamesOf } from "../config-attributes.ts";
+import { ResultVersions } from "../result-versions.ts";
+import { compareSearchResult, editSearchResult, openSearchResult } from "../script-details.ts";
 import { bmlSearchHtml } from "../webviews/bml-search-html.ts";
 import type { BmlSearchHtmlInput } from "../webviews/bml-search-html.ts";
-import { readAllCodeIndex } from "../workspace-target.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 import { environmentArgument, processNames, rootFor } from "./get-all-code.ts";
 
@@ -26,7 +28,11 @@ interface PageMessage {
   page?: unknown;
   text?: unknown;
   newestFirst?: unknown;
+  alsoLocal?: unknown;
 }
+
+/** Per environment, whether the last search also looked on this computer. Never the text. */
+const ALSO_LOCAL_KEY = "argano.bml.searchAlsoLocal";
 
 interface OpenPage {
   panel: vscode.WebviewPanel;
@@ -42,6 +48,8 @@ interface LastSearch {
   processes: ReadonlyMap<string, string>;
 }
 
+type SearchState = Pick<vscode.Memento, "get" | "update">;
+
 /** The last search of each environment, until the window is reloaded. */
 export class BmlSearches implements vscode.Disposable {
   private readonly searches = new Map<string, LastSearch>();
@@ -52,8 +60,12 @@ export class BmlSearches implements vscode.Disposable {
   private readonly settings: vscode.Disposable;
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
+  private readonly state: SearchState | undefined;
+  /** By environment folder. Kept until a file changes, because the Explorer asks for every result each time it paints. */
+  private readonly versions = new Map<string, { reader: ResultVersions; found: Map<BmlSearchResult, LocalVersion | null> }>();
 
-  constructor(service: EnvironmentService, output: vscode.OutputChannel) {
+  constructor(service: EnvironmentService, output: vscode.OutputChannel, state?: SearchState) {
+    this.state = state;
     this.service = service;
     this.output = output;
     this.settings = vscode.workspace.onDidChangeConfiguration((event) => {
@@ -69,6 +81,33 @@ export class BmlSearches implements vscode.Disposable {
     const selected = selectedProcessesOf(now);
     const results = last.all.filter(({ segments }) => !isExcludedScript(segments, last.processes, selected));
     return { ...last.query, results, hidden: last.all.length - results.length };
+  }
+
+  /** The version of a result on this computer, or null. */
+  versionOf(customer: string, environment: string, result: BmlSearchResult): LocalVersion | null {
+    const root = this.rootOf(customer, environment);
+    if (root === null) return null;
+    const known = this.versions.get(root) ?? { reader: new ResultVersions(root), found: new Map<BmlSearchResult, LocalVersion | null>() };
+    this.versions.set(root, known);
+    const version = known.found.get(result);
+    if (version !== undefined) return version;
+    const found = known.reader.localOf(result);
+    known.found.set(result, found);
+    return found;
+  }
+
+  /** After a change of files on this computer. */
+  forgetVersions(): void {
+    this.versions.clear();
+  }
+
+  private alsoLocal(key: string): boolean {
+    return this.state?.get<Record<string, boolean>>(ALSO_LOCAL_KEY)?.[key] === true;
+  }
+
+  private async keepAlsoLocal(key: string, alsoLocal: boolean): Promise<void> {
+    if (alsoLocal === this.alsoLocal(key)) return;
+    await this.state?.update(ALSO_LOCAL_KEY, { ...this.state.get<Record<string, boolean>>(ALSO_LOCAL_KEY), [key]: alsoLocal });
   }
 
   /** Opens the page with the last search, or an empty one. */
@@ -89,28 +128,37 @@ export class BmlSearches implements vscode.Disposable {
     const { environment } = found;
     const password = await resolvePassword(this.service, { customer: place.customer, environment });
     if (password === null) return null;
-    const items = await vscode.window.withProgress(
+    const items = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Searching the BML of ${place.customer} / ${place.environment}...`, cancellable: true },
       async (progress, token) => {
         token.onCancellationRequested(() => controller.abort());
-        return searchScripts(environment, password, { ...query, ignoreCase: true }, controller.signal, (count) => progress.report({ message: counted(count, "script") }));
+        return searchScripts(environment, password, { text: query.text, newestFirst: query.newestFirst, ignoreCase: true }, controller.signal, (count) => progress.report({ message: counted(count, "script") }));
       },
     );
     const selected = selectedProcessesOf(environment);
     const root = this.rootOf(place.customer, place.environment);
-    const saved = root === null ? new Map<string, string>() : readAllCodeIndex(root).processes;
+    const saved = this.service.processNames(place.customer, place.environment);
     // Without All Code the names of the processes are not on disk yet.
     const processes = selected === null || saved.size > 0 ? saved : await processNames(environment, password, controller.signal, this.output);
     controller.signal.throwIfAborted();
-    this.searches.set(environmentKey(place.customer, place.environment), { url: environment.url, query, all: searchResults(items), processes });
+    this.forgetVersions();
+    const onServer = searchResults(items);
+    const onlyLocal = query.alsoLocal === true && root !== null ? await new ResultVersions(root).searchLocal(query.text, onServer, selected, controller.signal) : [];
+    controller.signal.throwIfAborted();
+    const products = root === null ? new Map<string, string>() : productNamesOf(root);
+    const all = [...onServer, ...onlyLocal].map((result) => withPlaceTitle(result, processes, products));
+    this.searches.set(environmentKey(place.customer, place.environment), { url: environment.url, query, all, processes });
     return this.of(place.customer, place.environment) ?? null;
   }
 
-  /** Opens one result as a read-only script, with its details beside it. */
-  async openResult(customer: string, environment: string, index: number): Promise<void> {
+  /** Opens the server's version of a result as a read-only script, or the one on this computer, with its details beside it. */
+  async openResult(customer: string, environment: string, index: number, side: "server" | "local" = "server"): Promise<void> {
     const result = this.of(customer, environment)?.results[index];
     const root = this.rootOf(customer, environment);
-    if (result !== undefined && root !== null) await openSearchResult(root, result);
+    if (result === undefined || root === null) return;
+    const local = side === "local" || result.onlyLocal !== undefined ? this.versionOf(customer, environment, result) : null;
+    if (local !== null) await vscode.commands.executeCommand("argano.bml.openInExplorer", vscode.Uri.file(local.path));
+    else if (result.onlyLocal === undefined) await openSearchResult(root, result);
   }
 
   private rootOf(customer: string, environment: string): string | null {
@@ -121,14 +169,13 @@ export class BmlSearches implements vscode.Disposable {
   private create(key: string, place: EnvironmentPlace): OpenPage {
     const panel = vscode.window.createWebviewPanel("argano.bml.search", `BML Search: ${place.environment}`, vscode.ViewColumn.Active, { enableScripts: true });
     const last = (): BmlSearch | undefined => this.of(place.customer, place.environment);
-    let query: BmlSearchQuery = { text: last()?.text ?? "", newestFirst: last()?.newestFirst ?? false };
+    let query: BmlSearchQuery = { text: last()?.text ?? "", newestFirst: last()?.newestFirst ?? false, alsoLocal: last()?.alsoLocal ?? this.alsoLocal(key) };
     let running: AbortController | null = null;
     let hiddenNow = 0;
     const show = (state: BmlSearchHtmlInput["state"], pageIndex = 0): void => {
-      const root = this.rootOf(place.customer, place.environment);
-      const isDownloaded = (result: BmlSearchResult): boolean => root !== null && libraryOfResult(root, result) !== null;
+      const versionOf = (result: BmlSearchResult): LocalVersion | null => this.versionOf(place.customer, place.environment, result);
       hiddenNow = last()?.hidden ?? 0;
-      panel.webview.html = bmlSearchHtml({ query, search: last() ?? null, state, place, isDownloaded, pageIndex, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
+      panel.webview.html = bmlSearchHtml({ query, search: last() ?? null, state, place, versionOf, pageIndex, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
     };
     const start = async (next: BmlSearchQuery): Promise<void> => {
       if (running !== null) return;
@@ -160,13 +207,23 @@ export class BmlSearches implements vscode.Disposable {
       running?.abort();
     });
     panel.webview.onDidReceiveMessage(async (message: PageMessage) => {
-      if (message.type === "search" && typeof message.text === "string" && message.text.trim() !== "") return void (await start({ text: message.text, newestFirst: message.newestFirst === true }));
+      if (message.type === "search" && typeof message.text === "string" && message.text.trim() !== "") {
+        const alsoLocal = message.alsoLocal === true;
+        await this.keepAlsoLocal(key, alsoLocal);
+        return void (await start({ text: message.text, newestFirst: message.newestFirst === true, alsoLocal }));
+      }
       if (message.type === "page" && typeof message.page === "number") show({ kind: "ready" }, message.page);
-      if ((message.type !== "copy" && message.type !== "edit") || typeof message.index !== "number") return;
+      if (typeof message.index !== "number") return;
       const result = last()?.results[message.index];
       if (result === undefined) return;
       const root = this.rootOf(place.customer, place.environment);
+      if (message.type === "openServer" || message.type === "openLocal") return void (await this.openResult(place.customer, place.environment, message.index, message.type === "openLocal" ? "local" : "server"));
+      if (message.type === "compare") {
+        const local = this.versionOf(place.customer, place.environment, result);
+        return void (root !== null && local !== null && (await compareSearchResult(root, result, local)));
+      }
       if (message.type === "edit") return void (root !== null && (await this.edit(root, result)));
+      if (message.type !== "copy") return;
       await vscode.env.clipboard.writeText(result.code);
       await panel.webview.postMessage({ type: "copied", index: message.index });
     });

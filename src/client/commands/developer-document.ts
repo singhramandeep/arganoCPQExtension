@@ -16,6 +16,7 @@ import { processOfScript, workspaceTargetOf } from "../workspace-target.ts";
 import { environmentRootOf } from "../../shared/validate.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, metaPathOf, replaceTextFile, writeTextFile } from "../files.ts";
+import { withElapsed } from "../progress.ts";
 import { chooseModel, explainNoModel } from "../lm-models.ts";
 import type { LmChatModel } from "../lm-models.ts";
 import { loadKnownCommerceAttributes, loadSystemNames } from "../meta-context.ts";
@@ -73,7 +74,7 @@ async function pickModel(name: string, code: string, prompt: string, { state, ou
 }
 
 async function askModel(model: LmChatModel, name: string, code: string, prompt: string, output: vscode.OutputChannel): Promise<DeveloperDocument | null> {
-  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Writing the developer document of ${name}...`, cancellable: true }, async (_progress, token) => {
+  return withElapsed({ location: vscode.ProgressLocation.Notification, title: `Writing the developer document of ${name}...`, cancellable: true }, async (_progress, token) => {
     const reply = await requestWithRepair(model, prompt, (text) => parseDocumentReply(text, code), "Developer document", token, output);
     if (token.isCancellationRequested) return null;
     if (reply.ok) return reply.value;

@@ -10,11 +10,13 @@ import {
   renderDataTablesReportMarkdown,
   renderDataTablesReportPdf,
 } from "../../shared/data-tables-report.ts";
+import { withTook } from "../../shared/elapsed.ts";
 import { environmentFolderName } from "../../shared/environments.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
+import { withElapsed } from "../progress.ts";
 import { updateRecordCounts } from "../record-counts.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 
@@ -78,15 +80,18 @@ async function runDataTablesReport(
     { placeHolder: `Record counts for ${label} Data Tables Report` },
   );
   if (mode === undefined) return;
+  let startedAt = Date.now();
 
   if (mode.id !== "cached") {
     const password = await resolvePassword(service, selected);
+    // The time of typing a password does not count.
+    startedAt = Date.now();
     if (password !== null) {
       const targets = mode.id === "all"
         ? dtFile.tables
         : dtFile.tables.filter((t) => computeMissingIndexes(t, lookupDataTableUsage(usageFile, t.name)).length > 0);
 
-      await vscode.window.withProgress(
+      await withElapsed(
         { location: vscode.ProgressLocation.Notification, title: `Fetching row counts (${label})`, cancellable: true },
         async (progress, token) => {
           const controller = new AbortController();
@@ -116,9 +121,10 @@ async function runDataTablesReport(
   await writeTextFile(mdPath, renderDataTablesReportMarkdown(report));
   await vscode.workspace.fs.writeFile(vscode.Uri.file(pdfPath), renderDataTablesReportPdf(report));
 
+  const message = withTook(`Data Tables Report generated (${report.summary.missingIndexTables} missing-index, ${report.summary.unusedTables} unused, ${report.summary.undeployedTables} undeployed).`, startedAt);
   await vscode.commands.executeCommand("markdown.showPreview", vscode.Uri.file(mdPath));
   const action = await vscode.window.showInformationMessage(
-    `Data Tables Report generated (${report.summary.missingIndexTables} missing-index, ${report.summary.unusedTables} unused, ${report.summary.undeployedTables} undeployed).`,
+    message,
     "Open PDF",
   );
   if (action === "Open PDF") {

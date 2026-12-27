@@ -5,7 +5,7 @@ import { createCatalog } from "../../src/shared/catalog.ts";
 import { diagnose } from "../../src/shared/diagnostics-engine.ts";
 import type { Customer } from "../../src/shared/environments.ts";
 import { readDiagnosticOptions } from "../../src/shared/options.ts";
-import { isInUnselectedProcess, processOfPath, selectedProcessesOf, selectionsByRoot, splitDownload } from "../../src/shared/selected-processes.ts";
+import { isInUnselectedProcess, processOfPath, selectedProcessesOf, environmentsByRoot, selectionsByRoot, splitDownload } from "../../src/shared/selected-processes.ts";
 import { WorkspaceIndex } from "../../src/shared/workspace-index.ts";
 
 const row = (processVarName: string) => ({ processVarName, transactionVarName: "transaction", transactionLineVarName: "transactionLine" });
@@ -52,6 +52,16 @@ function indexWith(...selected: string[]): WorkspaceIndex {
   index.setSelections(selectionsByRoot(index.roots(), new Map(), ["/ws"], customers(...selected)));
   return index;
 }
+
+test("the index names a process with its label in the settings when All Code has no name", () => {
+  const index = indexWith("alpha");
+  const [customer] = customers("alpha", "beta");
+  const [environment] = customer.environments;
+  const commerceProcesses = (environment.commerceProcesses ?? []).map((p) => ({ ...p, label: p.processVarName === "alpha" ? "Quote Flow" : "Default" }));
+  index.setEnvironments(environmentsByRoot(index.roots(), new Map(), ["/ws"], [{ ...customer, environments: [{ ...environment, commerceProcesses }] }]));
+  assert.equal(index.processTitle(code("alpha", "a_c"), "alpha"), "Quote Flow (alpha)");
+  assert.equal(index.processTitle(code("alpha", "a_c"), "beta"), "beta");
+});
 
 test("the index returns no code or attributes of an unselected process", () => {
   const index = indexWith("alpha");

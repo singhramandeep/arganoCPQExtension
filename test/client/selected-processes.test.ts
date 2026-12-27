@@ -196,7 +196,7 @@ test("the Explorer shows BML > Commerce > process > libraries, and attributes un
   const adddays = await tree.getTreeItem(dateNodes.find((n) => n.label === "adddays") as never);
   assert.deepEqual([adddays.command?.command, adddays.command?.arguments], [OPEN_FUNCTION_DOC_COMMAND, [{ fn: "adddays" }]]);
   assert.deepEqual(labels(open("Acme", "DEV", "BML", "Commerce")), ["alpha", "gamma"]);
-  assert.deepEqual(labels(open("Acme", "DEV", "BML", "Commerce", "alpha")), ["one_c", "two_c"]);
+  assert.deepEqual(labels(open("Acme", "DEV", "BML", "Commerce", "alpha")), ["one_c.bml", "two_c.bml"]);
   assert.deepEqual(labels(open("Acme", "DEV", "Commerce Attributes")), ["System", "alpha", "gamma"]);
 });
 

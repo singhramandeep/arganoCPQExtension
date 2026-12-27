@@ -74,7 +74,7 @@ class NewLibraryPage {
 
   private render(problem: NewLibraryProblem | null, focus: string): void {
     const folder = this.folder();
-    const processes = processOptions(this.root() ?? "", folder?.env);
+    const processes = processOptions(this.root() ?? "", folder?.env, folder === undefined ? undefined : (name) => this.deps.service.processTitle(folder.customer, folder.env.name, name));
     const process = processes.find((p) => p.name === this.form.process) ?? processes[0];
     this.form = { ...this.form, environment: folder?.label ?? "", process: process.name };
     if (!this.form.ownVarName) this.form.varName = suggestVariableName(this.form.kind, this.form.name);

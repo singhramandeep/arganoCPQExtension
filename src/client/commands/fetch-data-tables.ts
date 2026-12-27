@@ -8,6 +8,9 @@ import { environmentFolderName } from "../../shared/environments.ts";
 import { fetchDataTableFields, fetchDataTables } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, readTextFile, writeTextFile } from "../files.ts";
+import { withElapsed } from "../progress.ts";
+import type { StepOptions } from "../step-lock.ts";
+import { withTook } from "../../shared/elapsed.ts";
 import { updateRecordCounts } from "../record-counts.ts";
 import { forEachRequest } from "../request-pool.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
@@ -33,6 +36,7 @@ export async function fetchDataTablesCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
   preselected?: unknown,
+  options?: StepOptions,
 ): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
@@ -47,12 +51,16 @@ export async function fetchDataTablesCommand(
   const label = `${selected.customer} / ${selected.environment.name}`;
   const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
 
+  const startedAt = Date.now();
   try {
-    const summary = await vscode.window.withProgress(
+    const summary = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Fetching data tables from ${label}...`, cancellable: true },
       async (progress, token) => {
         const controller = new AbortController();
-        token.onCancellationRequested(() => controller.abort());
+        token.onCancellationRequested(() => {
+          controller.abort();
+          options?.onCancel?.();
+        });
 
         progress.report({ message: "Listing data tables..." });
         const rawTables = await fetchDataTables(selected.environment, password, controller.signal);
@@ -84,7 +92,7 @@ export async function fetchDataTablesCommand(
       },
     );
     log(output, `Fetched data tables metadata from ${label}: ${summary}`);
-    void vscode.window.showInformationMessage(`Saved data tables metadata for ${label}: ${summary}.`);
+    void vscode.window.showInformationMessage(withTook(`Saved data tables metadata for ${label}: ${summary}.`, startedAt));
     return true;
   } catch (error) {
     log(output, `Fetch data tables metadata from ${label} failed`, error);

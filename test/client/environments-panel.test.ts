@@ -25,7 +25,7 @@ const webview = { html: "", cspSource: "c", postMessage: async () => true, onDid
 
 (globalThis as Record<string, unknown>).vscodeStub = {
   window: {
-    createWebviewPanel: () => ({ webview }),
+    createWebviewPanel: () => ({ webview, onDidDispose: () => undefined }),
     withProgress: (_options: unknown, run: (progress: unknown, token: unknown) => unknown) => run({}, { onCancellationRequested: () => undefined }),
     showErrorMessage: async (text: string) => void errors.push(text),
     showInformationMessage: async () => undefined,
@@ -43,6 +43,11 @@ const webview = { html: "", cspSource: "c", postMessage: async () => true, onDid
     },
   },
   Uri: { file: (fsPath: string) => ({ fsPath }) },
+  EventEmitter: class {
+    event = () => ({ dispose: () => undefined });
+    fire = () => undefined;
+    dispose = () => undefined;
+  },
   ViewColumn: { Active: 1 },
   ConfigurationTarget: { Global: 1 },
   ProgressLocation: { Notification: 1 },
@@ -95,6 +100,8 @@ async function openOldEnvironment(): Promise<void> {
   await send({ type: "cancelEdit" });
 }
 
+const tracker = { countUnsavedChanges: async () => 0 } as never;
+
 async function openPanel(): Promise<InstanceType<typeof EnvironmentService>> {
   const secrets = new Map<string, string>();
   const state = new Map<string, unknown>();
@@ -103,7 +110,7 @@ async function openPanel(): Promise<InstanceType<typeof EnvironmentService>> {
   const output = { appendLine: () => undefined };
   for (const key of Object.keys(settings)) delete settings[key];
   const service = new EnvironmentService(secretStorage as never, output as never);
-  await manageEnvironments({ globalState: memento, subscriptions: [] } as never, service, output as never);
+  await manageEnvironments({ globalState: memento, subscriptions: [] } as never, service, output as never, tracker);
   return service;
 }
 
@@ -159,9 +166,9 @@ test("the page opens on the environment that was right-clicked, not on the last 
   settings.customers = [{ name: "Acme", environments: [CONNECTION, { ...CONNECTION, name: "TEST" }] }];
   const context = { globalState: { get: () => undefined, update: async () => undefined }, subscriptions: [] };
   const service = new EnvironmentService({ get: async () => undefined } as never, { appendLine: () => undefined } as never);
-  await manageEnvironments(context as never, service, {} as never);
+  await manageEnvironments(context as never, service, {} as never, tracker);
   assert.match(markup(), /<h1>Acme \/ DEV<\/h1>/);
-  await manageEnvironments(context as never, service, {} as never, { customerName: "Acme", environmentName: "TEST" });
+  await manageEnvironments(context as never, service, {} as never, tracker, { customerName: "Acme", environmentName: "TEST" });
   assert.match(markup(), /<h1>Acme \/ TEST<\/h1>/);
 });
 

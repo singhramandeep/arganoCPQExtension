@@ -27,15 +27,20 @@ export function unselectedProcessFolders(root: string, selected: SelectedProcess
   return [...code, ...metadata, ...documents];
 }
 
-/** Names the folders and deletes them only when the user agrees. They go to the Recycle Bin. */
-export async function offerToDeleteUnselected(root: string, label: string, selected: SelectedProcesses, output: vscode.OutputChannel): Promise<void> {
-  const folders = unselectedProcessFolders(root, selected);
-  if (folders.length === 0) return;
+/** Names the folders and asks what to do; undefined when the user cancels. */
+export async function askAboutUnselected<T extends string>(folders: readonly string[], label: string, answers: readonly T[]): Promise<T | undefined> {
   const detail =
     `${folders.map((f) => f.replace(/\\/g, "/")).join("\n")}\n\n` +
     "They go to the Recycle Bin, with any changes you have not deployed and any User Descriptions, attribute order and marks, or developer document text you typed. If you keep them, they stay on disk but are not used.";
-  const choice = await vscode.window.showWarningMessage(`Delete the folders of commerce processes that are not selected for ${label}?`, { modal: true, detail }, "Delete Folders");
-  if (choice !== "Delete Folders") return;
+  return vscode.window.showWarningMessage(`Delete the folders of commerce processes that are not selected for ${label}?`, { modal: true, detail }, ...answers);
+}
+
+/** Deletes the folders only when the user agrees; `agreed` holds those that were agreed before. They go to the Recycle Bin. */
+export async function offerToDeleteUnselected(root: string, label: string, selected: SelectedProcesses, output: vscode.OutputChannel, agreed?: readonly string[]): Promise<void> {
+  const unselected = unselectedProcessFolders(root, selected);
+  const folders = agreed === undefined ? unselected : unselected.filter((folder) => agreed.includes(folder));
+  if (folders.length === 0) return;
+  if (agreed === undefined && (await askAboutUnselected(folders, label, ["Delete Folders"])) !== "Delete Folders") return;
   const failed: string[] = [];
   for (const folder of folders) {
     try {

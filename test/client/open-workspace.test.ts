@@ -9,7 +9,8 @@ import { regenerateMetaText } from "../../src/shared/meta-actions.ts";
 import { categoryOfFile, workspaceScriptOf } from "../../src/shared/open-workspace.ts";
 
 const { collectScripts } = await import("../../src/client/script-files.ts");
-const { copyToOpenWorkspace, downloadedLibraryOf, ensureDescriptionFile, metadataFor, readCopy, resetCopy, scriptFilesIn, serverScriptsOf } = await import("../../src/client/open-workspace.ts");
+const { copyToOpenWorkspace, ensureDescriptionFile, metadataFor, readCopy, resetCopy, scriptFilesIn, serverScriptsOf } = await import("../../src/client/open-workspace.ts");
+const { downloadedLibraryOf } = await import("../../src/client/local-libraries.ts");
 const { attributesHint, detailsHtml, scriptDetailsHtml } = await import("../../src/client/webviews/script-details-html.ts");
 const { editableTargetOf, workspaceTargetOf } = await import("../../src/client/workspace-target.ts");
 

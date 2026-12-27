@@ -13,6 +13,7 @@ import { normalizePath } from "../shared/pathing.ts";
 import { estimateTokens } from "../shared/script-review-prompt.ts";
 import { countLines } from "../shared/script-size.ts";
 import { log, metaPathOf, readTextFile, replaceTextFile } from "./files.ts";
+import { withElapsed } from "./progress.ts";
 import { chooseModel, completeWithModel } from "./lm-models.ts";
 import { trackMetadataSync } from "./metadata-sync.ts";
 import { ensureDescriptionFile } from "./open-workspace.ts";
@@ -90,7 +91,7 @@ export class AiDescriptions {
     });
     if (choice.model === null) return null;
     const { model } = choice;
-    const reply = await vscode.window.withProgress(
+    const reply = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Writing a description for ${fileName}...`, cancellable: true },
       async (_progress, token) => {
         const text = await completeWithModel(model, buildDescriptionPrompt({ varName: meta.variableName, description: meta.description, code }), token);

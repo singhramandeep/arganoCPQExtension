@@ -88,7 +88,9 @@ describe("Fetch Data Tables", () => {
       if (url.includes("adminCustomT05")) seen.cancel?.();
       return plain(url);
     };
-    assert.equal(await fetchDataTablesCommand(service, output, preselected), true);
+    let cancels = 0;
+    assert.equal(await fetchDataTablesCommand(service, output, preselected, { isPart: true, onCancel: () => cancels++ }), true);
+    assert.equal(cancels, 1, "Run All Steps has to know");
     assert.equal(savedTable("T19")?.columns.length, 1);
     assert.equal(savedTable("T00")?.rowCount, 0);
     assert.equal(savedTable("T19")?.rowCount, undefined);

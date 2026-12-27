@@ -3,14 +3,16 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { assignedNames, usedVariableNames } from "../shared/analysis.ts";
-import { CONFIG_ATTRIBUTE_USES_JSON, CONFIG_ATTRIBUTES_JSON, countConfigUses, parseConfigAttributesFile, parseConfigAttributeUses, productPathOf } from "../shared/config-attributes.ts";
+import { CONFIG_ATTRIBUTE_USES_JSON, CONFIG_ATTRIBUTES_JSON, countConfigUses, parseConfigAttributesFile, parseConfigAttributeUses, productNamesIn, productPathOf } from "../shared/config-attributes.ts";
 import type { ConfigAttributesFile, ConfigAttributeUses } from "../shared/config-attributes.ts";
+import type { ProductNames } from "../shared/cpq-names.ts";
 import { workspaceScriptOf } from "../shared/open-workspace.ts";
 import { parse } from "../shared/parser.ts";
 import type { CountedScript } from "../shared/server-scripts.ts";
 import { writeTextFile } from "./files.ts";
 import { textAt } from "./workspace-target.ts";
 
+const cachedNames = new WeakMap<ConfigAttributesFile, ProductNames>();
 const cached = new Map<string, { stamp: string; file: ConfigAttributesFile | null }>();
 
 /** Null when the attributes are not fetched. The file can be large, so it is read again only after a change. */
@@ -24,6 +26,15 @@ export function readConfigAttributes(root: string): ConfigAttributesFile | null 
   const file = parseConfigAttributesFile(textAt(path) ?? "");
   cached.set(path, { stamp, file });
   return file;
+}
+
+/** The CPQ names of the products; empty until the configuration attributes are fetched. */
+export function productNamesOf(root: string): ProductNames {
+  const file = readConfigAttributes(root);
+  if (file === null) return new Map();
+  const names = cachedNames.get(file) ?? productNamesIn(file);
+  cachedNames.set(file, names);
+  return names;
 }
 
 export const readConfigUses = (root: string): ConfigAttributeUses => parseConfigAttributeUses(textAt(join(root, "metadata", CONFIG_ATTRIBUTE_USES_JSON)) ?? "");

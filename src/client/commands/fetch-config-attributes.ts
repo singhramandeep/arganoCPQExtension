@@ -6,12 +6,17 @@ import * as vscode from "vscode";
 import { allProductsLink, CONFIG_ATTRIBUTES_JSON, mergeAttributes, parseArraySet, parseConfigAttribute, parseConfigAttributesFile, parseProduct, withAllProducts, withoutInherited } from "../../shared/config-attributes.ts";
 import type { ArraySet, ConfigAttribute, ConfigAttributesFile, Product, ProductAttributes } from "../../shared/config-attributes.ts";
 import { counted } from "../../shared/counted.ts";
+import { withVariableName } from "../../shared/cpq-names.ts";
 import { CpqHttpError, fetchArraySetAttributes, fetchArraySets, fetchConfigAttributes, fetchLinkedConfigAttributes, fetchProducts } from "../cpq-api.ts";
 import type { CpqEnvRef } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, readTextFile, writeTextFile } from "../files.ts";
+import { withElapsed } from "../progress.ts";
+import { tookText } from "../../shared/elapsed.ts";
+import type { StepOptions } from "../step-lock.ts";
 import { forEachRequest } from "../request-pool.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
+import type { SelectedEnvironment } from "./download.ts";
 import { environmentArgument, rootFor } from "./get-all-code.ts";
 
 /** These say something about the site or the user, not about one product, so there is no use in going on. */
@@ -95,11 +100,42 @@ async function readAllProducts(reading: Reading, link: string | null, family: Pr
   return more.length === 0 ? null : more;
 }
 
-async function chooseFamilies(families: readonly Product[], earlier: ConfigAttributesFile | null, label: string): Promise<ReadonlySet<string> | null> {
+/** Before Run All Steps: "last" when there is an answer of the last time, else the choice of the user, null after a cancel. */
+export async function askFamilies(service: EnvironmentService, output: vscode.OutputChannel, selected: SelectedEnvironment): Promise<ReadonlySet<string> | "last" | "failed" | null> {
+  const label = `${selected.customer} / ${selected.environment.name}`;
+  const root = service.environmentFolder(selected.customer, selected.environment.name);
+  const earlier = root === null ? null : parseConfigAttributesFile((await readTextFile(join(root, "metadata", CONFIG_ATTRIBUTES_JSON))) ?? "");
+  if (earlier !== null && earlier.families.some((f) => f.isChosen)) return "last";
+  const password = await resolvePassword(service, selected);
+  if (password === null) return null;
+  const controller = new AbortController();
+  try {
+    const { items } = await withElapsed({ location: vscode.ProgressLocation.Notification, title: `Reading the product families of ${label}...`, cancellable: true }, (_progress, token) => {
+      token.onCancellationRequested(() => controller.abort());
+      return fetchProducts(selected.environment, password, [], controller.signal);
+    });
+    const families = productsFrom(items);
+    if (families.length > 0) return await chooseFamilies(families, earlier, label);
+    log(output, `${label} has no product families, so there are no configuration attributes to read`);
+    return "failed";
+  } catch (error) {
+    if (controller.signal.aborted) return null;
+    log(output, `The product families of ${label} could not be read`, error);
+    return "failed";
+  }
+}
+
+/** The families of the last time, and those that are new since then. */
+const lastFamilies = (families: readonly Product[], earlier: ConfigAttributesFile | null): ReadonlySet<string> => {
   const before = new Map(earlier?.families.map((f) => [f.variableName, f.isChosen]));
-  const items = families.map((f) => ({ label: f.label, description: f.variableName, picked: before.get(f.variableName) ?? true }));
+  return new Set(families.map((f) => f.variableName).filter((name) => before.get(name) ?? true));
+};
+
+async function chooseFamilies(families: readonly Product[], earlier: ConfigAttributesFile | null, label: string): Promise<ReadonlySet<string> | null> {
+  const last = lastFamilies(families, earlier);
+  const items = families.map((f) => ({ label: withVariableName(f.label, f.variableName), variableName: f.variableName, picked: last.has(f.variableName) }));
   const chosen = await vscode.window.showQuickPick(items, { canPickMany: true, title: `Configuration Attributes of ${label}`, placeHolder: "Product families to read, with their lines and models", ignoreFocusOut: true });
-  return chosen === undefined || chosen.length === 0 ? null : new Set(chosen.map((item) => item.description));
+  return chosen === undefined || chosen.length === 0 ? null : new Set(chosen.map((item) => item.variableName));
 }
 
 async function readChosen(reading: Reading, link: string | null, families: readonly Product[]): Promise<Pick<ConfigAttributesFile, "products" | "isAllProductsKnown">> {
@@ -110,7 +146,7 @@ async function readChosen(reading: Reading, link: string | null, families: reado
   const products: ProductAttributes[] = [];
   await forEachRequest(all, reading.signal, async (product) => {
     products.push(await readProduct(reading, product));
-    reading.report(`Attributes ${products.length}/${all.length}: ${product.label}`);
+    reading.report(`Attributes ${products.length}/${all.length}: ${withVariableName(product.label, product.path[product.path.length - 1])}`);
   });
   // A cancel can end the workers between two requests; then the list is not complete.
   reading.signal.throwIfAborted();
@@ -123,7 +159,7 @@ async function readChosen(reading: Reading, link: string | null, families: reado
   return withAllProducts({ products: withoutInherited(products), isAllProductsKnown: allProducts !== null && reading.areSetsListed });
 }
 
-export async function fetchConfigAttributesCommand(service: EnvironmentService, output: vscode.OutputChannel, source?: unknown): Promise<boolean> {
+export async function fetchConfigAttributesCommand(service: EnvironmentService, output: vscode.OutputChannel, source?: unknown, options?: StepOptions): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first; the attributes are saved inside it.");
@@ -138,11 +174,15 @@ export async function fetchConfigAttributesCommand(service: EnvironmentService, 
   const controller = new AbortController();
   const run = <T>(title: string, read: (reading: Reading) => Promise<T>): Promise<T> =>
     Promise.resolve(
-      vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, async (progress, token) => {
-        token.onCancellationRequested(() => controller.abort());
+      withElapsed({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, async (progress, token) => {
+        token.onCancellationRequested(() => {
+          controller.abort();
+          options?.onCancel?.();
+        });
         return read({ env: selected.environment, password, signal: controller.signal, report: (message) => progress.report({ message }), onFailure, lost: 0, areSetsListed: true });
       }),
     );
+  const startedAt = Date.now();
   let failures = 0;
   const onFailure = (what: string, error: unknown): void => {
     failures++;
@@ -156,14 +196,19 @@ export async function fetchConfigAttributesCommand(service: EnvironmentService, 
       void vscode.window.showWarningMessage(`${label} has no product families, so there are no configuration attributes to read.`);
       return false;
     }
-    const chosen = await chooseFamilies(families, parseConfigAttributesFile((await readTextFile(path)) ?? ""), label);
+    const earlier = parseConfigAttributesFile((await readTextFile(path)) ?? "");
+    const wanted = options?.families;
+    const chosen = wanted === undefined ? await chooseFamilies(families, earlier, label) : wanted === "last" ? lastFamilies(families, earlier) : wanted;
     if (chosen === null) return false;
+    const added = wanted === "last" && earlier !== null ? families.filter((f) => !earlier.families.some((e) => e.variableName === f.variableName)) : [];
     const { products, isAllProductsKnown } = await run(`Getting the configuration attributes of ${label}...`, (reading) => readChosen(reading, allProductsLink(first), families.filter((f) => chosen.has(f.variableName))));
     const file: ConfigAttributesFile = { fetchedAt: new Date().toISOString(), environment: selected.environment.name, families: families.map((f) => ({ ...f, isChosen: chosen.has(f.variableName) })), isAllProductsKnown, products };
     await writeTextFile(path, `${JSON.stringify(file)}\n`);
     const total = products.reduce((sum, p) => sum + p.attributes.length, 0);
-    const notes = [failures > 0 ? `${counted(failures, "list")} could not be read, see Output > Argano BML.` : "", isAllProductsKnown ? "" : "The attributes of All Products are not known. They can be recognised only from three or more product families."].filter((note) => note !== "");
-    const message = [`Saved ${counted(total, "configuration attribute")} of ${counted(products.length, "product")} for ${label}.`, ...notes].join(" ");
+    const addedNote = added.length === 0 ? "" : `New product families, read too: ${added.map((f) => withVariableName(f.label, f.variableName)).join(", ")}.`;
+    if (addedNote !== "") options?.onNote?.(addedNote);
+    const notes = [addedNote, failures > 0 ? `${counted(failures, "list")} could not be read, see Output > Argano BML.` : "", isAllProductsKnown ? "" : "The attributes of All Products are not known. They can be recognised only from three or more product families."].filter((note) => note !== "");
+    const message = [`Saved ${counted(total, "configuration attribute")} of ${counted(products.length, "product")} for ${label}.`, ...notes, tookText(startedAt)].join(" ").trimEnd();
     log(output, message);
     void vscode.window.showInformationMessage(message);
     return true;

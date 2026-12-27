@@ -180,6 +180,12 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     return dirty;
   }
 
+  /** How many of these scripts are not deployed, those of processes that are not selected included. */
+  async countUndeployed(bmlPaths: readonly string[]): Promise<number> {
+    const statuses = await Promise.all(bmlPaths.map((path) => this.statusOf(path, this.records.get(normalizePath(path)))));
+    return statuses.filter((status) => status !== null && isUndeployed(status)).length;
+  }
+
   /** How many scripts of this environment folder have changes that CPQ does not have and that a download can replace. */
   async countUnsavedChanges(environmentRoot: string): Promise<number> {
     const root = `${normalizePath(environmentRoot)}/`;

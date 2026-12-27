@@ -66,6 +66,14 @@ A **Script** created locally that hasn't been deployed or downloaded yet.
 **Modified script**:
 A **Script** that exists on the **CPQ server** and whose local copy has changed since it was last downloaded or deployed.
 
+**Fetched version**:
+A **Script** and its **Meta file** exactly as the **CPQ server** last sent them to this computer. The user never edits it; it is what a **Modified script** is compared with and reverted to.
+_Avoid_: baseline, original, last download
+
+**Conflict**:
+A **Script** that both the user and somebody on the **CPQ server** changed since its **Fetched version**. Only the user can decide what it becomes.
+_Avoid_: clash, overwrite
+
 **Metadata panel**:
 The **Meta file** form shown beside a library **Script**'s `.bml`. Opening that script from the Argano CPQ Explorer always shows the panel. Other ways of activating the `.bml` (File Explorer, tabs, Go to Definition, New Library, and so on) show it only when the user allows follow. The panel follows whichever library script is active, and closes when that script's `.bml` tab closes.
 _Avoid_: meta tab, sidecar
@@ -123,12 +131,20 @@ A CPQ site of a **Customer**, with a name (for example DEV or TEST1), a type (`n
 A quoting flow defined on a CPQ site, such as `oraclecpqo`, with one main document (the transaction) and a sub-document (the transaction line). An **Environment** uses one or more, and one of them is its default.
 _Avoid_: commerce, process definition
 
+**CPQ name**:
+The name that CPQ shows people for a **Commerce process**, a product family, line or model, or a **Script**, for example "Oracle Quote to Order". Two things can have the same CPQ name, so it never identifies one alone.
+_Avoid_: description, label, display name
+
+**Variable name**:
+The name that CPQ and BML use to identify a **Commerce process**, a product family, line or model, or a **Script**, for example `oraclecpqo`. It is unique among things of the same kind in the same place.
+_Avoid_: id, internal name
+
 **Selected process**:
 A **Commerce process** that the user chose for an **Environment**. Only selected processes have their code and metadata used. An **Environment** whose processes were never saved uses all of them.
 _Avoid_: active process, configured process
 
 **Setup step**:
-One of the numbered actions that bring an **Environment**'s code and metadata into the workspace. They run in order the first time, and again from the first after the environment's settings change. Saving the settings is not a step.
+One of the numbered actions that bring an **Environment**'s code and metadata into the workspace. They run in order the first time, and again from the first after the environment's settings change. Saving the settings is not a step. One runs at a time.
 
 **Standalone CPQ**:
 A standalone Oracle CPQ site (the default platform). Uses Basic auth and `/rest/v19/...` endpoints.

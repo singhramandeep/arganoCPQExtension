@@ -35,7 +35,7 @@ const search = (count: number): BmlSearch => ({ text: "<b>", newestFirst: true, 
 const html = (count: number, pageIndex = 0): string =>
   pageOf({ search: search(count), pageIndex });
 const pageOf = (input: Partial<BmlSearchHtmlInput>): string =>
-  bmlSearchHtml({ query: { text: "<b>", newestFirst: true }, search: null, state: { kind: "ready" }, place: { customer: "Acme", environment: "DEV", type: "non-prod" }, isDownloaded: (r) => r.name === "Library", pageIndex: 0, nonce: "n", cspSource: "c", ...input }).split("<script")[0];
+  bmlSearchHtml({ query: { text: "<b>", newestFirst: true }, search: null, state: { kind: "ready" }, place: { customer: "Acme", environment: "DEV", type: "non-prod" }, versionOf: () => null, pageIndex: 0, nonce: "n", cspSource: "c", ...input }).split("<script")[0];
 
 test("the page has one escaped block, one copy button and one edit button per result", () => {
   const page = html(2);

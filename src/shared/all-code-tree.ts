@@ -5,6 +5,7 @@ import { commerceTypeOf, configurationTypeOf, productLevelOf, typeKey, typeLabel
 import type { ChosenTypes, FoundScriptType, ProductLevel } from "./script-types.ts";
 
 export const LIBRARY_FOLDER = "Commerce Library Function";
+export const UTIL_LIBRARY = "Util Library Function";
 export const UTILITY_FOLDER = "BML Utility";
 const COMMERCE = "Commerce";
 const CONFIGURATION = "Configuration";
@@ -21,6 +22,10 @@ export interface AllCodeFolder {
   isProduct: boolean;
   /** A Script type that is not in the master list. */
   isUnknownType: boolean;
+  /** The variable names of a product, from the root of all products down; only on a product. */
+  products?: string[];
+  /** The label is the CPQ name of a commerce process. */
+  isProcess?: true;
   folders: AllCodeFolder[];
   /** The scripts here, each with its folders and file name below `all-code`. */
   files: string[][];
@@ -54,7 +59,7 @@ function placeOf(segments: readonly string[], chosen: FoundScriptType | null = n
     const found = chosen ?? commerceTypeOf(between.slice(1).join(" - "));
     return place([COMMERCE, between[0], ...typeFolders(found)], found);
   }
-  if (kind === "Util Library Function") return place([UTILITY_FOLDER, ...between], null);
+  if (kind === UTIL_LIBRARY) return place([UTILITY_FOLDER, ...between], null);
   const root = segments.slice(0, -1).findIndex(isProductRoot);
   if (/^configuration\b/i.test(kind) && root > 0) {
     const products = segments.slice(root, -1);
@@ -86,7 +91,7 @@ export function categoryOf(segments: readonly string[], chosen: FoundScriptType 
   const { folders, productsStart, productsEnd, found: scriptType } = placeOf(segments, chosen);
   const shared = { scriptType, level: null };
   const [top, process] = folders;
-  if (top === UTILITY_FOLDER) return { ...shared, category: "Util", place: "", kind: "Util Library Function", process: null, isLibrary: true };
+  if (top === UTILITY_FOLDER) return { ...shared, category: "Util", place: "", kind: UTIL_LIBRARY, process: null, isLibrary: true };
   if (top === COMMERCE) {
     const isLibrary = folders[2] === LIBRARY_FOLDER;
     return { ...shared, category: "Commerce", place: process, kind: isLibrary ? LIBRARY_FOLDER : folders.slice(2).join(" > "), process, isLibrary };
@@ -193,6 +198,8 @@ export function arrangeAllCode(files: readonly string[][], shown: ShownScripts):
       let next = at.folders.find((f) => f.label === label && f.isProduct === isProduct);
       if (next === undefined) {
         next = newFolder(label, isProduct, found?.isKnown === false && i > 0 && i === folders.length - 1);
+        if (isProduct) next.products = folders.slice(productsStart, i + 1);
+        if (i === 1 && folders[0] === COMMERCE) next.isProcess = true;
         at.folders.push(next);
       }
       at = next;

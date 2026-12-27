@@ -66,9 +66,11 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     .sort();
   assert.deepEqual(hidden, [
     "argano.bml.analyzeCode",
+    "argano.bml.compareLibraries",
     "argano.bml.convertSelectionToStringBuilder",
     "argano.bml.copyName",
     "argano.bml.copyVariableName",
+    "argano.bml.deleteEnvironmentFolder",
     "argano.bml.deployProcess",
     "argano.bml.deployToServer",
     "argano.bml.downloadEnvironment",
@@ -82,8 +84,10 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.moveToLibrary",
     "argano.bml.newWorkspaceScript",
     "argano.bml.openDataTable",
+    "argano.bml.openDownloadedLibrary",
     "argano.bml.openExplorerScript",
     "argano.bml.openFunctionDoc",
+    "argano.bml.openLocalVersion",
     "argano.bml.openMetadataUi",
     "argano.bml.openTopic",
     "argano.bml.prePublishCheck",

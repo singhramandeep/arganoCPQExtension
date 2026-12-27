@@ -48,23 +48,23 @@ const labels = (...path: string[]): string[] => tree.getChildren(open(...path)).
 const icon = async (...path: string[]): Promise<string> => ((await tree.getTreeItem(open(...path))).iconPath as { id: string }).id;
 
 test("a product shows its attributes by type and array set", () => {
-  assert.deepEqual(labels(), ["All Products", "Lamps"]);
+  assert.deepEqual(labels(), ["All Products", "Lamps (lamps)"]);
   assert.deepEqual(labels("All Products"), ["Boolean", "Text"]);
   assert.deepEqual(labels("All Products", "Text"), ["finish", "region"]);
-  assert.deepEqual(labels("Lamps"), ["Desk", "Float", "Array set: Rows", "From All Products"]);
-  assert.deepEqual(labels("Lamps", "Array set: Rows"), ["Integer"]);
-  assert.deepEqual(labels("Lamps", "Array set: Rows", "Integer"), ["bulbs"]);
+  assert.deepEqual(labels("Lamps (lamps)"), ["Desk (desk)", "Float", "Array set: Rows", "From All Products"]);
+  assert.deepEqual(labels("Lamps (lamps)", "Array set: Rows"), ["Integer"]);
+  assert.deepEqual(labels("Lamps (lamps)", "Array set: Rows", "Integer"), ["bulbs"]);
 });
 
 test("a product without attributes of its own shows those of the levels above it, the nearest first", () => {
-  assert.deepEqual(labels("Lamps", "Desk"), ["From Lamps", "From All Products"]);
-  assert.deepEqual(labels("Lamps", "Desk", "From Lamps"), ["Float", "Array set: Rows"]);
-  assert.deepEqual(labels("Lamps", "Desk", "From All Products", "Boolean"), ["isLarge"]);
+  assert.deepEqual(labels("Lamps (lamps)", "Desk (desk)"), ["From Lamps (lamps)", "From All Products"]);
+  assert.deepEqual(labels("Lamps (lamps)", "Desk (desk)", "From Lamps (lamps)"), ["Float", "Array set: Rows"]);
+  assert.deepEqual(labels("Lamps (lamps)", "Desk (desk)", "From All Products", "Boolean"), ["isLarge"]);
 });
 
 test("the icons are those of Commerce Attributes, and a name can be copied", async () => {
-  assert.equal(await icon("Lamps", "From All Products"), "symbol-namespace");
-  assert.equal(await icon("Lamps", "Array set: Rows"), "symbol-class");
+  assert.equal(await icon("Lamps (lamps)", "From All Products"), "symbol-namespace");
+  assert.equal(await icon("Lamps (lamps)", "Array set: Rows"), "symbol-class");
   assert.equal(await icon("All Products", "Text"), "symbol-type-parameter");
   assert.equal(await icon("All Products", "Text", "region"), "symbol-enum");
   assert.equal(await icon("All Products", "Boolean", "isLarge"), "symbol-field");

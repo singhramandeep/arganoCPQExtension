@@ -20,7 +20,8 @@ import { isExcludedScript } from "../shared/server-scripts.ts";
 import { UNKNOWN_TYPE_NOTE } from "../shared/script-types.ts";
 import { readAllCodeIndex } from "./workspace-target.ts";
 import type { AllCodeFolder, ShownScripts } from "../shared/all-code-tree.ts";
-import type { BmlSearch } from "../shared/bml-search.ts";
+import { LOCAL_VERSION_WORDS, NOT_CERTAIN } from "../shared/bml-search.ts";
+import type { BmlSearch, LocalVersion } from "../shared/bml-search.ts";
 import type { BmlSearches } from "./commands/bml-search.ts";
 import type { AttributeMetadataStatus, AttributeSortMode } from "../shared/attributes-explorer.ts";
 import { environmentSystemAttributes } from "../shared/attribute-lists.ts";
@@ -43,11 +44,15 @@ import type { CpqTaskStore } from "./cpq-tasks.ts";
 import { loadDataTableUsage } from "./data-table-usage-store.ts";
 import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
-import { isOpenWorkspacePath, NOT_IN_CPQ, originPathOf, pathIn, workspaceScriptOf } from "../shared/open-workspace.ts";
-import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER, scriptTargetOf } from "../shared/pathing.ts";
-import { attributeCounts, bmlTypeOf, configTypeGroups, isMenu } from "../shared/config-attributes.ts";
+import { isOpenWorkspacePath, NOT_IN_CPQ, originPathOf, pathIn, processVarNameOf, workspaceScriptOf } from "../shared/open-workspace.ts";
+import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER, scriptTargetOf, normalizePath } from "../shared/pathing.ts";
+import { attributeCounts, bmlTypeOf, configTypeGroups, isMenu, productNamesIn } from "../shared/config-attributes.ts";
 import type { ConfigAttribute, ProductAttributes } from "../shared/config-attributes.ts";
-import { readConfigAttributes } from "./config-attributes.ts";
+import { productNamesOf, readConfigAttributes } from "./config-attributes.ts";
+import { DownloadedMarks } from "./downloaded-marks.ts";
+import type { DownloadedMark } from "./downloaded-marks.ts";
+import { cpqNameIn } from "./local-libraries.ts";
+import { productPathTitle, productTitle, withVariableName } from "../shared/cpq-names.ts";
 import { readChosenTypes, readCopy, scriptFilesIn } from "./open-workspace.ts";
 import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
 import { processFolders } from "./commands/pick-process.ts";
@@ -97,6 +102,7 @@ export interface BmlTreeNode {
     | "openWorkspaceScript"
     | "bmlSearch"
     | "bmlSearchResult"
+    | "bmlSearchVersion"
     | "dataTableFolder"
     | "dataTable"
     | "dataTableIndex"
@@ -134,6 +140,10 @@ export interface BmlTreeNode {
   allCode?: AllCodeFolder;
   /** The position of a result in the last BML Search. */
   resultIndex?: number;
+  /** The version of the result on this computer, when there is one. */
+  localVersion?: LocalVersion;
+  /** Which version of a result a row opens. */
+  side?: "server" | "local";
   /** Variable names of family, line and model; empty for All Products. */
   configPath?: string[];
   /** The rows of an array set or a type of configuration attributes. */
@@ -159,6 +169,8 @@ export interface BmlTreeNode {
   /** The name of a file as CPQ gave it. */
   taskFile?: string;
   part?: MigrationPart;
+  /** The name of a downloaded library as BML uses it; its label is the CPQ name. */
+  variableName?: string;
   /** The documentation page an Inbuilt Functions node opens. */
   functionPage?: FunctionPageRef;
 }
@@ -181,10 +193,17 @@ function listBmlScripts(dir: string): { label: string; path: string }[] {
   return results.sort((a, b) => a.label.localeCompare(b.label));
 }
 
+/** A process and a product with the CPQ name and the variable name; any other folder as it is. */
+function allCodeFolderTitle(envRoot: string, { label, products, isProcess }: AllCodeFolder): string {
+  if (products !== undefined) return productTitle(products, productNamesOf(envRoot));
+  const process = isProcess === true ? processVarNameOf(label, readAllCodeIndex(envRoot).processes) : null;
+  return process === null ? label : withVariableName(label, process);
+}
+
 /** Folders first, then scripts. */
 function allCodeRows(root: string, { folders, files }: AllCodeFolder): BmlTreeNode[] {
   return [
-    ...folders.map((folder): BmlTreeNode => ({ kind: "allCodeFolder", label: folder.label, description: counted(scriptCount(folder), "script"), path: root, allCode: folder, ...(folder.isUnknownType && { tooltip: `${folder.label}\n${UNKNOWN_TYPE_NOTE}` }) })),
+    ...folders.map((folder): BmlTreeNode => ({ kind: "allCodeFolder", label: allCodeFolderTitle(dirname(root), folder), description: counted(scriptCount(folder), "script"), path: root, allCode: folder, ...(folder.isUnknownType && { tooltip: `${folder.label}\n${UNKNOWN_TYPE_NOTE}` }) })),
     ...files.map((file): BmlTreeNode => scriptRow(join(root, ...file), file[file.length - 1])),
   ];
 }
@@ -364,7 +383,7 @@ function configChildren(node: BmlTreeNode): BmlTreeNode[] {
   if (node.kind === "attributeLevel") return ownConfigRows(product);
   // The nearest level first.
   const above = file.products.filter((p) => p.path.length < product.path.length && p.attributes.length > 0 && p.path.every((name, i) => name === product.path[i])).sort((a, b) => b.path.length - a.path.length);
-  const levels = above.map((p): BmlTreeNode => ({ kind: "attributeLevel", label: `From ${p.label}`, description: String(p.attributes.length), tooltip: "A level above this product. Its scripts can use these attributes too.", configPath: p.path, envPath }));
+  const levels = above.map((p): BmlTreeNode => ({ kind: "attributeLevel", label: `From ${productTitle(p.path, productNamesIn(file))}`, description: String(p.attributes.length), tooltip: "A level above this product. Its scripts can use these attributes too.", configPath: p.path, envPath }));
   return [...configProductRows(node), ...ownConfigRows(product), ...levels];
 }
 
@@ -379,10 +398,10 @@ function configProductRows({ configPath, customerName, environmentName, envPath 
     .map((p) => ({ p, ...attributeCounts(file, p.path) }))
     .map(({ p, own, above }) => ({
       kind: "configProduct",
-      label: p.label,
+      label: p.path.length === 0 ? p.label : withVariableName(p.label, p.path[p.path.length - 1]),
       // Most lines and models have none of their own, so the number a script can use comes first.
       description: `${counted(own + above, "attribute")}${above === 0 ? "" : `, ${own} own`}${p.isComplete ? "" : ", incomplete"}`,
-      tooltip: [p.path.join(" > ") || "All Products", ...(above === 0 ? [] : [`${own} belong to this product, ${above} to the levels above it. A script of this product can use all of them.`]), ...(p.isComplete ? [] : ["CPQ did not answer every request for this product."])].join("\n"),
+      tooltip: [productPathTitle(p.path, productNamesIn(file)), ...(above === 0 ? [] : [`${own} belong to this product, ${above} to the levels above it. A script of this product can use all of them.`]), ...(p.isComplete ? [] : ["CPQ did not answer every request for this product."])].join("\n"),
       configPath: p.path,
       customerName,
       environmentName,
@@ -403,6 +422,11 @@ function systemAttributesNode(system: readonly SystemAttribute[] | null, files: 
   return { kind: "attributeSystem", label: "System", description: String(attributes.length), attributes, customerName, environmentName, envPath };
 }
 
+/** The last search; without `versionOf` the rows say nothing about this computer. */
+type SearchSource = Pick<BmlSearches, "of"> & Partial<Pick<BmlSearches, "versionOf">>;
+
+const hasFile = ({ folders, files }: AllCodeFolder, target: string): boolean => files.some((file) => file.join("/").toLowerCase() === target) || folders.some((folder) => hasFile(folder, target));
+
 export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode> {
   private readonly emitter = new vscode.EventEmitter<BmlTreeNode | undefined>();
   private readonly service: EnvironmentService;
@@ -417,10 +441,14 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   readonly onDidChangeTreeData = this.emitter.event;
 
   private readonly tasks: CpqTaskStore;
+  /** Per environment folder, and the CPQ name per downloaded library. Read again when a file changed. */
+  private readonly marks = new Map<string, DownloadedMarks>();
+  private readonly cpqNames = new Map<string, string>();
   private readonly leftOut = new Map<string, boolean>();
-  private readonly searches: Pick<BmlSearches, "of">;
+  private readonly searches: SearchSource;
+  private readonly parents = new WeakMap<BmlTreeNode, BmlTreeNode | undefined>();
 
-  constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string, statuses: Pick<ValidationTracker, "shownStatus">, tasks: CpqTaskStore, searches: Pick<BmlSearches, "of">) {
+  constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string, statuses: Pick<ValidationTracker, "shownStatus">, tasks: CpqTaskStore, searches: SearchSource) {
     this.searches = searches;
     this.tasks = tasks;
     this.statuses = statuses;
@@ -434,6 +462,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     if (!keepCounts) {
       this.summaries.clear();
       this.allCode.clear();
+      this.marks.clear();
+      this.cpqNames.clear();
     }
     this.emitter.fire(undefined);
   }
@@ -449,7 +479,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       const status = await this.statuses.shownStatus(node.path);
       if (status !== null) {
         item.iconPath = new vscode.ThemeIcon("file-code", statusThemeColor(status.color));
-        item.description = withProblemBadge(status.words, problemBadgeCount(diagnosticsOf(node.path)));
+        const words = [node.description, status.words].filter((part) => part !== undefined && part !== "").join(" · ");
+        item.description = withProblemBadge(words, problemBadgeCount(diagnosticsOf(node.path)));
         item.tooltip = status.tooltip;
       }
       if (this.isLeftOut(node.path)) {
@@ -462,9 +493,17 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     }
     if ((node.kind === "allCodeScript" || node.kind === "openWorkspaceScript") && node.path !== undefined) {
       const size = await this.sizes.of(node.path);
+      const mark = node.kind === "allCodeScript" ? this.downloadedMark(node.path) : undefined;
+      if (mark !== undefined) {
+        item.description = mark.text;
+        if (mark.library !== null) {
+          item.tooltip = `${node.tooltip}\nAlso ${mark.text} as ${mark.library.variableName}`;
+          item.contextValue = "bmlAllCodeDownloaded";
+        }
+      }
       if (size !== null) {
-        item.description = [counted(size.total, "line"), node.description].filter((part) => part !== undefined && part !== "").join(" · ");
-        item.tooltip = `${node.tooltip}\n${sizeTooltip(size)}`;
+        item.description = [counted(size.total, "line"), node.description, mark?.text].filter((part) => part !== undefined && part !== "").join(" · ");
+        item.tooltip = `${item.tooltip}\n${sizeTooltip(size)}`;
       }
       return item;
     }
@@ -553,6 +592,30 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     };
   }
 
+  /** Named as in All Code, with the variable name that BML uses behind it. */
+  private libraryRows(envPath: string, process: string | undefined): BmlTreeNode[] {
+    const nameOfLibrary = (path: string): string => {
+      const name = this.cpqNames.get(path) ?? cpqNameIn(path) ?? "";
+      this.cpqNames.set(path, name);
+      return name;
+    };
+    return scriptsOf(envPath, process)
+      .map(({ label: variableName, path }): BmlTreeNode => {
+        const name = nameOfLibrary(path) || variableName;
+        return { kind: "script", label: `${name}.bml`, description: name === variableName ? "" : variableName, variableName, path };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }
+
+  /** The downloaded library of a row of All Code; undefined when it was not downloaded. */
+  downloadedMark(path: string): DownloadedMark | undefined {
+    const root = workspaceScriptOf(path)?.root;
+    if (root === undefined) return undefined;
+    const marks = this.marks.get(root) ?? new DownloadedMarks(root, this.service.selectedProcesses(path));
+    this.marks.set(root, marks);
+    return marks.of(path);
+  }
+
   /** The files of All Code change only when Get All Code runs, which refreshes everything. */
   private allCodeFiles(path: string): string[][] {
     const known = this.allCode.get(path);
@@ -588,10 +651,35 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
 
   private searchRows(node: BmlTreeNode): BmlTreeNode[] {
     const { customerName, environmentName } = node;
-    return (this.searchOf(node)?.results ?? []).map(({ name, kind, place }, resultIndex) => {
-      const description = [kind, place].filter((part) => part !== "").join(", ");
-      return { kind: "bmlSearchResult", label: name, description, tooltip: `${name}\n${description}`, customerName, environmentName, resultIndex };
+    if (customerName === undefined || environmentName === undefined) return [];
+    return (this.searchOf(node)?.results ?? []).map((result, resultIndex): BmlTreeNode => {
+      const about = [result.kind, result.place].filter((part) => part !== "").join(", ");
+      const localVersion = this.searches.versionOf?.(customerName, environmentName, result) ?? undefined;
+      const mark = result.onlyLocal !== undefined ? "only on this computer" : localVersion?.isUncertain === true ? "not certain" : localVersion?.isSame === false ? "different on this computer" : "";
+      const where = localVersion === undefined ? "Not on this computer" : `On this computer: ${LOCAL_VERSION_WORDS[localVersion.kind]}${localVersion.isUncertain === true ? `\n${NOT_CERTAIN}` : ""}`;
+      return {
+        kind: "bmlSearchResult",
+        label: result.name,
+        description: [mark, about].filter((part) => part !== "").join(" · "),
+        tooltip: `${result.name}\n${about}\n${where}`,
+        customerName,
+        environmentName,
+        resultIndex,
+        ...(localVersion === undefined ? {} : { localVersion }),
+        // With the same code there is one version to open, and that is the one the user can work with.
+        side: result.onlyLocal === undefined && localVersion?.isSame !== true ? "server" : "local",
+      };
     });
+  }
+
+  /** Both versions of a result that differs. */
+  private versionRows({ customerName, environmentName, resultIndex, localVersion }: BmlTreeNode): BmlTreeNode[] {
+    if (localVersion?.isSame !== false) return [];
+    const row = { kind: "bmlSearchVersion" as const, customerName, environmentName, resultIndex };
+    return [
+      { ...row, label: "On the CPQ server", tooltip: "Open the version of the CPQ server, read-only", side: "server" },
+      { ...row, label: "On this computer", description: LOCAL_VERSION_WORDS[localVersion.kind], tooltip: "Open this version and select its row", side: "local", localVersion },
+    ];
   }
 
   private itemOf(node: BmlTreeNode): vscode.TreeItem {
@@ -604,7 +692,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       node.kind === "allCodeMissing" ||
       node.kind === "configMissing" ||
       (node.kind === "configProduct" && configChildren(node).length === 0) ||
-      node.kind === "bmlSearchResult" ||
+      (node.kind === "bmlSearchResult" && node.localVersion?.isSame !== false) ||
+      node.kind === "bmlSearchVersion" ||
       (node.kind === "bmlSearch" && (this.searchOf(node)?.results.length ?? 0) === 0) ||
       (node.kind === "dataTable" && (node.table?.indexes.length ?? 0) === 0) ||
       node.kind === "dataTableIndex" ||
@@ -630,7 +719,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     item.description = node.description;
     if (node.tooltip !== undefined) item.tooltip = node.tooltip;
     if (node.kind === "globalWorkspace") item.iconPath = new vscode.ThemeIcon("globe");
-    else if (node.kind === "allCode") item.iconPath = new vscode.ThemeIcon("files");
+    else if (node.kind === "allCode") {
+      item.iconPath = new vscode.ThemeIcon("files");
+      item.contextValue = "bmlAllCode";
+    }
     else if (node.kind === "allCodeFolder") item.iconPath = node.allCode?.isUnknownType === true ? themeIcon("warning", "list.warningForeground") : new vscode.ThemeIcon(node.allCode?.isProduct === true ? "package" : "folder");
     else if (node.kind === "configProduct") {
       item.iconPath = new vscode.ThemeIcon("package");
@@ -642,8 +734,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.iconPath = new vscode.ThemeIcon("search");
       item.command = { title: "BML Search", command: "argano.bml.searchCode", arguments: [node] };
       if (item.collapsibleState !== vscode.TreeItemCollapsibleState.None) item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
-    } else if (node.kind === "bmlSearchResult") {
-      item.iconPath = new vscode.ThemeIcon("file-code");
+    } else if (node.kind === "bmlSearchResult" || node.kind === "bmlSearchVersion") {
+      item.iconPath = new vscode.ThemeIcon(node.kind === "bmlSearchResult" ? "file-code" : node.side === "local" ? "device-desktop" : "cloud");
+      if (node.kind === "bmlSearchResult" && node.localVersion !== undefined) item.contextValue = "bmlSearchResultLocal";
       item.command = { title: "Show Search Result", command: "argano.bml.openSearchResult", arguments: [node] };
     }
     else if (node.kind === "openWorkspace") {
@@ -743,6 +836,40 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   }
 
   getChildren(element?: BmlTreeNode): BmlTreeNode[] {
+    const children = this.childrenOf(element);
+    for (const child of children) this.parents.set(child, element);
+    return children;
+  }
+
+  /** VS Code asks for it to select a row. */
+  getParent(node: BmlTreeNode): BmlTreeNode | undefined {
+    return this.parents.get(node);
+  }
+
+  /** The row of a script, or null when the Explorer does not show it. */
+  rowOf(path: string): BmlTreeNode | null {
+    const target = normalizePath(path).toLowerCase();
+    const isBelow = (folder: string | undefined): boolean => folder !== undefined && target.startsWith(`${normalizePath(folder).toLowerCase()}/`);
+    const canHold = ({ kind, groupKind, envPath, path: root, allCode }: BmlTreeNode): boolean => {
+      if (kind === "customer" || kind === "environment") return envPath === undefined || isBelow(envPath);
+      if (kind === "group") return isBelow(envPath) && (groupKind === "bml" || groupKind === "util" || groupKind === "commerce" || groupKind === "commerceProcess");
+      if (kind === "globalWorkspace") return isBelow(envPath);
+      if (kind === "allCodeFolder") return isBelow(root) && allCode !== undefined && hasFile(allCode, target.slice(normalizePath(root ?? "").length + 1));
+      return (kind === "allCode" || kind === "openWorkspace") && isBelow(root);
+    };
+    const visit = (parent: BmlTreeNode | undefined): BmlTreeNode | null => {
+      for (const child of this.getChildren(parent)) {
+        const isScript = child.kind === "script" || child.kind === "allCodeScript" || child.kind === "openWorkspaceScript";
+        if (isScript && child.path !== undefined && normalizePath(child.path).toLowerCase() === target) return child;
+        const found = canHold(child) ? visit(child) : null;
+        if (found !== null) return found;
+      }
+      return null;
+    };
+    return visit(undefined);
+  }
+
+  private childrenOf(element?: BmlTreeNode): BmlTreeNode[] {
     const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (element === undefined) {
       return this.service.customers().map((c) => ({
@@ -826,6 +953,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     if (element.kind === "attributeUsageType" && element.configAttributes !== undefined) return configTypeRows(element.configAttributes);
     if (element.kind === "attributeType" && element.configAttributes !== undefined) return element.configAttributes.map(configAttributeRow);
     if (element.kind === "bmlSearch") return this.searchRows(element);
+    if (element.kind === "bmlSearchResult") return this.versionRows(element);
     if (element.kind === "taskCategory") return this.taskRows(element);
     if (element.kind === "cpqTask") return this.partsOfTask(element);
     if (element.kind === "group" && element.groupKind === "tasks") return this.taskCategories(element);
@@ -845,8 +973,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       if (element.groupKind === "commerce") {
         return this.libraryProcesses(element).map((process) => ({
           kind: "group",
-          label: process.name,
-          description: process.label,
+          label: this.titleOf(element, process.name),
           processVarName: process.name,
           envPath,
           customerName,
@@ -855,7 +982,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         }));
       }
       if (element.groupKind === "util" || element.groupKind === "commerceProcess") {
-        return scriptsOf(envPath, element.processVarName).map((s) => ({ kind: "script", label: s.label, path: s.path }));
+        return this.libraryRows(envPath, element.processVarName);
       }
       if (element.groupKind === "dataTables") {
         const usage = loadDataTableUsage(element.envPath, this.output, this.service.selectedProcesses(join(element.envPath, "metadata", "dataTables.json")));
@@ -908,7 +1035,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
           const path = join(envPath, ...file.segments);
           const exists = existsSync(path);
           const tooltip = exists ? path : `Run ${setupStepTitle(file.step)} in Manage Customer Environments to create this file.`;
-          return { kind: "metadataFile", label: file.name, description: metadataFileDescription(file, exists), tooltip, readOnly: file.readOnly, ...(exists ? { path } : {}), customerName, environmentName };
+          return { kind: "metadataFile", label: file.name, description: metadataFileDescription(file.process === undefined ? file : { ...file, process: this.titleOf(element, file.process) }, exists), tooltip, readOnly: file.readOnly, ...(exists ? { path } : {}), customerName, environmentName };
         });
       }
     }
@@ -962,13 +1089,18 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   }
 
   /** The selected processes. Until a selection is saved: the default process and every process folder on disk. */
-  private libraryProcesses(element: BmlTreeNode): { name: string; label?: string }[] {
+  private libraryProcesses(element: BmlTreeNode): { name: string }[] {
     if (element.envPath === undefined || element.customerName === undefined || element.environmentName === undefined) return [];
     const environment = this.service.findEnvironment(element.customerName, element.environmentName)?.environment;
-    const saved = environment === undefined ? [] : commerceProcessesOf(environment).map((p) => ({ name: p.processVarName, label: p.label }));
+    const saved = environment === undefined ? [] : commerceProcessesOf(environment).map((p) => ({ name: p.processVarName }));
     if (selectedProcessesOf(environment) !== null) return saved;
     const onDisk = processFolders(element.envPath).filter((name) => !saved.some((p) => isSameProcess(p.name, name)));
     return [...saved, ...onDisk.map((name) => ({ name }))];
+  }
+
+  /** The CPQ name and the variable name of a process. */
+  private titleOf({ customerName, environmentName }: BmlTreeNode, process: string): string {
+    return customerName === undefined || environmentName === undefined ? process : this.service.processTitle(customerName, environmentName, process);
   }
 
   private fetchedTasks({ customerName, environmentName }: BmlTreeNode) {
@@ -1024,8 +1156,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     const systemNode = systemAttributesNode(system, statuses.flatMap((s) => (s.status === "ok" ? [s.file] : [])), element);
     return [systemNode, ...processes.map((proc) => ({
       kind: "attributeProcess" as const,
-      label: proc.processVarName,
-      description: proc.label,
+      label: this.titleOf(element, proc.processVarName),
       processVarName: proc.processVarName,
       customerName: element.customerName,
       environmentName: element.environmentName,

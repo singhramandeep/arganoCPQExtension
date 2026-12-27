@@ -12,6 +12,9 @@ import { extractZip } from "../../shared/zip.ts";
 import { downloadAdminMeta } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf, writeTextFile } from "../files.ts";
+import { withElapsed } from "../progress.ts";
+import { tookText } from "../../shared/elapsed.ts";
+import type { StepOptions } from "../step-lock.ts";
 import { selectedProcessesOf, splitDownload } from "../../shared/selected-processes.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { offerToDeleteUnselected } from "../process-cleanup.ts";
@@ -72,11 +75,13 @@ export async function resolveSelectedEnvironment(
 /** A download never touches these. */
 const KEPT = new Set<string>([ENV_MARKER, ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER]);
 
-async function confirmOverwriteIfNeeded(root: string, label: string, tracker: ValidationTracker | undefined): Promise<boolean> {
+async function confirmOverwriteIfNeeded(root: string, label: string, tracker: ValidationTracker | undefined, agreedUnsaved: number | undefined): Promise<boolean> {
   if (!existsSync(root)) return true;
   const existing = readdirSync(root).filter((name) => !KEPT.has(name));
   if (existing.length === 0) return true;
   const unsaved = (await tracker?.countUnsavedChanges(root)) ?? 0;
+  // More changes than the user agreed to are asked about again.
+  if (agreedUnsaved !== undefined && unsaved <= agreedUnsaved) return true;
   const detail = unsaved === 0 ? undefined : `${unsaved} script${unsaved === 1 ? " has" : "s have"} changes that are not saved to CPQ. The download replaces them.`;
   const choice = await vscode.window.showWarningMessage(
     `Existing files in ${label} will be overwritten. Continue?`,
@@ -133,6 +138,7 @@ export async function downloadEnvironmentCode(
   output: vscode.OutputChannel,
   preselected?: unknown,
   tracker?: ValidationTracker,
+  options?: StepOptions,
 ): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
@@ -144,17 +150,21 @@ export async function downloadEnvironmentCode(
 
   const label = `${selected.customer} / ${selected.environment.name}`;
   const root = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
-  if (!(await confirmOverwriteIfNeeded(root, label, tracker))) return false;
+  if (!(await confirmOverwriteIfNeeded(root, label, tracker, options?.agreedUnsaved))) return false;
 
   const password = await resolvePassword(service, selected);
   if (password === null) return false;
 
+  const startedAt = Date.now();
   try {
-    const { count, scripts, skipped, missing } = await vscode.window.withProgress(
+    const { count, scripts, skipped, missing } = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Downloading BML from ${label}...`, cancellable: true },
       async (progress, token) => {
         const controller = new AbortController();
-        token.onCancellationRequested(() => controller.abort());
+        token.onCancellationRequested(() => {
+          controller.abort();
+          options?.onCancel?.();
+        });
         progress.report({ message: "Fetching adminMeta zip..." });
         const zipBytes = await downloadAdminMeta(selected.environment, password, controller.signal);
         progress.report({ message: "Extracting files..." });
@@ -162,15 +172,16 @@ export async function downloadEnvironmentCode(
       },
     );
     const downloaded = `Downloaded ${counted(scripts, "BML script")} (${counted(count, "file")}) from ${label} into ${root}`;
-    log(output, downloaded);
+    const took = tookText(startedAt);
+    log(output, `${downloaded}. ${took}`.trimEnd());
     if (skipped.length > 0) log(output, `Not saved, because these commerce processes are not selected: ${skipped.join(", ")}`);
     const selectedProcesses = selectedProcessesOf(selected.environment);
-    await offerToDeleteUnselected(root, label, selectedProcesses, output);
+    await offerToDeleteUnselected(root, label, selectedProcesses, output, options === undefined ? undefined : (options.agreedFolders ?? []));
     await generateLibraryDirectory(root, label, output, selectedProcesses);
     // An earlier usage file can still name scripts of a process that is no longer selected.
     if (loadDataTableUsage(root, output, selectedProcesses) !== null) await scanAndSaveDataTableUsage(root, output, false, selectedProcesses);
-    if (missing.length > 0) void vscode.window.showWarningMessage(`The download from ${label} has no code for ${missing.join(", ")}. Check the name in Manage Customer Environments, or the process may have no BML yet.`);
-    void vscode.window.showInformationMessage(`${downloaded}.${skipped.length > 0 ? ` Left out ${skipped.length} commerce process${skipped.length === 1 ? "" : "es"} that ${skipped.length === 1 ? "is" : "are"} not selected.` : ""}`);
+    if (missing.length > 0) void vscode.window.showWarningMessage(`The download from ${label} has no code for ${missing.map((process) => service.processTitle(selected.customer, selected.environment.name, process)).join(", ")}. Check the name in Manage Customer Environments, or the process may have no BML yet.`);
+    void vscode.window.showInformationMessage(`${downloaded}.${skipped.length > 0 ? ` Left out ${skipped.length} commerce process${skipped.length === 1 ? "" : "es"} that ${skipped.length === 1 ? "is" : "are"} not selected.` : ""} ${took}`.trimEnd());
     return true;
   } catch (error) {
     log(output, `Download from ${label} failed`, error);

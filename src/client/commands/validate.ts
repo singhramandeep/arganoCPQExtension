@@ -14,6 +14,8 @@ import { postAdminMetaAction } from "../cpq-api.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf, readTextFile } from "../files.ts";
+import { withElapsed } from "../progress.ts";
+import { withTook } from "../../shared/elapsed.ts";
 import { loadMetaSync, metadataSynced } from "../metadata-sync.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
 import { pickEnvironment, resolvePassword } from "./download.ts";
@@ -318,7 +320,7 @@ export async function runServerAction(
   deps.statusBar.clearFor(uri.fsPath);
   const label = `${selected.customer} / ${selected.environment.name}`;
   try {
-    const responseZip = await vscode.window.withProgress(
+    const responseZip = await withElapsed(
       {
         location: quiet ? vscode.ProgressLocation.Window : vscode.ProgressLocation.Notification,
         title: `${copy.progress} ${relBml} on ${label}...`,
@@ -466,7 +468,8 @@ export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<v
   // One controller for the whole run: Cancel aborts the request in flight and stops the loop (REVIEW.md B11).
   const controller = new AbortController();
 
-  await vscode.window.withProgress(
+  const startedAt = Date.now();
+  await withElapsed(
     { location: vscode.ProgressLocation.Notification, title: `Validating ${dirty.length} modified BML file(s)...`, cancellable: true },
     async (progress, token) => {
       const cancelListener = token.onCancellationRequested(() => controller.abort());
@@ -516,7 +519,7 @@ export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<v
 
   deps.statusBar.clear();
   if (failed === 0) {
-    void vscode.window.showInformationMessage(`Validated ${passed} modified BML file(s): all passed.`);
+    void vscode.window.showInformationMessage(withTook(`Validated ${passed} modified BML file(s): all passed.`, startedAt));
   } else {
     deps.output.show(true);
     void vscode.window.showWarningMessage(`Validated ${passed + failed} modified BML file(s): ${passed} passed, ${failed} failed.`);

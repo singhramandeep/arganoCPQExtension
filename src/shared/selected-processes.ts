@@ -61,24 +61,33 @@ export function splitDownload<T extends { path: string }>(entries: readonly T[],
 }
 
 /**
- * The selection of every known environment folder, keyed by its lower-case path. An environment folder is found by its
+ * The environment in the settings of every known environment folder, keyed by its lower-case path. An environment folder is found by its
  * marker file, else (also when the marker is broken or names an unknown environment) by the
  * `<workspace>/<customer>/<environment>` convention. `EnvironmentService.detect` follows the same order.
  */
-export function selectionsByRoot(
+export function environmentsByRoot(
   roots: readonly string[],
   markers: ReadonlyMap<string, EnvironmentMarker | null>,
   workspaceFolders: readonly string[],
   customers: readonly Customer[],
-): Map<string, ReadonlySet<string>> {
-  const result = new Map<string, ReadonlySet<string>>();
+): Map<string, Environment> {
+  const result = new Map<string, Environment>();
   for (const root of new Set([...roots, ...markers.keys()].map(normalizePath))) {
     const marker = markers.get(root);
     const environment =
       customers.find((c) => c.name === marker?.customer)?.environments.find((e) => e.name === marker?.environment) ??
       detectEnvironment(`${root}/file`, workspaceFolders, customers)?.environment;
+    if (environment !== undefined) result.set(root.toLowerCase(), environment);
+  }
+  return result;
+}
+
+/** The selection of every known environment folder; a folder without one is left out. */
+export function selectionsByRoot(...folders: Parameters<typeof environmentsByRoot>): Map<string, ReadonlySet<string>> {
+  const result = new Map<string, ReadonlySet<string>>();
+  for (const [root, environment] of environmentsByRoot(...folders)) {
     const selected = selectedProcessesOf(environment);
-    if (selected !== null) result.set(root.toLowerCase(), selected);
+    if (selected !== null) result.set(root, selected);
   }
   return result;
 }

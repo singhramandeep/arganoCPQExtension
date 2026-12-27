@@ -24,12 +24,27 @@ function report(line: string): void {
   appendFileSync(process.env.BML_E2E_REPORT ?? "", `${line}\n`);
 }
 
+/** Part of a check's name (`--only`). The checks before it run too, because a check can need what they did; the ones after it are left out. */
+const only = (process.env.BML_E2E_ONLY ?? "").toLowerCase();
+let found = false;
+/** A dialog that nobody answers would keep VS Code open for ever. */
+const CHECK_LIMIT_MS = 90_000;
+
 async function check(name: string, run: () => Promise<void>): Promise<void> {
+  const chosen = name.toLowerCase().includes(only);
+  if (found && !chosen) return;
+  found ||= chosen;
+  let timer: NodeJS.Timeout | undefined;
   try {
-    await run();
+    const limit = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(`"${name}" took longer than ${CHECK_LIMIT_MS / 1000} seconds`)), CHECK_LIMIT_MS);
+    });
+    await Promise.race([run(), limit]);
   } catch (error) {
     report(`  not ok - ${name}`);
     throw error;
+  } finally {
+    clearTimeout(timer);
   }
   report(`  ok - ${name}`);
 }
@@ -37,6 +52,7 @@ async function check(name: string, run: () => Promise<void>): Promise<void> {
 export async function run(): Promise<void> {
   try {
     await runChecks();
+    assert.ok(found, `no check of this part has "${only}" in its name`);
   } catch (error) {
     report(`${error instanceof Error ? error.stack : String(error)}`);
     throw error;
@@ -182,35 +198,31 @@ async function runChecks(): Promise<void> {
     const file = vscode.Uri.file(join(root, "acme/dev/commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/autosuggest/autosuggest.bml"));
     const doc = await vscode.workspace.openTextDocument(file);
     const editor = await vscode.window.showTextDocument(doc);
-    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    await wait(600);
+    /** Types one character at the end of `before`, and accepts the suggestion that opens. */
+    const typeAndAccept = async (line: number, before: string, text: string, expected: RegExp): Promise<void> => {
+      const original = doc.lineAt(line).text;
+      const at = new vscode.Position(line, before.length);
+      // Another part of the window can take the keyboard focus, and then the character goes there: type again until it arrives.
+      await until(`${text} to arrive in line ${line + 1}`, async () => {
+        await vscode.commands.executeCommand("workbench.action.focusActiveEditorGroup");
+        editor.selection = new vscode.Selection(at, at);
+        await vscode.commands.executeCommand("type", { text });
+        for (let i = 0; i < 10 && doc.lineAt(line).text === original; i++) await new Promise((r) => setTimeout(r, 50));
+        return doc.lineAt(line).text === original ? undefined : true;
+      });
+      // Does nothing until the list is open.
+      await until(`the suggestion ${expected} in line ${line + 1}, which is now: ${doc.lineAt(line).text}`, async () => {
+        await vscode.commands.executeCommand("acceptSelectedSuggestion");
+        return expected.test(doc.lineAt(line).text) ? true : undefined;
+      });
+    };
 
     // 1) Typing '"' in get(rec, ) opens SELECT column autosuggest
-    const p1 = new vscode.Position(2, "  a = get(rec, ".length);
-    editor.selection = new vscode.Selection(p1, p1);
-    await vscode.commands.executeCommand("type", { text: '"' });
-    await wait(500);
-    await vscode.commands.executeCommand("acceptSelectedSuggestion");
-    await wait(200);
-    assert.match(doc.lineAt(2).text, /get\(rec, "TransactionVersion"\)/);
-
+    await typeAndAccept(2, "  a = get(rec, ", '"', /get\(rec, "TransactionVersion"\)/);
     // 2) Typing a letter inside get(rec, "") opens autosuggest (quickSuggestions.strings = "on")
-    const p2 = new vscode.Position(3, '  b = get(rec, "'.length);
-    editor.selection = new vscode.Selection(p2, p2);
-    await vscode.commands.executeCommand("type", { text: "V" });
-    await wait(500);
-    await vscode.commands.executeCommand("acceptSelectedSuggestion");
-    await wait(200);
-    assert.match(doc.lineAt(3).text, /get\(rec, "VersionReason"\)/);
-
+    await typeAndAccept(3, '  b = get(rec, "', "V", /get\(rec, "VersionReason"\)/);
     // 3) Typing '~' after "1 opens Header attribute autosuggest and inserts name~
-    const p3 = new vscode.Position(5, 'sbappend(retVal, "1'.length);
-    editor.selection = new vscode.Selection(p3, p3);
-    await vscode.commands.executeCommand("type", { text: "~" });
-    await wait(500);
-    await vscode.commands.executeCommand("acceptSelectedSuggestion");
-    await wait(200);
-    assert.match(doc.lineAt(5).text, /"1~transactionNumber_t~"/);
+    await typeAndAccept(5, 'sbappend(retVal, "1', "~", /"1~transactionNumber_t~"/);
   });
 
   const selectme = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/selectme/selectme.bml"));

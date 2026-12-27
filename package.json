@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.113",
+  "version": "0.1.115",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -328,6 +328,26 @@
         "title": "Open Attributes Panel",
         "category": "BML",
         "icon": "$(symbol-property)"
+      },
+      {
+        "command": "argano.bml.deleteEnvironmentFolder",
+        "title": "Delete Environment Folder",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.openDownloadedLibrary",
+        "title": "Open Downloaded Library",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.compareLibraries",
+        "title": "Compare Libraries",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.openLocalVersion",
+        "title": "Open the Version on This Computer",
+        "category": "BML"
       },
       {
         "command": "argano.bml.showLegend",
@@ -775,6 +795,26 @@
       ],
       "view/item/context": [
         {
+          "command": "argano.bml.deleteEnvironmentFolder",
+          "when": "view == argano.bml.explorer && viewItem == bmlEnvironment",
+          "group": "9_delete@1"
+        },
+        {
+          "command": "argano.bml.openDownloadedLibrary",
+          "when": "view == argano.bml.explorer && viewItem == bmlAllCodeDownloaded",
+          "group": "1_open@1"
+        },
+        {
+          "command": "argano.bml.compareLibraries",
+          "when": "view == argano.bml.explorer && viewItem == bmlAllCode",
+          "group": "1_open@1"
+        },
+        {
+          "command": "argano.bml.openLocalVersion",
+          "when": "view == argano.bml.explorer && viewItem == bmlSearchResultLocal",
+          "group": "1_open@1"
+        },
+        {
           "command": "argano.bml.newWorkspaceScript",
           "when": "view == argano.bml.explorer && viewItem == bmlOpenWorkspace",
           "group": "inline"
@@ -1004,6 +1044,22 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "argano.bml.deleteEnvironmentFolder",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.openDownloadedLibrary",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.compareLibraries",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.openLocalVersion",
+          "when": "false"
+        },
         {
           "command": "argano.bml.newWorkspaceScript",
           "when": "false"

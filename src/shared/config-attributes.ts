@@ -4,6 +4,8 @@
 
 import { diskName } from "./all-code.ts";
 import { productsOf } from "./all-code-tree.ts";
+import { productNames } from "./cpq-names.ts";
+import type { ProductNames } from "./cpq-names.ts";
 import { productLevelOf } from "./script-types.ts";
 import type { ProductLevel } from "./script-types.ts";
 
@@ -273,8 +275,5 @@ export function countConfigUses(file: ConfigAttributesFile, scripts: readonly { 
   return found;
 }
 
-/** `Family > Line`, with the names that CPQ shows. */
-export function productTitle(file: ConfigAttributesFile, path: readonly string[]): string {
-  if (path.length === 0) return "All Products";
-  return path.map((name, i) => file.products.find((p) => keyOf(p.path) === keyOf(path.slice(0, i + 1)))?.label ?? name).join(" > ");
-}
+/** The CPQ names of the products in the file, also of the families that were not chosen. */
+export const productNamesIn = ({ products, families }: ConfigAttributesFile): ProductNames => productNames(products, families);

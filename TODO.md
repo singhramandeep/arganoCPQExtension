@@ -8,17 +8,21 @@ Sorted on 2026-12-26 against version 0.1.106. The items are grouped in batches, 
 
 ## Batches
 
-Chosen on 2026-12-26: 5 items in three batches, built in this order. Batches D1 and E1 shipped in 0.1.106. Everything else is under **Parked**.
+Chosen on 2026-12-26: 6 items in three batches, built in this order. Batches D1 and E1 shipped in 0.1.106. Everything else is under **Parked**.
 
 | Batch | Items, in build order | Why together | Needs from you |
 | --- | --- | --- | --- |
-| **F1. What AI knows about a customer** | #30, #46 | Both add customer information for AI, and are set up in Manage Customer Environments | Nothing |
+| **F1. What AI knows about a customer** | #30, #46, #17 | All three add customer information for AI, and are set up in Manage Customer Environments | A site with configuration attributes, for #17 only |
 | **G1. Selected customer** | #13 | Alone: it changes the Explorer and the search, and nothing else needs it | Nothing |
 | **H1. Quality score and Workbench** | #20, #19 | The Workbench can show the scores, so the score goes first. Both are large: build H1 last | Nothing |
 
-**Do first:** batch F1.
+**Do first:** `docs/spec-safe-updates.md` (user decision, 2026-12-27): three versions that keep the user's and a colleague's changes safe. Its three tests on a non-production site come before its version 2.
+
+Then batch F1.
 
 **To start a batch**, open a new chat and type `/grill-with-docs batch F1 in TODO.md`.
+
+If there is no site with configuration attributes when batch F1 starts, park #17 and build the other two.
 
 ## Checks by hand that are still open
 
@@ -47,6 +51,11 @@ Both need a non-production site. Without them the extension works as described i
 - **Last deployment by anyone (#44).** Deploy a process in the CPQ admin pages, note its task number, open `<site>/rest/v19/tasks/<number>` and note `category`, `status` and the date fields. Then check whether `/tasks` accepts that category number in `q`. Oracle documents only 13, 17, 26, 51 and 52. If it does, and the task names its process, the Explorer can show the newest deployment by anyone instead of only the ones started from this computer.
 - **A faster Get Latest from CPQ (#37).** It downloads the code of the whole site to read one library. Compare `GET /bml/library/functions/{namespace.variableName}` with a full download: the code, the Meta file and the name of a library in a folder. If they can be made the same, use that endpoint.
 
+## Left out of the safe updates
+
+- **Show Only My Changes**: an Explorer filter for Modified scripts.
+- **Who changed a script on CPQ, and when**, if CPQ sends it.
+
 ## Small points left from the reviews
 
 - A `wrong-attribute` warning can appear on ordinary text such as `print "Cost: $bad_t"`.
@@ -65,6 +74,10 @@ Both need a non-production site. Without them the extension works as described i
 - Only new or changed tables are analysed again.
 - The table page shows when the AI description was last updated, and its button updates the description of that table only.
 - Decided on 2026-12-25: only table and column names, types and how the queries use them go to the model. No records.
+
+**#17 Attributes for configuration scripts (S8).** Size M. Fetch the product family, product line and model attributes, and use them in hover, completion and checks:
+
+- `GET /rest/v19/productFamilies/{pf}/attributes`, `.../productLines/{pl}/attributes` and `.../models/{m}/attributes`, with `showParentAttrs=true`.
 
 ## G1. Selected customer
 
@@ -117,9 +130,7 @@ Not in a batch for now. The numbers stay, so an item can be picked up again at a
 
 **#54 All Code: group the scripts of one rule.** Size M. The condition, action and comment of one rule are in different folders now. Show them together under the rule.
 
-**#55 All Code: warnings about variables.** Size M. They are off, because the attributes of configuration were not known. They are since 0.1.111, for the products that were fetched.
-
-**#56 Commerce process names with a colon.** Size S. In All Code a process named like `Quote:EU` is read as process `Quote` with an unknown Script type. Fix it when a site has such a name.
+**#55 All Code: warnings about variables.** Size M. They are off, because attributes of configuration are not known. Needs #17.
 
 **#52 All Code in Analyze Code.** Size S. Count which data tables the scripts of rules and configuration use. Left out for now, because libraries would be counted twice.
 
@@ -194,10 +205,34 @@ when either writing the code ourselves or AI generating the code, when a local v
 
 if extension is installed associate the vscode with the .bml. open the BML file in the code workspace folde in other (opened from explorer)
 
- asks need to be sorted based on date descending. Also when we click tasks, we need to see more details like file download etc
+ tasks need to be sorted based on date descending. Also when we click tasks, we need to see more details like file download etc
  search based on tasks
  filter based on success/failure/running
  data table search operations
  one folder under tree that says free BML workspace, ask config/commerce and other categories
  next to each step in manage cstomer environment, also mention a 1 line description of what it does
  place to see where all a variable is used
+
+
+In the BML search, enable ctrl F on the result panel. As of now result shows a fixed text. user shuold be able to search on that pae itself which can be local text search.
+also color the default keywork string in a specific color when the result of the original search is rfeturnend
+Help identify what other filters we can apply to make the search more useful
+think of adding complex functionlaity like search for code which contains more than one keyword or contians one but not other or some complex scenario. also maybe type of code. some of thsi search might be directly enabled by API or you might have to work locally on this based on rsults
+For each search result, also show more details like- if its a commerce, mention if its at transaction level or line level, what is the category of the code. same for configuration, mention at what level it is defined.
+Also above the search results, show a tabular representation of the results that shows one row for each result . like row 1, commerce utility, 3 occurances, row 2 recommedation rule, x poduct family, 10 occurances and so on. make these checkbox enabled all selected by default and user can click deselect all and select some. then a button that shows show selected results.
+
+
+
+
+Auto Update values for multiple attributes after running formulae 
+
+Auto Update values for multiple attributes before running formulae 
+
+Move both these under Auto-Update
+   for each example in BML inbuild funcytions, add a button that says copy example
+
+
+   add a button to run all steps in manage customer environments 
+   add an option to right click and delete a folder for environment from explorer
+   can the progress bar when an operation is being performed like zip download etc also show a live counter as of how many seconds have elapsed?
+   ensure user cannot click on another button in steps while one is in progress

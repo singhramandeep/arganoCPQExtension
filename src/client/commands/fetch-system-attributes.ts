@@ -15,6 +15,9 @@ import { fetchSystemAttributes } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { loadSystemAttributes, updateAttributeNotes } from "../attribute-notes-store.ts";
 import { log, writeTextFile } from "../files.ts";
+import { withElapsed } from "../progress.ts";
+import type { StepOptions } from "../step-lock.ts";
+import { withTook } from "../../shared/elapsed.ts";
 import { collectScripts } from "../script-files.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 
@@ -24,7 +27,7 @@ export async function requireSystemAttributes(envRoot: string, label: string, se
   if (existing !== null) return existing;
   const action = "Fetch system attributes";
   const choice = await vscode.window.showWarningMessage(`Fetch the system attributes of ${label} first (${setupStepTitle("fetchSystemAttributes")}).`, action);
-  if (choice !== action || (await vscode.commands.executeCommand<boolean>("argano.bml.fetchSystemAttributes", selected)) !== true) return null;
+  if (choice !== action || (await vscode.commands.executeCommand<boolean>("argano.bml.fetchSystemAttributes", selected, { isPart: true })) !== true) return null;
   return loadSystemAttributes(envRoot);
 }
 
@@ -33,7 +36,7 @@ export async function countSystemAttributeUses(envRoot: string, scripts: readonl
   await updateAttributeNotes({ envRoot, process: null, selected }, ({ lists, notes }) => countUses(notes, "system", countAttributeUses(scripts, lists[0])));
 }
 
-export async function fetchSystemAttributesCommand(service: EnvironmentService, output: vscode.OutputChannel, preselected?: unknown): Promise<boolean> {
+export async function fetchSystemAttributesCommand(service: EnvironmentService, output: vscode.OutputChannel, preselected?: unknown, options?: StepOptions): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first; attribute metadata is saved inside it.");
@@ -46,12 +49,16 @@ export async function fetchSystemAttributesCommand(service: EnvironmentService, 
 
   const label = `${selected.customer} / ${selected.environment.name}`;
   const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
+  const startedAt = Date.now();
   try {
-    const count = await vscode.window.withProgress(
+    const count = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Fetching system attributes from ${label}...`, cancellable: true },
       async (_progress, token) => {
         const controller = new AbortController();
-        token.onCancellationRequested(() => controller.abort());
+        token.onCancellationRequested(() => {
+          controller.abort();
+          options?.onCancel?.();
+        });
         const attributes = parseSystemAttributes(await fetchSystemAttributes(selected.environment, password, controller.signal));
         if (attributes.length === 0) throw new Error("The CPQ server returned no system attributes. The saved files were not changed.");
         await writeTextFile(join(envRoot, "metadata", SYSTEM_ATTRIBUTES_JSON), serializeSystemAttributes(attributes));
@@ -61,7 +68,7 @@ export async function fetchSystemAttributesCommand(service: EnvironmentService, 
       },
     );
     log(output, `Fetched ${count} system attributes from ${label}`);
-    void vscode.window.showInformationMessage(`Saved ${count} system attributes for ${label}.`);
+    void vscode.window.showInformationMessage(withTook(`Saved ${count} system attributes for ${label}.`, startedAt));
     return true;
   } catch (error) {
     log(output, `Fetch system attributes from ${label} failed`, error);

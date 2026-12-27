@@ -8,7 +8,10 @@ import type { Customer, DetectedEnvironment, Environment, EnvironmentPlace } fro
 import { isInUnselectedProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { environmentBarItem } from "../shared/environment-bar.ts";
+import { processTitle } from "../shared/cpq-names.ts";
+import type { CommerceProcessOption } from "../shared/commerce-process-options.ts";
 import { log } from "./files.ts";
+import { readAllCodeIndex } from "./workspace-target.ts";
 
 const SETTING = "customers";
 const SECTION = "argano.bml";
@@ -31,9 +34,12 @@ function conventionalFolder(openFolder: string, customer: string, environment: s
 export class EnvironmentService {
   private readonly secrets: vscode.SecretStorage;
   private readonly output: vscode.OutputChannel;
+  private readonly fetchedProcesses: (key: string) => readonly CommerceProcessOption[];
 
-  constructor(secrets: vscode.SecretStorage, output: vscode.OutputChannel) {
+  /** `fetchedProcesses` gives the commerce processes that the site returned in Manage Customer Environments. */
+  constructor(secrets: vscode.SecretStorage, output: vscode.OutputChannel, fetchedProcesses: (key: string) => readonly CommerceProcessOption[] = () => []) {
     this.secrets = secrets;
+    this.fetchedProcesses = fetchedProcesses;
     this.output = output;
   }
 
@@ -49,6 +55,19 @@ export class EnvironmentService {
     const environment = customer?.environments.find((e) => e.name === environmentName);
     if (customer === undefined || environment === undefined) return null;
     return { customer: customer.name, environment };
+  }
+
+  /** The variable name of each commerce process, by its CPQ name; empty until the processes or All Code were fetched. */
+  processNames(customer: string, environmentName: string): Map<string, string> {
+    const root = this.environmentFolder(customer, environmentName);
+    const fetched = this.fetchedProcesses(environmentKey(customer, environmentName)).map(({ name, variableName }) => [name, variableName] as const);
+    return new Map([...(root === null ? [] : readAllCodeIndex(root).processes), ...fetched]);
+  }
+
+  /** `Oracle Quote to Order (oraclecpqo)`: a commerce process as the user reads it. Never an identifier. */
+  processTitle(customer: string, environmentName: string, processVarName: string): string {
+    const label = this.findEnvironment(customer, environmentName)?.environment.commerceProcesses?.find((p) => p.processVarName === processVarName)?.label;
+    return processTitle(processVarName, [...this.processNames(customer, environmentName)], label);
   }
 
   async saveCustomers(customers: readonly Customer[]): Promise<void> {

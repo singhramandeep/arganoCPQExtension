@@ -8,6 +8,8 @@ import type { CpqTask } from "../../shared/cpq-tasks.ts";
 import { isProcessSelected, PROCESS_NOT_SELECTED_MESSAGE, selectedProcessesOf } from "../../shared/selected-processes.ts";
 import { CpqHttpError, fetchTask, startCommerceOperation } from "../cpq-api.ts";
 import { log } from "../files.ts";
+import { withElapsed } from "../progress.ts";
+import { withTook } from "../../shared/elapsed.ts";
 import { resolvePassword } from "./download.ts";
 import type { SelectedEnvironment } from "./download.ts";
 import type { TaskDeps } from "./tasks.ts";
@@ -64,6 +66,8 @@ async function watch(environment: SelectedEnvironment["environment"], password: 
 interface OperationRun {
   operation: CommerceOperation;
   process: string;
+  /** The process as the user reads it. */
+  title: string;
   label: string;
   selected: SelectedEnvironment;
   password: string;
@@ -76,12 +80,13 @@ async function remember(tasks: TaskDeps["tasks"], { operation, process, selected
 
 /** Shows the task until it ends, and then its result. Cancel only stops watching. */
 async function follow({ output, tasks }: TaskDeps, run: OperationRun, started: LastDeployment): Promise<void> {
-  const { process, label, selected, password } = run;
+  const { title: process, label, selected, password } = run;
   const { taskId } = started;
   const texts = COMMERCE_OPERATIONS[run.operation];
+  const startedAt = Date.now();
   try {
     const title = `${texts.progress} ${process} on ${label}`;
-    const watched = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (progress, token) => {
+    const watched = await withElapsed({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (progress, token) => {
       const controller = new AbortController();
       token.onCancellationRequested(() => controller.abort());
       const show = (state: string): void => progress.report({ message: `task ${taskId}${state}. Cancel only stops watching.` });
@@ -95,7 +100,7 @@ async function follow({ output, tasks }: TaskDeps, run: OperationRun, started: L
     const { task } = watched;
     await remember(tasks, run, withTaskState(started, task, Date.now(), true));
     log(output, `Task ${taskId} on ${label}: ${task.status}. ${task.message}`.trim());
-    if (task.outcome === "succeeded") void vscode.window.showInformationMessage(`${process} on ${label} ${texts.succeeded}.`);
+    if (task.outcome === "succeeded") void vscode.window.showInformationMessage(withTook(`${process} on ${label} ${texts.succeeded}.`, startedAt));
     else void vscode.window.showErrorMessage(`${process} on ${label} ${texts.failed}: task ${taskId} ended with ${task.status}. ${task.message}`.trim());
   } catch (error) {
     log(output, `Watching task ${taskId} on ${label} failed`, error);
@@ -122,11 +127,12 @@ export async function commerceOperationCommand(operation: CommerceOperation, dep
   }
   const label = `${customer} / ${environment.name}`;
   const texts = COMMERCE_OPERATIONS[operation];
-  if ((await vscode.window.showWarningMessage(texts.question(process, label), { modal: true, detail: texts.detail }, texts.button)) !== texts.button) return;
+  const title = service.processTitle(customer, environment.name, process);
+  if ((await vscode.window.showWarningMessage(texts.question(title, label), { modal: true, detail: texts.detail }, texts.button)) !== texts.button) return;
   const password = await resolvePassword(service, selected);
   if (password === null) return;
 
-  const run: OperationRun = { operation, process, label, selected, password };
+  const run: OperationRun = { operation, process, title, label, selected, password };
   const startedAt = Date.now();
   let taskId: number | null;
   try {
@@ -139,7 +145,7 @@ export async function commerceOperationCommand(operation: CommerceOperation, dep
     return;
   }
   if (taskId === null) {
-    void vscode.window.showWarningMessage(`CPQ accepted ${texts.button} for ${process} on ${label}, but gave no task number, so the result cannot be followed here. Look at the tasks on the CPQ site.`);
+    void vscode.window.showWarningMessage(`CPQ accepted ${texts.button} for ${title} on ${label}, but gave no task number, so the result cannot be followed here. Look at the tasks on the CPQ site.`);
     return;
   }
   log(output, `${texts.button} of ${process} on ${label} started as task ${taskId}`);

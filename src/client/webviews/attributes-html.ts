@@ -18,7 +18,7 @@ export interface AttributeSection {
 export interface AttributesPageInput {
   place: EnvironmentPlace;
   /** The commerce processes; the System list is added. */
-  processes: readonly string[];
+  processes: readonly { name: string; title: string }[];
   /** The shown process, or `SYSTEM_LIST`. */
   list: string;
   /** Null when the attributes are not fetched. */
@@ -137,7 +137,7 @@ if (el('search')) {
 export function attributesHtml(input: AttributesPageInput): string {
   const { list, sections } = input;
   const option = (value: string, label: string): string => `<option value="${escapeHtml(value)}"${value === list ? " selected" : ""}>${escapeHtml(label)}</option>`;
-  const controls = `<select id="list" aria-label="List of attributes">${input.processes.map((p) => option(p, p)).join("")}${option(SYSTEM_LIST, "System")}</select>`;
+  const controls = `<select id="list" aria-label="List of attributes">${input.processes.map((p) => option(p.name, p.title)).join("")}${option(SYSTEM_LIST, "System")}</select>`;
   let body: string;
   if (input.error !== null) body = note(`<strong>The notes cannot be shown.</strong> ${escapeHtml(input.error)}`, "error");
   else if (sections === null) {

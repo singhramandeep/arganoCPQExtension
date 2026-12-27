@@ -31,7 +31,7 @@ type Node = NonNullable<Parameters<typeof tree.getChildren>[0]>;
 function open(...path: string[]): Node {
   let node: Node | undefined;
   for (const label of path) {
-    node = tree.getChildren(node).find((n) => n.label === label);
+    node = tree.getChildren(node).find((n) => n.label === label || n.variableName === label);
     assert.ok(node, `${label} is missing`);
   }
   assert.ok(node);

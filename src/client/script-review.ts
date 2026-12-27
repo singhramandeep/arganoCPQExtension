@@ -21,6 +21,7 @@ import { readLiveOrDiskText, resolveTargetUri } from "./commands/validate.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../shared/selected-processes.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log, metaPathOf } from "./files.ts";
+import { withElapsed } from "./progress.ts";
 import { chooseModel } from "./lm-models.ts";
 import type { LmChatModel } from "./lm-models.ts";
 import { compileRewrite, compileTargetFor } from "./script-review-compile.ts";
@@ -129,7 +130,7 @@ export class ScriptReviewer implements vscode.Disposable {
     const findingsPrompt = buildFindingsPrompt(promptInput);
     const model = await this.pickModel(uri, input.code, findingsPrompt, buildReviewPrompt(promptInput));
     if (model === null) return;
-    const findings = await vscode.window.withProgress(
+    const findings = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Reviewing ${basename(uri.fsPath)}...`, cancellable: true },
       (_progress, token) => requestFindings(model, findingsPrompt, token, this.deps.output),
     );
@@ -163,7 +164,7 @@ export class ScriptReviewer implements vscode.Disposable {
     this.rewriteCancels.set(uri.fsPath, cts);
     const isActive = (): boolean => this.rewriteCancels.get(uri.fsPath) === cts && !this.busy.has(uri.fsPath);
     try {
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Generating rewrite for ${basename(uri.fsPath)}...`, cancellable: true }, async (progress, token) => {
+      await withElapsed({ location: vscode.ProgressLocation.Notification, title: `Generating rewrite for ${basename(uri.fsPath)}...`, cancellable: true }, async (progress, token) => {
         const sub = token.onCancellationRequested(() => cts.cancel());
         try {
           await this.executeRewrite(uri, input, knowledge, entry, model, progress, cts.token, isActive);

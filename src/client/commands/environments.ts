@@ -17,6 +17,11 @@ import { ENVIRONMENT_ACTION_COMMANDS } from "../environment-actions.ts";
 import type { EnvironmentAction } from "../environment-actions.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
+import { withElapsed } from "../progress.ts";
+import { runAllSteps } from "../run-all-steps.ts";
+import { stepLock } from "../step-lock.ts";
+import type { StepOptions } from "../step-lock.ts";
+import type { ValidationTracker } from "../validation-tracker.ts";
 import { steadyState } from "../steady-state.ts";
 import type { State } from "../steady-state.ts";
 import { environmentsHtml } from "../webviews/environments-html.ts";
@@ -41,6 +46,7 @@ interface Message {
     | "saveProcesses"
     | "deleteEnvironment"
     | "createFolder"
+    | "runAllSteps"
     | EnvironmentAction;
   customer?: string;
   /** The environment the message is about; for saveAuthor and addCustomer, the text entered. */
@@ -52,6 +58,9 @@ interface Message {
   /** The commerce process rows as they are on the page. */
   processes?: unknown;
 }
+
+/** What still works while a step runs: nothing that starts something or changes the settings. */
+const ALLOWED_WHILE_RUNNING: ReadonlySet<Message["type"]> = new Set<Message["type"]>(["selectEnvironment", "tickProcesses", "cancelEdit", "saveAuthor"]);
 
 const SELECTED_STATE_KEY = "argano.bml.selectedEnvironment";
 const NO_EDITS: Omit<EnvironmentsView, "selected"> = { addingTo: null, editingConnection: false, draft: null, ticked: undefined, notice: undefined };
@@ -96,7 +105,7 @@ async function createFolder(customer: string, env: Environment, output: vscode.O
 }
 
 function withCancel<T>(title: string, run: (signal: AbortSignal) => Promise<T>): Thenable<T> {
-  return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (_progress, token) => {
+  return withElapsed({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (_progress, token) => {
     const controller = new AbortController();
     token.onCancellationRequested(() => controller.abort());
     return run(controller.signal);
@@ -108,6 +117,10 @@ class EnvironmentsPanel {
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
   private readonly state: State;
+  private readonly tracker: ValidationTracker;
+  private isOpen = true;
+  /** This page started the step that runs, so it draws itself again when the step is recorded. */
+  private hasStarted = false;
   private view: EnvironmentsView;
   /** True while a save or a process request runs, so a second click cannot start another. */
   private busy = false;
@@ -116,12 +129,22 @@ class EnvironmentsPanel {
   /** Environments whose last request for the list found a REST version that works. */
   private readonly confirmedVersions = new Set<string>();
 
-  constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel, state: State) {
+  constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel, state: State, tracker: ValidationTracker) {
     this.panel = panel;
+    this.tracker = tracker;
     this.service = service;
     this.output = output;
     this.state = state;
     this.view = { ...NO_EDITS, selected: state.get<EnvironmentsView["selected"]>(SELECTED_STATE_KEY) ?? null };
+    // Also for steps that were started from the Explorer or the Command Palette.
+    const listener = stepLock.onDidChange((running) => {
+      void this.panel.webview.postMessage({ type: "running", running });
+      if (running === null && !this.hasStarted && !this.isEditing() && !this.busy) void this.render();
+    });
+    panel.onDidDispose(() => {
+      this.isOpen = false;
+      listener.dispose();
+    });
   }
 
   private stepRuns(): StepRunMap {
@@ -202,6 +225,7 @@ class EnvironmentsPanel {
   }
 
   async render(): Promise<void> {
+    if (!this.isOpen) return;
     const customers = this.service.customers();
     const current = this.current(customers);
     const selected = current === null ? null : { customer: current.customer, environment: current.env.name };
@@ -226,6 +250,7 @@ class EnvironmentsPanel {
       listError: current === null ? undefined : this.listErrors.get(environmentKey(current.customer, current.env.name)),
       isVersionConfirmed: current !== null && this.confirmedVersions.has(environmentKey(current.customer, current.env.name)),
       busy: this.busy,
+      running: stepLock.running,
       stepRuns,
       setupRecords,
       authorName: vscode.workspace.getConfiguration("argano.bml").get<string>("authorName", ""),
@@ -250,9 +275,10 @@ class EnvironmentsPanel {
       this.view = { ...this.view, ticked: processNames(message.selected) };
       return;
     }
-    const isStep = message.type in ENVIRONMENT_ACTION_COMMANDS;
-    if (this.busy) return;
-    if (!isStep) await this.setBusy(true);
+    const isStep = message.type in ENVIRONMENT_ACTION_COMMANDS || message.type === "runAllSteps";
+    if (this.busy || (stepLock.running !== null && !ALLOWED_WHILE_RUNNING.has(message.type))) return;
+    if (isStep) this.hasStarted = true;
+    else await this.setBusy(true);
     let redraw = true;
     try {
       redraw = await this.apply(message);
@@ -261,7 +287,8 @@ class EnvironmentsPanel {
       void vscode.window.showErrorMessage(`Action failed: ${error instanceof Error ? error.message : String(error)}`);
       redraw = !this.isEditing();
     } finally {
-      if (!isStep) await this.setBusy(false);
+      if (isStep) this.hasStarted = false;
+      else await this.setBusy(false);
     }
     if (redraw) await this.render();
   }
@@ -333,18 +360,27 @@ class EnvironmentsPanel {
       case "createFolder":
         await createFolder(customer.name, env, this.output);
         return !this.isEditing();
+      case "runAllSteps": {
+        const { service, output, state, tracker } = this;
+        const label = `${customer.name} / ${env.name}`;
+        await stepLock.run({ action: null, title: `Run All Steps for ${label}`, place: environmentKey(customer.name, env.name) }, () =>
+          runAllSteps({ service, output, state, tracker, lock: stepLock, runStep: (step, options) => this.runStep(customer.name, env, step, options) }, customer.name, env),
+        );
+        return !this.isEditing();
+      }
       default:
         await this.runStep(customer.name, env, message.type as EnvironmentAction);
         return !this.isEditing();
     }
   }
 
-  private async runStep(customer: string, env: Environment, step: EnvironmentAction): Promise<void> {
+  private async runStep(customer: string, env: Environment, step: EnvironmentAction, options?: StepOptions): Promise<boolean> {
     const started = Date.now();
     const resetAt = this.resetAt(customer, env);
-    const ok = await vscode.commands.executeCommand<boolean>(ENVIRONMENT_ACTION_COMMANDS[step], { customer, environment: env });
+    const ok = await vscode.commands.executeCommand<boolean>(ENVIRONMENT_ACTION_COMMANDS[step], { customer, environment: env }, options);
     // Settings changed while the step ran have reset the steps, so this run no longer counts.
     if (ok === true && this.resetAt(customer, env) === resetAt) await this.markStepSucceeded(customer, env.name, step, started);
+    return ok === true;
   }
 
   private async addCustomer(customers: Customer[], name: string): Promise<boolean> {
@@ -479,9 +515,9 @@ class EnvironmentsPanel {
 }
 
 /** `row`: the environment row of the Explorer to open; without it the page opens on the last one used. */
-export async function manageEnvironments(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel, row?: { customerName?: string; environmentName?: string }): Promise<void> {
+export async function manageEnvironments(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel, tracker: ValidationTracker, row?: { customerName?: string; environmentName?: string }): Promise<void> {
   const panel = vscode.window.createWebviewPanel("argano.bml.environments", "Customer environments", vscode.ViewColumn.Active, { enableScripts: true });
-  const page = new EnvironmentsPanel(panel, service, output, steadyState(context.globalState));
+  const page = new EnvironmentsPanel(panel, service, output, steadyState(context.globalState), tracker);
   panel.webview.onDidReceiveMessage((message: Message) => page.handle(message), undefined, context.subscriptions);
   if (row?.customerName !== undefined && row.environmentName !== undefined) await page.select(row.customerName, row.environmentName);
   await page.render();

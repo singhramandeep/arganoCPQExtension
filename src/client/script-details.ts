@@ -3,23 +3,26 @@
 
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import type { ScriptOrigin } from "../shared/all-code.ts";
-import { placeOfResult } from "../shared/bml-search.ts";
-import type { BmlSearchResult, KnownScript } from "../shared/bml-search.ts";
+import { titleOfPlace } from "../shared/bml-search.ts";
+import type { BmlSearchResult, LocalVersion } from "../shared/bml-search.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { categoryOfFile, pathIn, workspaceScriptOf } from "../shared/open-workspace.ts";
+import type { WorkspaceScript } from "../shared/open-workspace.ts";
 import { typeLabel } from "../shared/script-types.ts";
 import { changeScriptType, chosenTypeOf } from "./script-type-commands.ts";
 import { log, metaPathOf } from "./files.ts";
 import { buildMetadataView } from "./metadata-form.ts";
-import { copyToOpenWorkspace, descriptionOf, downloadedLibraryOf, metadataFor, readCopy, resetCopy, scriptFilesIn, showChanges } from "./open-workspace.ts";
+import { productNamesOf } from "./config-attributes.ts";
+import { downloadedLibraryOf } from "./local-libraries.ts";
+import { copyToOpenWorkspace, descriptionOf, metadataFor, readCopy, resetCopy, showChanges } from "./open-workspace.ts";
+import { ResultVersions } from "./result-versions.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
 import { attributesHint, DETAILS_ACTIONS, detailsHtml, scriptDetailsHtml } from "./webviews/script-details-html.ts";
 import type { DetailsAction, ScriptDetails } from "./webviews/script-details-html.ts";
 import type { MetadataView } from "./webviews/metadata-presenter.ts";
-import { nameOf, readAllCodeIndex, readOrigin, textAt, workspaceTargetOf } from "./workspace-target.ts";
+import { nameOf, readAllCodeIndex, textAt, workspaceTargetOf } from "./workspace-target.ts";
 
 /** A search result has the path it would have in All Code, so that both are the same script everywhere. */
 const RESULT_SCHEME = "argano-bml-result";
@@ -40,45 +43,41 @@ export function detailsTargetOf(uri: vscode.Uri): DetailsTarget | null {
 
 const openScript = (uri: vscode.Uri): Thenable<unknown> => vscode.commands.executeCommand("argano.bml.openExplorerScript", uri);
 
-/** The result with the folders and file of the same script on disk. */
-function located(root: string, result: BmlSearchResult): BmlSearchResult {
-  const { files } = readAllCodeIndex(root);
-  const inAllCode = (segments: readonly string[]): string => pathIn("allCode", { root, segments: [...segments] });
-  const asCopy = (segments: readonly string[]): string => pathIn("openWorkspace", { root, segments: [...segments] });
-  const known: KnownScript[] = [...files]
-    .filter(([, origin]) => origin.location === result.location)
-    .map(([file, { location, added }]) => ({ segments: file.split("/"), location, added, code: textAt(inAllCode(file.split("/"))) }));
-  // A download before 0.1.109 has no index.
-  const guessed = textAt(inAllCode(result.segments));
-  if (guessed !== null && !files.has(result.segments.join("/"))) known.push({ segments: result.segments, location: result.location, added: "", code: guessed });
-  const folders = result.segments.slice(0, -1);
-  const copies = dirname(asCopy(result.segments));
-  for (const file of existsSync(copies) ? scriptFilesIn(copies) : []) {
-    const origin = readOrigin(join(copies, ...file));
-    if (origin !== null) known.push({ segments: [...folders, ...file], location: origin.location, added: origin.added, code: origin.code });
-  }
-  return { ...result, segments: placeOfResult(result, known, (segments) => existsSync(inAllCode(segments)) || existsSync(asCopy(segments))) };
-}
-
-/** The downloaded library that a result is; the results page offers it in place of a copy. */
-export const libraryOfResult = (root: string, { segments }: BmlSearchResult): string | null => downloadedLibraryOf({ area: "allCode", root, segments });
-
-export async function openSearchResult(root: string, found: BmlSearchResult): Promise<void> {
-  const result = located(root, found);
-  const file = vscode.Uri.file(pathIn("allCode", { root, segments: result.segments }));
-  if (textAt(file.fsPath) === result.code) return void (await openScript(file));
-  const uri = file.with({ scheme: RESULT_SCHEME });
+/** The address of the server's version of a result, which is only in memory. */
+function serverVersion(root: string, result: BmlSearchResult): vscode.Uri {
+  const uri = vscode.Uri.file(pathIn("allCode", { root, segments: result.segments })).with({ scheme: RESULT_SCHEME });
   results.set(uri.toString(), result);
   changedResults.fire(uri);
-  await openScript(uri);
+  return uri;
+}
+
+/** Opens the server's version: the file of All Code when that is the same, else a read-only document. */
+export async function openSearchResult(root: string, found: BmlSearchResult): Promise<void> {
+  const result = new ResultVersions(root).located(found);
+  const file = vscode.Uri.file(pathIn("allCode", { root, segments: result.segments }));
+  await openScript(textAt(file.fsPath) === result.code ? file : serverVersion(root, result));
+}
+
+/** The server's version on the left, the one on this computer on the right. */
+export async function compareSearchResult(root: string, found: BmlSearchResult, local: LocalVersion): Promise<void> {
+  const uri = serverVersion(root, new ResultVersions(root).located(found));
+  await vscode.commands.executeCommand("vscode.diff", uri, vscode.Uri.file(local.path), `${found.name}: CPQ server ↔ This computer`);
+}
+
+/** The downloaded library of a script in the panel; a search result has its code only in memory. */
+function libraryOfTarget({ uri }: DetailsTarget, script: WorkspaceScript): string | null {
+  const result = results.get(uri.toString());
+  return downloadedLibraryOf(script, result === undefined ? {} : { code: result.code, location: result.location });
 }
 
 const changedResults = new vscode.EventEmitter<vscode.Uri>();
 
-export async function editSearchResult(root: string, result: BmlSearchResult, output: vscode.OutputChannel): Promise<void> {
-  const { segments, code, location, added, modified } = located(root, result);
-  const library = existsSync(pathIn("openWorkspace", { root, segments })) ? null : libraryOfResult(root, result);
-  if (library !== null) return void (await openScript(vscode.Uri.file(library)));
+/** Makes a copy of the server's version in the Open Workspace, or opens the user's version when there is one. */
+export async function editSearchResult(root: string, found: BmlSearchResult, output: vscode.OutputChannel): Promise<void> {
+  const versions = new ResultVersions(root);
+  const local = versions.localOf(found);
+  if (local !== null && local.kind !== "allCode") return void (await openScript(vscode.Uri.file(local.path)));
+  const { segments, code, location, added, modified } = versions.located(found);
   await openScript(vscode.Uri.file(await copyToOpenWorkspace({ root, segments, code, location, added, modified }, output)));
 }
 
@@ -102,13 +101,15 @@ function detailsOf(target: DetailsTarget): ScriptDetails | null {
   if (script === null) return null;
   const chosen = chosenTypeOf(script);
   const ofPath = categoryOfFile(script.segments).scriptType;
-  const shared = { name: target.varName, category: categoryOfFile(script.segments, chosen), cpqType: chosen === null || ofPath === null ? null : typeLabel(ofPath) };
+  const category = categoryOfFile(script.segments, chosen);
+  const place = titleOfPlace(category.place, script.segments, readAllCodeIndex(script.root).processes, productNamesOf(script.root));
+  const shared = { name: target.varName, category: { ...category, place }, cpqType: chosen === null || ofPath === null ? null : typeLabel(ofPath) };
   if (script.area === "openWorkspace") {
     const copy = readCopy(target.uri.fsPath);
     return { ...shared, origin: copy?.origin ?? originOf(target), status: { kind: "copy", state: copy?.state ?? null, isInCpq: copy !== null || existsSync(pathIn("allCode", script)) } };
   }
   const hasCopy = existsSync(pathIn("openWorkspace", script));
-  const next = hasCopy ? "openCopy" : downloadedLibraryOf(script) !== null ? "openLibrary" : "edit";
+  const next = hasCopy ? "openCopy" : libraryOfTarget(target, script) !== null ? "openLibrary" : "edit";
   return { ...shared, origin: originOf(target), status: { kind: "readOnly", next } };
 }
 
@@ -152,7 +153,7 @@ async function run(target: DetailsTarget, action: DetailsAction, output: vscode.
     case "openCopy":
       return void (await openScript(vscode.Uri.file(pathIn("openWorkspace", script))));
     case "openLibrary": {
-      const library = downloadedLibraryOf(script);
+      const library = libraryOfTarget(target, script);
       return library === null ? undefined : void (await openScript(vscode.Uri.file(library)));
     }
     case "showChanges":

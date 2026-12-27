@@ -26,7 +26,7 @@ function parametersLine(ctx: ScriptContext): string {
 
 /** Whether the saved attributes can say that a name is wrong, and the text about them. */
 function attributesState(ctx: ScriptContext): { fetched: boolean; text: string } {
-  const process = `process ${inlineCode(ctx.entry?.location.process ?? "")}`;
+  const process = `process ${inlineCode(ctx.index.processTitle(ctx.path, ctx.entry?.location.process ?? ""))}`;
   if (ctx.index.isUnselected(ctx.path)) return { fetched: false, text: `The ${process} is not selected for this environment, so its attributes are not used.` };
   if (ctx.index.knownAttributes(ctx.path) === undefined) return { fetched: false, text: `The attributes of ${process} were never fetched: ${fetchLink(ctx)}` };
   return { fetched: true, text: `It is not in the saved attributes of ${process}. Check the spelling, or fetch the attributes again: ${fetchLink(ctx)}` };

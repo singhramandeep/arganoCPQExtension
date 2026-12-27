@@ -6,9 +6,9 @@ Run steps 1-6 in order after every code change, without asking first. Commit, pu
 
 1. **README**: when the change is user-visible (commands, menus, keybindings, settings, features, install or upgrade steps), update `README.md` so every affected section matches the new behaviour. Internal-only changes (refactors, tests, agent docs) skip this step. Done when no README line contradicts the change.
 2. **Version & CHANGELOG**: for every new feature or bug fix, bump the patch version in `package.json` and add a matching `## <version> (<date>)` entry at the top of `CHANGELOG.md`.
-3. **Tests**: `npm test` passes, then `npm run e2e` (starts VS Code with the extension; slow the first time, it downloads VS Code into `.vscode-test/`). `node --use-system-ca scripts/e2e.mjs cpq` runs only the checks against the fake CPQ server.
+3. **Tests**: `npm test` passes, then `npm run e2e` (starts VS Code with the extension; slow the first time, it downloads VS Code into `.vscode-test/`). `node --use-system-ca scripts/e2e.mjs cpq` runs only the checks against the fake CPQ server, and `cpq --only "<part of a name>"` runs up to that check. While you build, run `npm test` and only the e2e checks the change affects. The full `npm run e2e` runs once, before step 6.
 4. **Code review**: run the `/code-review` skill with fixed point `origin/main`. Spec source: the change's `CHANGELOG.md` entry plus the user's request. Done when both the Standards and Spec reports are shown to the user.
-5. **Findings**: fix clear bugs in the change itself without asking, and report them. For every other finding, ask the user which ones to fix. Repeat steps 3–4 for the fixes.
+5. **Findings**: fix clear bugs in the change itself without asking, and report them. For every other finding, ask the user which ones to fix. For the fixes, repeat step 4, and step 3 with only the affected e2e part. The full `npm run e2e` must pass on the final code before step 6.
 6. **Package, install and report**: for every new feature or bug fix, move the previous `.vsix` files from the project root into `releases/` (git-ignored), run `npm run package` to build `argano-oracle-cpq-bml-<version>.vsix` and deploy it to VS Code with `code --install-extension argano-oracle-cpq-bml-<version>.vsix --force`. Then give the user the new version number and the path of the `.vsix` in chat, and remind them to reload VS Code.
 7. **Commit to GitHub**: when the user asks to commit to GitHub, commit on `main` (no extra branch) with the new `.vsix` (`git add -f`) in place of the old one, and push `main`. For a new version, also publish it with `gh release create v<version>`, the `.vsix` attached and marked latest. Start the release notes with the sentence from `upgradeInstruction()` in `src/shared/environment-setup.ts`, then the `CHANGELOG.md` entry.
 
@@ -110,6 +110,18 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 - Types of configuration attributes (0.1.112): `bmlTypeOf` in `src/shared/config-attributes.ts` alone turns a CPQ type into a BML type. Ask for the type of a value with `expressionTypesIn(ctx)` (`src/shared/value-types.ts`), never with `expressionTypes` alone in a rule; only the JSON array loops do, because no attribute is a JSON array. Wrong warnings are worse than none: a type that Oracle does not describe clearly (HTML, Date, a menu with several values) stays unknown. `attribute-type` reports only where both types are certain. All Products comes from `withAllProducts`, also for files that were saved before; in doubt it changes nothing.
 
 - Reviews of search results (0.1.112): stay in memory (user decision, 2026-12-26). Save a review only with `writeSavedReview(uri, ...)`, which checks that.
+
+- Names for the user (0.1.114): `src/shared/cpq-names.ts` alone writes `CPQ name (variable name)` and decides which name wins. In the client ask `service.processTitle(...)` for a process and `productNamesOf(root)` for products; in the server `index.processTitle(path, process)`. A title is never an identifier: paths, settings, row data and AI tools keep the variable name.
+
+- Setup steps, one at a time (0.1.115): the command of every step is registered with `asStep` (`src/client/step-lock.ts`), which holds the only lock. Something that holds the lock and starts a step passes `{ isPart: true }`. `src/client/run-all-steps.ts` asks everything before the first step; it never overwrites changes that are not saved to CPQ, or deletes folders, on an answer of an earlier run (user decision, 2026-12-27). What a step asks is in `STEP_INPUT` in `src/shared/environment-setup.ts`: change it when a step asks something new.
+
+- Progress (0.1.115): use `withElapsed` (`src/client/progress.ts`), never `vscode.window.withProgress`, and `withTook` for the message at the end.
+
+- Library rows (0.1.115): the label is the CPQ name with `.bml`; code, settings and Copy Variable Name use `variableName` of the row (user decision, 2026-12-27). Marks in All Code come from `src/client/downloaded-marks.ts`, which pairs as Compare Libraries does.
+
+- Library pairs (0.1.114): All Code knows a library by its CPQ name, a download by its variable name. `src/shared/library-match.ts` alone pairs them, with the name from the Meta file, and says "not certain" instead of guessing; never compare a file name of All Code with a folder of the download. `hideLibraries` stays off and without a check until the user decided with Compare Libraries (user decision, 2026-12-27).
+
+- Versions of a search result (0.1.114): `src/client/result-versions.ts` alone decides which version on this computer counts (copy, library, All Code), for the page, the Explorer and the search on this computer. After a change of files call `searches.forgetVersions()`.
 
 - Excluded processes (0.1.110): `isExcludedScript` in `src/shared/server-scripts.ts` hides scripts of unselected processes in All Code and BML Search, always with the number hidden. Copies in the Open Workspace are never hidden.
 

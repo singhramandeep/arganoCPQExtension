@@ -91,6 +91,21 @@ export async function clickRow(name: string, action: "expand" | "click" | "menu"
   return action === "expand" ? undefined : true;
 }
 
+/** The label of the selected row of the Explorer; empty when it is not in the visible part. */
+export async function selectedRow(): Promise<string> {
+  return evaluate(await workbench(), `document.querySelector(".pane-body .monaco-list-row.selected .label-name")?.textContent ?? ""`);
+}
+
+/** Closes the lists below the Explorer, which take half of its height: a row outside the visible part is not in the page. */
+export async function closeOtherLists(): Promise<true | undefined> {
+  const others = await evaluate(await workbench(), `(() => {
+    const headers = [...document.querySelectorAll(".sidebar .pane-header")];
+    headers.slice(1).filter((h) => h.classList.contains("expanded")).forEach((h) => h.click());
+    return headers.length > 1 ? String(headers.slice(1).filter((h) => h.classList.contains("expanded")).length) : "";
+  })()`);
+  return others === "0" ? true : undefined;
+}
+
 /** Turns the mouse wheel over the Explorer; a row outside the visible part is not in the page. */
 export async function scrollExplorer(deltaY: number): Promise<undefined> {
   const target = await workbench();

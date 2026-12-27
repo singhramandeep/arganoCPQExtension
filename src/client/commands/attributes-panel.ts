@@ -97,7 +97,7 @@ class AttributesPanel {
     this.shown.set(keyOf(target), target);
     this.panel.webview.html = attributesHtml({
       place: { customer: target.customer, environment: target.environment.name, type: target.environment.type },
-      processes: commerceProcessesOf(target.environment).map((p) => p.processVarName),
+      processes: commerceProcessesOf(target.environment).map(({ processVarName: name }) => ({ name, title: this.service.processTitle(target.customer, target.environment.name, name) })),
       list: target.list,
       sections,
       key: keyOf(target),

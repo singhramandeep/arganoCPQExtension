@@ -1,12 +1,17 @@
 // BML Search: what the user looks for in all scripts of an environment, and the results as the Explorer and the page show them. Pure.
 
 import { planAllCode, splitLocation } from "./all-code.ts";
-import { LIBRARY_FOLDER } from "./all-code-tree.ts";
+import { LIBRARY_FOLDER, productsOf } from "./all-code-tree.ts";
+import { productPathTitle, withVariableName } from "./cpq-names.ts";
+import type { ProductNames } from "./cpq-names.ts";
+import { processVarNameOf } from "./open-workspace.ts";
 
 export interface BmlSearchQuery {
   text: string;
   /** The newest scripts first; otherwise the oldest first. */
   newestFirst: boolean;
+  /** Also look in the files on this computer. */
+  alsoLocal?: boolean;
 }
 
 export interface BmlSearchResult {
@@ -23,7 +28,30 @@ export interface BmlSearchResult {
   location: string;
   /** Its folders and its file, as All Code names them. */
   segments: string[];
+  /** Only for a script that CPQ did not return, but that has the text on this computer; `code` is then the code of this file. */
+  onlyLocal?: LocalVersion;
 }
+
+/** The one version of a script on this computer that counts: the user's copy, else the downloaded library, else All Code. */
+export interface LocalVersion {
+  kind: "copy" | "library" | "allCode";
+  path: string;
+  /** Whether the code is that of the CPQ server; null when CPQ did not return the script. */
+  isSame: boolean | null;
+  /** Several downloaded libraries have this name, and it is not certain that one of them is this script. */
+  isUncertain?: boolean;
+}
+
+export const NOT_CERTAIN = "Not certain: downloaded libraries have the same name";
+
+export const LOCAL_VERSION_WORDS: Readonly<Record<LocalVersion["kind"], string>> = {
+  copy: "Your copy in the Open Workspace",
+  library: "Downloaded library",
+  allCode: "All Code, read-only",
+};
+
+/** CPQ's search ignores capital letters too. */
+export const hasText = (code: string, text: string): boolean => code.toLowerCase().includes(text.toLowerCase());
 
 export interface BmlSearch extends BmlSearchQuery {
   results: BmlSearchResult[];
@@ -31,13 +59,27 @@ export interface BmlSearch extends BmlSearchQuery {
   hidden: number;
 }
 
-function describeLocation(location: string): Pick<BmlSearchResult, "name" | "kind" | "place"> {
+export function describeLocation(location: string): Pick<BmlSearchResult, "name" | "kind" | "place"> {
   const { before, name } = splitLocation(location);
   if (before.length === 0) return { name: name || "No location", kind: "", place: "" };
   if (before[0] === "Commerce Process" && before.length === 3) return { name, kind: before[2], place: before[1] };
   if (before[0] === LIBRARY_FOLDER) return { name, kind: before[0], place: before[1] ?? "" };
   if (before.length === 1) return { name, kind: before[0], place: "" };
   return { name, kind: before.slice(0, -1).join(" - "), place: before[before.length - 1] };
+}
+
+/** The result with the CPQ names and the variable names of its process or product. */
+export function withPlaceTitle(result: BmlSearchResult, processes: ReadonlyMap<string, string>, products: ProductNames): BmlSearchResult {
+  return { ...result, place: titleOfPlace(result.place, result.segments, processes, products) };
+}
+
+/** The process or product of a script of All Code, as the user reads it. */
+export function titleOfPlace(place: string, segments: readonly string[], processes: ReadonlyMap<string, string>, products: ProductNames): string {
+  if (place === "") return "";
+  const [kind] = segments;
+  if (kind === "Commerce Process" || kind === LIBRARY_FOLDER) return withVariableName(place, processVarNameOf(place, processes) ?? place);
+  const path = productsOf(segments);
+  return path.length === 0 ? place : productPathTitle(path, products);
 }
 
 /** A script of All Code, or the CPQ version of a copy, that is already on disk. */

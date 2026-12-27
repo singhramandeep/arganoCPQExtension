@@ -3,7 +3,8 @@
 
 import { productLevelOf } from "../../shared/script-types.ts";
 import type { ConfigAttributesFile, ProductAttributes, UsableAttribute, UsableAttributes } from "../../shared/config-attributes.ts";
-import { attributeCounts, isMenu, productTitle } from "../../shared/config-attributes.ts";
+import { attributeCounts, isMenu, productNamesIn } from "../../shared/config-attributes.ts";
+import { productPathTitle, withVariableName } from "../../shared/cpq-names.ts";
 import { counted } from "../../shared/counted.ts";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
@@ -31,7 +32,7 @@ function levelHtml(product: ProductAttributes, entries: readonly UsableAttribute
   const group = (title: string, rows: readonly UsableAttribute[]): string => (rows.length === 0 ? "" : `<div data-group>${title === "" ? "" : `<h3>${escapeHtml(title)}</h3>`}${table(COLUMNS, rows.map(rowHtml))}</div>`);
   const sets = product.arraySets.map((set) => group(`Array set: ${set.label} (${set.variableName})`, entries.filter((e) => e.attribute.arraySet === set.variableName)));
   const incomplete = product.isComplete ? "" : note("<p>CPQ did not answer every request for this product, so this list can be incomplete.</p>", "warning");
-  return part(product.path.length === 0 ? level : `${level}: ${product.label}`, `${incomplete}${group("", entries.filter((e) => e.attribute.arraySet === null))}${sets.join("")}`);
+  return part(product.path.length === 0 ? level : `${level}: ${withVariableName(product.label, product.path[product.path.length - 1])}`, `${incomplete}${group("", entries.filter((e) => e.attribute.arraySet === null))}${sets.join("")}`);
 }
 
 const SCRIPT = `
@@ -80,7 +81,8 @@ export function menuOptionsHtml(items: readonly { displayValue: string; value: s
 export function configAttributesHtml(input: ConfigAttributesPageInput): string {
   const { file, path, usable } = input;
   const products = file.products.some((p) => p.path.length === 0) ? file.products : [{ path: [] as string[] }, ...file.products];
-  const options = products.map((p) => `<option value="${escapeHtml(JSON.stringify(p.path))}"${JSON.stringify(p.path) === JSON.stringify(path) ? " selected" : ""}>${escapeHtml(productTitle(file, p.path))}</option>`).join("");
+  const names = productNamesIn(file);
+  const options = products.map((p) => `<option value="${escapeHtml(JSON.stringify(p.path))}"${JSON.stringify(p.path) === JSON.stringify(path) ? " selected" : ""}>${escapeHtml(productPathTitle(p.path, names))}</option>`).join("");
   const byProduct = new Map<string, { product: ProductAttributes; entries: UsableAttribute[] }>();
   // A product that CPQ did not answer for has no attributes, but its note must show.
   for (const product of file.products) if (!product.isComplete && product.path.length > 0 && product.path.every((name, i) => name === path[i])) byProduct.set(JSON.stringify(product.path), { product, entries: [] });

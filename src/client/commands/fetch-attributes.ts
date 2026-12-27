@@ -14,6 +14,9 @@ import { commerceProcessesOf, environmentFolderName } from "../../shared/environ
 import { fetchCommerceAttributeMenuItems, fetchCommerceAttributes } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
+import { withElapsed } from "../progress.ts";
+import type { StepOptions } from "../step-lock.ts";
+import { withTook } from "../../shared/elapsed.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 import { requireSystemAttributes } from "./fetch-system-attributes.ts";
 
@@ -21,6 +24,7 @@ export async function fetchCommerceAttributesCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
   preselected?: unknown,
+  options?: StepOptions,
 ): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
@@ -36,31 +40,36 @@ export async function fetchCommerceAttributesCommand(
   if (password === null) return false;
 
   const processes = commerceProcessesOf(selected.environment);
+  const titleOf = (process: string): string => service.processTitle(selected.customer, selected.environment.name, process);
 
+  const startedAt = Date.now();
   try {
-    const summary = await vscode.window.withProgress(
+    const summary = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Fetching commerce attributes from ${label}...`, cancellable: true },
       async (progress, token) => {
         const controller = new AbortController();
-        token.onCancellationRequested(() => controller.abort());
+        token.onCancellationRequested(() => {
+          controller.abort();
+          options?.onCancel?.();
+        });
         const parts: string[] = [];
 
         for (const proc of processes) {
-          progress.report({ message: `${proc.processVarName}: fetching ${proc.transactionVarName}...` });
+          progress.report({ message: `${titleOf(proc.processVarName)}: fetching ${proc.transactionVarName}...` });
           const rawHeader = await fetchCommerceAttributes(selected.environment, password, proc.processVarName, proc.transactionVarName, controller.signal);
-          progress.report({ message: `${proc.processVarName}: fetching ${proc.transactionLineVarName}...` });
+          progress.report({ message: `${titleOf(proc.processVarName)}: fetching ${proc.transactionLineVarName}...` });
           const rawLine = await fetchCommerceAttributes(selected.environment, password, proc.processVarName, proc.transactionLineVarName, controller.signal);
 
           const parsed = buildProcessAttributes(proc.processVarName, proc.transactionVarName, proc.transactionLineVarName, rawHeader, rawLine);
           const outPath = join(envRoot, "metadata", environmentFolderName(proc.processVarName), "attributes.json");
           await writeTextFile(outPath, `${JSON.stringify(parsed, null, 2)}\n`);
-          parts.push(`${proc.processVarName} (${parsed.transaction.length} header, ${parsed.transactionLine.length} line)`);
+          parts.push(`${titleOf(proc.processVarName)}: ${parsed.transaction.length} header, ${parsed.transactionLine.length} line`);
         }
         return parts.join(", ");
       },
     );
     log(output, `Fetched commerce attributes from ${label}: ${summary}`);
-    void vscode.window.showInformationMessage(`Saved commerce attributes for ${label}: ${summary}.`);
+    void vscode.window.showInformationMessage(withTook(`Saved commerce attributes for ${label}: ${summary}.`, startedAt));
     return true;
   } catch (error) {
     log(output, `Fetch commerce attributes from ${label} failed`, error);
@@ -87,9 +96,12 @@ async function populateMenuItems(
       attr.menuItems = rawItems.map(parseMenuItem).filter((m): m is ParsedMenuItem => m !== null);
       updated++;
     } catch (error) {
+      if (signal.aborted) break;
       log(output, `Failed to fetch menu items for ${processVarName}.${docVarName}.${attr.variableName}`, error);
     }
   }
+  // After a cancel the menus are not complete, so nothing may be saved.
+  signal.throwIfAborted();
   return updated;
 }
 
@@ -97,6 +109,7 @@ export async function fetchCommerceAttributeDetailsCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
   preselected?: unknown,
+  options?: StepOptions,
 ): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
@@ -112,13 +125,18 @@ export async function fetchCommerceAttributeDetailsCommand(
   if (password === null) return false;
 
   const processes = commerceProcessesOf(selected.environment);
+  const titleOf = (process: string): string => service.processTitle(selected.customer, selected.environment.name, process);
 
+  const startedAt = Date.now();
   try {
-    const summary = await vscode.window.withProgress(
+    const summary = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Fetching attribute details from ${label}...`, cancellable: true },
       async (progress, token) => {
         const controller = new AbortController();
-        token.onCancellationRequested(() => controller.abort());
+        token.onCancellationRequested(() => {
+          controller.abort();
+          options?.onCancel?.();
+        });
         const parts: string[] = [];
 
         for (const proc of processes) {
@@ -129,7 +147,7 @@ export async function fetchCommerceAttributeDetailsCommand(
             log(output, `Skipping invalid ${filePath}`);
             continue;
           }
-          progress.report({ message: `${proc.processVarName}: fetching menu items...` });
+          progress.report({ message: `${titleOf(proc.processVarName)}: fetching menu items...` });
           const headerCount = await populateMenuItems(
             parsed.transaction, selected.environment, password, proc.processVarName, parsed.transactionVarName, controller.signal, output,
           );
@@ -137,7 +155,7 @@ export async function fetchCommerceAttributeDetailsCommand(
             parsed.transactionLine, selected.environment, password, proc.processVarName, parsed.transactionLineVarName, controller.signal, output,
           );
           await writeTextFile(filePath, `${JSON.stringify(parsed, null, 2)}\n`);
-          parts.push(`${proc.processVarName} (${headerCount} header, ${lineCount} line menus)`);
+          parts.push(`${titleOf(proc.processVarName)}: ${headerCount} header, ${lineCount} line menus`);
         }
         return parts.join(", ");
       },
@@ -147,7 +165,7 @@ export async function fetchCommerceAttributeDetailsCommand(
       return false;
     }
     log(output, `Fetched attribute details from ${label}: ${summary}`);
-    void vscode.window.showInformationMessage(`Saved attribute details for ${label}: ${summary}.`);
+    void vscode.window.showInformationMessage(withTook(`Saved attribute details for ${label}: ${summary}.`, startedAt));
     return true;
   } catch (error) {
     log(output, `Fetch attribute details from ${label} failed`, error);

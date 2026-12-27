@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { createZip } from "../../src/shared/zip.ts";
-import { clickInPage, clickRow, inWebview, menuOfRow, scrollExplorer, webviewPages, workbenchText } from "./webview-text.ts";
+import { clickInPage, clickRow, inWebview, menuOfRow, scrollExplorer, webviewPages, workbenchText, selectedRow, closeOtherLists } from "./webview-text.ts";
 
 type Check = (name: string, run: () => Promise<void>) => Promise<void>;
 type Until = <T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs?: number) => Promise<T>;
@@ -100,7 +100,7 @@ const titleOf = (button: unknown): string => (typeof button === "string" ? butto
 /** Answers the questions of the extension from `answers`, in order, and keeps every message. */
 function answerDialogs() {
   const { showWarningMessage, showInformationMessage, showErrorMessage } = vscode.window;
-  const said = { messages: [] as string[], questions: [] as string[], answers: [] as string[] };
+  const said = { messages: [] as string[], questions: [] as string[], answers: [] as (string | Promise<string>)[] };
   const say = async (text: string, ...rest: unknown[]): Promise<unknown> => {
     said.messages.push(text);
     // The tip at the start comes at any moment, and must not take the answer to another question.
@@ -108,7 +108,7 @@ function answerDialogs() {
     const buttons = rest.flat().filter((r) => titleOf(r) !== "");
     if (buttons.length === 0) return undefined;
     said.questions.push(text);
-    const answer = said.answers.shift();
+    const answer = await said.answers.shift();
     return buttons.find((b) => titleOf(b) === answer);
   };
   Object.assign(vscode.window, { showWarningMessage: say, showInformationMessage: say, showErrorMessage: say });
@@ -273,10 +273,57 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       assert.deepEqual([opened.getText(), opened.uri.fsPath.endsWith("(duplicate).bml")], ["return 2;", true]);
       await until("the details of the result", () => inWebview('button[data-details="edit"]', "doc.body.textContent.includes('Recommended Items Rule') || undefined"));
       await run("argano.bml.explorer.focus");
+      await until("the Explorer with the full height", closeOtherLists);
       for (const name of ["acme", "site", "BML", "Global BML Workspace"]) await until(`the open row ${name}`, () => clickRow(name, "expand"));
       await until("a result under BML Search", async () => (await clickRow("tax", "find")) ?? scrollExplorer(60));
       await run("argano.bml.explorer.focus");
       await until("a click that closes BML", async () => (await clickRow("BML", "click")) ?? scrollExplorer(-2000));
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("opening the version on this computer selects its row, in the libraries and in All Code", async () => {
+      await run("argano.bml.openInExplorer", vscode.Uri.file(join(site, "commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/total/total.bml")));
+      await until("the selected library", async () => ((await selectedRow()) === "total.bml" ? true : undefined));
+      await run("argano.bml.openInExplorer", vscode.Uri.file(join(site, "all-code/Commerce Process/Quote/Access Rule Action/Check.bml")));
+      await until("the selected rule", async () => ((await selectedRow()) === "Check.bml" ? true : undefined));
+      await until("the closed BML row", async () => {
+        // While the tree is scrolled down, the open rows above it are pinned to its top.
+        await scrollExplorer(-2000);
+        await new Promise((done) => setTimeout(done, 500));
+        if ((await clickRow("Util Libraries", "find")) === undefined) return true;
+        await clickRow("BML", "click");
+        await new Promise((done) => setTimeout(done, 500));
+      });
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("while a step runs the other buttons are off, and Run All Steps runs the ticked ones", async () => {
+      let answer = (_text: string): void => undefined;
+      said.answers.push(new Promise<string>((done) => (answer = done)));
+      const step = run("argano.bml.getAllCode", { customerName: "acme", environmentName: "site" });
+      await run("argano.bml.manageEnvironments", { customerName: "acme", environmentName: "site" });
+      const all = `doc.querySelector('[data-action="runAllSteps"]')`;
+      await until("the running step on the page", () => inWebview("#running", `(!doc.querySelector("#running").hidden && ${all}.disabled && /^Running/.test(doc.querySelector('[data-action="getAllCode"]').textContent)) || undefined`));
+      assert.equal(await run("argano.bml.fetchDataTables", { customerName: "acme", environmentName: "site" }), false);
+      assert.match(said.messages.at(-1) ?? "", /Step 2: Get All Code of acme \/ site is still running/);
+      answer("");
+      assert.equal(await step, false);
+      await until("the buttons to work again", () => inWebview("#running", `(doc.querySelector("#running").hidden && !${all}.disabled) || undefined`));
+
+      const { showQuickPick } = vscode.window;
+      Object.assign(vscode.window, { showQuickPick: async (items: { action: string }[]) => items.filter((i) => i.action === "getAllCode") });
+      try {
+        await clickInPage('[data-action="runAllSteps"]');
+        await until("the end of the run", () => said.messages.find((m) => m.startsWith("Run All Steps finished 1 step for acme / site.")));
+      } finally {
+        Object.assign(vscode.window, { showQuickPick });
+      }
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("Compare Libraries counts the libraries of both sides", async () => {
+      assert.equal(await run("argano.bml.compareLibraries", { customerName: "acme", environmentName: "site" }), true);
+      await until("the counts", () => inWebview("table", "(doc.body.textContent.includes('Quote (oraclecpqo)') && doc.body.textContent.includes('Only in All Code (1)')) || undefined"));
       await run("workbench.action.closeAllEditors");
     });
 
@@ -287,8 +334,8 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await until("the Fetch Tasks row", () => clickRow("Fetch Tasks", "find"));
       assert.equal(cpq.requests.slice(before).filter((r) => /tasks/i.test(r)).length, 0, "nothing is read before the click");
       await until("a click on Fetch Tasks", () => clickRow("Fetch Tasks", "click"));
-      await until("the category of the migrations", () => clickRow("Migration: Migrate", "find"));
-      await until("the category of the tasks", () => clickRow("Data Table Export", "expand"));
+      await until("the category of the migrations", async () => (await clickRow("Migration: Migrate", "find")) ?? scrollExplorer(60));
+      await until("the category of the tasks", async () => (await clickRow("Data Table Export", "expand")) ?? scrollExplorer(-60));
       assert.match(await workbenchText(), /Tasksas of \d\d:\d\d/);
       await until("the newest task", () => clickRow("Export 12", "expand"));
       await until("a click on the log", () => clickRow("run.log", "click"));
@@ -303,27 +350,27 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
     await check("Deploy Process asks once, follows the task through the queue and shows the date on the process row", async () => {
       await until("the BML row", async () => (await clickRow("BML", "expand")) ?? scrollExplorer(-2000));
       await until("the Commerce row", () => clickRow("Commerce", "expand"));
-      assert.deepEqual(await until("the menu of the process", () => menuOfRow("oraclecpqo")), ["New Library", "Commerce Operations"]);
+      assert.deepEqual(await until("the menu of the process", () => menuOfRow("Quote (oraclecpqo)")), ["New Library", "Commerce Operations"]);
       said.questions.length = 0;
       await run("argano.bml.deployProcess", row);
       assert.equal(cpq.posts.length, 0, "nothing is sent without an answer");
-      assert.deepEqual(said.questions, ["Deploy the whole commerce process oraclecpqo on acme / site?"]);
+      assert.deepEqual(said.questions, ["Deploy the whole commerce process Quote (oraclecpqo) on acme / site?"]);
       said.answers.push("Deploy Process");
       await run("argano.bml.deployProcess", row);
       assert.deepEqual(cpq.posts.map((p) => p.body), [{ category: "DEPLOY_PROCESS", sendEmail: false }]);
-      assert.equal(said.messages.at(-1), "oraclecpqo on acme / site is deployed.");
+      assert.match(said.messages.at(-1) ?? "", /^Quote \(oraclecpqo\) on acme \/ site is deployed\.( Took \d+ s\.)?$/);
       await until("the deployment on the row", async () => (/deployed from here .*, 6 min/.test(await workbenchText()) ? true : undefined));
       said.answers.push("Repopulate Column Data");
       await run("argano.bml.repopulateColumnData", row);
       assert.deepEqual(cpq.posts.at(-1)?.body, { category: "REPOPULATE_COLUMN_DATA", sendEmail: false });
-      assert.equal(said.messages.at(-1), "oraclecpqo on acme / site has new column data.");
+      assert.match(said.messages.at(-1) ?? "", /^Quote \(oraclecpqo\) on acme \/ site has new column data\.( Took \d+ s\.)?$/);
     });
 
     await check("production has no Commerce Operations, and both commands refuse", async () => {
       const sent = cpq.requests.length;
       await setEnvironment({ type: "prod", restVersion: 18 });
       await until("the row of the production environment", async () => ((await workbenchText()).includes("sitePROD") ? true : undefined));
-      assert.deepEqual(await until("the menu of the process", () => menuOfRow("oraclecpqo")), ["New Library"]);
+      assert.deepEqual(await until("the menu of the process", () => menuOfRow("Quote (oraclecpqo)")), ["New Library"]);
       for (const command of ["deployProcess", "repopulateColumnData"]) {
         await run(`argano.bml.${command}`, row);
         assert.match(said.messages.at(-1) ?? "", /not available for production/);

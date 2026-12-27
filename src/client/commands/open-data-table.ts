@@ -5,11 +5,13 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { dataTableDetailViewModel, dataTablesMetadataStatus } from "../../shared/data-tables-explorer.ts";
+import { withTook } from "../../shared/elapsed.ts";
 import { csvToXlsx } from "../../shared/xlsx-writer.ts";
 import { exportDataTableCsv } from "../cpq-api.ts";
 import { loadDataTableUsage } from "../data-table-usage-store.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
+import { withElapsed } from "../progress.ts";
 import { openScriptAtLine } from "../open-script.ts";
 import { dataTableHtml } from "../webviews/data-table-html.ts";
 import { resolvePassword } from "./download.ts";
@@ -65,8 +67,9 @@ async function exportTable(
   });
   if (targetUri === undefined) return;
 
+  const startedAt = Date.now();
   try {
-    const csvText = await vscode.window.withProgress(
+    const csvText = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Exporting ${args.tableName}`, cancellable: true },
       async (progress, token) => {
         const controller = new AbortController();
@@ -77,11 +80,11 @@ async function exportTable(
 
     if (format === "xlsx") {
       await vscode.workspace.fs.writeFile(targetUri, csvToXlsx(csvText, args.tableName));
-      void vscode.window.showInformationMessage(`Saved ${args.tableName} to ${targetUri.fsPath}`);
+      void vscode.window.showInformationMessage(withTook(`Saved ${args.tableName} to ${targetUri.fsPath}.`, startedAt));
     } else {
       await vscode.workspace.fs.writeFile(targetUri, new TextEncoder().encode(csvText));
       const action = await vscode.window.showInformationMessage(
-        `Saved ${args.tableName} CSV to ${targetUri.fsPath}`,
+        withTook(`Saved ${args.tableName} CSV to ${targetUri.fsPath}.`, startedAt),
         "Convert to Excel (.xlsx)",
       );
       if (action === "Convert to Excel (.xlsx)") {

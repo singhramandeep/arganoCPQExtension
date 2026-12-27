@@ -228,6 +228,7 @@ test("the overwrite warning counts changed scripts that are not saved to CPQ, an
   await send("deploy", util("saved"), "return 22;", "1 unit test failed");
   await send("validate", write(util("fresh"), "return 1;"), "return 1;");
   assert.equal(await tracker.countUnsavedChanges(env), 1);
+  assert.equal(await tracker.countUndeployed([util("same"), util("changed"), commerce("beta", "other")]), 2, "a process that is not selected counts too");
 });
 
 test("the Explorer shows the status in words with a coloured icon, and counts what is not deployed", async () => {
@@ -237,7 +238,7 @@ test("the Explorer shows the status in words with a coloured icon, and counts wh
   const tree = new BmlTreeDataProvider(service, output, resources, tracker, noTasks, noSearches);
   type Node = NonNullable<Parameters<typeof tree.getChildren>[0]>;
   const child = (label: string, node?: Node): Node => {
-    const found = tree.getChildren(node).find((n) => n.label === label);
+    const found = tree.getChildren(node).find((n) => n.label === label || n.variableName === label);
     assert.ok(found, `${label} is missing`);
     return found;
   };

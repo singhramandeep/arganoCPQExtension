@@ -16,6 +16,8 @@ export interface AttributeHoverInfo {
   users?: readonly string[];
   /** The same variable name also exists in the other scope (header vs line). */
   alsoInOtherScope?: boolean;
+  /** The process as the user reads it, with its CPQ name when that is known. */
+  process?: string;
   /** The script with the hover, for links that add to its `-meta.json` or fetch from its environment. */
   scriptPath?: string;
   /** The `_l` attribute of a `_t` one, or the other way round. */
@@ -82,7 +84,7 @@ export function attributeMarkdown(entry: CommerceAttributeEntry, declaredInMeta?
   const { attribute, scope } = entry;
   const label = SCOPE_LABELS[scope];
   const parts = [codeBlock("bml", `(${label}) ${attribute.variableName}: ${attribute.type ?? "unknown"}`)];
-  parts.push(`**${label[0].toUpperCase()}${label.slice(1)}** · process ${inlineCode(entry.processVarName)}${panelLink(entry, info.scriptPath)}`);
+  parts.push(`**${label[0].toUpperCase()}${label.slice(1)}** · process ${inlineCode(info.process ?? entry.processVarName)}${panelLink(entry, info.scriptPath)}`);
   if (entry.wrong) parts.push(`**${WRONG_MARK}**`);
   const details = detailLines(entry, info.match);
   if (details !== null) parts.push(details);

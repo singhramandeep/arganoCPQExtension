@@ -1,7 +1,7 @@
 // All Code: every script of an environment, as CPQ's global search returns it. This module alone turns a location of
 // CPQ into a place on disk. Pure: the caller sends the requests and writes the files.
 
-import { isDeletedScript, isProductRoot, LIBRARY_FOLDER } from "./all-code-tree.ts";
+import { isDeletedScript, isProductRoot, LIBRARY_FOLDER, UTIL_LIBRARY } from "./all-code-tree.ts";
 import type { AllCodeTotals } from "./all-code-tree.ts";
 import { ALL_CODE_FOLDER } from "./pathing.ts";
 
@@ -47,7 +47,7 @@ export function isAllCodePath(path: string): boolean {
 /** How many parts of a location come before the name. The rest is the name, because a name can also have ` : ` in it. */
 function partsBeforeName(parts: readonly string[]): number {
   const [kind] = parts;
-  if (kind === "Util Library Function") return 1;
+  if (kind === UTIL_LIBRARY) return 1;
   if (kind === LIBRARY_FOLDER || kind === "Commerce Process") return 3;
   const products = parts.findIndex((part) => isProductRoot(part.split(":")[0]));
   return products > 0 ? products + 1 : parts.length - 1;

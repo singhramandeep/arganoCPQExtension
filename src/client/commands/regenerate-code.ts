@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import * as vscode from "vscode";
+import { tookText } from "../../shared/elapsed.ts";
 import { countLines, librarySummaryMode } from "../../shared/library-directory.ts";
 import { parse } from "../../shared/parser.ts";
 import { buildRegeneratePrompt, extractRegeneratedCode, regenerateConsentText } from "../../shared/regenerate-code.ts";
@@ -10,6 +11,7 @@ import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts
 import { withLogLine } from "../author.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf } from "../files.ts";
+import { withElapsed } from "../progress.ts";
 import { chooseModel, completeWithModel, explainNoModel } from "../lm-models.ts";
 import type { LmChatModel } from "../lm-models.ts";
 import { SCRIPT_REVIEW_MODEL_KEY, SCRIPT_REVIEW_SETTING } from "../script-review.ts";
@@ -106,13 +108,14 @@ async function previewAndApply(
   fileName: string,
   result: { rewritten: string; errors: string[] },
   output: vscode.OutputChannel,
+  took: string,
 ): Promise<void> {
   const previewUri = vscode.Uri.parse(`${DIFF_SCHEME}:/${encodeURIComponent(fileName)}?t=${Date.now()}`);
   provider.set(previewUri, result.rewritten);
   await vscode.commands.executeCommand("vscode.diff", doc.uri, previewUri, `${fileName} (Original ↔ Regenerated)`);
 
   const warning = result.errors.length > 0 ? ` (${result.errors.length} syntax issue(s) remain — review carefully)` : "";
-  const action = await vscode.window.showInformationMessage(`Regenerated ${fileName}${warning}. Apply to file (unsaved)?`, "Apply to file (unsaved)", "Discard");
+  const action = await vscode.window.showInformationMessage([`Regenerated ${fileName}${warning}.`, took, "Apply to file (unsaved)?"].filter((part) => part !== "").join(" "), "Apply to file (unsaved)", "Discard");
   if (action === "Apply to file (unsaved)") {
     const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(doc.uri));
     await replaceActiveBml(editor, withLogLine(result.rewritten, "Rewritten by Regenerate Code"));
@@ -137,19 +140,22 @@ async function runRegenerate(
   if (model === null) return;
 
   const metaJson = doc.uri.scheme === "file" ? readSiblingMeta(doc.uri.fsPath, deps.output) : undefined;
+  const startedAt = Date.now();
+  let took = "";
   let result: { rewritten: string; errors: string[] } | null = null;
   try {
-    result = await vscode.window.withProgress(
+    result = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Regenerating ${fileName}...`, cancellable: true },
       (_progress, token) => generateWithRetry(model, fileName, code, metaJson, token),
     );
+    took = tookText(startedAt);
   } catch (error) {
     log(deps.output, `Regenerate code failed for ${fileName}`, error);
     void vscode.window.showErrorMessage(`Regenerate code failed: ${error instanceof Error ? error.message : String(error)}`);
     return;
   }
 
-  if (result !== null) await previewAndApply(provider, doc, fileName, result, deps.output);
+  if (result !== null) await previewAndApply(provider, doc, fileName, result, deps.output, took);
 }
 
 export function registerRegenerateCode(context: vscode.ExtensionContext, output: vscode.OutputChannel, service: EnvironmentService): void {

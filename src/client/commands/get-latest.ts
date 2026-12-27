@@ -17,6 +17,8 @@ import { downloadAdminMeta } from "../cpq-api.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf, readTextFile, replaceTextFile } from "../files.ts";
+import { withElapsed } from "../progress.ts";
+import { withTook } from "../../shared/elapsed.ts";
 import { DIRECTORY_FILE, generateLibraryDirectory } from "../library-directory.ts";
 import { metadataSynced } from "../metadata-sync.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
@@ -132,7 +134,8 @@ async function getLatest(library: Library, { service, output, tracker }: GetLate
   const { name, codePath, label, selected } = library;
   const password = await resolvePassword(service, selected);
   if (password === null) return;
-  const zip = await vscode.window.withProgress(
+  const startedAt = Date.now();
+  const zip = await withElapsed(
     { location: vscode.ProgressLocation.Notification, title: `Getting ${name} from ${label}...`, cancellable: true },
     (_progress, token) => {
       const controller = new AbortController();
@@ -158,7 +161,7 @@ async function getLatest(library: Library, { service, output, tracker }: GetLate
   }
   log(output, `Replaced ${name} with the version from ${label}`);
   await updateDerivedFiles(library, selectedProcessesOf(selected.environment), output);
-  void vscode.window.showInformationMessage(`${name} is now the version of ${label}.`);
+  void vscode.window.showInformationMessage(withTook(`${name} is now the version of ${label}.`, startedAt));
 }
 
 /** `source` is a row of the Argano CPQ Explorer or a file; without one the active editor counts. */

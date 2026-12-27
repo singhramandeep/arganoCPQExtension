@@ -14,6 +14,9 @@ import { ALL_CODE_FOLDER } from "../../shared/pathing.ts";
 import { fetchAllScripts, fetchCommerceProcesses } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
+import { withElapsed } from "../progress.ts";
+import { tookText } from "../../shared/elapsed.ts";
+import type { StepOptions } from "../step-lock.ts";
 import { copiesChanged } from "../open-workspace.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 
@@ -31,7 +34,7 @@ async function confirmOverwrite(folder: string, label: string): Promise<boolean>
 }
 
 async function writeAllCode(folder: string, { files, locations, deleted, withoutCode }: AllCodePlan, found: number, processes: ReadonlyMap<string, string>): Promise<void> {
-  await rm(folder, { recursive: true, force: true, maxRetries: 3 });
+  await rm(folder, { recursive: true, force: true, maxRetries: 10 });
   for (const file of files) {
     const path = join(folder, ...file.segments);
     await mkdir(dirname(path), { recursive: true });
@@ -41,14 +44,14 @@ async function writeAllCode(folder: string, { files, locations, deleted, without
   await writeFile(join(folder, ALL_CODE_PATHS_FILE), `${locations.join("\n")}\n`, "utf8");
 }
 
-/** The variable name of each commerce process. The scripts are useful without it, so a failure stops nothing. */
-export async function processNames(environment: Target["selected"]["environment"], password: string, signal: AbortSignal, output: vscode.OutputChannel): Promise<Map<string, string>> {
+/** The variable name of each commerce process. The scripts are useful without it, so after a failure the `known` names are used. */
+export async function processNames(environment: Target["selected"]["environment"], password: string, signal: AbortSignal, output: vscode.OutputChannel, known: ReadonlyMap<string, string> = new Map()): Promise<ReadonlyMap<string, string>> {
   try {
     const { processes } = await fetchCommerceProcesses(environment, password, signal);
     return new Map(processes.map(({ name, variableName }) => [name, variableName]));
   } catch (error) {
     if (!signal.aborted) log(output, "The names of the commerce processes could not be read", error);
-    return new Map();
+    return known;
   }
 }
 
@@ -63,7 +66,7 @@ export function environmentArgument(source: unknown): unknown {
   return customerName === undefined ? source : { customer: customerName, environmentName };
 }
 
-export async function getAllCodeCommand(service: EnvironmentService, output: vscode.OutputChannel, source?: unknown): Promise<boolean> {
+export async function getAllCodeCommand(service: EnvironmentService, output: vscode.OutputChannel, source?: unknown, options?: StepOptions): Promise<boolean> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
     void vscode.window.showErrorMessage("Open a workspace folder first; the code is saved inside it.");
@@ -80,7 +83,7 @@ export async function getAllCodeCommand(service: EnvironmentService, output: vsc
   }
   running.add(folder);
   try {
-    const ok = await getAllCode(service, output, { selected, folder, label });
+    const ok = await getAllCode(service, output, { selected, folder, label }, options);
     if (ok) copiesChanged(); // A copy can now have another CPQ version.
     return ok;
   } finally {
@@ -94,34 +97,39 @@ interface Target {
   label: string;
 }
 
-async function getAllCode(service: EnvironmentService, output: vscode.OutputChannel, { selected, folder, label }: Target): Promise<boolean> {
-  if (!(await confirmOverwrite(folder, label))) return false;
+async function getAllCode(service: EnvironmentService, output: vscode.OutputChannel, { selected, folder, label }: Target, options?: StepOptions): Promise<boolean> {
+  if (options?.replaceAllCode !== true && !(await confirmOverwrite(folder, label))) return false;
   const password = await resolvePassword(service, selected);
   if (password === null) return false;
 
+  const startedAt = Date.now();
   const controller = new AbortController();
   let writing = false;
   try {
-    const items = await vscode.window.withProgress(
+    const items = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Getting all code of ${label}...`, cancellable: true },
       async (progress, token) => {
-        token.onCancellationRequested(() => controller.abort());
+        token.onCancellationRequested(() => {
+          controller.abort();
+          options?.onCancel?.();
+        });
         return fetchAllScripts(selected.environment, password, controller.signal, (count) => progress.report({ message: counted(count, "script") }));
       },
     );
-    const processes = await processNames(selected.environment, password, controller.signal, output);
+    const processes = await processNames(selected.environment, password, controller.signal, output, service.processNames(selected.customer, selected.environment.name));
     controller.signal.throwIfAborted();
     const plan = planAllCode(items);
     if (plan.files.length === 0) throw new Error("CPQ returned no scripts.");
     writing = true;
     // No Cancel here: stopping halfway would leave a mix of old and new files.
-    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Writing ${counted(plan.files.length, "script")} of ${label}...` }, () => writeAllCode(folder, plan, items.length, processes));
+    await withElapsed({ location: vscode.ProgressLocation.Notification, title: `Writing ${counted(plan.files.length, "script")} of ${label}...` }, () => writeAllCode(folder, plan, items.length, processes));
     const unknown = unknownTypesIn(plan.files.map((file) => file.segments));
     const notes = [
       plan.duplicates > 0 ? `${counted(plan.duplicates, "script")} marked as duplicate.` : "",
       plan.withoutCode > 0 ? `${counted(plan.withoutCode, "result")} without code left out.` : "",
       plan.deleted > 0 ? `${counted(plan.deleted, "deleted script")} left out.` : "",
       unknown.length > 0 ? `${counted(unknown.length, "unknown Script type")}, checked for syntax only: ${unknown.map(typeLabel).join(", ")}.` : "",
+      tookText(startedAt),
     ].filter((note) => note !== "");
     const message = [`Got ${counted(plan.files.length, "script")} from ${label}. See BML > Global BML Workspace in the Explorer.`, ...notes].join(" ");
     log(output, `${message} Folder: ${folder}`);

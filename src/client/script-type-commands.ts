@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { diskName } from "../shared/all-code.ts";
+import { productPathTitle, withVariableName } from "../shared/cpq-names.ts";
 import { productsIn, unknownTypesIn } from "../shared/all-code-tree.ts";
 import { setupStepTitle } from "../shared/environment-setup.ts";
 import { categoryOfFile, pathIn, segmentsOfRule, workspaceScriptOf } from "../shared/open-workspace.ts";
@@ -14,6 +15,7 @@ import { isSameType, productLevelOf, SCRIPT_TYPES, startOf, typeKey } from "../s
 import type { FoundScriptType, ScriptTypeArea } from "../shared/script-types.ts";
 import { isExcludedProcess } from "../shared/server-scripts.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
+import { productNamesOf } from "./config-attributes.ts";
 import { log } from "./files.ts";
 import { chooseType, readChosenTypes, scriptFilesIn, writeScript } from "./open-workspace.ts";
 import { readAllCodeIndex } from "./workspace-target.ts";
@@ -69,12 +71,13 @@ interface PlaceItem extends vscode.QuickPickItem {
 
 function placeItems(root: string, area: ScriptTypeArea, selected: SelectedProcesses): PlaceItem[] {
   const { files, processes } = readAllCodeIndex(root);
+  const names = productNamesOf(root);
   if (area === "Commerce") {
     return [...processes]
       .filter(([name]) => !isExcludedProcess(name, processes, selected))
-      .map(([name, varName]) => ({ label: name, description: varName, folders: [diskName(name)] }));
+      .map(([name, varName]) => ({ label: withVariableName(name, varName), folders: [diskName(name)] }));
   }
-  return productsIn([...files.keys()].map((file) => file.split("/"))).map((folders) => ({ label: folders.join(" > "), description: productLevelOf(folders.length - 1) ?? "", folders }));
+  return productsIn([...files.keys()].map((file) => file.split("/"))).map((folders) => ({ label: productPathTitle(folders, names), description: productLevelOf(folders.length - 1) ?? "", folders }));
 }
 
 /** Asks for a type, a process or product and a name, and opens the new script. False when the user stopped. */

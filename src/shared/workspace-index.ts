@@ -27,6 +27,8 @@ import { isInUnselectedProcess, isSameProcess } from "./selected-processes.ts";
 import { ALL_CODE_INDEX_FILE, parseAllCodeIndex } from "./all-code.ts";
 import { CHOSEN_TYPES_FILE, parseChosenTypes, typeKey } from "./script-types.ts";
 import type { ChosenTypes, FoundScriptType } from "./script-types.ts";
+import { processTitle } from "./cpq-names.ts";
+import type { Environment } from "./environments.ts";
 import { categoryOfFile, codePathOfOrigin, isOriginPath, parseOrigin, processVarNameOf, workspaceScriptOf } from "./open-workspace.ts";
 import { countedServerScripts } from "./server-scripts.ts";
 import { parseConfigAttributesFile, parseConfigAttributeUses, productPathOf, usableAttributes } from "./config-attributes.ts";
@@ -124,6 +126,12 @@ export class WorkspaceIndex {
   setSelections(selections: ReadonlyMap<string, ReadonlySet<string>>): void {
     this.selections = selections;
     this.attributeCache.clear();
+  }
+
+  /** From `environmentsByRoot`; only for the labels of the processes. */
+  private environments: ReadonlyMap<string, Environment> = new Map();
+  setEnvironments(environments: ReadonlyMap<string, Environment>): void {
+    this.environments = environments;
   }
 
   /** True for a script of a commerce process that is not selected in its environment. */
@@ -276,6 +284,13 @@ export class WorkspaceIndex {
 
   private processNamesOf(root: string): ReadonlyMap<string, string> {
     return this.processNames.get(root.toLowerCase()) ?? new Map();
+  }
+
+  /** A commerce process as the user reads it: with its CPQ name from All Code, else with its label in the settings. */
+  processTitle(fromPath: string, processVarName: string): string {
+    const root = this.rootOf(fromPath);
+    const label = this.environments.get(root.toLowerCase())?.commerceProcesses?.find((p) => p.processVarName === processVarName)?.label;
+    return processTitle(processVarName, [...this.processNamesOf(root)], label);
   }
 
   /** The variable name of the commerce process of a script, also in All Code and the Open Workspace; null when it has none or it is not known. */

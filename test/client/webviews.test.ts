@@ -222,7 +222,7 @@ test("saved settings are plain text until they are edited; the process name alwa
   assert.equal(field(saved, "url"), "");
   assert.equal(field(saved, "transactionVarName"), "");
   assert.match(markup(saved), /<dd>https:\/\/dev\.example\.com<\/dd>/);
-  assert.match(markup(saved), /<tr data-saved-process><td><code>oraclecpqo<\/code>/);
+  assert.match(markup(saved), /<tr data-saved-process><td>(?:[^<]* \()?oraclecpqo/);
   assert.match(field(environmentsPage({}, { editingConnection: true }), "url"), /value="https:/);
   const draft = environmentsPage({}, { draft: [DEFAULT_COMMERCE_PROCESS] });
   assert.match(field(draft, "transactionVarName"), /value="transaction"/);
@@ -261,4 +261,18 @@ test("the page offers to add a first customer, and a new environment starts with
   assert.doesNotMatch(markup(html), /data-action="applyProcesses"|data-action="downloadEnvironment"/);
   const script = /<script nonce="n">([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
   assert.doesNotThrow(() => new Function(script), "the page's inline script must be valid JavaScript");
+});
+
+test("the steps that ask something say so, before and after they ran, and one button runs them all", () => {
+  const done = markup(environmentsPage({ visibleSteps: [{ action: "downloadEnvironment", finished: true }] }));
+  assert.match(done, /Requires input: whether to overwrite the files you have/);
+  assert.match(done, /Requires input: which product families to read/);
+  assert.match(done, /data-action="runAllSteps">Run All Steps</);
+  assert.doesNotMatch(markup(environmentsPage({ visibleSteps: [{ action: "fetchDataTables", finished: false }] })).split("Fetch Data Tables")[1].split("</li>")[0], /Requires input/);
+});
+
+test("the page knows which step runs, as text that cannot break out of the page", () => {
+  const html = environmentsPage({ running: { action: "analyzeCode", title: '"><b>x', place: "Acme/DEV", startedAt: 1 } });
+  assert.ok(!html.includes('"><b>x'));
+  assert.match(html, /data-running="\{&quot;action&quot;:&quot;analyzeCode&quot;/);
 });

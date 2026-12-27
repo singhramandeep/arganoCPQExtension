@@ -8,7 +8,7 @@ import type { Customer, EnvironmentMarker } from "../shared/environments.ts";
 import { normalizePath, OPEN_WORKSPACE_FOLDER } from "../shared/pathing.ts";
 import { RULES_FILE, parseRulesFile } from "../shared/suppressions.ts";
 import { SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
-import { selectionsByRoot } from "../shared/selected-processes.ts";
+import { environmentsByRoot, selectionsByRoot } from "../shared/selected-processes.ts";
 import type { WorkspaceIndex } from "../shared/workspace-index.ts";
 import { ALL_CODE_INDEX_FILE } from "../shared/all-code.ts";
 import { CONFIG_ATTRIBUTES_JSON, CONFIG_ATTRIBUTE_USES_JSON } from "../shared/config-attributes.ts";
@@ -154,7 +154,9 @@ export class WorkspaceLoader {
 
   private publishMarkers(): void {
     this.index.setMarkerDirs(this.markers.keys());
-    this.index.setSelections(selectionsByRoot(this.index.roots(), this.markers, this.folders, this.customers));
+    const folders = [this.index.roots(), this.markers, this.folders, this.customers] as const;
+    this.index.setSelections(selectionsByRoot(...folders));
+    this.index.setEnvironments(environmentsByRoot(...folders));
   }
 }
 

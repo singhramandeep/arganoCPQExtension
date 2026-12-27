@@ -25,6 +25,7 @@ import type { SelectedProcesses } from "../../shared/selected-processes.ts";
 import { pickProcess } from "./pick-process.ts";
 
 interface EnvFolderOption {
+  customer: string;
   label: string;
   description: string;
   path: string;
@@ -38,7 +39,7 @@ function environmentFolders(service: EnvironmentService): EnvFolderOption[] {
       for (const env of customer.environments) {
         const path = join(folder.uri.fsPath, environmentFolderName(customer.name), environmentFolderName(env.name));
         if (existsSync(path) || existsSync(join(path, ENV_MARKER))) {
-          found.push({ label: `${customer.name} / ${env.name}`, description: env.type === "prod" ? "PROD" : "", path, env });
+          found.push({ customer: customer.name, label: `${customer.name} / ${env.name}`, description: env.type === "prod" ? "PROD" : "", path, env });
         }
       }
     }
@@ -124,7 +125,7 @@ export async function moveToCpqLibraryCommand(
   const kind = await askTargetKind(classification.kind, classification.matchedAttributes);
   if (kind === undefined) return;
 
-  const process = kind === "commerce" ? await pickProcess(root, envOption.env) : undefined;
+  const process = kind === "commerce" ? await pickProcess(root, envOption.env, (name) => service.processTitle(envOption.customer, envOption.env.name, name)) : undefined;
   if (kind === "commerce" && process === undefined) return;
 
   const rawBase = basename(uri.fsPath, ".bml");

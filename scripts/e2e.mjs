@@ -1,5 +1,6 @@
 // Runs the extension inside a real VS Code (downloaded on first use). Run: node --use-system-ca scripts/e2e.mjs
 // Each part runs in a VS Code with its own profile and workspace. To run one: scripts/e2e.mjs cpq
+// scripts/e2e.mjs cpq --only "Get Latest" stops after the checks with that text in their name.
 // "scripts/e2e.mjs cpq cpq cpq" runs it three times at once, to find a check that fails only sometimes.
 // The editor part runs alone: its suggestion lists need the keyboard focus, which a second window can take.
 import { execFileSync } from "node:child_process";
@@ -98,7 +99,7 @@ async function runPart(part, vscodeExecutablePath) {
       vscodeExecutablePath,
       extensionDevelopmentPath: root,
       extensionTestsPath: join(root, "dist-test/suite.cjs"),
-      extensionTestsEnv: { BML_E2E_DEBUG_PORT: String(debugPort), BML_E2E_PART: part, BML_E2E_REPORT: report },
+      extensionTestsEnv: { BML_E2E_DEBUG_PORT: String(debugPort), BML_E2E_PART: part, BML_E2E_REPORT: report, BML_E2E_ONLY: only },
       launchArgs: [workspace, "--disable-extensions", "--disable-workspace-trust", `--user-data-dir=${profile}`, `--remote-debugging-port=${debugPort}`],
     });
   } finally {
@@ -107,7 +108,11 @@ async function runPart(part, vscodeExecutablePath) {
   }
 }
 
-const chosen = process.argv.slice(2);
+const args = process.argv.slice(2);
+const onlyAt = args.indexOf("--only");
+const only = onlyAt === -1 ? "" : (args.splice(onlyAt, 2)[1] ?? "");
+if (onlyAt !== -1 && (only === "" || args.length !== 1)) throw new Error('Use --only with one part and a text: e2e.mjs cpq --only "Get Latest"');
+const chosen = args;
 const unknown = chosen.find((part) => !PARTS.includes(part));
 if (unknown !== undefined) throw new Error(`Unknown part ${unknown}: use ${PARTS.join(" or ")}`);
 const parts = chosen.length === 0 ? PARTS : chosen;
