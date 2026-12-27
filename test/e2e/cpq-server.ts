@@ -257,6 +257,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
 
       const saved = await save();
       assert.deepEqual([sent(), cpq.otherCode], [1, 'return "mine 2";\n'], saved.join("\n"));
+      cpq.posts.length = 0; // later checks count from none
       await run("workbench.action.closeAllEditors");
     });
 
