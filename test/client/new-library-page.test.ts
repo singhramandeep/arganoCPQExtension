@@ -11,6 +11,7 @@ import { normalizePath } from "../../src/shared/pathing.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { AiDescriptions } = await import("../../src/client/ai-description.ts");
+const { newVersions } = await import("../helpers/versions.ts");
 const { newLibrary } = await import("../../src/client/commands/new-library.ts");
 
 const service = new EnvironmentService({ get: async () => undefined } as never, output);
@@ -20,7 +21,7 @@ const memento = () => {
 };
 let aiDescriptions = new AiDescriptions(memento(), memento(), output);
 const open = (preset?: Parameters<typeof newLibrary>[1]): OpenPage => {
-  newLibrary({ service, output, aiDescriptions }, preset);
+  newLibrary({ service, output, aiDescriptions, versions: newVersions() }, preset);
   return seen.pages[seen.pages.length - 1];
 };
 const closeAll = async (): Promise<void> => {
@@ -98,9 +99,9 @@ describe("New Library page", () => {
   it("shows the same page again instead of a second one, with the text still there", async () => {
     const page = open();
     await page.send({ type: "input", form: typed });
-    newLibrary({ service, output, aiDescriptions });
+    newLibrary({ service, output, aiDescriptions, versions: newVersions() });
     assert.deepEqual([seen.pages.length, page.shown], [1, 2]);
-    newLibrary({ service, output, aiDescriptions }, { kind: "commerce", root: env, customerName: "Acme", environmentName: "DEV" });
+    newLibrary({ service, output, aiDescriptions, versions: newVersions() }, { kind: "commerce", root: env, customerName: "Acme", environmentName: "DEV" });
     assert.match(page.html(), /value="Calc Line Total"/);
     assert.match(page.html(), /value="calcLineTotal_c"/);
   });

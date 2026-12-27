@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { env, output, read, reset, seen, write } from "../helpers/vscode-stub.ts";
 import { applyDeps, newVersions, versionsFolder } from "../helpers/versions.ts";
 
-const { applyDownload } = await import("../../src/client/apply-download.ts");
+const { applyDownload, noteCreatedScript } = await import("../../src/client/apply-download.ts");
 const { registerConflicts, resolveConflict } = await import("../../src/client/commands/conflicts.ts");
 const { publishBmlCommand } = await import("../../src/client/commands/publish.ts");
 const { deleteCopyCommand } = await import("../../src/client/open-workspace.ts");
@@ -32,8 +32,8 @@ let answer: string | undefined;
 const commands = new Map<string, (...args: unknown[]) => Promise<unknown>>();
 
 type Files = Record<string, string>;
-const download = (files: Files, missing: string[] = []) =>
-  applyDownload(env, Object.entries(files).map(([path, text]) => ({ path, data: new TextEncoder().encode(text) })), { ...deps, envName: "DEV", missing, output });
+const download = (files: Files, missing: string[] = [], since = deps.versions.mark()) =>
+  applyDownload(env, Object.entries(files).map(([path, text]) => ({ path, data: new TextEncoder().encode(text) })), { ...deps, envName: "DEV", missing, output, since });
 
 beforeEach(() => {
   reset();
@@ -59,7 +59,7 @@ test("a download updates what the user did not change, keeps what CPQ did not ch
   write(code("c"), "c mine");
   const next: Files = { [code("a")]: "a2", [code("b")]: "b1", [code("c")]: "c2", [code("d")]: "d1", [metaOf("a")]: meta("y") };
   const { failed, ...counts } = await download(next);
-  assert.deepEqual([counts, failed], [{ created: 1, updated: 1, kept: 1, same: 0, conflicts: 1, deleted: 0 }, []]);
+  assert.deepEqual([counts, failed], [{ created: 1, updated: 1, kept: 1, same: 0, conflicts: 1, deleted: 0, outdated: 0 }, []]);
   assert.deepEqual(["a", "b", "c", "d"].map((n) => read(code(n))), ["a2", "b mine", "c mine", "d1"]);
   assert.equal(read(metaOf("a")), meta("y"));
 
@@ -86,6 +86,69 @@ test("Save and Deploy are blocked by an open conflict, every time, and nothing i
   assert.equal(errors.filter((text) => /stopped: somebody changed or deleted/.test(text)).length, 3, errors.join("\n"));
   assert.equal(sent, 0);
   assert.equal(read(code("a")), "mine");
+});
+
+test("a download that CPQ made before a Save does not undo that Save, and does not call a new script deleted", async () => {
+  await download({ [code("a")]: "a1" });
+  const requested = deps.versions.mark();
+  for (const n of ["a", "fresh"]) {
+    const path = write(code(n), `${n} saved`);
+    await deps.versions.setFetched(path, { bml: `${n} saved`, meta: null });
+    await deps.tracker.recordDownloadedScript(path, { bml: `${n} saved`, meta: null }, "DEV");
+  }
+  const { outdated, updated, deleted } = await download({ [code("a")]: "a1" }, [], requested);
+  assert.deepEqual([outdated, updated, deleted], [2, 0, 0]);
+  assert.equal(read(code("a")), "a saved");
+  assert.equal(deps.versions.fetched(at(code("a")))?.bml, "a saved");
+  assert.equal(deps.versions.conflicts(env).length, 0);
+});
+
+test("an older download does not clear a conflict that a newer one found", async () => {
+  await download({ [code("a")]: "a1" });
+  write(code("a"), "mine");
+  const requested = deps.versions.mark();
+  await download({ [code("a")]: "a2" });
+  await download({ [code("a")]: "a1" }, [], requested);
+  assert.equal(deps.versions.conflict(at(code("a")))?.cpq?.bml, "a2");
+});
+
+test("text that the user writes while the download is being compared is not replaced", async () => {
+  await download({ [code("a")]: "a1" });
+  const { isKnownOnCpq } = deps.tracker;
+  deps.tracker.isKnownOnCpq = function (...args) {
+    const known = isKnownOnCpq.apply(this, args);
+    write(code("a"), "typed just now"); // after the script was read, before it is written
+    return known;
+  };
+  const { conflicts } = await download({ [code("a")]: "a2" });
+  assert.deepEqual([conflicts, read(code("a"))], [1, "typed just now"]);
+});
+
+test("a new script with the name of one that was fetched before is a conflict at once", async () => {
+  await download({ [code("a")]: "a1", [code("b")]: "b1" });
+  write(code("a"), "a new library");
+  for (const n of ["a", "b", "never"]) await noteCreatedScript(at(code(n)), deps.versions);
+  assert.deepEqual(deps.versions.conflicts(env).map(({ cpq }) => cpq?.bml), ["a1"]);
+  assert.equal((await download({ [code("a")]: "a1", [code("b")]: "b1" })).conflicts, 1, "the next download does not take it for a change of the old one");
+  assert.equal(read(code("a")), "a new library");
+});
+
+test("an answer about a deleted script does not count when a download found it again meanwhile", async () => {
+  await download({ [code("a")]: "a1" });
+  await download({});
+  stub.window.showWarningMessage = async () => {
+    await deps.versions.setConflict(at(code("a")), { bml: "a2", meta: null });
+    return "Delete";
+  };
+  await resolveConflict(at(code("a")), { ...deps, service, output });
+  assert.equal(read(code("a")), "a1");
+  assert.equal(deps.versions.conflict(at(code("a")))?.cpq?.bml, "a2");
+});
+
+test("a Meta file that arrives without its script does not replace the user's", async () => {
+  write(metaOf("a"), meta("mine"));
+  await download({ [metaOf("a")]: meta("CPQ") });
+  assert.equal(read(metaOf("a")), meta("mine"));
 });
 
 test("the first download with this version: a script without a fetched version is replaced only when it is known to be CPQ's", async () => {

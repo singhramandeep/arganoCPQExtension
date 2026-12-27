@@ -11,9 +11,10 @@ import type { LibraryText } from "../../shared/latest-library.ts";
 import { scriptTargetOf } from "../../shared/pathing.ts";
 import { formatTimestamp } from "../../shared/script-status.ts";
 import { processOfPath } from "../../shared/selected-processes.ts";
-import { sameMeta, sameScript } from "../../shared/update-decision.ts";
+import { isUnchanged, sameMeta, sameScript } from "../../shared/update-decision.ts";
 import { localScript, writeScriptText } from "../apply-download.ts";
 import type { ApplyDeps } from "../apply-download.ts";
+import { BACKUP_DAYS } from "../script-versions.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf } from "../files.ts";
 
@@ -68,6 +69,11 @@ async function resolveDeleted(codePath: string, { versions }: ConflictDeps): Pro
   const name = nameOf(codePath);
   const choice = await vscode.window.showWarningMessage(`CPQ no longer has ${name}.`, { modal: true, detail: "Keep Mine leaves it on this computer as a new script. Delete moves its files to the Recycle Bin. Nothing changes on CPQ." }, "Keep Mine", "Delete");
   if (choice === undefined) return;
+  // A download can find the script again while the question is open.
+  if (versions.conflict(codePath)?.cpq !== null) {
+    void vscode.window.showWarningMessage(`${name} changed on CPQ again while the question was open. Resolve the conflict again.`);
+    return;
+  }
   if (choice === "Delete") {
     const mine = await localScript(codePath);
     if (mine !== null) await versions.backUp(codePath, mine);
@@ -118,7 +124,7 @@ export async function resolveConflict(codePath: string, deps: ConflictDeps): Pro
   await replaceMine(codePath, cpq, deps);
   await accept(cpq);
   await record(cpq);
-  void vscode.window.showInformationMessage(`${name} is now CPQ's version. Yours can be brought back for 30 days with Restore My Version.`);
+  void vscode.window.showInformationMessage(`${name} is now CPQ's version. Yours can be brought back for ${BACKUP_DAYS} days with Restore My Version.`);
 }
 
 const pathOf = (source: ScriptSource | undefined): string | undefined => {
@@ -162,7 +168,7 @@ async function compareWithFetched({ versions }: ConflictDeps, source?: ScriptSou
   if (script === null || local === null) return;
   const fetched = versions.fetched(script);
   if (fetched === null) return void vscode.window.showInformationMessage(NOT_FETCHED);
-  if (sameScript(local, { ...fetched, meta: fetched.meta ?? local.meta })) return void vscode.window.showInformationMessage(`${nameOf(script)} has no changes since it was last fetched.`);
+  if (isUnchanged(local, fetched)) return void vscode.window.showInformationMessage(`${nameOf(script)} has no changes since it was last fetched.`);
   await openComparison(script, fetched, local, `fetched ${formatTimestamp(fetched.at)}`);
 }
 
@@ -175,8 +181,8 @@ async function revertToFetched(deps: ConflictDeps, source?: ScriptSource): Promi
   if (versions.conflict(script) !== undefined) return resolveConflict(script, deps);
   const fetched = versions.fetched(script);
   if (fetched === null) return void vscode.window.showInformationMessage(NOT_FETCHED);
-  if (sameScript(local, { ...fetched, meta: fetched.meta ?? local.meta })) return void vscode.window.showInformationMessage(`${name} has no changes since it was last fetched.`);
-  const detail = `Its code and Meta file go back to the version of ${formatTimestamp(fetched.at)}. Nothing changes on CPQ. Restore My Version brings your changes back for 30 days.`;
+  if (isUnchanged(local, fetched)) return void vscode.window.showInformationMessage(`${name} has no changes since it was last fetched.`);
+  const detail = `Its code and Meta file go back to the version of ${formatTimestamp(fetched.at)}. Nothing changes on CPQ. Restore My Version brings your changes back for ${BACKUP_DAYS} days.`;
   if ((await vscode.window.showWarningMessage(`Revert ${name} to the version last fetched from CPQ?`, { modal: true, detail }, "Revert")) !== "Revert") return;
   await replaceMine(script, fetched, deps);
   void vscode.window.showInformationMessage(`${name} is reverted to the version last fetched from CPQ.`);
@@ -200,13 +206,13 @@ async function revertAll(deps: ConflictDeps, source?: ScriptSource): Promise<voi
     const path = vscode.Uri.file(known).fsPath;
     const fetched = versions.fetched(path);
     const local = fetched === null || versions.conflict(path) !== undefined ? null : await localScript(path);
-    if (fetched === null || local === null || sameScript(local, { ...fetched, meta: fetched.meta ?? local.meta })) continue;
+    if (fetched === null || local === null || isUnchanged(local, fetched)) continue;
     changed.push({ label: nameOf(path), description: `last fetched ${formatTimestamp(fetched.at)}`, path, fetched });
   }
   if (changed.length === 0) return void vscode.window.showInformationMessage("No script here has changes that can be reverted.");
   const chosen = await vscode.window.showQuickPick(changed, { canPickMany: true, title: "Revert to Last Fetched", placeHolder: "Tick the scripts whose changes you do not want" });
   if (chosen === undefined || chosen.length === 0) return;
-  const detail = `${chosen.map(({ label }) => label).slice(0, 15).join("\n")}${chosen.length > 15 ? `\nand ${chosen.length - 15} more` : ""}\n\nNothing changes on CPQ. Restore My Version brings your changes back for 30 days.`;
+  const detail = `${chosen.map(({ label }) => label).slice(0, 15).join("\n")}${chosen.length > 15 ? `\nand ${chosen.length - 15} more` : ""}\n\nNothing changes on CPQ. Restore My Version brings your changes back for ${BACKUP_DAYS} days.`;
   if ((await vscode.window.showWarningMessage(`Revert ${counted(chosen.length, "script")} to the version last fetched from CPQ?`, { modal: true, detail }, "Revert")) !== "Revert") return;
   for (const { path, fetched } of chosen) await replaceMine(path, fetched, deps);
   void vscode.window.showInformationMessage(`${counted(chosen.length, "script")} reverted to the version last fetched from CPQ.`);
@@ -217,9 +223,9 @@ async function restoreMine(deps: ConflictDeps, source?: ScriptSource): Promise<v
   const path = pathOf(source);
   const script = scriptOf(source) ?? (path !== undefined && isBmlPath(path) ? path : undefined);
   const own = script === undefined ? [] : deps.versions.backups(script);
-  if (source !== undefined && own.length === 0) return void vscode.window.showInformationMessage("There is no earlier version of yours for this script. They are kept for 30 days.");
+  if (source !== undefined && own.length === 0) return void vscode.window.showInformationMessage(`There is no earlier version of yours for this script. They are kept for ${BACKUP_DAYS} days.`);
   const backups = own.length > 0 ? own : deps.versions.backups();
-  if (backups.length === 0) return void vscode.window.showInformationMessage("There are no earlier versions of yours. One is stored for 30 days whenever a download, a revert or Use CPQ's replaces your script.");
+  if (backups.length === 0) return void vscode.window.showInformationMessage(`There are no earlier versions of yours. One is stored for ${BACKUP_DAYS} days whenever a revert, a delete or Use CPQ's replaces your script.`);
   const items = backups.map((backup) => ({ label: basename(backup.path), description: `replaced ${formatTimestamp(backup.at)}`, detail: backup.path, backup }));
   const picked = await vscode.window.showQuickPick(items, { title: "Restore My Version", placeHolder: "The version to put back. The one you have now is stored too.", matchOnDetail: true });
   if (picked === undefined) return;

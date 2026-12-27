@@ -10,7 +10,7 @@ import * as vscode from "vscode";
 import type { LibraryText } from "../shared/latest-library.ts";
 import { normalizePath, VERSIONS_FOLDER } from "../shared/pathing.ts";
 
-const BACKUP_DAYS = 30;
+export const BACKUP_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface StoredVersion extends LibraryText {
@@ -52,6 +52,8 @@ async function writeJson(file: string, value: object): Promise<void> {
 }
 
 export class ScriptVersions implements vscode.Disposable {
+  private changes = 0;
+  private readonly changedAt = new Map<string, number>();
   private readonly emitter = new vscode.EventEmitter<void>();
   /** The open conflicts changed. */
   readonly onDidChange = this.emitter.event;
@@ -73,11 +75,27 @@ export class ScriptVersions implements vscode.Disposable {
     return value !== undefined && isText(value) ? { path: value.path, at: value.at, bml: value.bml, meta: value.meta } : null;
   }
 
+  /** Now, for `changedSince`. Take it before CPQ is asked: an answer can be minutes old when it is used. */
+  mark(): number {
+    return this.changes;
+  }
+
+  /** Whether a Save, another download or the user decided something about this script after `mark`. */
+  changedSince(path: string, mark: number): boolean {
+    return (this.changedAt.get(keyOf(path)) ?? 0) > mark;
+  }
+
+  private noteChange(path: string): void {
+    this.changedAt.set(keyOf(path), ++this.changes);
+  }
+
   async setFetched(path: string, { bml, meta }: LibraryText): Promise<void> {
+    this.noteChange(path);
     await writeJson(this.file("fetched", path), { path, at: new Date().toISOString(), bml, meta });
   }
 
   async forgetFetched(path: string): Promise<void> {
+    this.noteChange(path);
     await rm(this.file("fetched", path), { force: true });
   }
 
@@ -93,6 +111,7 @@ export class ScriptVersions implements vscode.Disposable {
 
   async setConflict(path: string, cpq: LibraryText | null): Promise<void> {
     const conflict: OpenConflict = { path, at: new Date().toISOString(), cpq: cpq === null ? null : { bml: cpq.bml, meta: cpq.meta } };
+    this.noteChange(path);
     // In memory first: Save and Deploy must stop also when the file cannot be written.
     this.open.set(keyOf(path), conflict);
     this.emitter.fire();
@@ -101,6 +120,7 @@ export class ScriptVersions implements vscode.Disposable {
 
   async clearConflict(path: string): Promise<void> {
     if (!this.open.has(keyOf(path))) return;
+    this.noteChange(path);
     await rm(this.file("conflicts", path), { force: true });
     this.open.delete(keyOf(path));
     this.emitter.fire();

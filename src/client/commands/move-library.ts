@@ -18,7 +18,9 @@ import { libraryFiles, normalizeLibraryVarName, validateVariableName } from "../
 import { classifyScriptFile, type ScriptKind } from "../../shared/pathing.ts";
 import { authorName } from "../author.ts";
 import type { EnvironmentService } from "../environment-service.ts";
+import { noteCreatedScript } from "../apply-download.ts";
 import { fileExists, log, metaPathOf, readTextFile, writeTextFile } from "../files.ts";
+import type { ScriptVersions } from "../script-versions.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
 import { isProcessSelected, selectedProcessesOf } from "../../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../../shared/selected-processes.ts";
@@ -102,6 +104,7 @@ async function askTargetKind(detected: ScriptKind, matchedAttributes: readonly s
 }
 
 export async function moveToCpqLibraryCommand(
+  versions: ScriptVersions,
   service: EnvironmentService,
   output: vscode.OutputChannel,
   target?: vscode.Uri,
@@ -153,6 +156,7 @@ export async function moveToCpqLibraryCommand(
     const header = { name: meta?.name ?? varName, varName, author: authorName(), description: meta?.description ?? "", now: new Date() };
     await writeTextFile(files.codePath, withLibraryHeader(source, header));
     await writeTextFile(files.metaPath, metaText);
+    await noteCreatedScript(files.codePath, versions);
     unlinkSync(uri.fsPath);
     if (existingMeta !== null && existsSync(oldMetaPath)) unlinkSync(oldMetaPath);
 

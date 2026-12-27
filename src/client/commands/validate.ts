@@ -340,7 +340,8 @@ export async function runServerAction(
     log(deps.output, formatValidationSummary(relBml, label, result));
     publishDiagnostics(deps.diagnostics, uri, result.errors);
     // CPQ now has exactly the text that was sent. Otherwise the next download would take it for a change of somebody else.
-    if (result.valid && STATUS_ACTION[action] !== "validate") await deps.versions.setFetched(uri.fsPath, { bml: upload.bmlText, meta: upload.metaText });
+    // A file outside the folders of known environments was sent where the user chose, which says nothing about its own environment.
+    if (result.valid && deps.service.detect(uri.fsPath) !== null && STATUS_ACTION[action] !== "validate") await deps.versions.setFetched(uri.fsPath, { bml: upload.bmlText, meta: upload.metaText });
     await deps.tracker.recordResult({ action: STATUS_ACTION[action], bmlPath: uri.fsPath, bmlText: upload.bmlText, metaText: upload.metaText, envName: selected.environment.name, passed: result.valid, reason: result.errors[0]?.message });
     if (quiet) {
       // Background check: status bar and Problems only, never steal focus or pop a notification.

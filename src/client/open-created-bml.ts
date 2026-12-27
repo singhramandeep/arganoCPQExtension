@@ -4,12 +4,16 @@
 
 import * as vscode from "vscode";
 import { bmlFilesToOpen } from "../shared/created-files.ts";
+import { isBmlPath } from "../shared/file-kinds.ts";
+import { noteCreatedScript } from "./apply-download.ts";
 import { log } from "./files.ts";
+import type { ScriptVersions } from "./script-versions.ts";
 
-export function registerOpenCreatedBml(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
+export function registerOpenCreatedBml(context: vscode.ExtensionContext, output: vscode.OutputChannel, versions: ScriptVersions): void {
   context.subscriptions.push(
     vscode.workspace.onDidCreateFiles(async (event) => {
       const paths = event.files.filter((uri) => uri.scheme === "file").map((uri) => uri.fsPath);
+      for (const path of paths.filter(isBmlPath)) await noteCreatedScript(path, versions).catch((error: unknown) => log(output, `Could not compare the new script ${path}`, error));
       for (const path of bmlFilesToOpen(paths)) {
         try {
           const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(path));

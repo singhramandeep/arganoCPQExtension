@@ -41,6 +41,9 @@ export const sameScript = (a: LibraryText, b: LibraryText): boolean => sameText(
 /** A download without a Meta file says nothing about it, so the other one stays. */
 export const withMetaOf = (cpq: LibraryText, other: LibraryText): LibraryText => ({ bml: cpq.bml, meta: cpq.meta ?? other.meta });
 
+/** Whether the user's script is still the version last fetched. */
+export const isUnchanged = (local: LibraryText, fetched: LibraryText): boolean => sameScript(local, withMetaOf(fetched, local));
+
 export function updateDecision({ fetched, local, cpq, isKnownUnchanged }: ThreeVersions): UpdateDecision {
   if (sameScript(local, withMetaOf(cpq, local))) return "same";
   if (fetched === null) return isKnownUnchanged ? "update" : "conflict";

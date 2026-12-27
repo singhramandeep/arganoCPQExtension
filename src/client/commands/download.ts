@@ -90,20 +90,22 @@ async function writeExtractedFiles(
   zipBytes: Uint8Array,
   selected: SelectedEnvironment,
   apply: ApplyDeps,
+  since: number,
   output: vscode.OutputChannel,
 ): Promise<{ count: number; scripts: number; skipped: string[]; missing: string[]; summary: DownloadSummary }> {
   // CPQ always sends every process; the ones that are not selected are never written.
   const { kept: entries, skipped, missing } = splitDownload(extractZip(zipBytes), selected.environment);
   await writeTextFile(join(root, ENV_MARKER), `${JSON.stringify(markerFor(selected.customer, selected.environment), null, 2)}\n`);
-  const summary = await applyDownload(root, entries, { ...apply, envName: selected.environment.name, missing, output });
+  const summary = await applyDownload(root, entries, { ...apply, envName: selected.environment.name, missing, output, since });
   return { count: entries.length, scripts: entries.filter((e) => isBmlPath(e.path)).length, skipped, missing, summary };
 }
 
 /** What the download did with scripts that were here before. */
-function summaryText({ updated, kept, failed }: DownloadSummary): string {
+function summaryText({ updated, kept, outdated, failed }: DownloadSummary): string {
   return [
     updated > 0 ? `Updated ${updated}.` : "",
     kept > 0 ? `Kept your changes in ${kept}.` : "",
+    outdated > 0 ? `Left ${counted(outdated, "script")} as ${outdated === 1 ? "it is" : "they are"}, because of a change during the download.` : "",
     failed.length > 0 ? `Could not write ${counted(failed.length, "script")}, see Output > Argano BML.` : "",
   ].filter((part) => part !== "").join(" ");
 }
@@ -140,9 +142,10 @@ export async function downloadEnvironmentCode(
           options?.onCancel?.();
         });
         progress.report({ message: "Fetching adminMeta zip..." });
+        const since = apply.versions.mark();
         const zipBytes = await downloadAdminMeta(selected.environment, password, controller.signal);
         progress.report({ message: "Extracting files..." });
-        return writeExtractedFiles(root, zipBytes, selected, apply, output);
+        return writeExtractedFiles(root, zipBytes, selected, apply, since, output);
       },
     );
     const downloaded = [`Downloaded ${counted(scripts, "BML script")} (${counted(count, "file")}) from ${label} into ${root}.`, summaryText(summary)].filter((part) => part !== "").join(" ");

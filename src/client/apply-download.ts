@@ -10,7 +10,7 @@ import { sameText } from "../shared/latest-library.ts";
 import type { LibraryText } from "../shared/latest-library.ts";
 import { normalizePath } from "../shared/pathing.ts";
 import { processOfPath } from "../shared/selected-processes.ts";
-import { updateDecision, withMetaOf } from "../shared/update-decision.ts";
+import { isUnchanged, sameScript, updateDecision, withMetaOf } from "../shared/update-decision.ts";
 import type { UpdateDecision } from "../shared/update-decision.ts";
 import type { ZipFileEntry } from "../shared/zip.ts";
 import { whilePublishing } from "./commands/validate.ts";
@@ -77,24 +77,47 @@ async function writeFiles(files: readonly NewFile[]): Promise<void> {
   }
 }
 
-/** Replaces the files of one script. Back up first what the user would miss. */
-export async function writeScriptFiles(codePath: string, files: readonly NewFile[]): Promise<void> {
-  if (!files.some(({ path }) => openDocument(path) !== undefined)) return writeFiles(files);
-  await whilePublishing(codePath, async () => {
+/** Replaces the files of one script. Back up first what the user would miss. False, and nothing is written, when `mayWrite` says so at the last moment. */
+export async function writeScriptFiles(codePath: string, files: readonly NewFile[], mayWrite: () => Promise<boolean> = async () => true): Promise<boolean> {
+  if (!files.some(({ path }) => openDocument(path) !== undefined)) {
+    if (!(await mayWrite())) return false;
+    await writeFiles(files);
+    return true;
+  }
+  return whilePublishing(codePath, async () => {
+    if (!(await mayWrite())) return false;
     await replaceInEditors(files);
     // Saving the script can update its Meta file, on disk and in the editor. That must not be what stays.
     await metadataSynced(codePath);
-    await replaceInEditors(files);
-    await writeFiles(files);
+    // What the user typed in the script since then is a new change, and stays.
+    const code = files.find(({ path }) => keyOf(path) === keyOf(codePath));
+    const isTyping = code !== undefined && !sameText((await currentText(codePath)) ?? "", new TextDecoder().decode(code.data));
+    const rest = isTyping ? files.filter((file) => file !== code) : files;
+    await replaceInEditors(rest);
+    await writeFiles(rest);
+    return true;
   });
 }
 
-export function writeScriptText(codePath: string, { bml, meta }: LibraryText): Promise<void> {
+export async function writeScriptText(codePath: string, { bml, meta }: LibraryText): Promise<void> {
   const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
-  return writeScriptFiles(codePath, [{ path: codePath, data: encode(bml) }, ...(meta === null ? [] : [{ path: metaPathOf(codePath), data: encode(meta) }])]);
+  await writeScriptFiles(codePath, [{ path: codePath, data: encode(bml) }, ...(meta === null ? [] : [{ path: metaPathOf(codePath), data: encode(meta) }])]);
 }
 
-export type AppliedAs = UpdateDecision | "created";
+/**
+ * A new script with a name that was fetched from CPQ before: CPQ has another script with that name, so the user decides.
+ * Without this the next comparison would take the new script for a change of the old one.
+ */
+export async function noteCreatedScript(codePath: string, versions: ScriptVersions): Promise<void> {
+  const old = versions.fetched(codePath);
+  const local = old === null ? null : await localScript(codePath);
+  if (old === null || local === null || isUnchanged(local, old)) return;
+  await versions.setConflict(codePath, old);
+  await versions.forgetFetched(codePath);
+}
+
+/** "outdated": the script was saved, fetched or decided on after CPQ was asked, so this answer is not used. */
+export type AppliedAs = UpdateDecision | "created" | "outdated";
 
 export interface Applied {
   as: AppliedAs;
@@ -102,11 +125,22 @@ export interface Applied {
   known: LibraryText | null;
 }
 
-/** Compares one script with what CPQ sent, and writes `files` only when no work of the user is lost. The caller records `known`. */
-export async function applyCpqVersion(codePath: string, sent: LibraryText, files: readonly NewFile[], { tracker, versions }: ApplyDeps): Promise<Applied> {
+/**
+ * Compares one script with what CPQ sent, and writes `files` only when no work of the user is lost. The caller records `known`.
+ * `since`: `versions.mark()` from before CPQ was asked.
+ */
+export async function applyCpqVersion(codePath: string, sent: LibraryText, files: readonly NewFile[], since: number, deps: ApplyDeps): Promise<Applied> {
+  const { tracker, versions } = deps;
   const local = await localScript(codePath);
+  if (versions.changedSince(codePath, since)) return { as: "outdated", known: null };
+  // Between reading and writing the user can type or save. Then everything is compared again.
+  const isStillSo = async (): Promise<boolean> => {
+    const now = await localScript(codePath);
+    return !versions.changedSince(codePath, since) && (now === null || local === null ? now === local : sameScript(now, local));
+  };
   if (local === null) {
-    await writeScriptFiles(codePath, files);
+    if (!(await writeScriptFiles(codePath, files, isStillSo))) return applyCpqVersion(codePath, sent, files, since, deps);
+    if (versions.changedSince(codePath, since)) return { as: "outdated", known: null };
     await versions.setFetched(codePath, sent);
     await versions.clearConflict(codePath);
     return { as: "created", known: sent };
@@ -121,7 +155,10 @@ export async function applyCpqVersion(codePath: string, sent: LibraryText, files
     await versions.setConflict(codePath, cpq);
     return { as, known: cpq };
   }
-  if (as === "update") await writeScriptFiles(codePath, files);
+  if (as === "update") {
+    if (!(await writeScriptFiles(codePath, files, isStillSo))) return applyCpqVersion(codePath, sent, files, since, deps);
+    if (versions.changedSince(codePath, since)) return { as: "outdated", known: null };
+  }
   if (as !== "keep") await versions.setFetched(codePath, as === "same" ? local : cpq);
   await versions.clearConflict(codePath);
   return { as, known: as === "keep" ? null : as === "same" ? local : cpq };
@@ -135,6 +172,8 @@ export interface DownloadSummary {
   conflicts: number;
   /** Scripts that CPQ no longer has. */
   deleted: number;
+  /** Saved, fetched or decided on while the download ran, so left as they are. */
+  outdated: number;
   /** Paths of scripts that could not be written; they are as they were. */
   failed: string[];
 }
@@ -144,6 +183,10 @@ async function applyOtherFile({ path, data }: NewFile, versions: ScriptVersions,
   const old = await diskBytes(path);
   if (old !== null) {
     if (Buffer.compare(old, data) === 0) return;
+    if (isMetaPath(path)) {
+      log(output, `Kept ${path}: the download has this Meta file without its script`);
+      return;
+    }
     let text: string;
     try {
       text = new TextDecoder("utf-8", { fatal: true }).decode(old);
@@ -163,10 +206,10 @@ const AT_ONCE = 12;
 export async function applyDownload(
   root: string,
   entries: readonly ZipFileEntry[],
-  { envName, missing, output, ...deps }: ApplyDeps & { envName: string; missing: readonly string[]; output: vscode.OutputChannel },
+  { envName, missing, output, since, ...deps }: ApplyDeps & { envName: string; missing: readonly string[]; output: vscode.OutputChannel; since: number },
 ): Promise<DownloadSummary> {
   const { tracker, versions } = deps;
-  const summary: DownloadSummary = { created: 0, updated: 0, kept: 0, same: 0, conflicts: 0, deleted: 0, failed: [] };
+  const summary: DownloadSummary = { created: 0, updated: 0, kept: 0, same: 0, conflicts: 0, deleted: 0, outdated: 0, failed: [] };
   const files = new Map(entries.map((entry) => [keyOf(join(root, ...entry.path.split("/"))), { path: join(root, ...entry.path.split("/")), data: entry.data }]));
   const scripts = [...files.values()].filter(({ path }) => isBmlPath(path));
   const inDownload = new Set(scripts.map(({ path }) => keyOf(path)));
@@ -178,8 +221,8 @@ export async function applyDownload(
     const meta = files.get(keyOf(metaPathOf(code.path)));
     const text = (file: NewFile): string => new TextDecoder().decode(file.data);
     try {
-      const { as, known } = await applyCpqVersion(code.path, { bml: text(code), meta: meta === undefined ? null : text(meta) }, meta === undefined ? [code] : [code, meta], deps);
-      const counter = ({ created: "created", update: "updated", keep: "kept", same: "same", conflict: "conflicts" } as const)[as];
+      const { as, known } = await applyCpqVersion(code.path, { bml: text(code), meta: meta === undefined ? null : text(meta) }, meta === undefined ? [code] : [code, meta], since, deps);
+      const counter = ({ created: "created", update: "updated", keep: "kept", same: "same", conflict: "conflicts", outdated: "outdated" } as const)[as];
       summary[counter]++;
       records.push({ bmlPath: code.path, text: known });
     } catch (error) {
@@ -195,6 +238,11 @@ export async function applyDownload(
 
   for (const path of gone) {
     if (!existsSync(path)) continue;
+    if (versions.changedSince(path, since)) {
+      summary.outdated++;
+      records.push({ bmlPath: path, text: null });
+      continue;
+    }
     await versions.setConflict(vscode.Uri.file(path).fsPath, null);
     summary.deleted++;
   }

@@ -69,6 +69,7 @@ async function getLatest(library: Library, deps: GetLatestDeps): Promise<boolean
   const password = await resolvePassword(service, selected);
   if (password === null) return false;
   const startedAt = Date.now();
+  const since = versions.mark();
   const zip = await withElapsed(
     { location: vscode.ProgressLocation.Notification, title: `Getting ${name} from ${label}...`, cancellable: true },
     (_progress, token) => {
@@ -78,12 +79,18 @@ async function getLatest(library: Library, deps: GetLatestDeps): Promise<boolean
     },
   );
   const cpq = libraryInDownload(extractZip(zip), cpqRelativePath(codePath) ?? "");
+  const outdated = (): boolean => {
+    void vscode.window.showInformationMessage(`${name} was saved or changed while CPQ was asked, so nothing is replaced. Run Get Latest from CPQ again.`);
+    return false;
+  };
   if (cpq === null) {
+    if (versions.changedSince(codePath, since)) return outdated();
     await versions.setConflict(codePath, null);
     await tracker.recordDownloadedScript(codePath, null, selected.environment.name);
     return true;
   }
-  const { as, known } = await applyCpqVersion(codePath, cpq, cpq.files.map(({ path, data }) => ({ path: join(root, ...path.split("/")), data })), deps);
+  const { as, known } = await applyCpqVersion(codePath, cpq, cpq.files.map(({ path, data }) => ({ path: join(root, ...path.split("/")), data })), since, deps);
+  if (as === "outdated") return outdated();
   if (known !== null) await tracker.recordDownloadedScript(codePath, known, selected.environment.name);
   if (as === "conflict") return true;
   if (as === "same" || as === "keep") {

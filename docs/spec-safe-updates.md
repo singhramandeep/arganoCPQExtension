@@ -31,7 +31,7 @@ Status: design confirmed by the user on 2026-12-27. Not built. Terms are in `GLO
 - **Delete Modifications (Q7, Q10).** On a copy in the Open Workspace: moves the copy and its saved CPQ version to the Recycle Bin and leaves All Code alone. Asks only when the copy was edited. A script without a CPQ version gets **Delete**. Reset stays. Get All Code compares the copies and never changes them (Q20).
 - **Where it is stored.** Fetched versions, conflicts and backups are in VS Code's storage for the workspace (`bml-versions/`), so no search, git or AI index sees them. The Claude hook denies reading them.
 - **Save and Deploy stop on an open conflict (Q16).** Moved here from version 2, because without it a blocked download could be followed by a Save over CPQ's change.
-- **Backup (Q9).** The user's version is stored for 30 days before a download, revert or Use CPQ's replaces it. **Restore My Version** brings it back.
+- **Backup (Q9).** The user's version is stored for 30 days before a revert, a delete or Use CPQ's replaces it. A download never replaces it. **Restore My Version** brings it back.
 - **First run (Q17).** Without a fetched version, a script whose fingerprint equals the last download is unchanged. Any other script that differs from CPQ is a Conflict.
 - **Run All Steps (Q25).** Drops the question about unsaved changes, continues when there are Conflicts and shows them at the end. The question about folders stays. This replaces the decision of 2026-12-27 for unsaved changes.
 
@@ -59,6 +59,7 @@ Status: design confirmed by the user on 2026-12-27. Not built. Terms are in `GLO
 
 ## Known limits
 
+- Conflicts belong to the path and the VS Code workspace: after the environment folder is renamed, or opened through another workspace file, a script is blocked again only after the next download.
 - A change made on CPQ between the check and the upload can be lost; the stored CPQ version is the way back only if the check saw it.
 - People who use CPQ's own editor or an older version of the extension are not checked.
 

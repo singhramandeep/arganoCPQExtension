@@ -12,7 +12,9 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 - A script that was **deleted on CPQ** stays on your computer until you choose **Keep Mine** or **Delete**.
 - **Get Latest from CPQ** works the same way for one Util library.
 - **Revert to Last Fetched** and **Compare with Last Fetched** for a script you changed, in the Explorer; revert is also in the Metadata panel. **Revert All Changes...** on an environment or a group lets you tick scripts. They do not call CPQ.
-- **Restore My Version** brings back a script that a download, a revert or Use CPQ's replaced in the last 30 days.
+- **Restore My Version** brings back a script that a revert, a delete or Use CPQ's replaced in the last 30 days.
+- A script that you save, fetch or decide on while a download runs is left as it is, because the answer of CPQ can be older.
+- A new library with the name of one that was fetched from CPQ before waits for your decision before it can be saved.
 - **Delete Modifications** removes your copy of a script from the Open Workspace, and **Delete** a script that you created there. All Code does not change.
 - The first download after this update asks about every script that you changed and that differs from CPQ, because the version you started from was not stored before.
 - Not yet: a check of CPQ just before Save and Deploy. Run **Get Latest from CPQ** or **Download Code** first when others work on the same scripts.

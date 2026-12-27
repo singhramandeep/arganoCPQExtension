@@ -134,7 +134,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerLanguageStatus(context, environments, output);
   registerAiKnowledge(context, environments, output);
   registerAiTools(context, serverDeps);
-  registerOpenCreatedBml(context, output);
+  registerOpenCreatedBml(context, output, versions);
   registerClaudeCode(context, { ...knowledgeToolHandlers(context.asAbsolutePath("resources"), environments), ...agentToolHandlers(serverDeps) }, output);
   const linkDeps = { service: environments, tracker: validationTracker };
   registerGetLatest(context, conflictDeps);
@@ -267,7 +267,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (isBmlPath(document.uri.fsPath) || isMetaPath(document.uri.fsPath)) recountTreeSoon();
     }),
     vscode.commands.registerCommand(SHOW_VALIDATION_OUTPUT_CMD, () => output.show(true)),
-    vscode.commands.registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary({ service: environments, output, aiDescriptions }, libraryPresetForGroup(node))),
+    vscode.commands.registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary({ service: environments, output, aiDescriptions, versions }, libraryPresetForGroup(node))),
     vscode.commands.registerCommand("argano.bml.selectOccurrences", () => selectOccurrences()),
     vscode.commands.registerCommand("argano.bml.manageEnvironments", (row?: { customerName?: string; environmentName?: string }) => manageEnvironments(context, environments, output, row)),
     vscode.commands.registerCommand("argano.bml.copyVariableName", copyRowName),
@@ -355,7 +355,7 @@ export function activate(context: vscode.ExtensionContext): void {
       // The report can save new record counts and a new scan.
       treeProvider.refresh();
     }),
-    vscode.commands.registerCommand("argano.bml.moveToLibrary", (uri?: vscode.Uri) => moveToCpqLibraryCommand(environments, output, uri)),
+    vscode.commands.registerCommand("argano.bml.moveToLibrary", (uri?: vscode.Uri) => moveToCpqLibraryCommand(versions, environments, output, uri)),
     vscode.commands.registerCommand("argano.bml.analyzeCode", asStep("analyzeCode", async (preselected) => {
       const ok = await analyzeCodeCommand(environments, output, preselected);
       if (ok) configPages.refresh();
