@@ -33,6 +33,9 @@ const namesOf = (value: unknown): string => JSON.stringify((Array.isArray(value)
 /** The code in CPQ's answer for one Util library, or null when the answer has none. */
 export const codeOfUtil = (answer: unknown): string | null => (isObject(answer) && typeof answer.scriptText === "string" ? answer.scriptText : null);
 
+/** What `isCertainlySameUtil` compares, and the name that was asked for. */
+const COMPARED = new Set(["name", "variableName", "description", "returnType", "parameters", "libraryFunctions", "attributes"]);
+
 /**
  * Whether CPQ's answer for one Util library is certainly this version. The answer is not a Meta file, and on a real site its
  * `libraryFunctions` differed for 7 of 20 unchanged libraries. So false means "read the full download", never "changed".
@@ -48,6 +51,7 @@ export function isCertainlySameUtil(answer: unknown, { bml, meta }: LibraryText)
   }
   return (
     isObject(saved) &&
+    Object.keys(saved).every((field) => COMPARED.has(field)) &&
     textOf(answer.name) === textOf(saved.name) &&
     textOf(answer.description) === textOf(saved.description) &&
     typeOf(answer.returnType) === typeOf(saved.returnType) &&

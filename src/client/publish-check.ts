@@ -5,7 +5,8 @@
 import * as vscode from "vscode";
 import { libraryInDownload } from "../shared/latest-library.ts";
 import type { LibraryText } from "../shared/latest-library.ts";
-import { scriptTargetOf } from "../shared/pathing.ts";
+import { isBmlPath } from "../shared/file-kinds.ts";
+import { normalizePath, scriptTargetOf } from "../shared/pathing.ts";
 import { codeOfUtil, isCertainlySameUtil, mayReplace } from "../shared/publish-check.ts";
 import { isOnCpq, sameScript, withMetaOf } from "../shared/update-decision.ts";
 import { cpqRelativePath } from "../shared/validate.ts";
@@ -30,10 +31,18 @@ export interface CheckDeps extends ApplyDeps {
 const isTurnedOff = ({ selected }: ServerTarget): boolean =>
   selected.environment.type !== "prod" && vscode.workspace.getConfiguration("argano.bml").get<boolean>(CHECK_SETTING) === false;
 
+/** Null also for a library in a folder below `bmlLibrary`: its name alone can mean another library on CPQ. */
 const utilNameOf = (path: string): string | null => {
   const target = scriptTargetOf(path);
-  return target?.kind === "util" ? target.varName : null;
+  return target?.kind === "util" && cpqRelativePath(path)?.split("/").length === 4 ? target.varName : null;
 };
+
+/** Whether a download has code of the Commerce process of this script. Without it, the download says nothing about the script. */
+function hasProcessOf(entries: readonly { path: string }[], relativeBml: string): boolean {
+  const [root, definitions, process] = relativeBml.toLowerCase().split("/");
+  const start = `${root}/${definitions}/${process}/`;
+  return entries.some(({ path }) => isBmlPath(path) && normalizePath(path).toLowerCase().startsWith(start));
+}
 
 /** What CPQ has now, or null when it does not have the script. */
 async function readFromCpq({ uri, selected, password }: ServerTarget, deps: CheckDeps, signal: AbortSignal): Promise<LibraryText | null> {
@@ -53,7 +62,10 @@ async function readFromCpq({ uri, selected, password }: ServerTarget, deps: Chec
   }
   const since = versions.mark();
   const zip = await downloadAdminMeta(selected.environment, password, signal);
-  const cpq = libraryInDownload(extractZip(zip), cpqRelativePath(path) ?? "");
+  const entries = extractZip(zip);
+  const relativeBml = cpqRelativePath(path) ?? "";
+  const cpq = libraryInDownload(entries, relativeBml);
+  if (cpq === null && known.length > 0 && scriptTargetOf(path)?.kind !== "util" && !hasProcessOf(entries, relativeBml)) throw new Error("The download of CPQ has no code of this commerce process.");
   const root = service.detect(path) === null ? null : service.folderOf(path);
   if (root !== null) {
     const before = versions.conflicts(root).length;
@@ -109,10 +121,9 @@ export async function checkBeforeSending(target: ServerTarget, upload: LibraryTe
       return false;
     }
     log(output, `Checking ${name} on ${label} failed`, error);
-    if (!(await sendAnyway(verb, `Could not check whether ${name} changed on ${label}.`, `${reasonOf(error)}\n\nIf somebody changed this script on CPQ, sending replaces that change without showing it to you.`))) return false;
-    return !changedHere();
+    return (await sendAnyway(verb, `Could not check whether ${name} changed on ${label}.`, `${reasonOf(error)}\n\nIf somebody changed this script on CPQ, sending replaces that change without showing it to you.`)) && !stopIfChangedHere();
   }
-  if (changedHere()) return false;
+  if (stopIfChangedHere()) return false;
 
   const isOwn = service.detect(path) !== null;
   const sent = isOwn ? versions.sent(path) : null;
@@ -137,18 +148,24 @@ export async function checkBeforeSending(target: ServerTarget, upload: LibraryTe
       return false;
     }
   }
+  let stored = "CPQ's version is stored: Restore CPQ's Earlier Version brings it back.";
+  let isStored = true;
   try {
     if (cpq !== null && !isOnCpq(cpq, upload)) await versions.keepCpqVersion(path, cpq);
     // The last Save did arrive. Its text is the fetched version now, because the next one takes its place in the store.
     if (cpq !== null && sent !== null && isOnCpq(cpq, sent)) await versions.setFetched(path, sent);
   } catch (error) {
     log(output, `Could not store the version of ${name} on ${label}`, error);
-    if (!(await sendAnyway(verb, `Could not store CPQ's version of ${name} on this computer.`, `${reasonOf(error)}\n\nSending replaces it, and Restore CPQ's Earlier Version cannot bring it back.`))) return false;
+    isStored = false;
+    stored = `Sending replaces CPQ's version. It could not be stored on this computer, so Restore CPQ's Earlier Version cannot bring it back: ${reasonOf(error)}`;
   }
+  if (mayGo && isStored) return true;
   // Outside the folder of its environment no version of the script is known, and no Conflict can be kept.
-  return mayGo || sendAnyway(verb, `${label} already has ${name}.`, "It has other code than yours, and sending replaces it. CPQ's version is stored: Restore CPQ's Earlier Version brings it back.");
+  const message = mayGo ? `Could not store CPQ's version of ${name}.` : `${label} already has ${name}, with other code than yours.`;
+  return (await sendAnyway(verb, message, stored)) && !stopIfChangedHere();
 
-  function changedHere(): boolean {
+  /** True, after telling the user, when a download changed the script since `upload` was read. */
+  function stopIfChangedHere(): boolean {
     // An open Conflict has its own message.
     if (!versions.changedSince(path, since) || versions.conflict(path) !== undefined) return false;
     void vscode.window.showWarningMessage(`${verb} stopped: ${name} was updated on this computer in the meantime, for example by a download. Nothing was sent. Look at the script, then try again.`);

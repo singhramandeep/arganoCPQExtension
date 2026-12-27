@@ -152,10 +152,15 @@ export class ScriptVersions implements vscode.Disposable {
     return this.keep("backups", path, text);
   }
 
-  /** Call it before a Save or Deploy replaces CPQ's version. The same version is stored once. */
+  /** Call it before a Save or Deploy replaces CPQ's version. The same version is stored once, with the newest date. */
   async keepCpqVersion(path: string, { bml, meta }: LibraryText): Promise<void> {
-    const newest = this.backups(path, "replaced").at(0);
-    if (newest?.bml !== bml || newest.meta !== meta) await this.keep("replaced", path, { bml, meta });
+    const older = this.filesOf("replaced").filter((name) => name.startsWith(fileKey(path)));
+    await this.keep("replaced", path, { bml, meta });
+    for (const name of older) {
+      const file = join(this.folder, "replaced", name);
+      const value = readJson(file);
+      if (value?.bml === bml && value.meta === meta) await rm(file, { force: true });
+    }
   }
 
   private async keep(kind: KeptKind, path: string, { bml, meta }: LibraryText): Promise<void> {

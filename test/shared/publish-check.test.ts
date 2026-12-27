@@ -34,6 +34,7 @@ const FETCHED = v("return 1;", JSON.stringify(META));
 test("one Util library is the same only when every compared field agrees", () => {
   assert.equal(isCertainlySameUtil(ANSWER, FETCHED), true);
   const changes = { scriptText: "return 2;", name: "Other", description: "other", returnType: "Integer", parameters: [], libraryFunctions: [], attributes: [{ variableName: "a" }] };
+  assert.equal(isCertainlySameUtil(ANSWER, v("return 1;", JSON.stringify({ ...META, unknown: 1 }))), false, "a field that is not compared");
   for (const [field, value] of Object.entries(changes)) assert.equal(isCertainlySameUtil({ ...ANSWER, [field]: value }, FETCHED), false, field);
 });
 

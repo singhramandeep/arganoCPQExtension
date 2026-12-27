@@ -7,7 +7,7 @@ import { isGlobalAllowProd, precheckDecision, publishGate } from "../../shared/p
 import type { PublishAction } from "../../shared/publish-guard.ts";
 import type { AiDescriptions } from "../ai-description.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
-import { metaPathOf } from "../files.ts";
+import { log, metaPathOf } from "../files.ts";
 import { metadataSynced } from "../metadata-sync.ts";
 import { checkBeforeSending, readBack } from "../publish-check.ts";
 import type { ScriptVersions } from "../script-versions.ts";
@@ -118,7 +118,13 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
     const since = deps.versions.mark();
     const beforeSend = async ({ bmlText: bml, metaText: meta }: ScriptUpload): Promise<boolean> => {
       if (!(await checkBeforeSending(target, { bml, meta }, since, verb, deps)) || stopForConflict(target, verb, deps)) return false;
-      if (deps.service.detect(target.uri.fsPath) !== null) await deps.versions.setSent(target.uri.fsPath, { bml, meta });
+      if (deps.service.detect(target.uri.fsPath) === null) return true;
+      try {
+        await deps.versions.setSent(target.uri.fsPath, { bml, meta });
+      } catch (error) {
+        // It is only used when CPQ does not answer. Without it, the next check can ask about the user's own text.
+        log(deps.output, "Could not store the text that is sent", error);
+      }
       return true;
     };
     const accepted = await runServerAction(adminAction, copy, target, deps, { beforeSend });

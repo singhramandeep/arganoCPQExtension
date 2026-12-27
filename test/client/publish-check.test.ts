@@ -112,6 +112,7 @@ for (const path of [TAX, COMMERCE]) {
 test("a change of only the Meta file on CPQ, and a deleted script, stop a Save too", async () => {
   setOnCpq(TAX, "one", "their description");
   await publish(TAX);
+  setOnCpq(script("alpha", "stays"), "stays");
   delete cpq[COMMERCE];
   await publish(COMMERCE);
   assert.deepEqual([uploads(), stopped()], [[], 2]);
@@ -275,7 +276,7 @@ test("a change that was found is never sent over, also when it cannot be stored"
 });
 
 test("without a store for CPQ's version, sending needs a clear yes", async () => {
-  deps.versions.keepCpqVersion = async () => {
+  deps.versions.keepCpqVersion = deps.versions.setSent = async () => {
     throw new Error("ENOSPC");
   };
   await publish(TAX);
@@ -344,4 +345,34 @@ test("the user hears about a conflict that the check found in another script, on
   write(COMMERCE, "calc mine 2");
   await publish(COMMERCE);
   assert.equal(told(), 1);
+});
+
+test("a library in a folder below bmlLibrary is never compared with one of the same name elsewhere", async () => {
+  const nested = "developerTools/bmlLibrary/ns/tax/tax.bml";
+  setOnCpq(nested, "nested one");
+  await fetchAll();
+  write(nested, "nested mine");
+  requests = [];
+  await publish(nested);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(requests, ["GET /adminMeta", "POST /adminMeta/actions/forceSave"]);
+  assert.equal(deps.versions.conflict(at(nested)), undefined);
+});
+
+test("a download without the process of the script is a failed check, not a deleted script", async () => {
+  delete cpq[COMMERCE];
+  await publish(COMMERCE);
+  assert.deepEqual([uploads(), stopped()], [[], 0]);
+  assert.ok(seen.messages.some((text) => text.startsWith("Could not check whether calc changed")));
+});
+
+test("the same version of CPQ is stored once, and its days start again", async () => {
+  const version = { bml: "one", meta: null };
+  await deps.versions.keepCpqVersion(at(TAX), version);
+  const [first] = deps.versions.backups(at(TAX), "replaced");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await deps.versions.keepCpqVersion(at(TAX), version);
+  const [second, ...others] = deps.versions.backups(at(TAX), "replaced");
+  assert.equal(others.length, 0);
+  assert.ok(second.at > first.at);
 });
