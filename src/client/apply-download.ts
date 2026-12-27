@@ -87,12 +87,13 @@ export async function writeScriptFiles(codePath: string, files: readonly NewFile
   return whilePublishing(codePath, async () => {
     if (!(await mayWrite())) return false;
     await replaceInEditors(files);
+    // Saving can format the script. Only a text that differs from this one was typed by the user.
+    const asSaved = await currentText(codePath);
     // Saving the script can update its Meta file, on disk and in the editor. That must not be what stays.
     await metadataSynced(codePath);
-    // What the user typed in the script since then is a new change, and stays.
-    const code = files.find(({ path }) => keyOf(path) === keyOf(codePath));
-    const isTyping = code !== undefined && !sameText((await currentText(codePath)) ?? "", new TextDecoder().decode(code.data));
-    const rest = isTyping ? files.filter((file) => file !== code) : files;
+    // What the user typed since then is a new change, and stays.
+    const isTyping = (await currentText(codePath)) !== asSaved;
+    const rest = files.filter(({ path }) => (keyOf(path) === keyOf(codePath) ? !isTyping : openDocument(path)?.isDirty !== true));
     await replaceInEditors(rest);
     await writeFiles(rest);
     return true;
@@ -112,7 +113,8 @@ export async function noteCreatedScript(codePath: string, versions: ScriptVersio
   const old = versions.fetched(codePath);
   const local = old === null ? null : await localScript(codePath);
   if (old === null || local === null || isUnchanged(local, old)) return;
-  await versions.setConflict(codePath, old);
+  // An open conflict has a newer version of CPQ than the one last fetched.
+  if (versions.conflict(codePath) === undefined) await versions.setConflict(codePath, old);
   await versions.forgetFetched(codePath);
 }
 

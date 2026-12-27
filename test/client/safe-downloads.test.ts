@@ -133,6 +133,51 @@ test("a new script with the name of one that was fetched before is a conflict at
   assert.equal(read(code("a")), "a new library");
 });
 
+test("a new script does not replace an open conflict by the older fetched version", async () => {
+  await download({ [code("a")]: "a1" });
+  write(code("a"), "mine");
+  await download({ [code("a")]: "a2" });
+  write(code("a"), "a new library");
+  await noteCreatedScript(at(code("a")), deps.versions);
+  assert.equal(deps.versions.conflict(at(code("a")))?.cpq?.bml, "a2");
+});
+
+test("a script that was saved to another environment is not taken for CPQ's version of its own", async () => {
+  const path = write(code("a"), "mine");
+  await deps.tracker.recordDownloadedScript(path, { bml: "mine", meta: null }, "UAT");
+  assert.equal((await download({ [code("a")]: "a2" })).conflicts, 1);
+  assert.equal(read(code("a")), "mine");
+});
+
+test("an open script that is formatted when it is saved still ends as CPQ's text, and typing after that stays", async () => {
+  const workspace = stub.workspace as { textDocuments: unknown[]; applyEdit: unknown; openTextDocument: unknown };
+  const { applyEdit, openTextDocument } = workspace;
+  for (const typed of [undefined, "typed after the update"]) {
+    const path = write(code("a"), "a1");
+    await deps.versions.clearConflict(path);
+    await deps.versions.setFetched(path, { bml: "a1", meta: null });
+    let text = "a1";
+    let edits = 0;
+    const doc = {
+      uri: { fsPath: path, scheme: "file" }, isDirty: false, lineCount: 1, getText: () => text,
+      save: async () => {
+        if (edits === 1) text = text.trimEnd(); // what files.trimTrailingWhitespace does
+        write(code("a"), text);
+        doc.isDirty = false;
+        if (edits === 1 && typed !== undefined) queueMicrotask(() => setTimeout(() => ([text, doc.isDirty] = [typed, true]), 0));
+        return true;
+      },
+    };
+    workspace.textDocuments = [doc];
+    workspace.openTextDocument = async () => doc;
+    workspace.applyEdit = async (change: { text: string }) => ((text = change.text), (doc.isDirty = true), edits++, true);
+    await download({ [code("a")]: "a2  " });
+    if (typed === undefined) assert.equal(read(code("a")), "a2  ");
+    else await new Promise((done) => setTimeout(done, 5)).then(() => assert.equal(text, typed));
+  }
+  Object.assign(workspace, { textDocuments: [], applyEdit, openTextDocument });
+});
+
 test("an answer about a deleted script does not count when a download found it again meanwhile", async () => {
   await download({ [code("a")]: "a1" });
   await download({});

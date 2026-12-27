@@ -59,6 +59,7 @@ Status: design confirmed by the user on 2026-12-27. Not built. Terms are in `GLO
 
 ## Known limits
 
+- A library that is deleted and then made again with the same name outside VS Code (a terminal, git) is taken for a change of the old one.
 - Conflicts belong to the path and the VS Code workspace: after the environment folder is renamed, or opened through another workspace file, a script is blocked again only after the next download.
 - A change made on CPQ between the check and the upload can be lost; the stored CPQ version is the way back only if the check saw it.
 - People who use CPQ's own editor or an older version of the extension are not checked.

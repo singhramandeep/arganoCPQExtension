@@ -10,10 +10,16 @@ import { log } from "./files.ts";
 import type { ScriptVersions } from "./script-versions.ts";
 
 export function registerOpenCreatedBml(context: vscode.ExtensionContext, output: vscode.OutputChannel, versions: ScriptVersions): void {
+  const noteCreated = async (files: readonly vscode.Uri[]): Promise<void> => {
+    for (const { scheme, fsPath } of files) {
+      if (scheme === "file" && isBmlPath(fsPath)) await noteCreatedScript(fsPath, versions).catch((error: unknown) => log(output, `Could not compare the new script ${fsPath}`, error));
+    }
+  };
   context.subscriptions.push(
+    vscode.workspace.onDidRenameFiles((event) => noteCreated(event.files.map(({ newUri }) => newUri))),
     vscode.workspace.onDidCreateFiles(async (event) => {
       const paths = event.files.filter((uri) => uri.scheme === "file").map((uri) => uri.fsPath);
-      for (const path of paths.filter(isBmlPath)) await noteCreatedScript(path, versions).catch((error: unknown) => log(output, `Could not compare the new script ${path}`, error));
+      await noteCreated(event.files);
       for (const path of bmlFilesToOpen(paths)) {
         try {
           const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(path));

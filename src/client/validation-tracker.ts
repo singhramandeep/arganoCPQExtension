@@ -165,9 +165,12 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     return status !== null && !status.onServer;
   }
 
-  /** Whether CPQ is known to have exactly this text, whatever an editor shows. */
+  /** Whether the CPQ of the script's own environment is known to have exactly this text, whatever an editor shows. */
   isKnownOnCpq(bmlPath: string, { bml, meta }: LibraryText): boolean {
-    return scriptStatus(this.records.get(normalizePath(bmlPath)), scriptHashes(bml, meta), this.isDownloaded(bmlPath)).onServer;
+    const record = this.records.get(normalizePath(bmlPath));
+    // While its environment was not in the settings, the user could send it to another one.
+    if (record === undefined || record.envName !== this.service.detect(bmlPath)?.environment.name) return false;
+    return scriptStatus(record, scriptHashes(bml, meta), this.isDownloaded(bmlPath)).onServer;
   }
 
   /** Whether CPQ has this script, from what this computer downloaded and sent. */
