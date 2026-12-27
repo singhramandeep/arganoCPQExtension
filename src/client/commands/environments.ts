@@ -21,7 +21,6 @@ import { withElapsed } from "../progress.ts";
 import { runAllSteps } from "../run-all-steps.ts";
 import { stepLock } from "../step-lock.ts";
 import type { StepOptions } from "../step-lock.ts";
-import type { ValidationTracker } from "../validation-tracker.ts";
 import { steadyState } from "../steady-state.ts";
 import type { State } from "../steady-state.ts";
 import { environmentsHtml } from "../webviews/environments-html.ts";
@@ -117,7 +116,6 @@ class EnvironmentsPanel {
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
   private readonly state: State;
-  private readonly tracker: ValidationTracker;
   private isOpen = true;
   /** This page started the step that runs, so it draws itself again when the step is recorded. */
   private hasStarted = false;
@@ -129,9 +127,8 @@ class EnvironmentsPanel {
   /** Environments whose last request for the list found a REST version that works. */
   private readonly confirmedVersions = new Set<string>();
 
-  constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel, state: State, tracker: ValidationTracker) {
+  constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel, state: State) {
     this.panel = panel;
-    this.tracker = tracker;
     this.service = service;
     this.output = output;
     this.state = state;
@@ -361,10 +358,10 @@ class EnvironmentsPanel {
         await createFolder(customer.name, env, this.output);
         return !this.isEditing();
       case "runAllSteps": {
-        const { service, output, state, tracker } = this;
+        const { service, output, state } = this;
         const label = `${customer.name} / ${env.name}`;
         await stepLock.run({ action: null, title: `Run All Steps for ${label}`, place: environmentKey(customer.name, env.name) }, () =>
-          runAllSteps({ service, output, state, tracker, lock: stepLock, runStep: (step, options) => this.runStep(customer.name, env, step, options) }, customer.name, env),
+          runAllSteps({ service, output, state, lock: stepLock, runStep: (step, options) => this.runStep(customer.name, env, step, options) }, customer.name, env),
         );
         return !this.isEditing();
       }
@@ -515,9 +512,9 @@ class EnvironmentsPanel {
 }
 
 /** `row`: the environment row of the Explorer to open; without it the page opens on the last one used. */
-export async function manageEnvironments(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel, tracker: ValidationTracker, row?: { customerName?: string; environmentName?: string }): Promise<void> {
+export async function manageEnvironments(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel, row?: { customerName?: string; environmentName?: string }): Promise<void> {
   const panel = vscode.window.createWebviewPanel("argano.bml.environments", "Customer environments", vscode.ViewColumn.Active, { enableScripts: true });
-  const page = new EnvironmentsPanel(panel, service, output, steadyState(context.globalState), tracker);
+  const page = new EnvironmentsPanel(panel, service, output, steadyState(context.globalState));
   panel.webview.onDidReceiveMessage((message: Message) => page.handle(message), undefined, context.subscriptions);
   if (row?.customerName !== undefined && row.environmentName !== undefined) await page.select(row.customerName, row.environmentName);
   await page.render();

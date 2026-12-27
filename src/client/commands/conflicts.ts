@@ -1,0 +1,257 @@
+// "Resolve Conflicts with CPQ", "Revert to Last Fetched", "Compare with Last Fetched" and "Restore My Version": the user decides about
+// scripts that differ from CPQ. Nothing here calls CPQ. The user's version is always stored before something replaces it.
+
+import { existsSync } from "node:fs";
+import { basename } from "node:path";
+import * as vscode from "vscode";
+import { counted } from "../../shared/counted.ts";
+import { isBmlPath } from "../../shared/file-kinds.ts";
+import { sameText } from "../../shared/latest-library.ts";
+import type { LibraryText } from "../../shared/latest-library.ts";
+import { scriptTargetOf } from "../../shared/pathing.ts";
+import { formatTimestamp } from "../../shared/script-status.ts";
+import { processOfPath } from "../../shared/selected-processes.ts";
+import { sameMeta, sameScript } from "../../shared/update-decision.ts";
+import { localScript, writeScriptText } from "../apply-download.ts";
+import type { ApplyDeps } from "../apply-download.ts";
+import type { EnvironmentService } from "../environment-service.ts";
+import { log, metaPathOf } from "../files.ts";
+
+const VERSION_SCHEME = "argano-bml-cpq-version";
+export const RESOLVE_COMMAND = "argano.bml.resolveConflicts";
+
+export interface ConflictDeps extends ApplyDeps {
+  service: Pick<EnvironmentService, "detect" | "environmentFolder">;
+  output: vscode.OutputChannel;
+}
+
+/** A row of the Explorer or a file. */
+export type ScriptSource = vscode.Uri | { path?: string; customerName?: string; environmentName?: string; envPath?: string; groupKind?: string; processVarName?: string };
+
+/** Versions to compare with: read-only text that is never written to the workspace. */
+class StoredTexts implements vscode.TextDocumentContentProvider {
+  private readonly texts = new Map<string, string>();
+  private count = 0;
+
+  add(fileName: string, text: string): vscode.Uri {
+    const uri = vscode.Uri.from({ scheme: VERSION_SCHEME, path: `/${++this.count}/${fileName}` });
+    this.texts.set(uri.toString(), text);
+    return uri;
+  }
+
+  provideTextDocumentContent(uri: vscode.Uri): string {
+    return this.texts.get(uri.toString()) ?? "";
+  }
+}
+
+const stored = new StoredTexts();
+
+const nameOf = (codePath: string): string => scriptTargetOf(codePath)?.varName ?? basename(codePath);
+
+/** Opens a comparison of the code and of the Meta file, for each that differs. The right side is the user's own file, so it can be edited. */
+async function openComparison(codePath: string, other: LibraryText, local: LibraryText, otherName: string): Promise<void> {
+  const show = async (path: string, text: string): Promise<void> => {
+    await vscode.commands.executeCommand("vscode.diff", stored.add(basename(path), text), vscode.Uri.file(path), `${basename(path)}: ${otherName} ↔ yours`, { preview: false });
+  };
+  if (other.meta !== null && local.meta !== null && !sameMeta(other.meta, local.meta)) await show(metaPathOf(codePath), other.meta);
+  if (!sameText(other.bml, local.bml)) await show(codePath, other.bml);
+}
+
+/** Writes a version over the user's, which is stored first. */
+async function replaceMine(codePath: string, text: LibraryText, { versions }: ConflictDeps): Promise<void> {
+  const mine = await localScript(codePath);
+  if (mine !== null) await versions.backUp(codePath, mine);
+  await writeScriptText(codePath, text);
+}
+
+async function resolveDeleted(codePath: string, { versions }: ConflictDeps): Promise<void> {
+  const name = nameOf(codePath);
+  const choice = await vscode.window.showWarningMessage(`CPQ no longer has ${name}.`, { modal: true, detail: "Keep Mine leaves it on this computer as a new script. Delete moves its files to the Recycle Bin. Nothing changes on CPQ." }, "Keep Mine", "Delete");
+  if (choice === undefined) return;
+  if (choice === "Delete") {
+    const mine = await localScript(codePath);
+    if (mine !== null) await versions.backUp(codePath, mine);
+    for (const path of [codePath, metaPathOf(codePath)]) if (existsSync(path)) await vscode.workspace.fs.delete(vscode.Uri.file(path), { useTrash: true });
+  }
+  await versions.forgetFetched(codePath);
+  await versions.clearConflict(codePath);
+}
+
+/** Shows both versions and then asks. Without an answer the conflict stays open. */
+export async function resolveConflict(codePath: string, deps: ConflictDeps): Promise<void> {
+  const { service, tracker, versions } = deps;
+  const conflict = versions.conflict(codePath);
+  const local = await localScript(codePath);
+  if (conflict === undefined || local === null) return;
+  const { cpq } = conflict;
+  if (cpq === null) return resolveDeleted(codePath, deps);
+  const name = nameOf(codePath);
+  const accept = async (version: LibraryText): Promise<void> => {
+    await versions.setFetched(codePath, version);
+    await versions.clearConflict(codePath);
+  };
+  const record = (version: LibraryText): Promise<void> => tracker.recordDownloadedScript(codePath, version, service.detect(codePath)?.environment.name ?? "");
+  if (sameScript(local, cpq)) {
+    await accept(local);
+    await record(local);
+    void vscode.window.showInformationMessage(`${name} is the same as on CPQ now, so there is nothing to decide.`);
+    return;
+  }
+  await openComparison(codePath, cpq, local, "CPQ");
+  const choice = await vscode.window.showWarningMessage(
+    `${name} was changed on CPQ and on this computer. To combine them, edit your side of the comparison and choose Keep Mine.`,
+    "Keep Mine",
+    "Use CPQ's",
+  );
+  if (choice === undefined) return;
+  // The question can stay open for hours. An answer is only about the version that was shown.
+  const now = versions.conflict(codePath);
+  if (now === undefined || now.cpq === null || !sameScript(now.cpq, cpq)) {
+    void vscode.window.showWarningMessage(`${name} changed on CPQ again after you opened the comparison. Resolve the conflict again.`);
+    return;
+  }
+  if (choice === "Keep Mine") {
+    await accept(cpq);
+    void vscode.window.showInformationMessage(`Your version of ${name} is kept. Validate it, then save or deploy it to CPQ.`);
+    return;
+  }
+  await replaceMine(codePath, cpq, deps);
+  await accept(cpq);
+  await record(cpq);
+  void vscode.window.showInformationMessage(`${name} is now CPQ's version. Yours can be brought back for 30 days with Restore My Version.`);
+}
+
+const pathOf = (source: ScriptSource | undefined): string | undefined => {
+  if (source === undefined) return vscode.window.activeTextEditor?.document.uri.fsPath;
+  return "fsPath" in source ? source.fsPath : source.path;
+};
+
+/** The library a command is about, or null for every other file. */
+function scriptOf(source: ScriptSource | undefined): string | null {
+  const path = pathOf(source);
+  const target = path === undefined ? null : scriptTargetOf(path);
+  return target === null ? null : vscode.Uri.file(target.codePath).fsPath;
+}
+
+async function resolveConflicts(deps: ConflictDeps, source?: ScriptSource): Promise<void> {
+  const { service, versions } = deps;
+  const script = source === undefined ? null : scriptOf(source);
+  if (script !== null && versions.conflict(script) !== undefined) return resolveConflict(script, deps);
+  const { customerName, environmentName } = source === undefined || "fsPath" in source ? {} : source;
+  const folder = customerName !== undefined && environmentName !== undefined ? service.environmentFolder(customerName, environmentName) : null;
+  const open = versions.conflicts(folder ?? undefined);
+  if (open.length === 0) {
+    void vscode.window.showInformationMessage("No script waits for a decision.");
+    return;
+  }
+  const items = open.map(({ path, cpq, at }) => ({
+    label: nameOf(path),
+    description: cpq === null ? "deleted on CPQ" : "changed on CPQ and here",
+    detail: `${path} · found ${formatTimestamp(at)}`,
+    path,
+  }));
+  const picked = items.length === 1 ? items[0] : await vscode.window.showQuickPick(items, { title: `${counted(items.length, "script")} to decide about`, placeHolder: "Open a script to compare both versions", matchOnDetail: true });
+  if (picked !== undefined) await resolveConflict(picked.path, deps);
+}
+
+const NOT_FETCHED = "The version last fetched from CPQ is not known on this computer. Run Download Code once; it keeps your changes.";
+
+async function compareWithFetched({ versions }: ConflictDeps, source?: ScriptSource): Promise<void> {
+  const script = scriptOf(source);
+  const local = script === null ? null : await localScript(script);
+  if (script === null || local === null) return;
+  const fetched = versions.fetched(script);
+  if (fetched === null) return void vscode.window.showInformationMessage(NOT_FETCHED);
+  if (sameScript(local, { ...fetched, meta: fetched.meta ?? local.meta })) return void vscode.window.showInformationMessage(`${nameOf(script)} has no changes since it was last fetched.`);
+  await openComparison(script, fetched, local, `fetched ${formatTimestamp(fetched.at)}`);
+}
+
+async function revertToFetched(deps: ConflictDeps, source?: ScriptSource): Promise<void> {
+  const { versions } = deps;
+  const script = scriptOf(source);
+  const local = script === null ? null : await localScript(script);
+  if (script === null || local === null) return;
+  const name = nameOf(script);
+  if (versions.conflict(script) !== undefined) return resolveConflict(script, deps);
+  const fetched = versions.fetched(script);
+  if (fetched === null) return void vscode.window.showInformationMessage(NOT_FETCHED);
+  if (sameScript(local, { ...fetched, meta: fetched.meta ?? local.meta })) return void vscode.window.showInformationMessage(`${name} has no changes since it was last fetched.`);
+  const detail = `Its code and Meta file go back to the version of ${formatTimestamp(fetched.at)}. Nothing changes on CPQ. Restore My Version brings your changes back for 30 days.`;
+  if ((await vscode.window.showWarningMessage(`Revert ${name} to the version last fetched from CPQ?`, { modal: true, detail }, "Revert")) !== "Revert") return;
+  await replaceMine(script, fetched, deps);
+  void vscode.window.showInformationMessage(`${name} is reverted to the version last fetched from CPQ.`);
+}
+
+/** Whether a script belongs to the row: BML and the environment have all, the other rows their own. */
+function isBelow(path: string, { groupKind, processVarName }: Exclude<ScriptSource, vscode.Uri>): boolean {
+  const process = processOfPath(path);
+  if (groupKind === "util") return process === undefined;
+  if (groupKind === "commerce") return process !== undefined;
+  return groupKind !== "commerceProcess" || (processVarName !== undefined && process?.toLowerCase() === processVarName.toLowerCase());
+}
+
+async function revertAll(deps: ConflictDeps, source?: ScriptSource): Promise<void> {
+  const { service, tracker, versions } = deps;
+  if (source === undefined || "fsPath" in source || source.customerName === undefined || source.environmentName === undefined) return;
+  const root = service.environmentFolder(source.customerName, source.environmentName);
+  if (root === null) return;
+  const changed: { label: string; description: string; path: string; fetched: LibraryText }[] = [];
+  for (const known of tracker.scriptsFromCpq(root).filter((path) => isBelow(path, source))) {
+    const path = vscode.Uri.file(known).fsPath;
+    const fetched = versions.fetched(path);
+    const local = fetched === null || versions.conflict(path) !== undefined ? null : await localScript(path);
+    if (fetched === null || local === null || sameScript(local, { ...fetched, meta: fetched.meta ?? local.meta })) continue;
+    changed.push({ label: nameOf(path), description: `last fetched ${formatTimestamp(fetched.at)}`, path, fetched });
+  }
+  if (changed.length === 0) return void vscode.window.showInformationMessage("No script here has changes that can be reverted.");
+  const chosen = await vscode.window.showQuickPick(changed, { canPickMany: true, title: "Revert to Last Fetched", placeHolder: "Tick the scripts whose changes you do not want" });
+  if (chosen === undefined || chosen.length === 0) return;
+  const detail = `${chosen.map(({ label }) => label).slice(0, 15).join("\n")}${chosen.length > 15 ? `\nand ${chosen.length - 15} more` : ""}\n\nNothing changes on CPQ. Restore My Version brings your changes back for 30 days.`;
+  if ((await vscode.window.showWarningMessage(`Revert ${counted(chosen.length, "script")} to the version last fetched from CPQ?`, { modal: true, detail }, "Revert")) !== "Revert") return;
+  for (const { path, fetched } of chosen) await replaceMine(path, fetched, deps);
+  void vscode.window.showInformationMessage(`${counted(chosen.length, "script")} reverted to the version last fetched from CPQ.`);
+}
+
+/** From a script: its own versions. From the Command Palette without one: all, also of files that are gone. */
+async function restoreMine(deps: ConflictDeps, source?: ScriptSource): Promise<void> {
+  const path = pathOf(source);
+  const script = scriptOf(source) ?? (path !== undefined && isBmlPath(path) ? path : undefined);
+  const own = script === undefined ? [] : deps.versions.backups(script);
+  if (source !== undefined && own.length === 0) return void vscode.window.showInformationMessage("There is no earlier version of yours for this script. They are kept for 30 days.");
+  const backups = own.length > 0 ? own : deps.versions.backups();
+  if (backups.length === 0) return void vscode.window.showInformationMessage("There are no earlier versions of yours. One is stored for 30 days whenever a download, a revert or Use CPQ's replaces your script.");
+  const items = backups.map((backup) => ({ label: basename(backup.path), description: `replaced ${formatTimestamp(backup.at)}`, detail: backup.path, backup }));
+  const picked = await vscode.window.showQuickPick(items, { title: "Restore My Version", placeHolder: "The version to put back. The one you have now is stored too.", matchOnDetail: true });
+  if (picked === undefined) return;
+  const { path: target, bml, meta } = picked.backup;
+  await replaceMine(target, { bml, meta }, deps);
+  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(target)));
+}
+
+/** Tells the user after a download, and opens the list on a click. */
+export function askAboutConflicts({ customer, environment }: { customer: string; environment: { name: string } }, root: string, versions: ApplyDeps["versions"]): void {
+  const count = versions.conflicts(root).length;
+  if (count === 0) return;
+  const text = `${counted(count, "script")} ${count === 1 ? "needs" : "need"} your decision, because CPQ changed or deleted ${count === 1 ? "it" : "them"}. Your versions are not replaced.`;
+  void vscode.window.showWarningMessage(text, "Resolve").then((choice) => (choice === "Resolve" ? vscode.commands.executeCommand(RESOLVE_COMMAND, { customerName: customer, environmentName: environment.name }) : undefined));
+}
+
+export function registerConflicts(context: vscode.ExtensionContext, deps: ConflictDeps): void {
+  const register = (name: string, run: (deps: ConflictDeps, source?: ScriptSource) => Promise<void>): vscode.Disposable =>
+    vscode.commands.registerCommand(name, async (source?: ScriptSource) => {
+      try {
+        await run(deps, source);
+      } catch (error) {
+        log(deps.output, `${name} failed`, error);
+        void vscode.window.showErrorMessage(`This did not work: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    });
+  context.subscriptions.push(
+    vscode.workspace.registerTextDocumentContentProvider(VERSION_SCHEME, stored),
+    register(RESOLVE_COMMAND, resolveConflicts),
+    register("argano.bml.revertToFetched", revertToFetched),
+    register("argano.bml.revertAllToFetched", revertAll),
+    register("argano.bml.compareWithFetched", compareWithFetched),
+    register("argano.bml.restoreMyVersion", restoreMine),
+  );
+}

@@ -100,7 +100,6 @@ async function openOldEnvironment(): Promise<void> {
   await send({ type: "cancelEdit" });
 }
 
-const tracker = { countUnsavedChanges: async () => 0 } as never;
 
 async function openPanel(): Promise<InstanceType<typeof EnvironmentService>> {
   const secrets = new Map<string, string>();
@@ -110,7 +109,7 @@ async function openPanel(): Promise<InstanceType<typeof EnvironmentService>> {
   const output = { appendLine: () => undefined };
   for (const key of Object.keys(settings)) delete settings[key];
   const service = new EnvironmentService(secretStorage as never, output as never);
-  await manageEnvironments({ globalState: memento, subscriptions: [] } as never, service, output as never, tracker);
+  await manageEnvironments({ globalState: memento, subscriptions: [] } as never, service, output as never);
   return service;
 }
 
@@ -166,9 +165,9 @@ test("the page opens on the environment that was right-clicked, not on the last 
   settings.customers = [{ name: "Acme", environments: [CONNECTION, { ...CONNECTION, name: "TEST" }] }];
   const context = { globalState: { get: () => undefined, update: async () => undefined }, subscriptions: [] };
   const service = new EnvironmentService({ get: async () => undefined } as never, { appendLine: () => undefined } as never);
-  await manageEnvironments(context as never, service, {} as never, tracker);
+  await manageEnvironments(context as never, service, {} as never);
   assert.match(markup(), /<h1>Acme \/ DEV<\/h1>/);
-  await manageEnvironments(context as never, service, {} as never, tracker, { customerName: "Acme", environmentName: "TEST" });
+  await manageEnvironments(context as never, service, {} as never, { customerName: "Acme", environmentName: "TEST" });
   assert.match(markup(), /<h1>Acme \/ TEST<\/h1>/);
 });
 

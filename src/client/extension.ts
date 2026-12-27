@@ -17,7 +17,9 @@ import type { BmlTreeNode } from "./bml-tree-view.ts";
 import { registerMetadataEditor } from "./metadata-editor.ts";
 import { createDeveloperDocumentCommand } from "./commands/developer-document.ts";
 import { openOnServerCommand } from "./server-link.ts";
+import { registerConflicts } from "./commands/conflicts.ts";
 import { registerGetLatest } from "./commands/get-latest.ts";
+import { ScriptVersions } from "./script-versions.ts";
 import { registerCommerceOperations } from "./commands/commerce-operations.ts";
 import { registerTasks } from "./commands/tasks.ts";
 import { CpqTaskStore } from "./cpq-tasks.ts";
@@ -64,7 +66,7 @@ import { AiDescriptions } from "./ai-description.ts";
 import { newWorkspaceScript } from "./script-type-commands.ts";
 import { isOpenWorkspacePath } from "../shared/open-workspace.ts";
 import { useSelectedProcesses } from "./meta-context.ts";
-import { onDidChangeCopies, registerCpqVersions } from "./open-workspace.ts";
+import { deleteCopyCommand, onDidChangeCopies, registerCpqVersions } from "./open-workspace.ts";
 import { registerSearchResults } from "./script-details.ts";
 import { openAttributesPanel, openForReading, refreshAttributesPanel } from "./commands/attributes-panel.ts";
 import { newLibrary } from "./commands/new-library.ts";
@@ -115,7 +117,10 @@ export function activate(context: vscode.ExtensionContext): void {
   setCpqRequestLogger((line) => output.appendLine(line));
   const environments = new EnvironmentService(context.secrets, output, (key) => parseSetupRecords(steadyState(context.globalState).get(SETUP_RECORD_STATE_KEY))[key]?.processes ?? []);
   const validationTracker = new ValidationTracker(context.workspaceState, environments);
-  const serverDeps = { service: environments, output, diagnostics: validateDiagnostics, statusBar: validationStatus, tracker: validationTracker };
+  const versions = new ScriptVersions((context.storageUri ?? context.globalStorageUri).fsPath);
+  void versions.deleteOldBackups().catch((error: unknown) => log(output, "Deleting old backups failed", error));
+  const serverDeps = { service: environments, output, diagnostics: validateDiagnostics, statusBar: validationStatus, tracker: validationTracker, versions };
+  const conflictDeps = { service: environments, output, tracker: validationTracker, versions };
   const aiDescriptions = new AiDescriptions(context.workspaceState, context.globalState, output);
   const publishDeps = { ...serverDeps, aiDescriptions };
   const resources = context.asAbsolutePath("resources");
@@ -132,7 +137,8 @@ export function activate(context: vscode.ExtensionContext): void {
   registerOpenCreatedBml(context, output);
   registerClaudeCode(context, { ...knowledgeToolHandlers(context.asAbsolutePath("resources"), environments), ...agentToolHandlers(serverDeps) }, output);
   const linkDeps = { service: environments, tracker: validationTracker };
-  registerGetLatest(context, { ...linkDeps, output });
+  registerGetLatest(context, conflictDeps);
+  registerConflicts(context, conflictDeps);
   const tasks = new CpqTaskStore(context.globalState);
   registerTasks(context, { service: environments, output, tasks });
   registerCommerceOperations(context, { service: environments, output, tasks });
@@ -175,7 +181,7 @@ export function activate(context: vscode.ExtensionContext): void {
   void checkBmlAssociations(output);
   const searches = new BmlSearches(environments, output, steadyState(context.globalState));
   const configPages = new ConfigAttributesPages(environments, output);
-  const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks, searches);
+  const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks, searches, versions);
   const explorer = vscode.window.createTreeView("argano.bml.explorer", { treeDataProvider: treeProvider });
   context.subscriptions.push(
     searches,
@@ -230,6 +236,10 @@ export function activate(context: vscode.ExtensionContext): void {
       recountTreeSoon();
     }),
     validationTracker.onDidChangeRecords(recountTreeSoon),
+    versions,
+    versions.onDidChange(refreshTreeSoon),
+    vscode.commands.registerCommand("argano.bml.deleteModifications", (source?: vscode.Uri | { path?: string }) => deleteCopyCommand(source, output)),
+    vscode.commands.registerCommand("argano.bml.deleteWorkspaceScript", (source?: vscode.Uri | { path?: string }) => deleteCopyCommand(source, output)),
     tasks,
     tasks.onDidChange(refreshTreeSoon),
     onDidChangeRulesFiles(() => {
@@ -259,12 +269,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(SHOW_VALIDATION_OUTPUT_CMD, () => output.show(true)),
     vscode.commands.registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary({ service: environments, output, aiDescriptions }, libraryPresetForGroup(node))),
     vscode.commands.registerCommand("argano.bml.selectOccurrences", () => selectOccurrences()),
-    vscode.commands.registerCommand("argano.bml.manageEnvironments", (row?: { customerName?: string; environmentName?: string }) => manageEnvironments(context, environments, output, validationTracker, row)),
+    vscode.commands.registerCommand("argano.bml.manageEnvironments", (row?: { customerName?: string; environmentName?: string }) => manageEnvironments(context, environments, output, row)),
     vscode.commands.registerCommand("argano.bml.copyVariableName", copyRowName),
     vscode.commands.registerCommand("argano.bml.copyName", copyRowName),
     vscode.commands.registerCommand("argano.bml.revealScript", revealScript),
     vscode.commands.registerCommand("argano.bml.downloadEnvironment", asStep("downloadEnvironment", async (preselected, options) => {
-      const ok = await downloadEnvironmentCode(environments, output, preselected, validationTracker, options);
+      const ok = await downloadEnvironmentCode(environments, output, conflictDeps, preselected, options);
       searches.forgetVersions();
       treeProvider.refresh();
       return ok;
@@ -277,7 +287,7 @@ export function activate(context: vscode.ExtensionContext): void {
     })),
     stepLock,
     vscode.commands.registerCommand("argano.bml.deleteEnvironmentFolder", async (row?: BmlTreeNode) => {
-      const ok = await deleteEnvironmentFolder({ service: environments, tracker: validationTracker, state: steadyState(context.globalState), lock: stepLock, output }, row);
+      const ok = await deleteEnvironmentFolder({ service: environments, tracker: validationTracker, versions, state: steadyState(context.globalState), lock: stepLock, output }, row);
       if (!ok) return false;
       searches.forgetVersions();
       treeProvider.refresh();

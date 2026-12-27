@@ -5,6 +5,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { env, output, read, reset, root, script, seen, setting, write } from "../helpers/vscode-stub.ts";
 import { createZip } from "../../src/shared/zip.ts";
+import { newVersions } from "../helpers/versions.ts";
 
 const { getLatestCommand } = await import("../../src/client/commands/get-latest.ts");
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
@@ -40,6 +41,7 @@ let requests: string[] = [];
 let stored: Record<string, unknown> = {};
 let service: InstanceType<typeof EnvironmentService>;
 let tracker: InstanceType<typeof ValidationTracker>;
+let versions: ReturnType<typeof newVersions>;
 /** The button the user clicks in the question about local changes. */
 let answer: string | undefined;
 
@@ -53,7 +55,7 @@ function cpqHas(files: Record<string, string>): void {
 
 const newTracker = (): InstanceType<typeof ValidationTracker> =>
   new ValidationTracker({ get: (key: string, fallback: unknown) => stored[key] ?? fallback, update: async (key: string, value: unknown) => void (stored[key] = structuredClone(value)) } as never, service);
-const run = (source: unknown = { kind: "script", path: join(env, TAX) }): Promise<void> => getLatestCommand({ service, output, tracker }, source as never);
+const run = (source: unknown = { kind: "script", path: join(env, TAX) }): Promise<void> => getLatestCommand({ service, output, tracker, versions }, source as never);
 const words = async (relative: string): Promise<string> => (await tracker.shownStatus(join(env, relative)))?.words ?? "";
 
 beforeEach(() => {
@@ -63,11 +65,12 @@ beforeEach(() => {
   answer = undefined;
   service = new EnvironmentService({ get: async () => "secret" } as never, output);
   tracker = newTracker();
+  versions = newVersions();
   stub.workspace.textDocuments = [];
   stub.window.activeTextEditor = undefined;
   stub.window.showWarningMessage = async (text) => {
     seen.messages.push(text);
-    return text.includes("has changes on this computer") ? answer : undefined;
+    return /was changed on CPQ and on|no longer has/.test(text) ? answer : undefined;
   };
   write(TAX, 'return "old";\n');
   write(META, meta("Old."));
@@ -79,7 +82,7 @@ afterEach(() => {
 });
 
 /** The state after a full download of these texts. */
-const downloaded = (): Promise<void> => tracker.recordDownloadedBatch(env, [{ bmlPath: join(env, TAX), bmlText: read(TAX), metaText: read(META) }], "DEV");
+const downloaded = (): Promise<void> => tracker.recordDownloadedBatch(env, [{ bmlPath: join(env, TAX), text: { bml: read(TAX), meta: read(META) } }], "DEV");
 
 test("without local changes the library is replaced, and nothing else is", async () => {
   await downloaded();
@@ -107,72 +110,78 @@ test("it uses the REST version of the environment, and works on production", asy
   assert.equal(read(META), meta("Old."), "a download without a Meta file leaves the local one");
 });
 
-test("local changes are kept on Cancel and replaced on Replace", async () => {
+const CONFLICT = "tax was changed on CPQ and on this computer. To combine them, edit your side of the comparison and choose Keep Mine.";
+
+test("when both sides changed it, nothing is replaced without an answer, and the conflict stays open", async () => {
   await downloaded();
   write(TAX, 'return "mine";\n');
   cpqHas({ [TAX]: 'return "new";\n', [META]: meta("New.") });
-  const before = await words(TAX);
+  await run();
   await run();
   assert.equal(read(TAX), 'return "mine";\n');
   assert.equal(read(META), meta("Old."));
-  assert.deepEqual(seen.messages, ["tax has changes on this computer that are not saved to CPQ."]);
-  assert.equal(await words(TAX), before);
+  assert.deepEqual(seen.messages, [CONFLICT, CONFLICT], "the second run finds the same conflict, it is not forgotten");
+  assert.equal(versions.conflict(join(env, TAX))?.cpq?.bml, 'return "new";\n');
 
-  answer = "Replace";
+  answer = "Use CPQ's";
   await run();
   assert.equal(read(TAX), 'return "new";\n');
+  assert.equal(read(META), meta("New."));
+  assert.equal(versions.conflict(join(env, TAX)), undefined);
+  assert.deepEqual(versions.backups(join(env, TAX)).map((b) => b.bml), ['return "mine";\n']);
+  assert.equal(await words(TAX), "Same as CPQ");
+});
+
+test("Keep Mine accepts that version of CPQ: the next run keeps the changes, and a newer version is a new conflict", async () => {
+  await downloaded();
+  write(TAX, 'return "mine";\n');
+  cpqHas({ [TAX]: 'return "new";\n', [META]: meta("Old.") });
+  answer = "Keep Mine";
+  await run();
+  assert.equal(versions.conflict(join(env, TAX)), undefined);
+  await run();
+  assert.equal(seen.messages.at(-1), "Acme / DEV has no newer version of tax. Your changes are kept.");
+  answer = undefined;
+  cpqHas({ [TAX]: 'return "newer";\n', [META]: meta("Old.") });
+  await run();
+  assert.equal(seen.messages.at(-1), CONFLICT);
+  assert.equal(read(TAX), 'return "mine";\n');
+});
+
+test("an answer about an older version of CPQ replaces nothing", async () => {
+  await downloaded();
+  write(TAX, 'return "mine";\n');
+  cpqHas({ [TAX]: 'return "new";\n', [META]: meta("Old.") });
+  stub.window.showWarningMessage = async (text) => {
+    seen.messages.push(text);
+    if (text !== CONFLICT) return undefined;
+    await versions.setConflict(join(env, TAX), { bml: 'return "newer";\n', meta: meta("Old.") });
+    return "Use CPQ's";
+  };
+  await run();
+  assert.match(seen.messages.at(-1) ?? "", /changed on CPQ again/);
+  assert.equal(read(TAX), 'return "mine";\n');
 });
 
 test("a library that this computer knows nothing about is asked for, not replaced", async () => {
   cpqHas({ [TAX]: 'return "new";\n' });
   await run();
   assert.equal(read(TAX), 'return "old";\n');
-  assert.match(seen.messages[0], /has changes on this computer/);
+  assert.equal(seen.messages[0], CONFLICT);
 });
 
-test("Show Differences compares the code, or the Meta file when only that differs, and replaces only after Replace", async () => {
+test("the comparison opens before the question, for the code and for the Meta file, with the user's own file on the right", async () => {
   await downloaded();
   write(TAX, 'return "mine";\n');
-  cpqHas({ [TAX]: 'return "new";\n', [META]: meta("New.") });
-  answer = "Show Differences";
-  seen.accept = "Keep Mine";
-  await run();
-  type Side = { scheme: string; path: string };
-  const [id, left, right, title] = seen.commands[0] as [string, Side, Side, string];
-  assert.deepEqual([id, title], ["vscode.diff", "tax.bml: Acme / DEV ↔ this computer"]);
-  for (const side of [left, right]) assert.deepEqual([side.scheme, side.path.split("/").at(-1)], ["argano-bml-cpq-version", "tax.bml"], "both sides are read-only");
-  assert.notEqual(left.path, right.path);
-  assert.equal(read(TAX), 'return "mine";\n');
-
-  write(TAX, 'return "new";\n');
   write(META, meta("Mine."));
-  seen.accept = "Replace";
-  await run();
-  assert.equal(seen.commands.length, 2);
-  assert.match(String(seen.commands[1][3]), /^tax-meta\.json: /);
-  assert.equal(read(META), meta("New."));
-});
-
-test("a second click while the question is open says so, and starts nothing", async () => {
-  await downloaded();
-  write(TAX, 'return "mine";\n');
   cpqHas({ [TAX]: 'return "new";\n', [META]: meta("New.") });
-  let close: (answer: undefined) => void = () => undefined;
-  const asked = new Promise<void>((shown) => {
-    stub.window.showWarningMessage = (text) => {
-      seen.messages.push(text);
-      shown();
-      return new Promise((resolve) => (close = resolve));
-    };
-  });
-  const first = run();
-  await asked;
-  const sent = requests.length;
   await run();
-  assert.match(seen.messages.at(-1) ?? "", /already running for tax.*Replace or Keep Mine/);
-  assert.equal(requests.length, sent);
-  close(undefined);
-  await first;
+  type Side = { scheme: string; path: string; fsPath: string };
+  const diffs = seen.commands as [string, Side, Side, string][];
+  assert.deepEqual(diffs.map(([id, left, right, title]) => [id, left.scheme, right.fsPath, title]), [
+    ["vscode.diff", "argano-bml-cpq-version", join(env, META), "tax-meta.json: CPQ ↔ yours"],
+    ["vscode.diff", "argano-bml-cpq-version", join(env, TAX), "tax.bml: CPQ ↔ yours"],
+  ]);
 });
 
 test("typing that is not saved counts as a local change and is replaced in the editor too", async () => {
@@ -199,7 +208,7 @@ test("typing that is not saved counts as a local change and is replaced in the e
   await run();
   assert.equal(typed, 'return "typing";\n');
   assert.equal(doc.isDirty, true);
-  answer = "Replace";
+  answer = "Use CPQ's";
   await run();
   assert.equal(typed, 'return "new";\n');
   assert.equal(doc.isDirty, false);
@@ -244,7 +253,7 @@ test("a library that CPQ no longer has is reported and stays as it is", async ()
   cpqHas({ [OTHER]: "return 1;\n" });
   await run();
   assert.equal(read(TAX), 'return "old";\n');
-  assert.deepEqual(seen.messages, ["Acme / DEV no longer has tax. The files on this computer are not changed."]);
+  assert.deepEqual(seen.messages, ["CPQ no longer has tax."]);
   assert.equal(tracker.serverPresenceOf(join(env, TAX)), "absent");
 });
 
@@ -271,7 +280,7 @@ test("only a Util library of an environment can be fetched, and a failed request
   cpqHas({});
   await run({ path: write(script("alpha", "tax_c"), "return 2;\n") });
   await run({ path: join(root, "loose.bml") });
-  await getLatestCommand({ service, output, tracker });
+  await getLatestCommand({ service, output, tracker, versions });
   assert.deepEqual(requests, []);
   assert.equal(seen.messages.filter((m) => m.startsWith("Get Latest from CPQ works for a Util library")).length, 3);
   globalThis.fetch = (async () => new Response("", { status: 404 })) as typeof fetch;

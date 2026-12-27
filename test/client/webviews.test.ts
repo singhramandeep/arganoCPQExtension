@@ -265,7 +265,7 @@ test("the page offers to add a first customer, and a new environment starts with
 
 test("the steps that ask something say so, before and after they ran, and one button runs them all", () => {
   const done = markup(environmentsPage({ visibleSteps: [{ action: "downloadEnvironment", finished: true }] }));
-  assert.match(done, /Requires input: whether to overwrite the files you have/);
+  assert.match(done, /Requires input: which version to keep/);
   assert.match(done, /Requires input: which product families to read/);
   assert.match(done, /data-action="runAllSteps">Run All Steps</);
   assert.doesNotMatch(markup(environmentsPage({ visibleSteps: [{ action: "fetchDataTables", finished: false }] })).split("Fetch Data Tables")[1].split("</li>")[0], /Requires input/);

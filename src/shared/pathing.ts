@@ -8,6 +8,8 @@ export const DOCUMENT_FOLDER = "bml-developer-docs";
 export const ALL_CODE_FOLDER = "all-code";
 /** The folder of an environment that holds the Open Workspace: the copies of All Code that the user can edit. */
 export const OPEN_WORKSPACE_FOLDER = "open-workspace";
+/** Below VS Code's storage for the extension, never in the workspace: earlier versions of customer scripts. */
+export const VERSIONS_FOLDER = "bml-versions";
 
 export type ScriptKind = "util" | "commerce";
 

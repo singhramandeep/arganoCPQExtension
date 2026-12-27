@@ -63,6 +63,7 @@ import { ScriptSizes } from "./script-sizes.ts";
 import { addSizes, sizeText, sizeTooltip } from "../shared/script-size.ts";
 import type { ScriptsSummary } from "../shared/script-size.ts";
 import { statusThemeColor } from "./validation-tracker.ts";
+import type { ScriptVersions } from "./script-versions.ts";
 import type { ValidationTracker } from "./validation-tracker.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { NOT_CHECKED } from "../shared/language-status.ts";
@@ -446,9 +447,11 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   private readonly cpqNames = new Map<string, string>();
   private readonly leftOut = new Map<string, boolean>();
   private readonly searches: SearchSource;
+  private readonly versions: Pick<ScriptVersions, "conflict">;
   private readonly parents = new WeakMap<BmlTreeNode, BmlTreeNode | undefined>();
 
-  constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string, statuses: Pick<ValidationTracker, "shownStatus">, tasks: CpqTaskStore, searches: SearchSource) {
+  constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string, statuses: Pick<ValidationTracker, "shownStatus">, tasks: CpqTaskStore, searches: SearchSource, versions: Pick<ScriptVersions, "conflict"> = { conflict: () => undefined }) {
+    this.versions = versions;
     this.searches = searches;
     this.tasks = tasks;
     this.statuses = statuses;
@@ -482,6 +485,15 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         const words = [node.description, status.words].filter((part) => part !== undefined && part !== "").join(" · ");
         item.description = withProblemBadge(words, problemBadgeCount(diagnosticsOf(node.path)));
         item.tooltip = status.tooltip;
+        if (status.mark.startsWith("M")) item.contextValue += "Changed";
+      }
+      const conflict = this.versions.conflict(node.path);
+      if (conflict !== undefined) {
+        const words = conflict.cpq === null ? "Deleted on CPQ" : "Conflict: CPQ changed it too";
+        item.iconPath = new vscode.ThemeIcon("warning", new vscode.ThemeColor("charts.red"));
+        item.description = [words, item.description].filter((part) => part !== undefined && part !== "").join(" · ");
+        item.tooltip = `${words}. Right-click and choose Resolve Conflicts with CPQ. Save and Deploy wait until then.\n${String(item.tooltip ?? "")}`;
+        item.contextValue = `${scriptTargetOf(node.path)?.kind === "util" ? "bmlUtilScript" : "bmlScript"}Conflict`;
       }
       if (this.isLeftOut(node.path)) {
         item.description = [item.description, NOT_CHECKED].filter((part) => part !== undefined && part !== "").join(" · ");
@@ -492,6 +504,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       return item;
     }
     if ((node.kind === "allCodeScript" || node.kind === "openWorkspaceScript") && node.path !== undefined) {
+      if (node.kind === "openWorkspaceScript") item.contextValue = node.description?.includes(NOT_IN_CPQ) === true ? "bmlWorkspaceNew" : "bmlWorkspaceCopy";
       const size = await this.sizes.of(node.path);
       const mark = node.kind === "allCodeScript" ? this.downloadedMark(node.path) : undefined;
       if (mark !== undefined) {

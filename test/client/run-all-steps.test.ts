@@ -47,7 +47,7 @@ beforeEach(() => {
   };
 });
 
-async function runAll({ unsaved = 0, outcome = () => true }: { unsaved?: number; outcome?: (step: AnySetupStep, options: StepOptions) => boolean } = {}): Promise<{ step: AnySetupStep; options: StepOptions }[]> {
+async function runAll({ outcome = () => true }: { outcome?: (step: AnySetupStep, options: StepOptions) => boolean } = {}): Promise<{ step: AnySetupStep; options: StepOptions }[]> {
   const ran: { step: AnySetupStep; options: StepOptions }[] = [];
   const environment = service.findEnvironment("Acme", "DEV")!.environment;
   await runAllSteps(
@@ -55,7 +55,6 @@ async function runAll({ unsaved = 0, outcome = () => true }: { unsaved?: number;
       service,
       output,
       state: state as never,
-      tracker: { countUnsavedChanges: async () => unsaved },
       lock: { show: () => undefined },
       runStep: async (step, options) => {
         ran.push({ step, options });
@@ -87,13 +86,10 @@ test("the product families of the last time are used again without a question", 
   assert.equal((await runAll())[0].options.families, "last");
 });
 
-test("it asks before the first step when changes could be lost, and stops without an answer", async () => {
+test("the download needs no question, because it does not replace changes of the user", async () => {
   ticked = (step) => step === "downloadEnvironment";
-  assert.deepEqual(await runAll({ unsaved: 2 }), []);
-  assert.deepEqual(asked, ["Replace your changes?"]);
-  answers = { "Replace your changes?": "Overwrite" };
-  const [first] = await runAll({ unsaved: 2 });
-  assert.equal(first.options.agreedUnsaved, 2);
+  assert.equal((await runAll()).length, 1);
+  assert.deepEqual(asked, []);
 });
 
 test("folders of processes that are not selected are deleted only when the user chooses that", async () => {
@@ -201,19 +197,21 @@ test("Delete Environment Folder says what is lost, deletes only after a yes, and
   let detail = "";
   const warn = stub.showWarningMessage as (text: string, options: unknown) => Promise<string | undefined>;
   stub.showWarningMessage = (text: string, options: { detail: string }) => ((detail = options.detail), warn(text, options));
-  const deps = { service, tracker: { countUndeployed: async (paths: readonly string[]) => paths.length }, state: state as never, lock: new StepLock(), output };
+  const forgotten: string[] = [];
+  const deps = { service, versions: { forgetFolder: async (folder: string) => void forgotten.push(folder) }, tracker: { countUndeployed: async (paths: readonly string[]) => paths.length }, state: state as never, lock: new StepLock(), output };
   assert.equal(await deleteEnvironmentFolder(deps, ROW), false);
   assert.match(detail, /1 script not deployed, 1 copy in the Open Workspace/);
   assert.ok(existsSync(env));
   answers = { "Delete the folder of": "Delete Folder" };
   assert.equal(await deleteEnvironmentFolder(deps, ROW), true);
   assert.ok(!existsSync(env) && existsSync(root));
+  assert.deepEqual(forgotten, [env]);
   assert.deepEqual(Object.keys(saved.get(STEP_RUN_STATE_KEY) as object), ["Acme/TEST/analyzeCode"]);
 });
 
 test("the folder that is open in VS Code is never deleted", async () => {
   answers = { "Delete the folder of": "Delete Folder" };
-  const deps = { service: { environmentFolder: () => root }, tracker: { countUndeployed: async () => 0 }, state: state as never, lock: new StepLock(), output };
+  const deps = { service: { environmentFolder: () => root }, versions: { forgetFolder: async () => undefined }, tracker: { countUndeployed: async () => 0 }, state: state as never, lock: new StepLock(), output };
   assert.equal(await deleteEnvironmentFolder(deps, ROW), false);
   assert.deepEqual(asked, []);
   assert.ok(existsSync(root));

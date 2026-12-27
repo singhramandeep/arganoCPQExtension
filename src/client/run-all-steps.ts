@@ -16,7 +16,6 @@ import { log } from "./files.ts";
 import { askAboutUnselected, unselectedProcessFolders } from "./process-cleanup.ts";
 import type { State } from "./steady-state.ts";
 import type { StepLock, StepOptions } from "./step-lock.ts";
-import type { ValidationTracker } from "./validation-tracker.ts";
 
 /** The steps that were ticked the last time, by environment key. */
 const TICKED_STATE_KEY = "argano.bml.runAllSteps";
@@ -24,7 +23,6 @@ const TICKED_STATE_KEY = "argano.bml.runAllSteps";
 export interface RunAllDeps {
   service: EnvironmentService;
   output: vscode.OutputChannel;
-  tracker: Pick<ValidationTracker, "countUnsavedChanges">;
   state: State;
   lock: Pick<StepLock, "show">;
   /** Runs one step and remembers that it ran. */
@@ -51,18 +49,12 @@ async function pickSteps(state: State, key: string, label: string): Promise<AnyS
   return steps;
 }
 
-/** The questions about the download: only about what could be lost. Null when the user stops. */
-async function askAboutDownload({ service, tracker }: RunAllDeps, root: string | null, env: Environment, label: string): Promise<Answers | null> {
-  if (root === null) return { agreedUnsaved: 0, agreedFolders: [] };
-  const agreedUnsaved = await tracker.countUnsavedChanges(root);
-  if (agreedUnsaved > 0) {
-    const detail = `${counted(agreedUnsaved, "script")} of ${label} ${agreedUnsaved === 1 ? "has" : "have"} changes that are not saved to CPQ. ${setupStepTitle("downloadEnvironment")} replaces them.`;
-    if ((await vscode.window.showWarningMessage("Replace your changes?", { modal: true, detail }, "Overwrite")) !== "Overwrite") return null;
-  }
-  const folders = unselectedProcessFolders(root, selectedProcessesOf(env));
-  if (folders.length === 0) return { agreedUnsaved, agreedFolders: [] };
+/** The question about the download: folders it can delete. It never replaces changes of the user. Null when the user stops. */
+async function askAboutDownload(root: string | null, env: Environment, label: string): Promise<Answers | null> {
+  const folders = root === null ? [] : unselectedProcessFolders(root, selectedProcessesOf(env));
+  if (folders.length === 0) return { agreedFolders: [] };
   const answer = await askAboutUnselected(folders, label, ["Delete Folders", "Keep Folders"]);
-  return answer === undefined ? null : { agreedUnsaved, agreedFolders: answer === "Delete Folders" ? folders : [] };
+  return answer === undefined ? null : { agreedFolders: answer === "Delete Folders" ? folders : [] };
 }
 
 /** The steps that ask for the system attributes when these are not saved. */
@@ -96,8 +88,7 @@ export async function runAllSteps(deps: RunAllDeps, customer: string, env: Envir
     else answers = { ...answers, families };
   }
   if (steps.includes("downloadEnvironment")) {
-    // Last, so that the answer is about the changes there are just before the download.
-    const aboutDownload = await askAboutDownload(deps, root, env, label);
+    const aboutDownload = await askAboutDownload(root, env, label);
     if (aboutDownload === null) return;
     answers = { ...answers, ...aboutDownload };
   }

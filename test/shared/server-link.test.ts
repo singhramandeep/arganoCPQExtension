@@ -62,6 +62,6 @@ test("the command is in the right-click menus of files and of scripts in the Arg
   const { menus } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).contributes as { menus: Record<string, { command?: string; when?: string }[]> };
   const when = (menu: string): string => menus[menu].find((m) => m.command === "argano.bml.openOnServer")?.when ?? "";
   assert.match(when("argano.bml.contextMenu"), /resourceExtname == \.bml/);
-  assert.match(when("view/item/context"), /viewItem == bmlScript/);
+  assert.match(when("view/item/context"), /viewItem =~ \/\^bml\(Util\)\?Script\//);
   assert.equal(when("commandPalette"), "editorLangId == bml");
 });

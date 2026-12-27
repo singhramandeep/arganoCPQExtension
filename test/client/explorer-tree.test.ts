@@ -9,6 +9,7 @@ import { env, output, preselected, reset, script, seen, write } from "../helpers
 import { serializeSystemAttributes } from "../../src/shared/system-attributes.ts";
 import { createZip } from "../../src/shared/zip.ts";
 import { noSearches, noTasks } from "../helpers/no-tasks.ts";
+import { applyDeps } from "../helpers/versions.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
@@ -121,7 +122,7 @@ it("the download message names the number of BML scripts beside the number of fi
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response(createZip(files.map((path) => ({ path, data }))) as never)) as typeof fetch;
   try {
-    assert.equal(await downloadEnvironmentCode(service, output, preselected), true, seen.messages.join());
+    assert.equal(await downloadEnvironmentCode(service, output, applyDeps(service), preselected), true, seen.messages.join());
   } finally {
     globalThis.fetch = realFetch;
   }

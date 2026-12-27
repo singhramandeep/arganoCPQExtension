@@ -8,7 +8,7 @@
 import { withoutMentions } from "./command-mentions.ts";
 import { ALL_CODE_PATHS_FILE } from "./all-code.ts";
 import { isOriginPath, workspaceScriptOf } from "./open-workspace.ts";
-import { ALL_CODE_FOLDER, DOCUMENT_FOLDER, OPEN_WORKSPACE_FOLDER } from "./pathing.ts";
+import { ALL_CODE_FOLDER, DOCUMENT_FOLDER, OPEN_WORKSPACE_FOLDER, VERSIONS_FOLDER } from "./pathing.ts";
 
 const CPQ_SEGMENTS = /[\\/](commercedocuments|commerceanddocuments|developertools|configuration|processdefinition)[\\/]/i;
 const BML_FILE = /\.bml$/i;
@@ -52,6 +52,16 @@ const REVIEW_DENY_REASON =
   "Blocked by the Argano BML extension: metadata/script-reviews.json holds the saved reviews of customer scripts, including rewritten customer code, so it is never read. " +
   "When you search the metadata folder, give a glob that skips it (for example `*.md`, or a named file such as `attributes.json`). Names come from the argano-bml tools. " +
   "If you need something from a review, ask the user.";
+
+const VERSIONS_DENY_REASON =
+  `Blocked by the Argano BML extension: ${VERSIONS_FOLDER} holds earlier versions of customer scripts, so it is never read. ` +
+  "If you need an earlier version of a script, ask the user to open it with Compare with Last Fetched or Restore My Version.";
+
+/** The folder in VS Code's storage with the fetched versions, conflicts and backups. */
+const NAMES_VERSIONS = new RegExp(`(^|[^\\w-])${VERSIONS_FOLDER}($|[^\\w-])`, "i");
+
+/** The same in a shell command: as part of a path, or as the folder to go to. The word alone is no read. */
+const PATH_OF_VERSIONS = new RegExp(`[\\\\/]${VERSIONS_FOLDER}($|[^\\w-])|(^|[^\\w-])${VERSIONS_FOLDER}[\\\\/]|\\b(cd|pushd|sl|Set-Location)\\s+["']?${VERSIONS_FOLDER}($|[^\\w-])`, "i");
 
 /** The file where each environment keeps its saved Script reviews (`<environment>/metadata/script-reviews.json`). */
 export function isReviewStore(path: string): boolean {
@@ -204,12 +214,14 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
   if (tool === "Read" || tool === "NotebookRead") {
     const path = typeof args.file_path === "string" ? args.file_path : "";
     if (isReviewStore(path)) return REVIEW_DENY_REASON;
+    if (NAMES_VERSIONS.test(path)) return VERSIONS_DENY_REASON;
     return allowedPath(path) ? null : DENY_REASON;
   }
   if (tool === "Grep") {
     const path = typeof args.path === "string" && args.path !== "" ? args.path : cwd;
     const glob = typeof args.glob === "string" ? args.glob : "";
     if (isReviewStore(path) || (IN_METADATA_FOLDER.test(path) && globReachesReviewStore(glob))) return REVIEW_DENY_REASON;
+    if (NAMES_VERSIONS.test(path) || NAMES_VERSIONS.test(glob)) return VERSIONS_DENY_REASON;
     if (BML_FILE.test(path) || META_FILE.test(path) || isOriginPath(path)) return allowedPath(path) ? null : DENY_REASON;
     if (IN_DOCUMENTS.test(slash(path))) return /\.md$/i.test(path) && allowedPath(path) ? null : DOCUMENT_DENY_REASON;
     if (/md|[*?{[]/i.test(glob) && opensDocument(glob, path)) return DOCUMENT_DENY_REASON;
@@ -222,6 +234,7 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
   if (tool === "Bash" || tool === "PowerShell") {
     let command = typeof args.command === "string" ? withoutMentions(args.command, tool, { cwd, reachesCustomerCode }) : "";
     if (READ_COMMAND.test(command) && (/script-reviews\.json/i.test(command) || /metadata[\\/]+\*/i.test(command))) return REVIEW_DENY_REASON;
+    if (READ_COMMAND.test(command) && PATH_OF_VERSIONS.test(command)) return VERSIONS_DENY_REASON;
     if (READ_COMMAND.test(command)) {
       // The folder's name alone is not a read: it counts as a full path, or where the folder is really there.
       const named = (command.match(DOCUMENT_WORDS) ?? []).filter((p) => /^([a-z]:|[\\/~$])/i.test(p) || documentsBelow(cwd).length > 0);

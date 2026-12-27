@@ -155,9 +155,9 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await run("workbench.action.closeAllEditors");
     });
 
-    await check("Get Latest from CPQ replaces one library, and asks before it replaces local changes", async () => {
+    await check("Get Latest from CPQ updates one library, and never replaces local changes without an answer", async () => {
       const tax = { kind: "script", path: script("tax") };
-      said.answers.push("Replace");
+      said.answers.push("Use CPQ's");
       await run("argano.bml.getLatestFromServer", tax);
       assert.equal(textOf(tax.path), cpq.code);
       assert.equal(textOf(script("other")), 'return "local";\n', "the other library stays");
@@ -170,15 +170,38 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
 
       cpq.code = 'return "three";\n';
       put(tax.path, 'return "mine";\n');
-      await until("VS Code to notice the change on disk", () => (vscode.workspace.textDocuments.some((d) => d.uri.fsPath.endsWith("tax.bml") && !d.getText().includes("mine")) ? undefined : true));
-      said.answers.push("Show Differences", "Keep Mine");
+      await until("VS Code to notice the change on disk", () => (vscode.workspace.textDocuments.some((d) => d.uri.scheme === "file" && d.uri.fsPath.endsWith("tax.bml") && !d.getText().includes("mine")) ? undefined : true));
       await run("argano.bml.getLatestFromServer", tax);
-      assert.equal(said.questions.length, 2);
+      await run("argano.bml.getLatestFromServer", tax);
+      assert.equal(said.questions.length, 2, "without an answer the second time asks again");
+      said.answers.push("Keep Mine");
+      await run("argano.bml.getLatestFromServer", tax);
+      assert.equal(said.questions.length, 3);
       assert.equal(textOf(tax.path), 'return "mine";\n');
       const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
       assert.ok(input instanceof vscode.TabInputTextDiff, "a comparison is open");
       const sides = await Promise.all([input.original, input.modified].map((uri) => vscode.workspace.openTextDocument(uri)));
-      assert.deepEqual(sides.map((d) => [d.uri.scheme, d.getText()]), [["argano-bml-cpq-version", cpq.code], ["argano-bml-cpq-version", 'return "mine";\n']]);
+      assert.deepEqual(sides.map((d) => [d.uri.scheme, d.getText()]), [["argano-bml-cpq-version", cpq.code], ["file", 'return "mine";\n']]);
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("Download Code keeps local changes, and Save stops while a script has a conflict", async () => {
+      await bml.update("ai.librarySummaries", "never", vscode.ConfigurationTarget.Global); // else a list of AI models waits for an answer
+      const [mine, theirs] = [script("tax"), script("other")];
+      assert.equal(await run("argano.bml.downloadEnvironment", { customer: "acme", environmentName: "site" }), true);
+      assert.equal(textOf(mine), 'return "mine";\n', "kept: CPQ has the version of the last answer");
+      assert.equal(textOf(theirs), 'return "local";\n', "a conflict: it was never fetched, and CPQ has other code");
+      await run("argano.bml.downloadEnvironment", { customer: "acme", environmentName: "site" });
+      assert.equal(textOf(theirs), 'return "local";\n', "the second download still replaces nothing");
+
+      const posts = cpq.posts.length;
+      await run("argano.bml.saveToServer", vscode.Uri.file(theirs));
+      assert.match(said.messages.at(-1) ?? "", /Save.* stopped: somebody changed or deleted/);
+      assert.equal(cpq.posts.length, posts, "nothing was sent");
+
+      said.answers.push("Use CPQ's");
+      await run("argano.bml.resolveConflicts", { kind: "script", path: theirs });
+      assert.equal(textOf(theirs), 'return "other on CPQ";\n');
       await run("workbench.action.closeAllEditors");
     });
 

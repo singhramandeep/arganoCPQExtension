@@ -20,8 +20,6 @@ export interface RunningStep {
 export interface StepOptions {
   /** Started by something that holds the lock already. */
   isPart: true;
-  /** The number of scripts with unsaved changes that the user agreed to replace. */
-  agreedUnsaved?: number;
   /** The folders of unselected processes that the user agreed to delete; the others are kept without a question. */
   agreedFolders?: readonly string[];
   /** All Code may be replaced. */

@@ -24,7 +24,7 @@ test("the environments panel runs actions through commands instead of calling th
 
 test("the registered commands accept a preselected environment and resolve it against configured environments", () => {
   const extension = read("src/client/extension.ts");
-  assert.match(extension, /"argano\.bml\.downloadEnvironment",\s*asStep\("\w+", async \(preselected(?:, options)?\) => \{\s*const ok = await downloadEnvironmentCode\(environments, output, preselected, validationTracker, options\)/);
+  assert.match(extension, /"argano\.bml\.downloadEnvironment",\s*asStep\("\w+", async \(preselected(?:, options)?\) => \{\s*const ok = await downloadEnvironmentCode\(environments, output, conflictDeps, preselected, options\)/);
   assert.match(extension, /"argano\.bml\.fetchCommerceAttributes",\s*asStep\("\w+", async \(preselected(?:, options)?\) =>/);
   assert.match(extension, /"argano\.bml\.fetchAttributeDetails",\s*asStep\("\w+", async \(preselected(?:, options)?\) =>/);
   assert.match(extension, /"argano\.bml\.fetchDataTables",\s*asStep\("\w+", async \(preselected(?:, options)?\) =>/);

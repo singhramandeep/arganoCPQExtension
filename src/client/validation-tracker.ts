@@ -3,8 +3,9 @@
 import { readFile, stat } from "node:fs/promises";
 import * as vscode from "vscode";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
+import type { LibraryText } from "../shared/latest-library.ts";
 import { normalizePath } from "../shared/pathing.ts";
-import { afterDownload, afterMissingFromDownload, afterResult, isLostByDownload, isUndeployed, migrateRecord, presentStatus, scriptHashes, scriptStatus, serverPresence, STATUS_THEME_COLORS, validationStatusOf } from "../shared/script-status.ts";
+import { afterDownload, afterMissingFromDownload, afterResult, isUndeployed, migrateRecord, presentStatus, scriptHashes, scriptStatus, serverPresence, STATUS_THEME_COLORS, validationStatusOf } from "../shared/script-status.ts";
 import type { ActionResult, FileValidationStatus, ScriptRecord, ScriptStatus, ServerPresence, StatusColor, StatusPresentation } from "../shared/script-status.ts";
 import { processOfPath } from "../shared/selected-processes.ts";
 import { cpqRelativePath, environmentRootOf } from "../shared/validate.ts";
@@ -90,18 +91,25 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     }
   }
 
-  /** Records a download of a whole environment; `items` are all scripts it has. */
-  async recordDownloadedBatch(environmentRoot: string, items: readonly { bmlPath: string; bmlText: string; metaText: string | null }[], envName: string): Promise<void> {
+  /** The scripts below a folder that CPQ is known to have, as normalized paths; not those of processes that are not selected. */
+  scriptsFromCpq(environmentRoot: string): string[] {
+    const root = `${normalizePath(environmentRoot)}/`;
+    return [...this.records].filter(([path, { server, saved }]) => path.startsWith(root) && (server ?? saved) !== undefined && !this.folderOf(path).unselected).map(([path]) => path);
+  }
+
+  /** Records a download of a whole environment; `items` are all scripts it has. A null `text`: nothing new is known, so its status stays. */
+  async recordDownloadedBatch(environmentRoot: string, items: readonly { bmlPath: string; text: LibraryText | null }[], envName: string): Promise<void> {
     const at = new Date().toISOString();
     const root = normalizePath(environmentRoot);
     const downloaded = new Set(items.map((item) => normalizePath(item.bmlPath)));
     for (const [key, record] of this.records) {
       if (key.startsWith(`${root}/`) && !downloaded.has(key) && !this.folderOf(key).unselected) this.records.set(key, afterMissingFromDownload(record));
     }
-    for (const { bmlPath, bmlText, metaText } of items) {
+    for (const { bmlPath, text } of items) {
+      if (text === null) continue;
       // A local Meta file that the download does not have stays on disk, so it belongs to the text that is now there.
-      const meta = metaText ?? (await diskText(metaPathOf(bmlPath)));
-      this.setRecord(normalizePath(bmlPath), afterDownload(scriptHashes(bmlText, meta)[0], at, envName));
+      const meta = text.meta ?? (await diskText(metaPathOf(bmlPath)));
+      this.setRecord(normalizePath(bmlPath), afterDownload(scriptHashes(text.bml, meta)[0], at, envName));
     }
     this.downloadedRoots.add(root);
     await this.store();
@@ -111,7 +119,7 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   }
 
   /** Records that one script was fetched; `text` is null when CPQ no longer has it. It says nothing about the other scripts. */
-  async recordDownloadedScript(bmlPath: string, text: { bml: string; meta: string | null } | null, envName: string): Promise<void> {
+  async recordDownloadedScript(bmlPath: string, text: LibraryText | null, envName: string): Promise<void> {
     const key = normalizePath(bmlPath);
     const known = this.records.get(key);
     if (text !== null) {
@@ -157,6 +165,11 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     return status !== null && !status.onServer;
   }
 
+  /** Whether CPQ is known to have exactly this text, whatever an editor shows. */
+  isKnownOnCpq(bmlPath: string, { bml, meta }: LibraryText): boolean {
+    return scriptStatus(this.records.get(normalizePath(bmlPath)), scriptHashes(bml, meta), this.isDownloaded(bmlPath)).onServer;
+  }
+
   /** Whether CPQ has this script, from what this computer downloaded and sent. */
   serverPresenceOf(bmlPath: string): ServerPresence {
     return serverPresence(this.records.get(normalizePath(bmlPath)), this.isDownloaded(bmlPath));
@@ -184,18 +197,6 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
   async countUndeployed(bmlPaths: readonly string[]): Promise<number> {
     const statuses = await Promise.all(bmlPaths.map((path) => this.statusOf(path, this.records.get(normalizePath(path)))));
     return statuses.filter((status) => status !== null && isUndeployed(status)).length;
-  }
-
-  /** How many scripts of this environment folder have changes that CPQ does not have and that a download can replace. */
-  async countUnsavedChanges(environmentRoot: string): Promise<number> {
-    const root = `${normalizePath(environmentRoot)}/`;
-    let count = 0;
-    for (const [bmlPath, record] of this.records) {
-      if (!bmlPath.startsWith(root) || this.folderOf(bmlPath).unselected) continue;
-      const status = await this.statusOf(bmlPath, record);
-      if (status !== null && isLostByDownload(status, record)) count++;
-    }
-    return count;
   }
 
   async provideFileDecoration(uri: vscode.Uri): Promise<vscode.FileDecoration | undefined> {

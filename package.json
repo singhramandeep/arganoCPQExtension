@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.115",
+  "version": "0.1.116",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -540,6 +540,48 @@
         "icon": "$(database)"
       },
       {
+        "command": "argano.bml.resolveConflicts",
+        "title": "Resolve Conflicts with CPQ",
+        "category": "BML",
+        "icon": "$(warning)"
+      },
+      {
+        "command": "argano.bml.revertToFetched",
+        "title": "Revert to Last Fetched",
+        "category": "BML",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "argano.bml.revertAllToFetched",
+        "title": "Revert All Changes...",
+        "category": "BML",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "argano.bml.compareWithFetched",
+        "title": "Compare with Last Fetched",
+        "category": "BML",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "argano.bml.restoreMyVersion",
+        "title": "Restore My Version",
+        "category": "BML",
+        "icon": "$(history)"
+      },
+      {
+        "command": "argano.bml.deleteModifications",
+        "title": "Delete Modifications",
+        "category": "BML",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "argano.bml.deleteWorkspaceScript",
+        "title": "Delete",
+        "category": "BML",
+        "icon": "$(trash)"
+      },
+      {
         "command": "argano.bml.getLatestFromServer",
         "title": "Get Latest from CPQ",
         "category": "BML",
@@ -795,6 +837,41 @@
       ],
       "view/item/context": [
         {
+          "command": "argano.bml.resolveConflicts",
+          "when": "view == argano.bml.explorer && viewItem =~ /^(bml(Util)?ScriptConflict|bmlEnvironment)$/",
+          "group": "0_conflict@1"
+        },
+        {
+          "command": "argano.bml.compareWithFetched",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?ScriptChanged$/",
+          "group": "3_versions@1"
+        },
+        {
+          "command": "argano.bml.revertToFetched",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?ScriptChanged$/",
+          "group": "3_versions@2"
+        },
+        {
+          "command": "argano.bml.restoreMyVersion",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?Script/",
+          "group": "3_versions@3"
+        },
+        {
+          "command": "argano.bml.revertAllToFetched",
+          "when": "view == argano.bml.explorer && viewItem =~ /^(bmlEnvironment|bmlGroup|utilLibrariesGroup|commerceLibrariesGroup|commerceProcessGroup|commerceProcessGroupProd)$/",
+          "group": "3_versions@4"
+        },
+        {
+          "command": "argano.bml.deleteModifications",
+          "when": "view == argano.bml.explorer && viewItem == bmlWorkspaceCopy",
+          "group": "9_delete@1"
+        },
+        {
+          "command": "argano.bml.deleteWorkspaceScript",
+          "when": "view == argano.bml.explorer && viewItem == bmlWorkspaceNew",
+          "group": "9_delete@1"
+        },
+        {
           "command": "argano.bml.deleteEnvironmentFolder",
           "when": "view == argano.bml.explorer && viewItem == bmlEnvironment",
           "group": "9_delete@1"
@@ -831,7 +908,7 @@
         },
         {
           "command": "argano.bml.getLatestFromServer",
-          "when": "view == argano.bml.explorer && viewItem == bmlUtilScript",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bmlUtilScript/",
           "group": "navigation"
         },
         {
@@ -856,12 +933,12 @@
         },
         {
           "command": "argano.bml.openOnServer",
-          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?Script/",
           "group": "navigation"
         },
         {
           "command": "argano.bml.createDeveloperDocument",
-          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?Script/",
           "group": "navigation"
         },
         {
@@ -871,7 +948,7 @@
         },
         {
           "command": "argano.bml.copyVariableName",
-          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript || viewItem == bmlAttribute)",
+          "when": "view == argano.bml.explorer && (viewItem =~ /^bml(Util)?Script/ || viewItem == bmlAttribute)",
           "group": "5_copy@1"
         },
         {
@@ -881,17 +958,17 @@
         },
         {
           "command": "argano.bml.revealScript",
-          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?Script/",
           "group": "5_copy@2"
         },
         {
           "command": "argano.bml.leaveOutOfChecks",
-          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?Script/",
           "group": "6_checks@1"
         },
         {
           "command": "argano.bml.includeInChecks",
-          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?Script/",
           "group": "6_checks@2"
         },
         {
@@ -901,7 +978,7 @@
         },
         {
           "command": "argano.bml.generateOrUpdateMetadata",
-          "when": "view == argano.bml.explorer && (viewItem == bmlScript || viewItem == bmlUtilScript)",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?Script/",
           "group": "navigation"
         }
       ],
@@ -1044,6 +1121,26 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "argano.bml.revertAllToFetched",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.deleteModifications",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.deleteWorkspaceScript",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.revertToFetched",
+          "when": "editorLangId == bml"
+        },
+        {
+          "command": "argano.bml.compareWithFetched",
+          "when": "editorLangId == bml"
+        },
         {
           "command": "argano.bml.deleteEnvironmentFolder",
           "when": "false"

@@ -11,6 +11,7 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { readLibraries } from "../local-libraries.ts";
 import { scriptFilesIn } from "../open-workspace.ts";
+import type { ScriptVersions } from "../script-versions.ts";
 import type { State } from "../steady-state.ts";
 import type { StepLock } from "../step-lock.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
@@ -20,6 +21,7 @@ import { join } from "node:path";
 export interface DeleteFolderDeps {
   service: Pick<EnvironmentService, "environmentFolder">;
   tracker: Pick<ValidationTracker, "countUndeployed">;
+  versions: Pick<ScriptVersions, "forgetFolder">;
   state: State;
   lock: Pick<StepLock, "run">;
   output: vscode.OutputChannel;
@@ -41,7 +43,7 @@ async function lossesIn(root: string, tracker: DeleteFolderDeps["tracker"]): Pro
 }
 
 export async function deleteEnvironmentFolder(deps: DeleteFolderDeps, row?: { customerName?: string; environmentName?: string }): Promise<boolean> {
-  const { service, tracker, state, lock, output } = deps;
+  const { service, tracker, versions, state, lock, output } = deps;
   const { customerName: customer, environmentName: environment } = row ?? {};
   if (customer === undefined || environment === undefined) {
     void vscode.window.showInformationMessage("Right-click an environment in the Argano CPQ Explorer to delete its folder.");
@@ -69,6 +71,7 @@ export async function deleteEnvironmentFolder(deps: DeleteFolderDeps, row?: { cu
       void vscode.window.showErrorMessage(`The folder of ${label} could not be deleted. Close programs that use its files, then try again.`);
       return false;
     }
+    await versions.forgetFolder(root);
     // The steps wrote the files that are gone, so none of them counts as done.
     await state.update(STEP_RUN_STATE_KEY, withoutStepRuns(parseStepRunMap(state.get(STEP_RUN_STATE_KEY)), customer, environment));
     const message = `The folder of ${label} is in the Recycle Bin.`;

@@ -197,11 +197,6 @@ export function isUndeployed(status: ScriptStatus): boolean {
   return status.stage !== "unknown" && status.origin !== "unchanged";
 }
 
-/** True when a download can replace a change that CPQ does not have. */
-export function isLostByDownload(status: ScriptStatus, record: ScriptRecord): boolean {
-  return !status.onServer && (status.origin !== "new" || record.saved !== undefined);
-}
-
 export function presentStatus(status: ScriptStatus, record: ScriptRecord | undefined): StatusPresentation {
   const { stage, origin, failure } = status;
   const { suffix, color } = STAGES[stage];

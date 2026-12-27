@@ -3,7 +3,19 @@
 All notable changes to the **Argano Oracle CPQ BML Extension** are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
-**After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 overwrites local code, so deploy or back up your changes first.**
+**After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
+
+## 0.1.116 (2026-12-28)
+
+- **Download Code keeps your changes.** It updates the scripts you did not change, keeps yours when CPQ has nothing new, and asks about a script that changed here and on CPQ. The question that overwrote everything is gone, also in **Run All Steps**.
+- **Resolve Conflicts with CPQ** opens a comparison and then offers **Keep Mine** or **Use CPQ's**. A script waits until you decide, also after a restart, and **Save and Deploy are blocked** for it, so a colleague's change that a download found is not replaced by accident. The Explorer marks these scripts.
+- A script that was **deleted on CPQ** stays on your computer until you choose **Keep Mine** or **Delete**.
+- **Get Latest from CPQ** works the same way for one Util library.
+- **Revert to Last Fetched** and **Compare with Last Fetched** for a script you changed, in the Explorer; revert is also in the Metadata panel. **Revert All Changes...** on an environment or a group lets you tick scripts. They do not call CPQ.
+- **Restore My Version** brings back a script that a download, a revert or Use CPQ's replaced in the last 30 days.
+- **Delete Modifications** removes your copy of a script from the Open Workspace, and **Delete** a script that you created there. All Code does not change.
+- The first download after this update asks about every script that you changed and that differs from CPQ, because the version you started from was not stored before.
+- Not yet: a check of CPQ just before Save and Deploy. Run **Get Latest from CPQ** or **Download Code** first when others work on the same scripts.
 
 ## 0.1.115 (2026-12-27)
 

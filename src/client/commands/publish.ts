@@ -76,6 +76,15 @@ async function saveBeforePublish(target: ServerTarget, verb: string): Promise<bo
   return true;
 }
 
+/** True, after telling the user, when CPQ has another version that the user has not decided about: sending would replace it. */
+function stopForConflict(target: ServerTarget, verb: string, { versions }: ServerActionDeps): boolean {
+  if (versions.conflict(target.uri.fsPath) === undefined) return false;
+  void vscode.window.showErrorMessage(`${verb} stopped: somebody changed or deleted this script on CPQ. Decide first which version to keep.`, "Resolve Conflict").then((choice) => {
+    if (choice === "Resolve Conflict") void vscode.commands.executeCommand("argano.bml.resolveConflicts", target.uri);
+  });
+  return true;
+}
+
 export interface PublishDeps extends ServerActionDeps {
   aiDescriptions: AiDescriptions;
 }
@@ -91,6 +100,7 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
     await offerProdBlocked(verb);
     return;
   }
+  if (stopForConflict(target, verb, deps)) return;
   await whilePublishing(target.uri.fsPath, async () => {
     if (!(await saveBeforePublish(target, verb))) return;
     if (gate === "confirm" && !(await confirmPublish(target, label, verb))) return;
@@ -99,6 +109,8 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
     // The user can type while the AI model answers, and CPQ gets the text of the editor: save again, so both stay the same.
     if (!(await saveBeforePublish(target, verb))) return;
     if (!(await passDirtyCheck(target, label, deps))) return;
+    // A download can have found a conflict while the questions were open.
+    if (stopForConflict(target, verb, deps)) return;
     await runServerAction(adminAction, copy, target, deps);
   });
 }

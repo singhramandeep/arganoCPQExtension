@@ -37,7 +37,7 @@ export const setupStepNumber = (action: AnySetupStep): number => ALL_SETUP_ACTIO
 export const setupStepGroup = (action: AnySetupStep): SetupGroup => stepOf(action)[1];
 /** What a step asks the user when it runs. The settings page always shows it, also when the step is done. */
 const STEP_INPUT: Partial<Record<AnySetupStep, string>> = {
-  downloadEnvironment: "Requires input: whether to overwrite the files you have, and whether to delete the folders of processes that are not ticked.",
+  downloadEnvironment: "Requires input: which version to keep of scripts that changed here and on CPQ, and whether to delete the folders of processes that are not ticked.",
   getAllCode: "Requires input: whether to replace All Code when you have it already.",
   fetchConfigAttributes: "Requires input: which product families to read.",
 };
@@ -142,5 +142,5 @@ export function lastUpdatedAt(customer: string, environment: string, runs: StepR
 
 /** Shown after every upgrade and at the top of every release's notes, because a new version can expect new or changed metadata files. */
 export function upgradeInstruction(): string {
-  return `After every upgrade, open BML: Manage Customer Environments and run ${setupStepTitle(SETUP_STEP_ACTIONS[0])} to ${setupStepTitle(SETUP_STEP_ACTIONS[SETUP_STEP_ACTIONS.length - 1])} again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 overwrites local code, so deploy or back up your changes first.`;
+  return `After every upgrade, open BML: Manage Customer Environments and run ${setupStepTitle(SETUP_STEP_ACTIONS[0])} to ${setupStepTitle(SETUP_STEP_ACTIONS[SETUP_STEP_ACTIONS.length - 1])} again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.`;
 }

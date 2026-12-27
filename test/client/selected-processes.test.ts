@@ -39,7 +39,7 @@ function filesBelow(dir: string): string[] {
     showInformationMessage: async () => undefined,
     showWarningMessage: async (text: string, options?: { detail?: string }) => {
       warnings.push({ text, detail: options?.detail ?? "" });
-      return text.startsWith("Existing files") ? "Overwrite" : answer;
+      return answer;
     },
   },
   workspace: {
@@ -127,8 +127,11 @@ afterEach(() => {
 });
 process.on("exit", () => rmSync(root, { recursive: true, force: true }));
 
+const { applyDeps } = await import("../helpers/versions.ts");
+const deps = applyDeps(service);
+
 test("a first download leaves out the unselected process and asks nothing", async () => {
-  assert.equal(await downloadEnvironmentCode(service, output, preselected), true);
+  assert.equal(await downloadEnvironmentCode(service, output, deps, preselected), true);
   assert.ok(existsSync(join(env, script("alpha", "one_c"))));
   assert.ok(!existsSync(join(env, "commerceAndDocuments", "processDefinition", "beta")));
   assert.deepEqual(warnings, []);
@@ -140,14 +143,14 @@ test("folders of an unselected process are deleted after a download only when th
   writeMetadata("alpha");
   write("bml-developer-docs/beta/old_c.md", "# old");
   write("bml-developer-docs/alpha/one_c.md", "# one");
-  assert.equal(await downloadEnvironmentCode(service, output, preselected), true);
+  assert.equal(await downloadEnvironmentCode(service, output, deps, preselected), true);
   const warning = warnings.find((w) => w.text.startsWith("Delete the folders"));
   assert.match(warning?.detail ?? "", /processDefinition\/beta\nmetadata\/beta\nbml-developer-docs\/beta\n/);
   assert.doesNotMatch(warning?.detail ?? "", /alpha/);
   assert.ok(existsSync(join(env, script("beta", "old_c"))), "kept without the user's agreement");
 
   answer = "Delete Folders";
-  assert.equal(await downloadEnvironmentCode(service, output, preselected), true);
+  assert.equal(await downloadEnvironmentCode(service, output, deps, preselected), true);
   assert.equal(deletedWithTrash.length, 3);
   assert.ok(!existsSync(join(env, "metadata", "beta")));
   assert.ok(existsSync(join(env, "metadata", "alpha", "attributes.json")));
@@ -155,13 +158,13 @@ test("folders of an unselected process are deleted after a download only when th
 
 test("an environment whose processes were never saved downloads and keeps all of them", async () => {
   settings = { customers: [{ name: "Acme", environments: [{ name: "DEV", type: "non-prod", url: "https://dev.example.com", username: "u" }] }] };
-  await downloadEnvironmentCode(service, output, preselected);
+  await downloadEnvironmentCode(service, output, deps, preselected);
   assert.ok(existsSync(join(env, script("beta", "four_c"))));
 });
 
 /** Everything on disk, also the unselected process, as after unticking it. */
 async function fullEnvironment(): Promise<void> {
-  await downloadEnvironmentCode(service, output, preselected);
+  await downloadEnvironmentCode(service, output, deps, preselected);
   write(script("beta", "four_c"), "return sharedPrice_t;");
   for (const process of ["alpha", "beta", "gamma"]) writeMetadata(process);
   write("metadata/system-attributes.json", serializeSystemAttributes([{ variableName: "_system_user_login", label: "", description: "", type: "Text" }] as never));

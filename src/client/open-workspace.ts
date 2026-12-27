@@ -1,8 +1,8 @@
 // Reads and writes the Open Workspace: the copies of All Code that the user can edit. Where a copy lies and what its state
 // is comes from src/shared/open-workspace.ts. Nothing here calls CPQ.
 
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, rmdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import type { ScriptOrigin } from "../shared/all-code.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
@@ -135,6 +135,39 @@ export async function resetCopy(codePath: string, output: vscode.OutputChannel):
     if (existsSync(metaPathOf(codePath))) await replaceTextFile(metaPathOf(codePath), text);
     else await writeTextFile(metaPathOf(codePath), text);
   });
+}
+
+/** Moves a copy and the files beside it to the Recycle Bin. All Code keeps the CPQ version. */
+export async function deleteCopy(codePath: string): Promise<void> {
+  const script = workspaceScriptOf(codePath);
+  if (script?.area !== "openWorkspace") throw new Error("this script is not in the Open Workspace");
+  for (const path of [codePath, metaPathOf(codePath), originPathOf(codePath)]) {
+    if (existsSync(path)) await vscode.workspace.fs.delete(vscode.Uri.file(path), { useTrash: true });
+  }
+  await keepChosenType(script.root, script.segments, null);
+  const top = join(script.root, OPEN_WORKSPACE_FOLDER);
+  for (let folder = dirname(codePath); folder.length > top.length && readdirSync(folder).length === 0; folder = dirname(folder)) rmdirSync(folder);
+  changedCopies.fire();
+}
+
+/** "Delete Modifications" and, for a script that CPQ does not have, "Delete". */
+export async function deleteCopyCommand(source: vscode.Uri | { path?: string } | undefined, output: vscode.OutputChannel): Promise<void> {
+  const path = source === undefined ? vscode.window.activeTextEditor?.document.uri.fsPath : "fsPath" in source ? source.fsPath : source.path;
+  if (path === undefined || workspaceScriptOf(path)?.area !== "openWorkspace") return;
+  const name = nameOf(workspaceScriptOf(path)?.segments ?? []);
+  const copy = readCopy(path);
+  if (copy === null || copy.state.edited || descriptionOf(path) !== "") {
+    const detail = copy === null ? "CPQ does not have this script. It goes to the Recycle Bin." : "Your copy will be removed from the Open Workspace and goes to the Recycle Bin. The CPQ version stays in All Code.";
+    const button = copy === null ? "Delete" : "Delete Modifications";
+    if ((await vscode.window.showWarningMessage(copy === null ? `Delete ${name}?` : `Delete your modifications of ${name}?`, { modal: true, detail }, button)) !== button) return;
+  }
+  try {
+    await deleteCopy(path);
+    void vscode.window.showInformationMessage(`${name} is removed from the Open Workspace.`);
+  } catch (error) {
+    output.appendLine(`Deleting ${path} failed: ${String(error)}`);
+    void vscode.window.showErrorMessage(`${name} could not be deleted. Close programs that use it, then try again.`);
+  }
 }
 
 /** The metadata file of a configuration copy holds only a description, so it is made when there is one to save. */

@@ -51,7 +51,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/tasks.ts", "client/commands/commerce-operations.ts", "client/commands/regenerate-code.ts", "client/commands/skipped-checks.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/hover-commands.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/tasks.ts", "client/commands/conflicts.ts", "client/commands/commerce-operations.ts", "client/commands/regenerate-code.ts", "client/commands/skipped-checks.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/hover-commands.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");
@@ -71,6 +71,8 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.copyName",
     "argano.bml.copyVariableName",
     "argano.bml.deleteEnvironmentFolder",
+    "argano.bml.deleteModifications",
+    "argano.bml.deleteWorkspaceScript",
     "argano.bml.deployProcess",
     "argano.bml.deployToServer",
     "argano.bml.downloadEnvironment",
@@ -95,6 +97,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.regenerateMetadata",
     "argano.bml.repopulateColumnData",
     "argano.bml.revealScript",
+    "argano.bml.revertAllToFetched",
     "argano.bml.saveToServer",
     "argano.bml.toggleAttributesSort",
     "argano.bml.validateOnServer",
@@ -151,19 +154,40 @@ test("every command hidden from the palette still has another entry point", () =
 });
 
 /** The kinds of row in the Argano CPQ Explorer that show a command on a right-click. */
+/** Rows of the Explorer that can have a menu. A script row has more names: with local changes, and with an open conflict. */
+const ROW_KINDS = [
+  "bmlScript", "bmlUtilScript", "bmlScriptChanged", "bmlUtilScriptChanged", "bmlScriptConflict", "bmlUtilScriptConflict",
+  "bmlAttribute", "bmlDataTable", "bmlDataTableIndex", "bmlEnvironment", "bmlWorkspaceCopy", "bmlWorkspaceNew",
+  "utilLibrariesGroup", "commerceLibrariesGroup", "commerceProcessGroup", "commerceProcessGroupProd", "tasksGroup",
+];
+const ALL_SCRIPT_ROWS = ROW_KINDS.slice(0, 6);
+
+/** The rows on which VS Code shows the command: every "viewItem" test of its condition is tried on every row. */
 function rowsWith(command: string): string[] {
   const entry = manifest.contributes.menus["view/item/context"].find((m: { command: string }) => m.command === `argano.bml.${command}`);
   assert.match(entry?.when ?? "", /^view == argano\.bml\.explorer && /);
-  return [...entry.when.matchAll(/viewItem == (\w+)/g)].map((m: RegExpMatchArray) => m[1]);
+  const equal = [...entry.when.matchAll(/viewItem == (\w+)/g)].map((m: RegExpMatchArray) => m[1]);
+  const patterns = [...entry.when.matchAll(/viewItem =~ \/(.+?)\/(?= |\)|$)/g)].map((m: RegExpMatchArray) => new RegExp(m[1]));
+  for (const row of equal) assert.ok(ROW_KINDS.includes(row), `${row} is not in ROW_KINDS`);
+  return ROW_KINDS.filter((row) => equal.includes(row) || patterns.some((pattern) => pattern.test(row)));
 }
 
 test("the copy, reveal and environment entries show only on the right rows of the Explorer", () => {
-  assert.deepEqual(rowsWith("copyVariableName"), ["bmlScript", "bmlUtilScript", "bmlAttribute"]);
+  assert.deepEqual(rowsWith("copyVariableName"), [...ALL_SCRIPT_ROWS, "bmlAttribute"]);
   assert.deepEqual(rowsWith("copyName"), ["bmlDataTable", "bmlDataTableIndex"]);
-  assert.deepEqual(rowsWith("generateOrUpdateMetadata"), ["bmlScript", "bmlUtilScript"]);
-  assert.deepEqual(rowsWith("getLatestFromServer"), ["bmlUtilScript"]);
-  assert.deepEqual(rowsWith("revealScript"), ["bmlScript", "bmlUtilScript"]);
+  assert.deepEqual(rowsWith("generateOrUpdateMetadata"), ALL_SCRIPT_ROWS);
+  assert.deepEqual(rowsWith("getLatestFromServer"), ["bmlUtilScript", "bmlUtilScriptChanged", "bmlUtilScriptConflict"]);
+  assert.deepEqual(rowsWith("revealScript"), ALL_SCRIPT_ROWS);
   assert.deepEqual(rowsWith("manageEnvironments"), ["bmlEnvironment"]);
+});
+
+test("a script row offers to undo changes only when it has changes, and to resolve only when it has a conflict", () => {
+  assert.deepEqual(rowsWith("revertToFetched"), ["bmlScriptChanged", "bmlUtilScriptChanged"]);
+  assert.deepEqual(rowsWith("compareWithFetched"), ["bmlScriptChanged", "bmlUtilScriptChanged"]);
+  assert.deepEqual(rowsWith("resolveConflicts"), ["bmlScriptConflict", "bmlUtilScriptConflict", "bmlEnvironment"]);
+  assert.deepEqual(rowsWith("restoreMyVersion"), ALL_SCRIPT_ROWS);
+  assert.deepEqual(rowsWith("deleteModifications"), ["bmlWorkspaceCopy"]);
+  assert.deepEqual(rowsWith("deleteWorkspaceScript"), ["bmlWorkspaceNew"]);
 });
 
 test("the title bar of the Explorer has the legend, environments and refresh buttons, in that order", () => {
@@ -230,7 +254,7 @@ test("Leave Out of Checks and Include in Checks are offered for scripts and fold
   for (const [id, title] of [["leaveOutOfChecks", "Leave Out of Checks"], ["includeInChecks", "Include in Checks"]]) {
     assert.equal(commands.find((c: { command: string }) => c.command === `argano.bml.${id}`)?.title, title);
     assert.equal(whenIn("argano.bml.contextMenu", id), "resourceExtname == .bml || editorLangId == bml || explorerResourceIsFolder");
-    assert.deepEqual(rowsWith(id), ["bmlScript", "bmlUtilScript"]);
+    assert.deepEqual(rowsWith(id), ALL_SCRIPT_ROWS);
     assert.equal(whenIn("commandPalette", id), "editorLangId == bml");
   }
 });

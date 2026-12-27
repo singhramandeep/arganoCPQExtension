@@ -17,6 +17,7 @@ import { log, metaPathOf, readTextFile } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import { withTook } from "../../shared/elapsed.ts";
 import { loadMetaSync, metadataSynced } from "../metadata-sync.ts";
+import type { ScriptVersions } from "../script-versions.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
 import { pickEnvironment, resolvePassword } from "./download.ts";
 import type { SelectedEnvironment } from "./download.ts";
@@ -79,6 +80,7 @@ export interface ServerActionDeps {
   diagnostics: vscode.DiagnosticCollection;
   statusBar: ValidationStatusBar;
   tracker: ValidationTracker;
+  versions: Pick<ScriptVersions, "conflict" | "setFetched">;
 }
 
 export interface ServerTarget {
@@ -337,6 +339,8 @@ export async function runServerAction(
 
     log(deps.output, formatValidationSummary(relBml, label, result));
     publishDiagnostics(deps.diagnostics, uri, result.errors);
+    // CPQ now has exactly the text that was sent. Otherwise the next download would take it for a change of somebody else.
+    if (result.valid && STATUS_ACTION[action] !== "validate") await deps.versions.setFetched(uri.fsPath, { bml: upload.bmlText, meta: upload.metaText });
     await deps.tracker.recordResult({ action: STATUS_ACTION[action], bmlPath: uri.fsPath, bmlText: upload.bmlText, metaText: upload.metaText, envName: selected.environment.name, passed: result.valid, reason: result.errors[0]?.message });
     if (quiet) {
       // Background check: status bar and Problems only, never steal focus or pop a notification.

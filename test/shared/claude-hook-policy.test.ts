@@ -98,6 +98,18 @@ test("the saved reviews file holds customer code, so no tool may read it, even i
   assert.equal(run("Bash", { command: "npm test" }), null);
 });
 
+test("the stored earlier versions hold customer code, so no tool may read them", () => {
+  const stored = "C:\\Users\\me\\AppData\\Roaming\\Code\\User\\workspaceStorage\\1a\\argano.bml\\bml-versions";
+  assert.match(String(run("Read", { file_path: `${stored}\\fetched\\0a1b.json` })), /earlier versions/);
+  assert.match(String(run("Grep", { pattern: "x", path: stored })), /earlier versions/);
+  assert.match(String(run("Grep", { pattern: "x", glob: "**/bml-versions/**", path: "C:\\Users\\me" })), /earlier versions/);
+  assert.match(String(run("Bash", { command: "cat ~/x/bml-versions/backups/0a1b-1-0.json" })), /earlier versions/);
+  assert.match(String(run("Bash", { command: "cd ~/x/bml-versions && cat fetched/*" })), /earlier versions/);
+  assert.match(String(run("Bash", { command: "cd bml-versions; cat fetched.json" })), /earlier versions/);
+  assert.equal(run("Bash", { command: 'grep -rn "bml-versions" src' }), null, "a search for the word is no read");
+  assert.equal(run("Read", { file_path: "C:\\repo\\src\\my-bml-versions-list.ts" }), null);
+});
+
 import { hookWrapper, upsertClaudeHook } from "../../src/shared/claude-setup.ts";
 
 test("upsertClaudeHook adds once, keeps other hooks and settings, removes cleanly, refuses damaged files", () => {

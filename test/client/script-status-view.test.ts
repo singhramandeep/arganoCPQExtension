@@ -106,7 +106,7 @@ function write(path: string, text: string): string {
 
 /** One download of the whole environment. */
 const downloadAll = (files: Record<string, string>): Promise<void> =>
-  tracker.recordDownloadedBatch(env, Object.entries(files).map(([path, text]) => ({ bmlPath: write(path, text), bmlText: text, metaText: null })), "DEV");
+  tracker.recordDownloadedBatch(env, Object.entries(files).map(([path, text]) => ({ bmlPath: write(path, text), text: { bml: text, meta: null } })), "DEV");
 const download = (path: string, text: string): Promise<void> => downloadAll({ [path]: text });
 const send = (action: "validate" | "save" | "deploy", path: string, text: string, reason?: string): Promise<void> =>
   tracker.recordResult({ action, bmlPath: path, bmlText: text, metaText: null, envName: "DEV", passed: reason === undefined, reason });
@@ -218,7 +218,7 @@ test("a downloaded script without metadata in the download is green beside a loc
   assert.equal(await look(util("old")), "✓ charts.green");
 });
 
-test("the overwrite warning counts changed scripts that are not saved to CPQ, and leaves out new and saved ones", async () => {
+test("not deployed counts scripts of a process that is not selected too", async () => {
   await downloadAll({ [util("same")]: "return 1;", [util("changed")]: "return 1;", [util("saved")]: "return 1;", [util("invalid")]: "return 1;", [commerce("beta", "other")]: "return 1;" });
   write(util("changed"), "return 22;");
   write(commerce("beta", "other"), "return 22;");
@@ -227,7 +227,6 @@ test("the overwrite warning counts changed scripts that are not saved to CPQ, an
   await send("save", util("saved"), "return 22;");
   await send("deploy", util("saved"), "return 22;", "1 unit test failed");
   await send("validate", write(util("fresh"), "return 1;"), "return 1;");
-  assert.equal(await tracker.countUnsavedChanges(env), 1);
   assert.equal(await tracker.countUndeployed([util("same"), util("changed"), commerce("beta", "other")]), 2, "a process that is not selected counts too");
 });
 
