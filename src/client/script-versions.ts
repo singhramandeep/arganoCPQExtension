@@ -49,12 +49,26 @@ function readJson(file: string): ({ path: string; at: string } & Record<string, 
   }
 }
 
-/** A half-written file must never take the place of a good one. */
-async function writeJson(file: string, value: object): Promise<void> {
-  const part = `${file}.part`;
-  await writeFile(part, JSON.stringify(value));
-  await rename(part, file);
+const running = new Map<string, Promise<void>>();
+
+/** Changes of one file wait for each other, in the order of the calls. */
+function inOrder(file: string, change: () => Promise<void>): Promise<void> {
+  const next = (running.get(file) ?? Promise.resolve()).catch(() => undefined).then(change);
+  const isDone = (): void => void (running.get(file) === next && running.delete(file));
+  running.set(file, next);
+  next.then(isDone, isDone);
+  return next;
 }
+
+/** A half-written file must never take the place of a good one. */
+const writeJson = (file: string, value: object): Promise<void> =>
+  inOrder(file, async () => {
+    const part = `${file}.part`;
+    await writeFile(part, JSON.stringify(value));
+    await rename(part, file);
+  });
+
+const removeFile = (file: string): Promise<void> => inOrder(file, () => rm(file, { force: true }));
 
 export class ScriptVersions implements vscode.Disposable {
   private changes = 0;
@@ -112,12 +126,12 @@ export class ScriptVersions implements vscode.Disposable {
   async setFetched(path: string, { bml, meta }: LibraryText): Promise<void> {
     this.noteChange(path);
     await writeJson(this.file("fetched", path), { path, at: new Date().toISOString(), bml, meta });
-    await rm(this.file("sent", path), { force: true });
+    await removeFile(this.file("sent", path));
   }
 
   async forgetFetched(path: string): Promise<void> {
     this.noteChange(path);
-    for (const kind of ["fetched", "sent"] as const) await rm(this.file(kind, path), { force: true });
+    for (const kind of ["fetched", "sent"] as const) await removeFile(this.file(kind, path));
   }
 
   conflict(path: string): OpenConflict | undefined {
@@ -140,9 +154,13 @@ export class ScriptVersions implements vscode.Disposable {
   }
 
   async clearConflict(path: string): Promise<void> {
-    if (!this.open.has(keyOf(path))) return;
+    const conflict = this.open.get(keyOf(path));
+    if (conflict === undefined) return;
     this.noteChange(path);
-    await rm(this.file("conflicts", path), { force: true });
+    await removeFile(this.file("conflicts", path));
+    const newer = this.open.get(keyOf(path));
+    // Found while the old one was removed: it stays, and its file is written after the removal.
+    if (newer !== conflict) return;
     this.open.delete(keyOf(path));
     this.emitter.fire();
   }

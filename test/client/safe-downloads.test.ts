@@ -149,9 +149,10 @@ test("a script that was saved to another environment is not taken for CPQ's vers
   assert.equal(read(code("a")), "mine");
 });
 
-test("an open script that is formatted when it is saved still ends as CPQ's text, and typing after that stays", async () => {
+test("an open script that is formatted when it is saved still ends as CPQ's text, and typing after that stays", async (t) => {
   const workspace = stub.workspace as { textDocuments: unknown[]; applyEdit: unknown; openTextDocument: unknown };
   const { applyEdit, openTextDocument } = workspace;
+  t.after(() => void Object.assign(workspace, { textDocuments: [], applyEdit, openTextDocument }));
   for (const typed of [undefined, "typed after the update"]) {
     const path = write(code("a"), "a1");
     await deps.versions.clearConflict(path);
@@ -164,7 +165,7 @@ test("an open script that is formatted when it is saved still ends as CPQ's text
         if (edits === 1) text = text.trimEnd(); // what files.trimTrailingWhitespace does
         write(code("a"), text);
         doc.isDirty = false;
-        if (edits === 1 && typed !== undefined) queueMicrotask(() => setTimeout(() => ([text, doc.isDirty] = [typed, true]), 0));
+        if (edits === 1 && typed !== undefined) setImmediate(() => ([text, doc.isDirty] = [typed, true]));
         return true;
       },
     };
@@ -173,9 +174,8 @@ test("an open script that is formatted when it is saved still ends as CPQ's text
     workspace.applyEdit = async (change: { text: string }) => ((text = change.text), (doc.isDirty = true), edits++, true);
     await download({ [code("a")]: "a2  " });
     if (typed === undefined) assert.equal(read(code("a")), "a2  ");
-    else await new Promise((done) => setTimeout(done, 5)).then(() => assert.equal(text, typed));
+    else assert.equal(text, typed);
   }
-  Object.assign(workspace, { textDocuments: [], applyEdit, openTextDocument });
 });
 
 test("an answer about a deleted script does not count when a download found it again meanwhile", async () => {
@@ -313,5 +313,32 @@ test("a merge that ends up the same as CPQ's version is green, and any other kep
     assert.equal((await deps.tracker.shownStatus(at(code("a"))))?.color, color, code2);
     reset();
     deps = applyDeps(service);
+  }
+});
+
+test("a conflict that is found while Keep Mine is stored stays open, also after a restart", async () => {
+  for (const merged of ["mine", "a2"]) {
+    reset();
+    const folder = versionsFolder();
+    const versions = newVersions(folder);
+    deps = { ...applyDeps(service), versions };
+    await download({ [code("a")]: "a1" });
+    write(code("a"), "mine");
+    await download({ [code("a")]: "a2" });
+    stub.window.showWarningMessage = async () => {
+      write(code("a"), merged);
+      return "Keep Mine";
+    };
+    let found: Promise<void> | undefined;
+    const { clearConflict } = versions;
+    versions.clearConflict = (path) => {
+      const cleared = clearConflict.call(versions, path);
+      found ??= versions.setConflict(path, { bml: "a3", meta: null });
+      return cleared;
+    };
+    await resolveConflict(at(code("a")), { ...deps, service, output } as never);
+    await found;
+    assert.equal(versions.conflict(at(code("a")))?.cpq?.bml, "a3", merged);
+    assert.equal(newVersions(folder).conflict(at(code("a")))?.cpq?.bml, "a3", "after a restart");
   }
 });

@@ -92,11 +92,14 @@ export async function resolveConflict(codePath: string, deps: ConflictDeps): Pro
   const { cpq } = conflict;
   if (cpq === null) return resolveDeleted(codePath, deps);
   const name = nameOf(codePath);
+  // The conflict first, with nothing to wait for since it was checked: one that is found from now on stays open.
   const accept = async (version: LibraryText): Promise<void> => {
-    await versions.setFetched(codePath, version);
     await versions.clearConflict(codePath);
+    await versions.setFetched(codePath, version);
   };
-  const record = (version: LibraryText): Promise<void> => tracker.recordDownloadedScript(codePath, version, service.detect(codePath)?.environment.name ?? "");
+  const record = async (version: LibraryText): Promise<void> => {
+    if (versions.conflict(codePath) === undefined) await tracker.recordDownloadedScript(codePath, version, service.detect(codePath)?.environment.name ?? "");
+  };
   /** Records the user's own text, because the status compares it exactly: other blank space at the end is no other version. */
   const acceptSame = async (mine: LibraryText): Promise<void> => {
     await accept(mine);
@@ -111,6 +114,8 @@ export async function resolveConflict(codePath: string, deps: ConflictDeps): Pro
     "Use CPQ's",
   );
   if (choice === undefined) return;
+  // The user can have edited it in the comparison. Read before the check below, because reading can wait.
+  const mine = await localScript(codePath);
   // The question can stay open for hours. An answer is only about the version that was shown.
   const now = versions.conflict(codePath);
   if (now === undefined || now.cpq === null || !sameScript(now.cpq, cpq)) {
@@ -118,8 +123,6 @@ export async function resolveConflict(codePath: string, deps: ConflictDeps): Pro
     return;
   }
   if (choice === "Keep Mine") {
-    // The user can have edited it in the comparison.
-    const mine = await localScript(codePath);
     if (mine !== null && sameScript(mine, cpq)) return acceptSame(mine);
     await accept(cpq);
     void vscode.window.showInformationMessage(`Your version of ${name} is kept. It differs from CPQ, so it turns green only after you deploy it.`);

@@ -87,12 +87,12 @@ export async function writeScriptFiles(codePath: string, files: readonly NewFile
   return whilePublishing(codePath, async () => {
     if (!(await mayWrite())) return false;
     await replaceInEditors(files);
-    // Saving can format the script. Only a text that differs from this one was typed by the user.
+    // Saving can format the script, so the text on disk can differ from the one that was sent.
     const asSaved = await currentText(codePath);
     // Saving the script can update its Meta file, on disk and in the editor. That must not be what stays.
     await metadataSynced(codePath);
     // What the user typed since then is a new change, and stays.
-    const isTyping = (await currentText(codePath)) !== asSaved;
+    const isTyping = openDocument(codePath)?.isDirty === true || (await currentText(codePath)) !== asSaved;
     const rest = files.filter(({ path }) => (keyOf(path) === keyOf(codePath) ? !isTyping : openDocument(path)?.isDirty !== true));
     await replaceInEditors(rest);
     await writeFiles(rest);
