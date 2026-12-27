@@ -1,14 +1,14 @@
 # Spec: safe updates from and to CPQ
 
-Status: design confirmed by the user on 2026-12-27. Not built. Terms are in `GLOSSARY.md`, the main decision is in ADR 0014. Q numbers are the questions of the design session.
+Status: design confirmed by the user on 2026-12-27. Version 1 is in 0.1.116, the check before Save and Deploy in 0.1.117. Terms are in `GLOSSARY.md`, the main decision is in ADR 0014. Q numbers are the questions of the design session.
 
 **Goal:** neither the user's changes nor a colleague's changes on CPQ are replaced without a decision for that script. Where this cannot be guaranteed, the replaced version can be restored.
 
 ## Tests on a non-production site, before version 2
 
 1. **Saved but not deployed.** Passed on 2026-12-28 on a non-production site: Download Code brought a saved, not deployed change of a Util and of a Commerce library. The check can see saved work of a colleague.
-2. **One Commerce library.** Does `GET /bml/scripts` (used by Get All Code) return the current code of one Commerce library, with a `dateModified` that changes at each save? If so, use it in place of the full download.
-3. **One Util library.** Does `GET /bml/library/functions/{namespace.variableName}` return the same code as the download, and enough to notice a change of the Meta file (TODO #37)? If not, a Util check uses the full download.
+2. **One Commerce library.** Answered on 2026-12-28 on a non-production site: yes, for 236 of 236 scripts, but the list takes 25 seconds and the download 15, so the check uses the download. Question: does `GET /bml/scripts` (used by Get All Code) return the current code of one Commerce library, with a `dateModified` that changes at each save? If so, use it in place of the full download.
+3. **One Util library.** Answered on the same site: the code was the same for 20 of 20, `libraryFunctions` for only 13 of 20, and `lastModified` in the list of libraries changes at each save. So the answer can prove "the same", and any difference is judged with the full download. Question: does `GET /bml/library/functions/{namespace.variableName}` return the same code as the download, and enough to notice a change of the Meta file (TODO #37)? If not, a Util check uses the full download.
 
 ## Version 1: safety
 

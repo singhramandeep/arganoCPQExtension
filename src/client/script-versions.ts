@@ -10,7 +10,12 @@ import * as vscode from "vscode";
 import type { LibraryText } from "../shared/latest-library.ts";
 import { normalizePath, VERSIONS_FOLDER } from "../shared/pathing.ts";
 
+/** The user's versions that something replaced. */
 export const BACKUP_DAYS = 30;
+/** CPQ's versions that a Save or Deploy replaced. */
+export const CPQ_VERSION_DAYS = 90;
+const KEPT_DAYS = { backups: BACKUP_DAYS, replaced: CPQ_VERSION_DAYS };
+export type KeptKind = keyof typeof KEPT_DAYS;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface StoredVersion extends LibraryText {
@@ -63,7 +68,7 @@ export class ScriptVersions implements vscode.Disposable {
   /** `storage`: the folder that VS Code gives the extension. */
   constructor(storage: string) {
     this.folder = join(storage, VERSIONS_FOLDER);
-    for (const kind of ["fetched", "conflicts", "backups"]) mkdirSync(join(this.folder, kind), { recursive: true });
+    for (const kind of ["fetched", "sent", "conflicts", "backups", "replaced"]) mkdirSync(join(this.folder, kind), { recursive: true });
     for (const name of this.filesOf("conflicts")) {
       const value = readJson(join(this.folder, "conflicts", name));
       if (value !== undefined && (value.cpq === null || isText(value.cpq))) this.open.set(keyOf(value.path), { path: value.path, at: value.at, cpq: value.cpq });
@@ -71,7 +76,22 @@ export class ScriptVersions implements vscode.Disposable {
   }
 
   fetched(path: string): StoredVersion | null {
-    const value = readJson(this.file("fetched", path));
+    return this.stored("fetched", path);
+  }
+
+  /** What was sent to CPQ last, while its answer is not known. */
+  sent(path: string): StoredVersion | null {
+    return this.stored("sent", path);
+  }
+
+  /** Call it just before sending. Without an answer of CPQ, this text on CPQ is still not a change of somebody else. */
+  async setSent(path: string, { bml, meta }: LibraryText): Promise<void> {
+    this.noteChange(path);
+    await writeJson(this.file("sent", path), { path, at: new Date().toISOString(), bml, meta });
+  }
+
+  private stored(kind: "fetched" | "sent", path: string): StoredVersion | null {
+    const value = readJson(this.file(kind, path));
     return value !== undefined && isText(value) ? { path: value.path, at: value.at, bml: value.bml, meta: value.meta } : null;
   }
 
@@ -92,11 +112,12 @@ export class ScriptVersions implements vscode.Disposable {
   async setFetched(path: string, { bml, meta }: LibraryText): Promise<void> {
     this.noteChange(path);
     await writeJson(this.file("fetched", path), { path, at: new Date().toISOString(), bml, meta });
+    await rm(this.file("sent", path), { force: true });
   }
 
   async forgetFetched(path: string): Promise<void> {
     this.noteChange(path);
-    await rm(this.file("fetched", path), { force: true });
+    for (const kind of ["fetched", "sent"] as const) await rm(this.file(kind, path), { force: true });
   }
 
   conflict(path: string): OpenConflict | undefined {
@@ -127,39 +148,53 @@ export class ScriptVersions implements vscode.Disposable {
   }
 
   /** Call it before the user's version is replaced or deleted. It throws when it cannot be stored, and then nothing may be replaced. */
-  async backUp(path: string, { bml, meta }: LibraryText): Promise<void> {
+  backUp(path: string, text: LibraryText): Promise<void> {
+    return this.keep("backups", path, text);
+  }
+
+  /** Call it before a Save or Deploy replaces CPQ's version. The same version is stored once. */
+  async keepCpqVersion(path: string, { bml, meta }: LibraryText): Promise<void> {
+    const newest = this.backups(path, "replaced").at(0);
+    if (newest?.bml !== bml || newest.meta !== meta) await this.keep("replaced", path, { bml, meta });
+  }
+
+  private async keep(kind: KeptKind, path: string, { bml, meta }: LibraryText): Promise<void> {
     const at = new Date();
-    const nameOf = (i: number): string => join(this.folder, "backups", `${fileKey(path)}-${at.getTime()}-${i}.json`);
+    const nameOf = (i: number): string => join(this.folder, kind, `${fileKey(path)}-${at.getTime()}-${i}.json`);
     let count = 0;
     while (existsSync(nameOf(count))) count++;
     await writeJson(nameOf(count), { path, at: at.toISOString(), bml, meta });
   }
 
   /** Newest first; of one script, or of all. */
-  backups(path?: string): StoredVersion[] {
-    return this.filesOf("backups")
+  backups(path?: string, kind: KeptKind = "backups"): StoredVersion[] {
+    return this.filesOf(kind)
       .filter((name) => path === undefined || name.startsWith(fileKey(path)))
       .reverse()
       .flatMap((name) => {
-        const value = readJson(join(this.folder, "backups", name));
+        const value = readJson(join(this.folder, kind, name));
         return value !== undefined && isText(value) ? [{ path: value.path, at: value.at, bml: value.bml, meta: value.meta }] : [];
       })
       .sort((a, b) => b.at.localeCompare(a.at));
   }
 
   async deleteOldBackups(now = Date.now()): Promise<void> {
-    for (const name of this.filesOf("backups")) {
-      if (now - Number(name.split("-")[1]) > BACKUP_DAYS * DAY_MS) await rm(join(this.folder, "backups", name), { force: true });
+    for (const [kind, days] of Object.entries(KEPT_DAYS)) {
+      for (const name of this.filesOf(kind)) {
+        if (now - Number(name.split("-")[1]) > days * DAY_MS) await rm(join(this.folder, kind, name), { force: true });
+      }
     }
   }
 
   /** Forgets the fetched versions and conflicts of a deleted environment folder. Backups stay until they are old. */
   async forgetFolder(folder: string): Promise<void> {
     const start = `${keyOf(folder)}/`;
-    for (const name of this.filesOf("fetched")) {
-      const file = join(this.folder, "fetched", name);
-      const value = readJson(file);
-      if (value !== undefined && keyOf(value.path).startsWith(start)) await rm(file, { force: true });
+    for (const kind of ["fetched", "sent"]) {
+      for (const name of this.filesOf(kind)) {
+        const file = join(this.folder, kind, name);
+        const value = readJson(file);
+        if (value !== undefined && keyOf(value.path).startsWith(start)) await rm(file, { force: true });
+      }
     }
     for (const { path } of [...this.open.values()]) if (keyOf(path).startsWith(start)) await this.clearConflict(path);
   }
@@ -168,7 +203,7 @@ export class ScriptVersions implements vscode.Disposable {
     this.emitter.dispose();
   }
 
-  private file(kind: "fetched" | "conflicts", path: string): string {
+  private file(kind: "fetched" | "sent" | "conflicts", path: string): string {
     return join(this.folder, kind, `${fileKey(path)}.json`);
   }
 

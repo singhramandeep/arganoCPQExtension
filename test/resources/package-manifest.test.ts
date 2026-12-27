@@ -186,6 +186,7 @@ test("a script row offers to undo changes only when it has changes, and to resol
   assert.deepEqual(rowsWith("compareWithFetched"), ["bmlScriptChanged", "bmlUtilScriptChanged"]);
   assert.deepEqual(rowsWith("resolveConflicts"), ["bmlScriptConflict", "bmlUtilScriptConflict", "bmlEnvironment"]);
   assert.deepEqual(rowsWith("restoreMyVersion"), ALL_SCRIPT_ROWS);
+  assert.deepEqual(rowsWith("restoreCpqVersion"), ALL_SCRIPT_ROWS);
   assert.deepEqual(rowsWith("deleteModifications"), ["bmlWorkspaceCopy"]);
   assert.deepEqual(rowsWith("deleteWorkspaceScript"), ["bmlWorkspaceNew"]);
 });

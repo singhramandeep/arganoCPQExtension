@@ -14,7 +14,7 @@ import { processOfPath } from "../../shared/selected-processes.ts";
 import { isUnchanged, sameMeta, sameScript } from "../../shared/update-decision.ts";
 import { localScript, writeScriptText } from "../apply-download.ts";
 import type { ApplyDeps } from "../apply-download.ts";
-import { BACKUP_DAYS } from "../script-versions.ts";
+import { BACKUP_DAYS, CPQ_VERSION_DAYS } from "../script-versions.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf } from "../files.ts";
 
@@ -234,6 +234,20 @@ async function restoreMine(deps: ConflictDeps, source?: ScriptSource): Promise<v
   await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(target)));
 }
 
+/** Puts a version that a Save or Deploy replaced on CPQ in the user's file. CPQ gets it only when the user saves it there. */
+async function restoreCpqs(deps: ConflictDeps, source?: ScriptSource): Promise<void> {
+  const script = scriptOf(source);
+  const versions = deps.versions.backups(script ?? undefined, "replaced");
+  if (versions.length === 0) return void vscode.window.showInformationMessage(`No earlier version of CPQ is stored${script === null ? "" : ` for ${nameOf(script)}`}. One is stored for ${CPQ_VERSION_DAYS} days whenever your Save or Deploy replaces it.`);
+  const items = versions.map((version) => ({ label: basename(version.path), description: `on CPQ until ${formatTimestamp(version.at)}`, detail: version.path, version }));
+  const picked = await vscode.window.showQuickPick(items, { title: "Restore CPQ's Earlier Version", placeHolder: "Changes only the file on this computer. Save it to CPQ afterwards.", matchOnDetail: true });
+  if (picked === undefined) return;
+  const { path, bml, meta } = picked.version;
+  await replaceMine(path, { bml, meta }, deps);
+  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(path)));
+  void vscode.window.showInformationMessage(`${nameOf(path)} is the earlier version of CPQ now, on this computer only. Validate it, then save or deploy it.`);
+}
+
 /** Tells the user after a download, and opens the list on a click. */
 export function askAboutConflicts({ customer, environment }: { customer: string; environment: { name: string } }, root: string, versions: ApplyDeps["versions"]): void {
   const count = versions.conflicts(root).length;
@@ -259,5 +273,6 @@ export function registerConflicts(context: vscode.ExtensionContext, deps: Confli
     register("argano.bml.revertAllToFetched", revertAll),
     register("argano.bml.compareWithFetched", compareWithFetched),
     register("argano.bml.restoreMyVersion", restoreMine),
+    register("argano.bml.restoreCpqVersion", restoreCpqs),
   );
 }

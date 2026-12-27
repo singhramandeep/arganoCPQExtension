@@ -11,10 +11,13 @@ import type { ValidationTracker as Tracker } from "../../src/client/validation-t
 const { ScriptVersions } = await import("../../src/client/script-versions.ts");
 const { ValidationTracker } = await import("../../src/client/validation-tracker.ts");
 
+const folders: string[] = [];
+process.on("exit", () => folders.forEach((folder) => rmSync(folder, { recursive: true, force: true })));
+
 /** Outside the workspace, as in VS Code. */
 export function versionsFolder(): string {
   const folder = mkdtempSync(join(tmpdir(), "bml-versions-"));
-  process.on("exit", () => rmSync(folder, { recursive: true, force: true }));
+  folders.push(folder);
   return folder;
 }
 

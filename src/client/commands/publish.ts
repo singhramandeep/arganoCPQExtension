@@ -9,8 +9,10 @@ import type { AiDescriptions } from "../ai-description.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
 import { metaPathOf } from "../files.ts";
 import { metadataSynced } from "../metadata-sync.ts";
+import { checkBeforeSending, readBack } from "../publish-check.ts";
+import type { ScriptVersions } from "../script-versions.ts";
 import { DEPLOY_COPY, SAVE_COPY, resolveServerTarget, runServerAction, validateBmlCommand, whilePublishing } from "./validate.ts";
-import type { ActionCopy, ServerActionDeps, ServerTarget } from "./validate.ts";
+import type { ActionCopy, ScriptUpload, ServerActionDeps, ServerTarget } from "./validate.ts";
 
 export const ALLOW_PROD_SETTING = "publish.allowProd";
 
@@ -86,6 +88,7 @@ function stopForConflict(target: ServerTarget, verb: string, { versions }: Serve
 }
 
 export interface PublishDeps extends ServerActionDeps {
+  versions: ScriptVersions;
   aiDescriptions: AiDescriptions;
 }
 
@@ -109,8 +112,14 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
     // The user can type while the AI model answers, and CPQ gets the text of the editor: save again, so both stay the same.
     if (!(await saveBeforePublish(target, verb))) return;
     if (!(await passDirtyCheck(target, label, deps))) return;
-    // A download can have found a conflict while the questions were open.
+    // A download can have found a conflict while the questions were open. No need to ask CPQ then.
     if (stopForConflict(target, verb, deps)) return;
-    await runServerAction(adminAction, copy, target, deps);
+    const beforeSend = async ({ bmlText: bml, metaText: meta }: ScriptUpload): Promise<boolean> => {
+      if (!(await checkBeforeSending(target, { bml, meta }, verb, deps)) || stopForConflict(target, verb, deps)) return false;
+      if (deps.service.detect(target.uri.fsPath) !== null) await deps.versions.setSent(target.uri.fsPath, { bml, meta });
+      return true;
+    };
+    const accepted = await runServerAction(adminAction, copy, target, deps, { beforeSend });
+    if (accepted !== null) void readBack(target, { bml: accepted.bmlText, meta: accepted.metaText }, deps);
   });
 }

@@ -291,6 +291,10 @@ export function scriptSearchUrl(site: RestSite, { text, ignoreCase = false, newe
   return `${cpqRestBase(site)}/bml/scripts?q=${query}&orderby=dateAdded${newestFirst ? ":DESC" : ""},dateModified&offset=${offset}&limit=${limit}`;
 }
 
+/** One Util library as CPQ has it now, also when it is saved and not deployed. The answer is not a Meta file. */
+export const fetchUtilLibrary = (env: CpqEnvRef, password: string, variableName: string, signal?: AbortSignal): Promise<unknown> =>
+  getJsonAuthed(env, password, `${cpqRestBase(env)}/bml/library/functions/${encodeURIComponent(variableName)}`, signal);
+
 /** Whole scripts are large, so a page is smaller than for other lists. */
 const SCRIPTS_PER_PAGE = 200;
 

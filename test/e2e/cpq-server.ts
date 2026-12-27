@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
-import { createZip } from "../../src/shared/zip.ts";
+import { createZip, extractZip } from "../../src/shared/zip.ts";
 import { clickInPage, clickRow, inWebview, menuOfRow, scrollExplorer, webviewPages, workbenchText, selectedRow, closeOtherLists } from "./webview-text.ts";
 
 type Check = (name: string, run: () => Promise<void>) => Promise<void>;
@@ -30,6 +30,10 @@ class FakeCpq {
   readonly requests: string[] = [];
   readonly posts: { path: string; body: unknown }[] = [];
   code = 'return "one";\n';
+  /** The code of the Util library `other`. */
+  otherCode = 'return "other on CPQ";\n';
+  /** Every request that reads code fails. */
+  isDown = false;
   /** The second page of the global search fails. */
   searchFails = false;
   private readonly looks = new Map<number, number>();
@@ -49,16 +53,23 @@ class FakeCpq {
   private async answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const path = decodeURIComponent(request.url ?? "");
     this.requests.push(`${request.method} ${path}`);
-    let body = "";
-    for await (const chunk of request) body += String(chunk);
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of request) chunks.push(chunk as Uint8Array);
+    const body = Buffer.concat(chunks);
     const send = (status: number, type: string, data: string | Uint8Array): void => void response.writeHead(status, { "content-type": type }).end(data);
     const json = (value: unknown, status = 200): void => send(status, "application/json", JSON.stringify(value));
     if (!path.startsWith(`${REST}/`)) return json({ message: "Not found" }, 404);
     const login = Buffer.from((request.headers.authorization ?? "").replace("Basic ", ""), "base64").toString();
     if (login !== `tester:${PASSWORD}`) return json({ message: "Unauthorized" }, 401);
     const route = path.slice(REST.length);
+    if (route === "/adminMeta/actions/forceSave") {
+      const sent = extractZip(new Uint8Array(body.subarray(body.indexOf("PK\x03\x04"), body.lastIndexOf("\r\n--"))));
+      this.posts.push({ path: route, body: null });
+      this.otherCode = new TextDecoder().decode(sent.find(({ path: name }) => name.endsWith("/other.bml"))?.data);
+      return send(200, "application/zip", new Uint8Array(createZip([{ path: "validation.log", data: new TextEncoder().encode("No errors\n") }])));
+    }
     if (request.method === "POST") {
-      this.posts.push({ path: route, body: JSON.parse(body) });
+      this.posts.push({ path: route, body: JSON.parse(body.toString()) });
       return route === "/commerceProcessSetups/oraclecpqo/deploymentCenter/actions" ? json({ taskId: FIRST_TASK + this.posts.length }, 201) : json({}, 404);
     }
     if (route === "/migrationResources") return json({ items: [{ category: "COMMERCE", children: [{ variableName: "oraclecpqo", name: "Quote" }] }] });
@@ -69,6 +80,8 @@ class FakeCpq {
       const rule = "Configuration Recommended Item : allEquipment:vision:servers : Recommended Items Rule (SLA Parts)";
       return offset === 0 ? json({ items: [{ path: rule, scriptText: this.code }, { path: rule, scriptText: "return 2;" }], hasMore: true }) : json({ items: [{ path: "Util Library Function : tax", scriptText: "return 3;" }, { path: RULE_PATH, scriptText: RULE_CODE, dateAdded: "2026-01-02", dateModified: "2026-02-03" }], hasMore: false });
     }
+    if (this.isDown) return json({ message: "Down" }, 503);
+    if (route === "/bml/library/functions/other") return json({ ...(JSON.parse(libraryMeta("other")) as object), scriptText: this.otherCode });
     if (route === "/adminMeta") return send(200, "application/zip", this.download());
     if (route.startsWith("/tasks?")) return json({ items: Array.from({ length: 12 }, (_, i) => this.exportTask(i + 1)) });
     if (route.startsWith("/migrationTasks?")) return json({ items: [{ taskId: 501, description: "Package 1", status: "Successful", date: "2026-12-24T14:41:23Z", taskCategory: { value: 19, displayValue: "Migrate" }, categories: { items: [{ categoryLabel: "Commerce", status: "Successful" }] } }] });
@@ -89,7 +102,7 @@ class FakeCpq {
   }
 
   private download(): Uint8Array<ArrayBuffer> {
-    const files = { tax: this.code, other: 'return "other on CPQ";\n' };
+    const files = { tax: this.code, other: this.otherCode };
     const entries = Object.entries(files).flatMap(([name, code]) => [[`${LIBRARIES}/${name}/${name}.bml`, code], [`${LIBRARIES}/${name}/${name}-meta.json`, libraryMeta(name)]]);
     return new Uint8Array(createZip(entries.map(([path, text]) => ({ path, data: new TextEncoder().encode(text) }))));
   }
@@ -202,6 +215,48 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       said.answers.push("Use CPQ's");
       await run("argano.bml.resolveConflicts", { kind: "script", path: theirs });
       assert.equal(textOf(theirs), 'return "other on CPQ";\n');
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("Save checks CPQ first: a colleague's change stops it every time, and a failed check sends nothing", async () => {
+      const other = script("other");
+      const change = async (text: string): Promise<void> => {
+        put(other, text);
+        await until("VS Code to notice the change on disk", async () => ((await vscode.workspace.openTextDocument(other)).getText() === text ? true : undefined));
+      };
+      const save = async (duringTheQuestion = (): void => undefined): Promise<string[]> => {
+        const from = said.messages.length;
+        let answer = (_: string): void => undefined;
+        said.answers.push(new Promise<string>((resolve) => (answer = resolve)));
+        const saving = run("argano.bml.saveToServer", vscode.Uri.file(other));
+        await until("the question about validating", () => (said.messages.slice(from).some((text) => /validated/.test(text)) ? true : undefined));
+        duringTheQuestion();
+        answer("Continue Anyway");
+        await saving;
+        return said.messages.slice(from);
+      };
+      const posts = cpq.posts.length;
+      const sent = (): number => cpq.posts.length - posts;
+      const stopped = (messages: string[]): boolean => messages.some((text) => /stopped: somebody changed or deleted/.test(text));
+
+      await change('return "mine";\n');
+      assert.ok(stopped(await save(() => void (cpq.otherCode = 'return "colleague";\n'))), "a change during the questions is found");
+      const from = said.messages.length;
+      await run("argano.bml.saveToServer", vscode.Uri.file(other));
+      assert.ok(stopped(said.messages.slice(from)), "the second Save is stopped too");
+      assert.deepEqual([sent(), textOf(other), cpq.otherCode], [0, 'return "mine";\n', 'return "colleague";\n']);
+
+      said.answers.push("Use CPQ's");
+      await run("argano.bml.resolveConflicts", { kind: "script", path: other });
+      await change('return "mine 2";\n');
+      cpq.isDown = true;
+      const failed = await save();
+      cpq.isDown = false;
+      assert.ok(failed.some((text) => text.startsWith("Could not check whether other changed")), failed.join("\n"));
+      assert.equal(sent(), 0);
+
+      const saved = await save();
+      assert.deepEqual([sent(), cpq.otherCode], [1, 'return "mine 2";\n'], saved.join("\n"));
       await run("workbench.action.closeAllEditors");
     });
 

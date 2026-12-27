@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.116",
+  "version": "0.1.117",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -570,6 +570,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "argano.bml.restoreCpqVersion",
+        "title": "Restore CPQ's Earlier Version",
+        "category": "BML",
+        "icon": "$(history)"
+      },
+      {
         "command": "argano.bml.deleteModifications",
         "title": "Delete Modifications",
         "category": "BML",
@@ -857,9 +863,14 @@
           "group": "3_versions@3"
         },
         {
+          "command": "argano.bml.restoreCpqVersion",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?Script/",
+          "group": "3_versions@4"
+        },
+        {
           "command": "argano.bml.revertAllToFetched",
           "when": "view == argano.bml.explorer && viewItem =~ /^(bmlEnvironment|bmlGroup|utilLibrariesGroup|commerceLibrariesGroup|commerceProcessGroup|commerceProcessGroupProd)$/",
-          "group": "3_versions@4"
+          "group": "3_versions@5"
         },
         {
           "command": "argano.bml.deleteModifications",
@@ -1614,6 +1625,12 @@
           "scope": "application",
           "default": false,
           "description": "Allow Save to CPQ Server and Deploy to CPQ Server on prod environments. Off by default; when on, each prod save or deploy asks for confirmation first."
+        },
+        "argano.bml.publish.checkCpqFirst": {
+          "type": "boolean",
+          "scope": "application",
+          "default": true,
+          "description": "Before Save to CPQ Server and Deploy to CPQ Server, check whether somebody changed the script on CPQ since you fetched it. A Util library usually takes a second, a Commerce script as long as Download Code. Turning it off works for non-prod environments only; prod is always checked."
         },
         "argano.bml.autoValidateOnChange": {
           "type": "boolean",

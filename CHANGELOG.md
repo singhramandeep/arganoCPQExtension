@@ -5,6 +5,15 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
 
+## 0.1.117 (2026-12-28)
+
+- **Save and Deploy check CPQ first.** When somebody changed or deleted the script on CPQ since you fetched it, nothing is sent, and you decide with **Resolve Conflicts with CPQ**. A Util library usually takes a second, a Commerce script as long as **Download Code**, which then also updates the scripts you did not change.
+- If the check fails, for example without a connection, you are asked before anything is sent. Cancel stops the Save.
+- **argano.bml.publish.checkCpqFirst** turns the check off for non-prod environments. Production is always checked.
+- **Restore CPQ's Earlier Version** brings back, in your file, what a Save or Deploy from this computer replaced on CPQ in the last 90 days.
+- After a Save or Deploy of a Util library, it is read back, and you get a warning when CPQ has other code than you sent.
+- When CPQ does not answer a Save, your own text on CPQ is no longer taken for a change of somebody else.
+
 ## 0.1.116 (2026-12-28)
 
 - **Download Code keeps your changes.** It updates the scripts you did not change, keeps yours when CPQ has nothing new, and asks about a script that changed here and on CPQ. The question that overwrote everything is gone, also in **Run All Steps**.

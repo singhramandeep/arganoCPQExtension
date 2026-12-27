@@ -150,7 +150,10 @@ export async function applyCpqVersion(codePath: string, sent: LibraryText, files
   const cpq = withMetaOf(sent, local);
   // A Meta file that the user does not have is no change of the user.
   const mine = { bml: local.bml, meta: local.meta ?? sent.meta };
-  const decision = updateDecision({ fetched: versions.fetched(codePath), local: mine, cpq: sent, isKnownUnchanged: tracker.isKnownOnCpq(codePath, local) });
+  // CPQ did not answer the last Save, but has exactly what was sent: that is the user's own version.
+  const own = versions.sent(codePath);
+  const isOwn = own !== null && sameScript(withMetaOf(sent, own), own);
+  const decision = updateDecision({ fetched: isOwn ? own : versions.fetched(codePath), local: mine, cpq: sent, isKnownUnchanged: tracker.isKnownOnCpq(codePath, local) });
   const as = decision === "same" && mine.meta !== local.meta ? "update" : decision;
   if (as === "conflict") {
     // The fetched version stays as it is: moved forward, the next comparison would find no conflict.
@@ -161,9 +164,9 @@ export async function applyCpqVersion(codePath: string, sent: LibraryText, files
     if (!(await writeScriptFiles(codePath, files, isStillSo))) return applyCpqVersion(codePath, sent, files, since, deps);
     if (versions.changedSince(codePath, since)) return { as: "outdated", known: null };
   }
-  if (as !== "keep") await versions.setFetched(codePath, as === "same" ? local : cpq);
+  if (as !== "keep" || isOwn) await versions.setFetched(codePath, as === "same" ? local : cpq);
   await versions.clearConflict(codePath);
-  return { as, known: as === "keep" ? null : as === "same" ? local : cpq };
+  return { as, known: as === "keep" && !isOwn ? null : as === "same" ? local : cpq };
 }
 
 export interface DownloadSummary {
@@ -204,21 +207,21 @@ async function applyOtherFile({ path, data }: NewFile, versions: ScriptVersions,
 /** How many scripts are compared and written at the same time. */
 const AT_ONCE = 12;
 
-/** Puts a download of a whole environment in its folder. `missing`: selected processes that the download has no code for. */
+/** Puts a download of a whole environment in its folder. `missing`: selected processes that the download has no code for. `except`: a script that the caller handles. */
 export async function applyDownload(
   root: string,
   entries: readonly ZipFileEntry[],
-  { envName, missing, output, since, ...deps }: ApplyDeps & { envName: string; missing: readonly string[]; output: vscode.OutputChannel; since: number },
+  { envName, missing, output, since, except, ...deps }: ApplyDeps & { envName: string; missing: readonly string[]; output: vscode.OutputChannel; since: number; except?: string },
 ): Promise<DownloadSummary> {
   const { tracker, versions } = deps;
   const summary: DownloadSummary = { created: 0, updated: 0, kept: 0, same: 0, conflicts: 0, deleted: 0, outdated: 0, failed: [] };
   const files = new Map(entries.map((entry) => [keyOf(join(root, ...entry.path.split("/"))), { path: join(root, ...entry.path.split("/")), data: entry.data }]));
-  const scripts = [...files.values()].filter(({ path }) => isBmlPath(path));
-  const inDownload = new Set(scripts.map(({ path }) => keyOf(path)));
+  const scripts = [...files.values()].filter(({ path }) => isBmlPath(path) && (except === undefined || keyOf(path) !== keyOf(except)));
+  const inDownload = new Set([...scripts.map(({ path }) => path), ...(except === undefined ? [] : [except])].map(keyOf));
   // Before the records change: afterwards a script that CPQ deleted looks like a new one.
   const gone = tracker.scriptsFromCpq(root).filter((path) => !inDownload.has(keyOf(path)) && !missing.some((process) => process.toLowerCase() === processOfPath(path)?.toLowerCase()));
 
-  const records: { bmlPath: string; text: LibraryText | null }[] = [];
+  const records: { bmlPath: string; text: LibraryText | null }[] = except === undefined ? [] : [{ bmlPath: except, text: null }];
   const applyOne = async (code: NewFile): Promise<void> => {
     const meta = files.get(keyOf(metaPathOf(code.path)));
     const text = (file: NewFile): string => new TextDecoder().decode(file.data);

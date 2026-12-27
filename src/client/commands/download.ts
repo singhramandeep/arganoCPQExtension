@@ -85,18 +85,20 @@ export async function resolvePassword(service: EnvironmentService, selected: Sel
   return entered;
 }
 
-async function writeExtractedFiles(
+/** Puts a download in the environment's folder. `except`: a script that the caller handles. */
+export async function writeExtractedFiles(
   root: string,
   zipBytes: Uint8Array,
   selected: SelectedEnvironment,
   apply: ApplyDeps,
   since: number,
   output: vscode.OutputChannel,
+  except?: string,
 ): Promise<{ count: number; scripts: number; skipped: string[]; missing: string[]; summary: DownloadSummary }> {
   // CPQ always sends every process; the ones that are not selected are never written.
   const { kept: entries, skipped, missing } = splitDownload(extractZip(zipBytes), selected.environment);
   await writeTextFile(join(root, ENV_MARKER), `${JSON.stringify(markerFor(selected.customer, selected.environment), null, 2)}\n`);
-  const summary = await applyDownload(root, entries, { ...apply, envName: selected.environment.name, missing, output, since });
+  const summary = await applyDownload(root, entries, { ...apply, envName: selected.environment.name, missing, output, since, except });
   return { count: entries.length, scripts: entries.filter((e) => isBmlPath(e.path)).length, skipped, missing, summary };
 }
 

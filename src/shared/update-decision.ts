@@ -36,7 +36,8 @@ export function sameMeta(a: string | null, b: string | null): boolean {
   }
 }
 
-export const sameScript = (a: LibraryText, b: LibraryText): boolean => sameText(a.bml, b.bml) && sameMeta(a.meta, b.meta);
+/** Blank space at the end of the code does not count: it changes nothing, and not every way to CPQ keeps it. */
+export const sameScript = (a: LibraryText, b: LibraryText): boolean => sameText(a.bml.trimEnd(), b.bml.trimEnd()) && sameMeta(a.meta, b.meta);
 
 /** A download without a Meta file says nothing about it, so the other one stays. */
 export const withMetaOf = (cpq: LibraryText, other: LibraryText): LibraryText => ({ bml: cpq.bml, meta: cpq.meta ?? other.meta });

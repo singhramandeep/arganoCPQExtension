@@ -297,26 +297,30 @@ export function combinedLogOf(responseZip: Uint8Array): string {
     .join("\n\n");
 }
 
-/** Sends one script to the server with the given action, then shows the result and records the file's status. */
+/**
+ * Sends one script to the server with the given action, then shows the result and records the file's status.
+ * `beforeSend` gets exactly what will be sent, and stops it with false. Returns what CPQ accepted, else null.
+ */
 export async function runServerAction(
   action: AdminMetaAction,
   copy: ActionCopy,
   target: ServerTarget,
   deps: ServerActionDeps,
-  options: { quiet?: boolean } = {},
-): Promise<void> {
+  options: { quiet?: boolean; beforeSend?: (upload: ScriptUpload) => Promise<boolean> } = {},
+): Promise<ScriptUpload | null> {
   const quiet = options.quiet === true;
   const { uri, selected, password } = target;
   const relBml = cpqRelativePath(uri.fsPath);
   if (relBml === null) {
     void vscode.window.showErrorMessage(OUTSIDE_LAYOUT_MESSAGE);
-    return;
+    return null;
   }
   const upload = await buildScriptUpload(uri.fsPath, relBml, deps.output);
   if (upload === null) {
     void vscode.window.showErrorMessage(`Could not read ${uri.fsPath}.`);
-    return;
+    return null;
   }
+  if (options.beforeSend !== undefined && !(await options.beforeSend(upload))) return null;
 
   deps.diagnostics.delete(uri);
   deps.statusBar.clearFor(uri.fsPath);
@@ -347,16 +351,18 @@ export async function runServerAction(
       // Background check: status bar and Problems only, never steal focus or pop a notification.
       if (result.valid) deps.statusBar.showPass(uri.fsPath, selected.environment.name, copy.statusPass);
       else deps.statusBar.showFail(uri.fsPath, selected.environment.name, result.errors.some((e) => e.line !== null), copy.statusFail);
-      return;
+      return result.valid ? upload : null;
     }
     deps.output.show(true);
     notifyValidationResult(result, label, selected.environment.name, uri, deps.output, deps.statusBar, copy);
+    return result.valid ? upload : null;
   } catch (error) {
     log(deps.output, `CPQ ${copy.logName} on ${label} failed`, error);
     deps.statusBar.showFail(uri.fsPath, selected.environment.name, false, copy.statusFail);
-    if (quiet) return;
+    if (quiet) return null;
     deps.output.show(true);
     void vscode.window.showErrorMessage(`${copy.errorPrefix}: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
   }
 }
 
