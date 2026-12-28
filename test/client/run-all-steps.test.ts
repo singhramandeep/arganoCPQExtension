@@ -260,3 +260,14 @@ test("the folder that is open in VS Code is never deleted", async () => {
   assert.deepEqual(asked, []);
   assert.ok(existsSync(root));
 });
+
+test("a step without an environment in its command succeeds only for the one that the user picked", async () => {
+  const places: string[] = [];
+  stepLock.onDidSucceed(({ place }) => places.push(place));
+  await asStep("analyzeCode", async () => {
+    stepLock.picked("Acme/DEV");
+    stepLock.picked("Acme/TEST");
+    return true;
+  })();
+  assert.deepEqual(places, ["Acme/DEV"]);
+});

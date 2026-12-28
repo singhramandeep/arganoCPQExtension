@@ -16,10 +16,10 @@ test("a step loses its tick when Run All Steps starts, and gets it back when it 
   assert.equal(stepMarkOf("downloadEnvironment", { isFinished: false, pending: [], running: null }), "open");
 });
 
-test("a step that succeeds in one environment stays open in the other, unless its environment is not known", () => {
+test("a step that succeeds in one environment stays open in the other", () => {
   const pending = withPending(withPending({}, "Acme/DEV", ["analyzeCode"]), "Acme/TEST", ["analyzeCode"]);
   assert.deepEqual(withoutPending(pending, "Acme/DEV", "analyzeCode"), { "Acme/TEST": ["analyzeCode"] });
-  assert.deepEqual(withoutPending(pending, "", "analyzeCode"), {});
+  assert.deepEqual(withoutPending(pending, "", "analyzeCode"), pending);
 });
 
 test("saved steps that are not steps are left out", () => {

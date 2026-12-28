@@ -18,11 +18,11 @@ export const withPending = (pending: PendingSteps, place: string, steps: readonl
   [place]: ALL_SETUP_ACTIONS.filter((step) => steps.includes(step) || pending[place]?.includes(step) === true),
 });
 
-/** `place` is empty for a step that was started without its environment: then no environment waits for it any more. */
+/** Only for the environment where the step ran: another one still waits for it. */
 export function withoutPending(pending: PendingSteps, place: string, step: AnySetupStep): PendingSteps {
   return Object.fromEntries(
     Object.entries(pending)
-      .map(([key, steps]) => [key, place === "" || key === place ? steps.filter((s) => s !== step) : steps] as const)
+      .map(([key, steps]) => [key, key === place ? steps.filter((s) => s !== step) : steps] as const)
       .filter(([, steps]) => steps.length > 0),
   );
 }

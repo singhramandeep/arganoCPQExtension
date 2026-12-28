@@ -62,7 +62,8 @@ export function asStep(action: AnySetupStep, task: (source: unknown, options?: S
     const place = found === null ? "" : environmentKey(found.customer, found.name);
     return stepLock.run({ action, title, place }, async () => {
       const ok = await task(source);
-      if (ok) stepLock.succeeded({ action, place });
+      // The step can have asked for its environment in between.
+      if (ok) stepLock.succeeded({ action, place: stepLock.running?.place ?? place });
       return ok;
     });
   };
@@ -102,6 +103,13 @@ export class StepLock implements vscode.Disposable {
   show(step: Omit<RunningStep, "startedAt">): void {
     this.current = { ...step, startedAt: Date.now() };
     Object.assign(this.clock, clockOf(this.current));
+    this.changed.fire(this.current);
+  }
+
+  /** A step from the Command Palette knows its environment only when the user has picked it. Later answers change nothing. */
+  picked(place: string): void {
+    if (this.current?.place !== "") return;
+    this.current = { ...this.current, place };
     this.changed.fire(this.current);
   }
 

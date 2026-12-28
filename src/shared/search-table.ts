@@ -89,8 +89,10 @@ export const valuesOf = (rows: readonly ResultRow[], filter: ListFilter): string
 function isShown(row: ResultRow, filters: ResultFilters): boolean {
   if (LIST_FILTERS.some((filter) => filters[filter] !== "" && filters[filter] !== row[filter])) return false;
   if (filters.onlyDifferent && !row.isDifferent) return false;
-  // A date that cannot be read is not later than anything.
-  return filters.since === "" || Date.parse(row.modified) >= Date.parse(`${filters.since}T00:00:00`);
+  if (filters.since === "") return true;
+  // JavaScript takes a date without a time as UTC, and the day of the filter is the user's. No date is not later than anything.
+  const modified = /^\d{4}-\d{2}-\d{2}$/.test(row.modified) ? `${row.modified}T00:00:00` : row.modified;
+  return Date.parse(modified) >= Date.parse(`${filters.since}T00:00:00`);
 }
 
 function compare(a: ResultRow, b: ResultRow, column: SortColumn): number {

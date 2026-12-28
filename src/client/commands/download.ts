@@ -3,7 +3,7 @@
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { counted } from "../../shared/counted.ts";
-import { ENV_MARKER, environmentFolderName, markerFor, resolvePreselectedEnvironment } from "../../shared/environments.ts";
+import { ENV_MARKER, environmentFolderName, environmentKey, markerFor, resolvePreselectedEnvironment } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import type { ScriptEnvironmentArg } from "../../shared/features/hover-commands.ts";
 import { extractZip } from "../../shared/zip.ts";
@@ -14,6 +14,7 @@ import type { ApplyDeps, DownloadSummary } from "../apply-download.ts";
 import { log, writeTextFile } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import { tookText } from "../../shared/elapsed.ts";
+import { stepLock } from "../step-lock.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { selectedProcessesOf, splitDownload } from "../../shared/selected-processes.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
@@ -62,8 +63,9 @@ export async function resolveSelectedEnvironment(
   output: vscode.OutputChannel,
   preselected?: unknown,
 ): Promise<SelectedEnvironment | null> {
-  if (preselected === undefined) return pickEnvironment(service);
-  const resolved = environmentOfScript(service, preselected) ?? resolvePreselectedEnvironment(service.customers(), preselected);
+  const resolved = preselected === undefined ? await pickEnvironment(service) : (environmentOfScript(service, preselected) ?? resolvePreselectedEnvironment(service.customers(), preselected));
+  if (resolved !== null) stepLock.picked(environmentKey(resolved.customer, resolved.environment.name));
+  else if (preselected === undefined) return null;
   if (resolved === null) {
     log(output, "Ignored unrecognized or unconfigured preselected environment argument.");
     void vscode.window.showWarningMessage("The requested CPQ environment is not configured.");

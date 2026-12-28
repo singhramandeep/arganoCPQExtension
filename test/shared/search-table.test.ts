@@ -32,6 +32,7 @@ test("filters work on what is loaded, and together", () => {
   assert.deepEqual(filtered({ area: "Commerce", level: "Transaction Line" }), ["Totals"]);
   assert.deepEqual(filtered({ onlyDifferent: true }), ["tax"]);
   assert.deepEqual(filtered({ since: "2026-04-15" }), ["Totals"]);
+  assert.deepEqual(filtered({ since: "2026-05-01" }), ["Totals"], "the day itself counts, in every time zone");
   assert.deepEqual(valuesOf(rows, "group"), ["Access Rule", "Recommended Items Rule"]);
 });
 
