@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { env, output, reset, root, seen, write } from "../helpers/vscode-stub.ts";
 import { SETUP_RECORD_STATE_KEY } from "../../src/shared/environment-setup.ts";
+import { PENDING_STEPS_KEY } from "../../src/shared/pending-steps.ts";
 import { STEP_RUN_STATE_KEY } from "../../src/shared/step-run.ts";
 import type { Customer } from "../../src/shared/environments.ts";
 
@@ -39,6 +40,7 @@ beforeEach(async () => {
   await service.saveCustomers([{ name: "Empty", environments: [] }, { name: "Acme", environments: [environment("DEV"), environment("LIVE", "prod")] }] as Customer[]);
   for (const name of ["DEV", "LIVE"]) await service.setPassword("Acme", name, "x");
   saved.set(STEP_RUN_STATE_KEY, { "Acme/DEV/analyzeCode": { endedAt: 1, durationMs: 1 } });
+  saved.set(PENDING_STEPS_KEY, { "Acme/DEV": ["analyzeCode"], "Acme/LIVE": ["analyzeCode"] });
   saved.set(SETUP_RECORD_STATE_KEY, { "Acme/DEV": { updatedAt: 1 }, "Acme/LIVE": { updatedAt: 1 } });
   const state = { get: (key: string) => saved.get(key), update: async (key: string, value: unknown) => void saved.set(key, value) };
   deps = { service, versions: { forgetFolder: async () => undefined }, tracker: { countUndeployed: async (paths) => paths.length }, state: state as never, lock: new StepLock(), output };
@@ -64,6 +66,7 @@ test("Delete Environment takes the settings, the password and the folder of that
   assert.equal(secrets.size, 1);
   assert.match([...secrets.keys()][0], /LIVE/);
   assert.deepEqual(saved.get(STEP_RUN_STATE_KEY), {});
+  assert.deepEqual(saved.get(PENDING_STEPS_KEY), { "Acme/LIVE": ["analyzeCode"] }, "a new environment with this name starts clean");
   assert.deepEqual(Object.keys(saved.get(SETUP_RECORD_STATE_KEY) as object), ["Acme/LIVE"]);
 });
 

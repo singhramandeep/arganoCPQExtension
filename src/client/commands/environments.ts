@@ -86,7 +86,6 @@ function upsertEnvironment(customers: Customer[], customer: string, env: Environ
   else target.environments[index] = env;
 }
 
-
 async function createFolder(customer: string, env: Environment, output: vscode.OutputChannel): Promise<void> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (workspace === undefined) {
@@ -175,7 +174,6 @@ class EnvironmentsPanel {
     await this.state.update(PENDING_STEPS_KEY, withoutPending(parsePendingSteps(this.state.get(PENDING_STEPS_KEY)), environmentKey(customer, environment), step));
   }
 
-
   async select(customer: string, environment: string): Promise<void> {
     this.view = { ...NO_EDITS, selected: { customer, environment } };
     await this.state.update(SELECTED_STATE_KEY, this.view.selected);
@@ -231,6 +229,13 @@ class EnvironmentsPanel {
 
   private async pageInput(): Promise<EnvironmentsPageInput> {
     const customers = this.service.customers();
+    // An environment that was deleted, here or in the Explorer, leaves nothing for a new one with the same name.
+    const places = new Set(customers.flatMap((c) => c.environments.map((e) => environmentKey(c.name, e.name))));
+    for (const key of [...this.listErrors.keys(), ...this.confirmedVersions]) {
+      if (places.has(key)) continue;
+      this.listErrors.delete(key);
+      this.confirmedVersions.delete(key);
+    }
     const current = this.current(customers);
     const selected = current === null ? null : { customer: current.customer, environment: current.env.name };
     const isSame = selected?.customer === this.view.selected?.customer && selected?.environment === this.view.selected?.environment;

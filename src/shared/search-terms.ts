@@ -99,6 +99,7 @@ export function matcherOf(terms: SearchTerms): SearchMatcher {
   const { all, any, none } = terms;
   const wanted = [...new Set([...all, ...any])].map((term) => ({ term, pattern: patternOf(term, terms) }));
   const unwanted = none.map((term) => patternOf(term, terms));
+  // CPQ looks at none of these three.
   const isStrict = terms.matchCase === true || terms.wholeWord === true || terms.ignoreComments === true;
   const asked = new Set(requestsFor(terms));
   const read = (code: string): string => (terms.ignoreComments === true ? withoutComments(code) : code);
@@ -106,7 +107,7 @@ export function matcherOf(terms: SearchTerms): SearchMatcher {
     pattern.lastIndex = 0;
     return pattern.test(code);
   };
-  const hasTerm = (code: string, term: string): boolean => has(code, wanted.find((w) => w.term === term)?.pattern as RegExp);
+  const hasTerm = (code: string, term: string): boolean => wanted.some((w) => w.term === term && has(code, w.pattern));
   return {
     isMatch(source, isFromCpq) {
       const code = read(source);

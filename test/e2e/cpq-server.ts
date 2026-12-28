@@ -449,7 +449,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
     await check("Open Metadata Panel on a library row opens its panel, and the internal files can be shown again", async () => {
       await run("argano.bml.editMetadata", { path: script("tax") });
       await until("the Metadata panel", () => (vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((tab) => tab.label === "Metadata: tax") ? true : undefined));
-      const excluded = (): unknown => vscode.workspace.getConfiguration("files").get<Record<string, unknown>>("exclude")?.["**/*-meta.json"];
+      const excluded = (): unknown => vscode.workspace.getConfiguration("files").get<Record<string, unknown>>("exclude")?.["**/developerTools/bmlLibrary/**/*-meta.json"];
       assert.equal(excluded(), true);
       await run("argano.bml.showAllFiles");
       await until("all files", () => (excluded() === false ? true : undefined));
@@ -477,7 +477,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
 
     await check("Compare Libraries counts the libraries of both sides", async () => {
       assert.equal(await run("argano.bml.compareLibraries", { customerName: "acme", environmentName: "site" }), true);
-      await until("the counts", () => isInPage("table", "(doc.body.textContent.includes('Quote (oraclecpqo)') && doc.body.textContent.includes('Only in All Code (1)'))"));
+      await until("the counts", () => isInPage("table", "(doc.body.textContent.includes('Quote (oraclecpqo)') && doc.body.textContent.includes('Only on this computer (2)'))"));
       await run("workbench.action.closeAllEditors");
     });
 

@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import { counted } from "../../shared/counted.ts";
 import { parseSetupRecords, SETUP_RECORD_STATE_KEY, withoutStepRuns } from "../../shared/environment-setup.ts";
 import { environmentKey } from "../../shared/environments.ts";
+import { parsePendingSteps, PENDING_STEPS_KEY } from "../../shared/pending-steps.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { parseStepRunMap, STEP_RUN_STATE_KEY } from "../../shared/step-run.ts";
 import type { EnvironmentService } from "../environment-service.ts";
@@ -27,10 +28,11 @@ interface Doomed {
 }
 
 /** Removes the password and everything remembered about an environment. */
-export async function forgetEnvironment(service: Pick<EnvironmentService, "deletePassword">, state: State, customer: string, environment: string): Promise<void> {
+async function forgetEnvironment(service: Pick<EnvironmentService, "deletePassword">, state: State, customer: string, environment: string): Promise<void> {
   await service.deletePassword(customer, environment);
   await state.update(STEP_RUN_STATE_KEY, withoutStepRuns(parseStepRunMap(state.get(STEP_RUN_STATE_KEY)), customer, environment));
   const key = environmentKey(customer, environment);
+  await state.update(PENDING_STEPS_KEY, Object.fromEntries(Object.entries(parsePendingSteps(state.get(PENDING_STEPS_KEY))).filter(([k]) => k !== key)));
   await state.update(SETUP_RECORD_STATE_KEY, Object.fromEntries(Object.entries(parseSetupRecords(state.get(SETUP_RECORD_STATE_KEY))).filter(([k]) => k !== key)));
 }
 
