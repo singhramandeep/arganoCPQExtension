@@ -1,14 +1,14 @@
 # The window at a glance
 
-![The VS Code window with the CPQ Explorer, a script and the Metadata panel](../images/window.webp)
+![The VS Code window with the CPQ Explorer, a script and the Script panel](../images/window.webp)
 
 | Where | What it is for |
 | --- | --- |
 | **Left edge** | Icons to switch the side bar. The **CPQ Workbench** icon opens the lists of this extension. |
 | **Side bar, left** | The [CPQ Explorer](explorer.md) with your customers, environments and scripts. Below it: [Problems in Current File](problems-in-current-file.md) and [BML Topics](bml-topics.md). |
 | **Middle** | The [editor](editor.md), with one tab for each open script. Its buttons are at the top right. |
-| **Right** | The [Metadata panel](metadata-panel.md) of the open script. |
-| **Bottom bar** | The [environment you work in](bottom-bar.md), the last check by CPQ, and buttons for Validate, Save, Deploy, Review and Metadata. |
+| **Right** | The [Script panel](metadata-panel.md) of the open script. |
+| **Bottom bar** | The [environment you work in](bottom-bar.md), the last check by CPQ, and buttons for Validate, Save, Deploy, Review and Script. |
 | **Panel above the bottom bar** | **Problems** (`Ctrl+Shift+M`) and **Output**. It opens when you need it. |
 
 ## These guides

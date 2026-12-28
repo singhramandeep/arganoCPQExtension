@@ -9,7 +9,7 @@
 | The code goes live | | | Yes, when the tests pass |
 | Saves the file on your computer first | No, it sends what is in the editor | Yes | Yes |
 
-Only the script and its metadata are sent. All three are at the top right of the editor, in the bottom bar and in the **BML** menu on a right-click.
+Only the script and its metadata are sent. All three are at the top right of the editor, in the bottom bar, in the Script panel and in the **BML** menu on a right-click.
 
 ## The check before Save and Deploy
 
@@ -34,7 +34,7 @@ It does not run for production, for a file that did not change, or after a downl
 
 ## Open the script on CPQ
 
-**BML: Open on CPQ Server** opens the page of the library in your browser. The Metadata panel has the same link, and one to copy it. It works for scripts that are on CPQ, as far as this computer knows.
+**BML: Open on CPQ Server** opens the page of the library in your browser. The top of the [Script panel](../find-your-way/metadata-panel.md) has the same link, and one to copy it. It works for scripts that are on CPQ, as far as this computer knows.
 
 ## Time limits
 

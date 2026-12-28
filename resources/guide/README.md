@@ -46,11 +46,11 @@ What each part of the window is for, with a picture of each.
 **The pages**
 
 - [Manage Customer Environments](find-your-way/manage-environments.md)
-- [Metadata panel](find-your-way/metadata-panel.md)
+- [Script panel](find-your-way/metadata-panel.md)
 - [Attributes panel](find-your-way/attributes-panel.md)
 - [Data table page](find-your-way/data-table.md)
 - [BML Search page](find-your-way/bml-search.md)
-- [Script review panel](find-your-way/script-review.md)
+- [Review tab](find-your-way/script-review.md)
 - [Skipped checks page](find-your-way/skipped-checks.md)
 
 **Signs**

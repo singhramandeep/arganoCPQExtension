@@ -1,7 +1,7 @@
 # Check everything before a release
 
 1. Run **BML: Validate All Modified Files**. Every script should pass.
-2. Right-click a script and choose **BML > Pre-Publish Check**. It looks for changes that are not validated, prints that can run, names that nobody checked, and slow code.
+2. Right-click a script and choose **BML > Pre-Publish Check**. It looks for changes that are not validated, prints that can run, names that nobody checked, and slow code. It checks this script, and every script that you changed or whose last check failed. The **CPQ** tab of the [Script panel](../find-your-way/metadata-panel.md#cpq) keeps the result, with a link to each line.
 
    ![Result of the Pre-Publish Check](../images/pre-publish-check.webp)
 

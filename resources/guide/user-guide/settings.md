@@ -40,7 +40,7 @@ Shows the Script panel when you go to a library from the File Explorer, a tab or
 
 - Default: on.
 - **Why change it:** Turn it off on a small screen.
-- **Effect:** The panel still opens for a click in the CPQ Explorer, and with **Metadata** in the bottom bar.
+- **Effect:** The panel still opens for a click in the CPQ Explorer, and with **Script** in the bottom bar.
 
 ### `argano.bml.showOutsideLibraryPrompt`
 

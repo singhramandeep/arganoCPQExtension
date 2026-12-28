@@ -10,7 +10,7 @@ Scripts open in the normal editor of VS Code. The extension adds the following.
 
 ## The line above the code
 
-Line 1 of a library shows its status, the number of scripts that use it, and a link to the Metadata panel. Click the status to validate, or the number to see who uses it.
+Line 1 of a library shows its status, the number of scripts that use it, and a link to the [Script panel](metadata-panel.md). Click the status to validate, or the number to see who uses it.
 
 ![Line above the code of a library](../images/codelens.webp)
 

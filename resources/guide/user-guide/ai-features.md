@@ -4,7 +4,7 @@ These features send one script to a model that you choose. They need a model in 
 
 ## Review Script
 
-`Ctrl+Alt+R`, or **Review** in the bottom bar. It has two parts:
+`Ctrl+Alt+R`, or **Review** in the bottom bar. The result is in the [Review tab](../find-your-way/script-review.md) of the Script panel. It has two parts:
 
 1. The summary, the issues and what is good. They are saved at once.
 2. When there are issues: a rewrite, why it is better, its size, and whether CPQ compiles it. This runs in the background. You can cancel it, and start it again later.
@@ -21,7 +21,7 @@ Without a model you can copy the request and use it in any chat. The last review
 
 ## Developer Document
 
-**BML: Create Developer Document** [explains a script](../how-to/developer-document.md) part by part.
+**BML: Create Developer Document** [explains a script](../how-to/developer-document.md) part by part. For a library, it opens in the **Document** tab of the Script panel.
 
 ## Library summaries
 

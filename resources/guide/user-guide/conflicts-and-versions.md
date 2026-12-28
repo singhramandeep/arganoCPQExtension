@@ -34,4 +34,4 @@ It cannot be saved or deployed, also after a restart. The CPQ Explorer marks it.
 | **Restore My Version** | Your file before a revert, delete, restore or Use CPQ's | 30 days |
 | **Restore CPQ's Earlier Version** | What a save or deploy from this computer replaced on CPQ | 90 days |
 
-They are in the storage of VS Code on this computer. They are not in your folder and do not move to another computer. A script that was never fetched has no last fetched version.
+The **Versions** tab of the [Script panel](../find-your-way/metadata-panel.md#versions) shows them all. They are in the storage of VS Code on this computer. They are not in your folder and do not move to another computer. A script that was never fetched has no last fetched version.

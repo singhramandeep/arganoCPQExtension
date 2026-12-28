@@ -8,7 +8,7 @@
 
 ![CPQ Explorer with an environment opened](../images/explorer.webp)
 
-The script opens in the editor, and the **Metadata panel** opens beside it with its parameters, attributes and return type.
+The script opens in the editor, and the [Script panel](../find-your-way/metadata-panel.md) opens beside it. Its first tab shows the parameters, attributes and return type.
 
 ## Look around in the script
 

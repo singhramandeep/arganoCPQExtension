@@ -40,7 +40,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
       "argano.bml.showMetadataBeside": {
         what: "Shows the Script panel when you go to a library from the File Explorer, a tab or a link.",
         why: "Turn it off on a small screen.",
-        effect: "The panel still opens for a click in the CPQ Explorer, and with **Metadata** in the bottom bar.",
+        effect: "The panel still opens for a click in the CPQ Explorer, and with **Script** in the bottom bar.",
       },
       "argano.bml.showOutsideLibraryPrompt": {
         what: "Shows a message for a script outside a library folder, with a button that moves it into one.",

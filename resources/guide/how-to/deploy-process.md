@@ -17,4 +17,4 @@ A notification follows the work to its end. **Cancel** there only stops watching
 
 ## See other work on the server
 
-Open **Tasks** below the environment and click **Fetch Tasks**. [Tasks and operations](../user-guide/tasks-and-operations.md) has the details.
+Click **Tasks** below the environment and select **Search**. [Tasks and operations](../user-guide/tasks-and-operations.md) has the details.

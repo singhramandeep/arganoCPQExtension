@@ -5,7 +5,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { answerForAcme } from "./acme-site.ts";
-import { clickInPage, clickRow, closeOtherLists, inWebview, pointAt, pressEscape } from "./webview-text.ts";
+import { clickInPage, clickRow, closeOtherLists, inWebview, isInPage, pointAt, pressEscape } from "./webview-text.ts";
 
 const signalDir = process.env.BML_SHOT_DIR ?? "";
 const workspaceRoot = process.env.BML_SHOT_WORKSPACE ?? "";
@@ -189,11 +189,55 @@ async function operationsShot(): Promise<void> {
 
 async function tasksShot(): Promise<void> {
   await cmd("argano.bml.openExplorer");
-  await expand("Acme", "DEV", "Tasks");
-  await until("Fetch Tasks", () => clickRow("Fetch Tasks", "click"));
-  await until("the tasks", () => clickRow("Data Table Export", "expand"));
-  await shot("tasks", { crop: [SIDE_BAR] });
-  await clickRow("Tasks", "click");
+  await expand("Acme", "DEV");
+  await until("Tasks", () => clickRow("Tasks", "click"));
+  await until("the page", () => isInPage("#search", "true"));
+  await cmd("workbench.action.closeSidebar");
+  await clickInPage("#search");
+  await until("the export", () => inWebview('[data-act="openTask"][data-key="t42"]', `doc.querySelector('[data-act="openTask"][data-key="t42"]').click()`));
+  await until("its file", () => inWebview('[data-act="showFile"][data-key="t42"]', `doc.querySelector('[data-act="showFile"][data-key="t42"]').click()`));
+  await until("the text", () => inWebview("pre.file", `[...doc.querySelectorAll("h2")].find((h) => h.textContent === "Tasks").scrollIntoView()`));
+  await shot("tasks", { crop: [EDITOR], settle: 2000 });
+}
+
+/** Without the ring of the keyboard focus around the tab. */
+const chooseTab = (name: string): Promise<unknown> => until(`the tab ${name}`, () => inWebview(`[data-tab="${name}"]`, `const tab = doc.querySelector('[data-tab="${name}"]'); tab.click(); tab.blur()`));
+
+/** Opens the Script panel of a script on one of its tabs. */
+async function openTab(script: vscode.Uri, tab: string): Promise<void> {
+  await cmd("argano.bml.openExplorerScript", script);
+  await chooseTab(tab);
+}
+
+async function panelShots(): Promise<void> {
+  const script = library("report");
+  await openTab(script, "cpq");
+  await cmd("argano.bml.prePublishCheck", script);
+  await cmd("argano.bml.validateOnServer", script);
+  await until("the results", () => inWebview('[data-tab="cpq"]', `if (!doc.body.textContent.includes("Pre-Publish Check: ")) return ""; [...doc.querySelectorAll("h2")].find((h) => h.textContent === "Options").scrollIntoView()`));
+  await cmd("workbench.action.closePanel");
+  await cmd("notifications.clearAll");
+  await shot("script-panel-cpq", { crop: [EDITOR] });
+  // The line that joins text.
+  await vscode.window.showTextDocument(script, { viewColumn: vscode.ViewColumn.One, selection: new vscode.Range(2, 3, 2, 3) });
+  await chooseTab("code");
+  await shot("script-panel-code", { crop: [EDITOR] });
+}
+
+/** Last, because it changes a script: the version of the user is stored by a revert, whose question is answered here. */
+async function versionsShot(): Promise<void> {
+  const script = library("report");
+  const { showWarningMessage } = vscode.window;
+  Object.assign(vscode.window, { showWarningMessage: async (_text: string, ...rest: unknown[]) => rest.find((button) => typeof button === "string") });
+  try {
+    await cmd("argano.bml.revertToFetched", script);
+  } finally {
+    Object.assign(vscode.window, { showWarningMessage });
+  }
+  await openTab(script, "versions");
+  await until("a version", () => inWebview('[data-version="toggle"]', `doc.querySelector('[data-version="toggle"]').click()`));
+  await cmd("notifications.clearAll");
+  await shot("script-panel-versions", { crop: [EDITOR], settle: 2000 });
 }
 
 /** A list of the side bar; the CPQ Explorer is the first one. */
@@ -214,7 +258,8 @@ async function allCodeShots(): Promise<void> {
   await expand("Acme", "DEV", "BML", "Global BML Workspace", "All Code [WIP]");
   await shot("all-code", { crop: [SIDE_BAR] });
   await cmd("workbench.action.closeSidebar");
-  await cmd("argano.bml.openExplorerScript", vscode.Uri.file(join(site, "all-code/Commerce Process/Quote/Access Rule Action/Hide Discount.bml")));
+  await openTab(vscode.Uri.file(join(site, "all-code/Commerce Process/Quote/Access Rule Action/Hide Discount.bml")), "metadata");
+  await cmd("notifications.clearAll");
   await shot("script-details", { crop: [EDITOR], settle: 3000 });
 }
 
@@ -274,6 +319,8 @@ const STATES: [names: string[], show: () => Promise<void>][] = [
   [["all-code", "script-details"], allCodeShots],
   [["bml-search", "bml-search-results"], searchShot],
   [["conflict"], conflictShot],
+  [["script-panel-cpq", "script-panel-code"], panelShots],
+  [["script-panel-versions"], versionsShot],
 ];
 
 /** As after the first setup steps: the scripts have a status, and the pages know where names are used. */

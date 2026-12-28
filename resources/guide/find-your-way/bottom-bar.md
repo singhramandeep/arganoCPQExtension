@@ -2,7 +2,7 @@
 
 While a script is open, the left of the bottom bar shows:
 
-![Bottom bar with the environment, Review and Metadata](../images/bottom-bar.webp)
+![Bottom bar with the environment, Review and Script](../images/bottom-bar.webp)
 
 | Item | What it tells you | A click |
 | --- | --- | --- |
@@ -11,6 +11,8 @@ While a script is open, the left of the bottom bar shows:
 | **Validate**, **Save**, **Deploy** | The three actions for this script | [Runs the action](../how-to/send-to-cpq.md) |
 | **Review** | Point at it to see when the script was last reviewed | Starts a [review with AI](../how-to/review-script.md) |
 | **Script** | A script is open; it opens the [Script panel](metadata-panel.md) | Opens it |
+
+While you [watch a task](../user-guide/tasks-and-operations.md#running-tasks), the bar also shows how many tasks are watched or have ended. Click it to see the task.
 
 At the right, the bar shows the language of the file. It must say **BML**. The `{}` beside it says **not checked** for a script that is left out of the checks.
 

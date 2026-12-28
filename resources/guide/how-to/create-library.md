@@ -9,7 +9,7 @@
 4. Write a short description and your name.
 5. Select **Create library**.
 
-The script opens with a standard header and its Metadata panel. It is only on your computer until you [save it to CPQ](send-to-cpq.md).
+The script opens with a standard header and its [Script panel](../find-your-way/metadata-panel.md). It is only on your computer until you [save it to CPQ](send-to-cpq.md).
 
 ## Let AI write the description
 

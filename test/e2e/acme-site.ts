@@ -20,7 +20,15 @@ const SCRIPTS = [
   { path: "Util Library Function : margin", scriptText: "return cost * 1.15;\n", dateAdded: "2026-01-15", dateModified: "2026-12-11" },
 ];
 
-const TASKS = ["Data Table Export", "Data Table Import", "Data Table Export"].map((displayValue, i) => ({ id: 40 + i, name: ["Pricing_Lookup", "Region_Map", "Region_Map"][i], category: { lookupCode: String(26 + (i % 2)), displayValue }, status: i === 1 ? "Failed" : "Completed", dateModified: `2026-12-2${i}T10:00:00Z`, files: [{ name: "run.log", type: "text/plain" }] }));
+const LOG = "2026-12-22 10:00:02  Export of Pricing_Lookup started\n2026-12-22 10:00:09  1,204 rows exported\n2026-12-22 10:00:10  Completed\n";
+
+const task = (id: number, name: string, [lookupCode, displayValue]: [string, string], status: string, more: object = {}): object => ({ id, name, category: { lookupCode, displayValue }, status, dateAdded: `2026-12-2${id - 40}T09:59:58Z`, executionTime: `2026-12-2${id - 40}T10:00:01Z`, dateModified: `2026-12-2${id - 40}T10:00:10Z`, ...more });
+const TASKS = [
+  task(40, "Region_Map", ["17", "Data Table Deploy"], "Completed"),
+  task(41, "Region_Map", ["13", "Data Table Upload"], "Failed", { result: "Row 14 has no value for Region" }),
+  task(42, "Pricing_Lookup", ["26", "Data Table Export"], "Completed", { files: [{ name: "run.log", type: "text/plain" }] }),
+  task(43, "Pricing_Lookup", ["13", "Data Table Upload"], "In Process"),
+];
 const MIGRATION = { taskId: 51, description: "Release 12", status: "Successful", date: "2026-12-21T14:41:23Z", taskCategory: { value: 19, displayValue: "Migrate" }, categories: { items: [{ categoryLabel: "Commerce", status: "Successful" }] } };
 
 /** The libraries of the sample folder, so that they have a status, with one that a colleague changed. */
@@ -39,6 +47,11 @@ function answer(route: string, zip: Uint8Array<ArrayBuffer>): Response {
     return Response.json({ items: SCRIPTS.filter(({ scriptText }) => scriptText.toLowerCase().includes(text)).slice(offset), hasMore: false });
   }
   if (route === "/adminMeta") return new Response(zip, { headers: { "content-type": "application/zip" } });
+  if (route === "/adminMeta/actions/validate") return new Response(new Uint8Array(createZip([{ path: "validation.log", data: new TextEncoder().encode("No errors\n") }])), { headers: { "content-type": "application/zip" } });
+  if (route === "/tasks/42/files/run.log") return new Response(LOG, { headers: { "content-type": "text/plain" } });
+  const ofTask = /^\/tasks\/(\d+)(\/files)?$/.exec(route);
+  const one = ofTask === null ? undefined : TASKS.find((t) => "id" in t && t.id === Number(ofTask[1]));
+  if (one !== undefined) return Response.json(ofTask?.[2] === undefined ? one : { items: "files" in one ? one.files : [] });
   if (route.startsWith("/tasks?")) return Response.json({ items: TASKS });
   if (route.startsWith("/migrationTasks?")) return Response.json({ items: [MIGRATION] });
   return Response.json({ message: "Not found" }, { status: 404 });

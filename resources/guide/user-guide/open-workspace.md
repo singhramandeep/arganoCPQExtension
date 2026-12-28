@@ -4,7 +4,7 @@ Your copies of scripts that CPQ does not let you save from outside, such as rule
 
 ## Script details
 
-The panel on the right shows the category, the process or product, the level, the type of script, the path in CPQ and its dates. For Commerce and Util scripts it also lists the attributes and libraries in the code.
+The **Details** tab of the [Script panel](../find-your-way/metadata-panel.md#scripts-of-all-code-and-the-open-workspace) shows the category, the process or product, the level, the type of script, the path in CPQ and its dates. For Commerce and Util scripts it also lists the attributes and libraries in the code.
 
 ![Details of a script](../images/script-details.webp)
 
@@ -39,4 +39,4 @@ Point at the **Open Workspace** row and select **+** (**New Script in Open Works
 
 ## Delete
 
-**Delete Modifications** moves your copy to the Recycle Bin. All Code does not change. For a script that you made here, the command is **Delete**.
+**Delete Modifications**, or **More > Delete This Copy** in the Script panel, moves your copy to the Recycle Bin. All Code does not change. For a script that you made here, the command is **Delete**.

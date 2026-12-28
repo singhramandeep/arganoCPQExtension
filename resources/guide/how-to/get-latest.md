@@ -10,7 +10,7 @@ Run **Step 1: Download Code** in **BML: Manage Customer Environments**.
 
 ## One Util library
 
-Right-click it in the CPQ Explorer and choose **Get Latest from CPQ**. The [Metadata panel](../find-your-way/metadata-panel.md) has the same button.
+Right-click it in the CPQ Explorer and choose **Get Latest from CPQ**. The **CPQ** tab of the [Script panel](../find-your-way/metadata-panel.md#cpq) has the same button.
 
 Only this library changes. It takes about as long as the full download, because CPQ sends the code of the site together. For a Commerce library, use Step 1.
 

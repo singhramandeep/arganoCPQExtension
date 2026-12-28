@@ -1,6 +1,6 @@
 # Metadata of a library
 
-CPQ needs to know the parameters, return type, attributes and libraries of each library. They are in `<name>-meta.json` beside the script. You normally change them in the [Metadata panel](../find-your-way/metadata-panel.md).
+CPQ needs to know the parameters, return type, attributes and libraries of each library. They are in `<name>-meta.json` beside the script. You normally change them in the [Script panel](../find-your-way/metadata-panel.md#metadata).
 
 ## Generate and update
 

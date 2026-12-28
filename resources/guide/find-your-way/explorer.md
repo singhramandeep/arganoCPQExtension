@@ -34,7 +34,7 @@ From left to right: **Show Legend** with the colours and marks, **Open User Guid
 
 ## Click and right-click
 
-- A click on a script opens it with its [Metadata panel](metadata-panel.md).
+- A click on a script opens it with its [Script panel](metadata-panel.md).
 - A right-click shows what you can do with that row. Almost every feature is there. **Reveal in File Explorer** shows the file of a script on your computer.
 - Hold `Ctrl` or `Shift` and click to select several scripts, to [compare](../how-to/compare-scripts.md) or [export](../how-to/export-zip.md) them.
 - `Ctrl+N` in the list makes a [new library](../how-to/create-library.md).
