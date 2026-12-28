@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { env, output, read, reset, seen, write } from "../helpers/vscode-stub.ts";
@@ -82,12 +82,13 @@ test("Generate / Update Metadata keeps the names from CPQ", async () => {
   assert.deepEqual(parseMeta(regenerateMetaText(text, CODE, "commerce", "Check")).meta?.namesFromCpq, ["oddName"]);
 });
 
-test("a configuration copy has no metadata until it gets a description", async () => {
+test("a configuration copy has the names of its code, and one without the file gets it later", async () => {
   const segments = ["Configuration Price Amount", "allEquipment", "Price.bml"];
   const path = await copyToOpenWorkspace(source(segments), output);
   const metaPath = path.replace(".bml", "-meta.json");
-  assert.equal(existsSync(metaPath), false);
-  assert.equal(workspaceTargetOf(path), null);
+  assert.deepEqual(parseMeta(readFileSync(metaPath, "utf8")).meta?.configAttributes, ["oddName", "status_t"]);
+  assert.equal(workspaceTargetOf(path), null, "the checks do not read it");
+  rmSync(metaPath);
   await ensureDescriptionFile(path);
   assert.equal(existsSync(metaPath), true);
 });

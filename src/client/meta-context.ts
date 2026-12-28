@@ -8,7 +8,8 @@ import { attributeRows, LEVEL_LISTS } from "../shared/attribute-notes.ts";
 import type { AttributeRow } from "../shared/attribute-notes.ts";
 import type { ProcessAttributesFile } from "../shared/attributes.ts";
 import { availableLibraries } from "../shared/meta-panel-model.ts";
-import { environmentRoot } from "../shared/pathing.ts";
+import { parseMeta } from "../shared/meta.ts";
+import { classifyScriptFile, environmentRoot } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
 import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
 import type { SystemAttribute } from "../shared/system-attributes.ts";
@@ -17,7 +18,7 @@ import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { loadAttributeNotes } from "./attribute-notes-store.ts";
 import type { LoadedNotes } from "./attribute-notes-store.ts";
 import { workspaceScriptOf } from "../shared/open-workspace.ts";
-import { log, readTextFile } from "./files.ts";
+import { log, metaPathOf, readTextFile } from "./files.ts";
 
 /** All Code and the Open Workspace have no CPQ folder above their scripts. */
 const rootOf = (path: string): string => workspaceScriptOf(path)?.root ?? environmentRoot(path, new Set());
@@ -78,11 +79,24 @@ export async function loadAttributeRows(target: ScriptTarget, selected: Selected
   return Object.fromEntries(loaded.flatMap((one) => (one === null ? [] : one.lists.map((list) => [LEVEL_LISTS[list.level], attributeRows(list, one.notes)]))));
 }
 
+function libraryFiles(target: ScriptTarget): Thenable<vscode.Uri[]> {
+  const commerce = target.kind === "commerce" && target.process !== null ? `,commerceAndDocuments/processDefinition/${target.process}/**/*.bml` : "";
+  return vscode.workspace.findFiles(new vscode.RelativePattern(vscode.Uri.file(rootOf(target.codePath)), `{developerTools/bmlLibrary/*/*.bml${commerce}}`));
+}
+
+/** The names of the parameters of a library, for a call to it; empty when it is not downloaded or takes none. */
+export async function loadParameters(target: ScriptTarget, library: string): Promise<string[]> {
+  const file = (await libraryFiles(target)).find(({ fsPath }) => {
+    const found = classifyScriptFile(fsPath);
+    return found?.file === "code" && `${found.location.kind}.${found.location.varName}` === library;
+  });
+  if (file === undefined) return [];
+  return (parseMeta((await readTextFile(metaPathOf(file.fsPath))) ?? "").meta?.parameters ?? []).map((p) => p.name);
+}
+
 /** Libraries in the target's environment that it may call, as `util.x` / `commerce.y`. */
 export async function loadLibraries(target: ScriptTarget): Promise<string[]> {
-  const root = vscode.Uri.file(rootOf(target.codePath));
-  const commerce = target.kind === "commerce" && target.process !== null ? `,commerceAndDocuments/processDefinition/${target.process}/**/*.bml` : "";
-  const files = await vscode.workspace.findFiles(new vscode.RelativePattern(root, `{developerTools/bmlLibrary/*/*.bml${commerce}}`));
+  const files = await libraryFiles(target);
   return availableLibraries(
     files.map((uri) => uri.fsPath),
     { kind: target.kind, process: target.process, self: `${target.kind}.${target.varName}` },

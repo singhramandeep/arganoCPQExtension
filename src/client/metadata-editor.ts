@@ -3,7 +3,8 @@
 import { basename } from "node:path";
 import * as vscode from "vscode";
 import { isScriptFileOf, scriptTargetOf } from "../shared/pathing.ts";
-import type { ScriptTarget } from "../shared/pathing.ts";
+import { configTargetOf } from "./workspace-target.ts";
+import type { MetaTarget } from "./workspace-target.ts";
 import { log } from "./files.ts";
 import { buildMetadataView, handleMetadataFormMessage } from "./metadata-form.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
@@ -15,9 +16,9 @@ import { PAGE_OPTIONS } from "./webviews/options.ts";
 export const METADATA_EDITOR_VIEW_TYPE = "argano.bml.metadataEditor";
 
 /** A `-meta.json` outside a library folder is shown as a util script's metadata. */
-function targetOf(document: vscode.TextDocument): ScriptTarget {
+function targetOf(document: vscode.TextDocument): MetaTarget {
   const path = document.uri.fsPath;
-  return scriptTargetOf(path) ?? { codePath: path.replace(/-meta\.json$/i, ".bml"), kind: "util", process: null, varName: basename(path, "-meta.json") };
+  return scriptTargetOf(path) ?? configTargetOf(path) ?? { codePath: path.replace(/-meta\.json$/i, ".bml"), kind: "util", process: null, varName: basename(path, "-meta.json") };
 }
 
 class MetadataEditorProvider implements vscode.CustomTextEditorProvider {

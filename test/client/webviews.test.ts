@@ -80,7 +80,7 @@ test("the form has one button for the checks, and says so when the script is lef
 test("a used entry cannot be removed and an unused one can", () => {
   const meta = { ...createMetaTemplate("commerce", "step", "Step"), mainDocAttributes: ["orderType_t", "stale_t"] };
   const html = formHtml(meta, "commerce", "return orderType_t;");
-  assert.match(html, /<code>orderType_t<\/code><span class="soft">Used in code<\/span><\/li>/);
+  assert.match(html, /<code>orderType_t<\/code><\/span><span class="bar"><span class="soft">Used in code<\/span><\/span><\/li>/);
   assert.match(html, /data-action="remove" data-list="mainDocAttributes" data-name="stale_t">Remove/);
   assert.doesNotMatch(html, /data-name="orderType_t"/);
 });

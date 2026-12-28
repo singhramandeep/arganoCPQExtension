@@ -7,6 +7,7 @@ import * as vscode from "vscode";
 import type { ScriptOrigin } from "../shared/all-code.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { buildCopyMetadata } from "../shared/meta-actions.ts";
+import { configMeta } from "../shared/config-meta.ts";
 import { createMetaTemplate, parseMeta, serializeMeta } from "../shared/meta.ts";
 import type { ScriptMeta } from "../shared/meta.ts";
 import { CHOSEN_TYPES_FILE, parseChosenTypes, serializeChosenTypes, typeKey } from "../shared/script-types.ts";
@@ -21,7 +22,7 @@ import type { CountedScript } from "../shared/server-scripts.ts";
 import { metaPathOf, replaceTextFile, writeTextFile } from "./files.ts";
 import { loadKnownCommerceAttributes } from "./meta-context.ts";
 import { trackMetadataSync } from "./metadata-sync.ts";
-import { nameOf, processOfScript, readAllCodeIndex, readOrigin, textAt, workspaceTargetOf } from "./workspace-target.ts";
+import { configTargetOf, nameOf, processOfScript, readAllCodeIndex, readOrigin, textAt, workspaceTargetOf } from "./workspace-target.ts";
 
 const changedCopies = new vscode.EventEmitter<void>();
 /** A copy was made or reset, or its Script type changed. */
@@ -111,6 +112,7 @@ export async function writeScript(root: string, segments: string[], code: string
   await keepChosenType(root, segments, null);
   const target = workspaceTargetOf(path);
   if (target !== null) await writeTextFile(metaPathOf(path), serializeMeta((await metadataFor(target, code, output)).meta));
+  else if (configTargetOf(path) !== null) await writeTextFile(metaPathOf(path), serializeMeta(configMeta(code, nameOf(segments), null)));
   // Last, so that the checks find the metadata when they see the script.
   await writeTextFile(path, code);
   changedCopies.fire();
@@ -126,6 +128,7 @@ export async function resetCopy(codePath: string, output: vscode.OutputChannel):
   await replaceTextFile(codePath, code);
   await writeTextFile(originPathOf(codePath), serializeOrigin({ ...copy.origin, ...dates, code, seen: copy.latest }));
   changedCopies.fire();
+  if (configTargetOf(codePath) !== null) return trackMetadataSync(codePath, () => syncConfigMeta(codePath, code));
   const target = workspaceTargetOf(codePath);
   if (target === null) return;
   await trackMetadataSync(codePath, async () => {
@@ -174,9 +177,24 @@ export async function deleteCopyCommand(source: vscode.Uri | { path?: string } |
 export async function ensureDescriptionFile(codePath: string): Promise<void> {
   const script = workspaceScriptOf(codePath);
   if (script?.area !== "openWorkspace" || existsSync(metaPathOf(codePath))) return;
+  if (configTargetOf(codePath) !== null) return syncConfigMeta(codePath, textAt(codePath) ?? "");
   const name = nameOf(script.segments);
   const { name: shown, variableName, description, libraryFunctions, returnType, parameters } = createMetaTemplate("util", name, name);
   await writeTextFile(metaPathOf(codePath), serializeMeta({ name: shown, variableName, description, libraryFunctions, returnType, parameters }));
+}
+
+/** Makes the metadata file of a configuration copy agree with its code, and makes the file when there is none. */
+export async function syncConfigMeta(codePath: string, code: string): Promise<void> {
+  const target = configTargetOf(codePath);
+  if (target === null) return;
+  const path = metaPathOf(codePath);
+  const text = textAt(path);
+  const old = text === null ? null : parseMeta(text).meta;
+  // A file that cannot be read can hold the user's own work.
+  if (text !== null && old === null) return;
+  const updated = serializeMeta(configMeta(code, target.varName, old));
+  if (text === null) await writeTextFile(path, updated);
+  else if (updated !== text) await replaceTextFile(path, updated);
 }
 
 export function descriptionOf(codePath: string): string {

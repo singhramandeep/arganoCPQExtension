@@ -29,7 +29,7 @@ import { buildMetadataTab, handleMetadataFormMessage } from "./metadata-form.ts"
 import type { MetadataTab } from "./metadata-form.ts";
 import { connectPanel } from "./panel-link.ts";
 import { onDidChangeRulesFiles } from "./rules-files.ts";
-import { buildDetailsTab, detailsActionOf, detailsTargetOf, runDetailsAction } from "./script-details.ts";
+import { buildCpqPlace, buildDetailsTab, buildWorkspaceVersions, detailsActionOf, detailsTargetOf, libraryPathOf, runDetailsAction } from "./script-details.ts";
 import type { DetailsTarget } from "./script-details.ts";
 import { scriptResults } from "./script-results.ts";
 import type { ScriptReviewTab } from "./script-review-tab.ts";
@@ -37,11 +37,14 @@ import { scriptRules } from "./script-rules.ts";
 import { serverLinkOf } from "./server-link.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
 import { messageTarget } from "./webviews/metadata-presenter.ts";
-import { usedByHtml, usersUnknownHtml } from "./webviews/metadata-html.ts";
+import { usedByHtml, usersNotDownloadedHtml, usersUnknownHtml } from "./webviews/metadata-html.ts";
 import { PAGE_OPTIONS } from "./webviews/options.ts";
-import { codeTabHtml, cpqTabHtml, documentTabHtml, partId, reviewTabHtml, scriptPanelHtml, topHtml, versionsTabHtml } from "./webviews/script-panel-html.ts";
+import { METADATA_BODY, codeTabHtml, cpqTabHtml, documentTabHtml, partId, reviewTabHtml, scriptPanelHtml, topHtml, versionsTabHtml, workspaceCpqTabHtml } from "./webviews/script-panel-html.ts";
 import type { PanelDocument } from "./webviews/script-panel-html.ts";
-import { workspaceTargetOf } from "./workspace-target.ts";
+import { configTargetOf, editableTargetOf } from "./workspace-target.ts";
+import { loadParameters } from "./meta-context.ts";
+import { insertTextOf } from "../shared/insert-name.ts";
+import { isEditableList } from "../shared/meta-panel-model.ts";
 
 const VIEW_TYPE = "argano.bml.scriptPanel";
 const RENDER_DELAY_MS = 250;
@@ -94,6 +97,7 @@ interface PanelState {
   code: string;
   link: ServerLink | null;
   status: { words: string; color: string } | null;
+  hasLibrary: boolean;
 }
 
 class ScriptPanel implements vscode.Disposable {
@@ -106,6 +110,8 @@ class ScriptPanel implements vscode.Disposable {
   /** Every script shown in this panel, by code path. */
   private readonly shown = new Map<string, PanelTarget>();
   private readonly cursors = new Map<string, vscode.Position>();
+  /** The scripts where the user put the cursor, so that a name can be inserted there. */
+  private readonly clicked = new Set<string>();
   /** What the "Used by" list of the shown library has, so that the page can only open these. */
   private users: { codePath: string; list: readonly LibraryUser[] } | undefined;
   /** Another script can have changed. Typing in this one changes nothing in its list. */
@@ -152,10 +158,15 @@ class ScriptPanel implements vscode.Disposable {
     if (this.panel === undefined || target.codePath !== this.target?.codePath) this.show(target, editor.viewColumn);
   }
 
-  cursorMoved(editor: vscode.TextEditor): void {
+  /** `byUser` is false when VS Code moved the cursor, for example when it opened the script. */
+  cursorMoved(editor: vscode.TextEditor, byUser: boolean): void {
     const target = panelTargetOf(editor.document.uri);
     if (target === null) return;
     this.cursors.set(target.codePath, editor.selection.active);
+    if (byUser && !this.clicked.has(target.codePath)) {
+      this.clicked.add(target.codePath);
+      if (target.codePath === this.target?.codePath) void this.sendCursor(target);
+    }
     if (this.tab === "code" && target.codePath === this.target?.codePath) this.schedule();
   }
 
@@ -259,7 +270,7 @@ class ScriptPanel implements vscode.Disposable {
   }
 
   private async handle(target: PanelTarget, message: unknown, webview: vscode.Webview): Promise<void> {
-    const { type, tab, option, line, action, id } = (message ?? {}) as Record<string, unknown>;
+    const { type, tab, option, line, action, id, list, name } = (message ?? {}) as Record<string, unknown>;
     if (type === "loaded") return this.pageLoaded();
     if (type === "tab") return this.chooseTab(tab);
     if (type === "used") return this.openUser(target, (message as { at?: unknown }).at);
@@ -281,13 +292,16 @@ class ScriptPanel implements vscode.Disposable {
       if (ofDetails === "copyRest") this.scheduleRender();
       return;
     }
-    const script = "uri" in target ? workspaceTargetOf(target.uri.fsPath) : "isLoose" in target ? null : target;
+    if (type === "insert") return this.insert(target, list, name);
+    if (type === "table") return this.openTable(target, name);
+    const script = "uri" in target ? (editableTargetOf(target.uri.fsPath) ?? configTargetOf(target.uri.fsPath)) : "isLoose" in target ? null : target;
     if (script !== null) await handleMetadataFormMessage(script, message, webview, this.output, this.deps.service);
   }
 
   /** What was sent before the page listened is lost, and a page that VS Code loads again starts with its old content. */
   private pageLoaded(): void {
     void this.sendUsers();
+    if (this.target !== undefined) void this.sendCursor(this.target);
     if (!this.isPageFresh) {
       this.isMetadataDue = true;
       this.isTabMoved = true;
@@ -347,19 +361,55 @@ class ScriptPanel implements vscode.Disposable {
     await vscode.window.showTextDocument(uri, { viewColumn, preview: false, ...(position !== undefined && { selection: new vscode.Range(position, position) }) });
   }
 
+  /** Puts a name of the lists at the cursor. The user can undo it, and saves the script. */
+  private async insert(target: PanelTarget, list: unknown, name: unknown): Promise<void> {
+    const position = this.clicked.has(target.codePath) ? this.cursors.get(target.codePath) : undefined;
+    const script = "isLoose" in target ? null : "uri" in target ? (editableTargetOf(target.codePath) ?? configTargetOf(target.codePath)) : target;
+    if (position === undefined || script === null || !isEditableList(list) || typeof name !== "string") return;
+    const caller = script.kind === "configuration" ? { ...script, kind: "util" as const, process: null } : script;
+    const text = insertTextOf(list, name, list === "libraryFunctions" ? await loadParameters(caller, name) : []);
+    if (text === null) return;
+    const document = await vscode.workspace.openTextDocument(uriOf(target));
+    const at = document.validatePosition(position);
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, at, text);
+    if (!(await vscode.workspace.applyEdit(edit))) throw new Error("the script could not be changed");
+    await this.focusScript(target, at.translate(0, text.length));
+  }
+
+  private async openTable(target: PanelTarget, name: unknown): Promise<void> {
+    const path = uriOf(target).fsPath;
+    const place = this.deps.service.placeOf(path);
+    const root = workspaceScriptOf(path)?.root;
+    if (typeof name !== "string" || place === null || root === undefined) return;
+    await vscode.commands.executeCommand("argano.bml.openDataTable", { customer: place.customer, environmentName: place.environment, envPath: root, tableName: name });
+  }
+
+  /** The library that other scripts call: null when it is not downloaded, undefined for a script that is no library. */
+  private calledPath(target: PanelTarget): string | null | undefined {
+    if ("isLoose" in target) return undefined;
+    return "uri" in target ? libraryPathOf(target) : target.codePath;
+  }
+
   private async sendUsers(): Promise<void> {
     const { panel, target } = this;
-    if (panel === undefined || target === undefined || "uri" in target || "isLoose" in target) return;
+    const called = target === undefined ? undefined : this.calledPath(target);
+    if (panel === undefined || target === undefined || called === undefined) return;
     this.isUsersDue = false;
+    if (called === null) return void (await panel.webview.postMessage({ type: "users", script: target.codePath, html: usersNotDownloadedHtml() }));
     let usedBy: LibraryUsers | null = null;
     try {
-      ({ usedBy } = await this.deps.libraryUse({ path: target.codePath, code: "" }));
+      ({ usedBy } = await this.deps.libraryUse({ path: called, code: "" }));
     } catch (error) {
       log(this.output, `Could not list the scripts that call ${target.codePath}`, error);
     }
     if (this.panel !== panel || this.target?.codePath !== target.codePath) return;
     this.users = { codePath: target.codePath, list: usedBy?.users ?? [] };
     await panel.webview.postMessage({ type: "users", script: target.codePath, html: usedBy === null ? usersUnknownHtml() : usedByHtml(usedBy) });
+  }
+
+  private async sendCursor(target: PanelTarget): Promise<void> {
+    if (this.clicked.has(target.codePath)) await this.panel?.webview.postMessage({ type: "cursor", script: target.codePath });
   }
 
   private async openUser(target: PanelTarget, at: unknown): Promise<void> {
@@ -427,6 +477,7 @@ class ScriptPanel implements vscode.Disposable {
     return {
       code,
       link,
+      hasLibrary: "uri" in target && typeof libraryPathOf(target) === "string",
       status: shown === null ? null : { words: shown.words, color: STATUS_THEME_COLORS[shown.color] },
       facts: {
         area,
@@ -457,6 +508,8 @@ class ScriptPanel implements vscode.Disposable {
   private async tabHtml(tab: PanelTab, target: PanelTarget, { facts, code }: PanelState): Promise<string> {
     const uri = uriOf(target);
     if (facts.isUnselected && (tab === "review" || tab === "document" || tab === "versions")) return `<p>${PROCESS_NOT_SELECTED_MESSAGE}</p>`;
+    if (tab === "cpq" && "uri" in target) return workspaceCpqTabHtml(facts, buildCpqPlace(target));
+    if (tab === "versions" && "uri" in target) return buildWorkspaceVersions(target, code);
     if (tab === "cpq") return cpqTabHtml(facts, scriptResults.of(uri.fsPath), code);
     if (tab === "code") return codeTabHtml(facts);
     if (tab === "review") return reviewTabHtml(facts, await this.deps.reviews.html(uri));
@@ -507,12 +560,12 @@ class ScriptPanel implements vscode.Disposable {
     if (metadata !== null && this.frame !== frameOf(hasForm)) {
       this.frame = frameOf(hasForm);
       this.isPageFresh = true;
-      webview.html = scriptPanelHtml({ codePath: target.codePath, name: target.varName, area, place, tab, ready, top, metadata: metadata.html, hasForm, shown, nonce: randomBytes(16).toString("hex"), cspSource: webview.cspSource });
+      webview.html = scriptPanelHtml({ codePath: target.codePath, name: target.varName, area, place, tab, ready, top, metadata: metadata.html, hasForm, hasUsedBy: this.calledPath(target) !== undefined, canInsert: this.clicked.has(target.codePath), shown, nonce: randomBytes(16).toString("hex"), cspSource: webview.cspSource });
       return;
     }
     const parts: Record<string, string> = { top };
     if (tab !== "metadata") parts[partId(tab)] = shown;
-    if (metadata !== null && !hasForm) parts[partId("metadata")] = metadata.html;
+    if (metadata !== null && !hasForm) parts[METADATA_BODY] = metadata.html;
     this.isPageFresh = false;
     if (metadata?.update !== undefined) await webview.postMessage(metadata.update);
     await webview.postMessage({ type: "parts", parts, ready, ...(isTabMoved && { tab }) });
@@ -564,7 +617,7 @@ export function registerScriptPanel(context: vscode.ExtensionContext, output: vs
     watcher.onDidDelete(refresh),
     watcher.onDidChange(refresh),
     vscode.window.onDidChangeActiveTextEditor((editor) => panel.follow(editor)),
-    vscode.window.onDidChangeTextEditorSelection(({ textEditor }) => panel.cursorMoved(textEditor)),
+    vscode.window.onDidChangeTextEditorSelection(({ textEditor, kind }) => panel.cursorMoved(textEditor, kind !== undefined)),
     vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argano.bml.customers") && refresh()),
     vscode.workspace.onDidChangeTextDocument((event) => panel.scheduleRender(event.document.uri)),
     vscode.workspace.onDidCloseTextDocument((document) => {

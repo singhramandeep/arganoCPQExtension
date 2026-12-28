@@ -3,7 +3,7 @@ import { assignedNames, isAssignedBefore, readIdentifiers, usedVariableNames, wa
 import type { Identifier } from "../ast.ts";
 import { LINE_ONLY_ATTRIBUTES } from "../attributes.ts";
 import type { Diagnostic, Severity } from "../diagnostics.ts";
-import { NON_PARAMETER_NAMES } from "../meta.ts";
+import { isImplicitName } from "../meta.ts";
 import type { ScriptContext } from "../script-context.ts";
 
 /** What a script may read without assigning it, and how to report a name it cannot. */
@@ -14,10 +14,6 @@ interface CheckScope {
   attributes: Set<string>;
   severity: Severity;
   message: (name: string) => string;
-}
-
-function isImplicit(name: string): boolean {
-  return name.startsWith("_") || NON_PARAMETER_NAMES.has(name.toLowerCase());
 }
 
 function commerceAttributes(ctx: ScriptContext): Set<string> {
@@ -145,7 +141,7 @@ export function undefinedVariableRule(ctx: ScriptContext): Diagnostic[] {
   const reported = new Set<number>(diags.map((d) => d.start));
 
   for (const id of readIdentifiers(ctx.program)) {
-    if (reported.has(id.start) || scope.attributes.has(id.name) || isImplicit(id.name) || parameters.has(id.name)) continue;
+    if (reported.has(id.start) || scope.attributes.has(id.name) || isImplicitName(id.name) || parameters.has(id.name)) continue;
     if (isAssignedBefore(ctx.program, id.name, id.start)) continue;
     reported.add(id.start);
     if (assignedSomewhere.has(id.name)) {
@@ -164,7 +160,7 @@ export function undefinedVariableRule(ctx: ScriptContext): Diagnostic[] {
 
   if (scope.code === "undefined-attribute") {
     for (const id of commerceExtraAttributeRefs(ctx, parameters)) {
-      if (reported.has(id.start) || scope.attributes.has(id.name) || isImplicit(id.name)) continue;
+      if (reported.has(id.start) || scope.attributes.has(id.name) || isImplicitName(id.name)) continue;
       reported.add(id.start);
       diags.push(undefinedDiagnostic(id, scope, ctx));
     }

@@ -28,6 +28,7 @@ The metadata tells CPQ the parameters of a library, its return type, and which a
 - **Names, return type and description.** The return type follows the code when that is certain.
 - **Parameters** with their types.
 - **Header, line and system attributes, and libraries.** Choose one from the list or type a name. One marked **Used in code** cannot be removed.
+- **Insert in Code** puts a name at the cursor in the script; a library gets its parameters. It is grey until you click in the script. Nothing is saved, and you can undo it.
 - **Generate / Update Metadata** adds what the code uses. **Open as JSON** shows the file itself.
 
 ### Used by
@@ -98,11 +99,24 @@ A dot on **Review** or **Document** means that a new one is ready. When you are 
 
 ## Scripts of All Code and the Open Workspace
 
-They have four tabs: **Details**, **Code**, **Review** and **Document**. A search result has no **Document** tab. Details shows the process or product, the type and the path in CPQ, with buttons to copy or edit the script. See [Open Workspace](../user-guide/open-workspace.md).
+They have the same tabs as a library, and the first one is called **Details**. A search result that is not on this computer has only **Details**, **Code** and **Review**. Details shows the process or product, the type and the path in CPQ, with buttons to copy or edit the script. See [Open Workspace](../user-guide/open-workspace.md).
 
 ![Details of a script of All Code](../images/script-details.webp)
 
-- Scripts of [All Code](../user-guide/all-code.md) are read-only, so the options that change code are grey.
+- **Validate**, **Save** and **Deploy** are grey, because CPQ can only receive libraries from here. Use **Copy BML** and paste the code in CPQ. For a library that you also downloaded, **Open Downloaded Library** is beside them.
+- Scripts of [All Code](../user-guide/all-code.md) are read-only, so the options that change code are grey. To add a name to the lists, select **Edit in Open Workspace** first.
+- **CPQ** shows where the script is in CPQ. **Versions** shows the version of CPQ and, for a copy, what you changed. No earlier versions are stored for these scripts.
+- **Used by** is there for a library that you also downloaded.
 - For a copy in the Open Workspace, **More** also has **Delete This Copy**.
+
+### Attributes, libraries and tables of a configuration rule
+
+Details lists what the code of a configuration rule uses:
+
+- **Configuration attributes**, with their type. A name that the product, its line, its family and All Products do not have gets a warning. Names of the version of CPQ never get one.
+- **Util libraries**.
+- **Data tables**. **Open Table** shows the table.
+
+In a copy you can add attributes and libraries that you plan to use. The box offers the attributes of the product. A name that you add is marked **Not used in code yet**, until the code uses it. To change a name, change it in the code and save; the list follows.
 
 **All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

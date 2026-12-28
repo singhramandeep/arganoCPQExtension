@@ -25,6 +25,9 @@ export interface ScriptMeta {
   systemAttributes?: string[];
   /** Copies in the Open Workspace only: names the CPQ version uses that are in no list. They are not reported. */
   namesFromCpq?: string[];
+  /** Copies of configuration scripts only (`config-meta.ts`): the attributes, and the names in the lists that the code does not use yet. */
+  configAttributes?: string[];
+  addedNames?: string[];
 }
 
 export interface ParsedMeta {
@@ -35,7 +38,7 @@ export interface ParsedMeta {
 /** Parameter and return types seen in real exports; the metadata form offers these. */
 export const META_TYPES = ["String", "Integer", "Float", "Boolean", "Date", "Json", "JsonArray", "String Dictionary", "String[]"] as const;
 
-const LIST_FIELDS = ["attributes", "mainDocAttributes", "subDocAttributes", "systemAttributes", "namesFromCpq"] as const;
+const LIST_FIELDS = ["attributes", "mainDocAttributes", "subDocAttributes", "systemAttributes", "namesFromCpq", "configAttributes", "addedNames"] as const;
 /** Variables CPQ provides to every script without declaring them (lower-case). */
 export const NON_PARAMETER_NAMES: ReadonlySet<string> = new Set([
   "transactionline",
@@ -64,6 +67,9 @@ export const NON_PARAMETER_NAMES: ReadonlySet<string> = new Set([
   "jnan",
   "nan",
 ]);
+
+/** A name that CPQ knows without a declaration. */
+export const isImplicitName = (name: string): boolean => name.startsWith("_") || NON_PARAMETER_NAMES.has(name.toLowerCase());
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -175,7 +181,7 @@ function isCommerceMeta(meta: ScriptMeta): boolean {
   return meta.systemAttributes !== undefined || meta.mainDocAttributes !== undefined || meta.subDocAttributes !== undefined;
 }
 
-function sortedUnique(values: Iterable<string>): string[] {
+export function sortedUnique(values: Iterable<string>): string[] {
   return [...new Set(values)].sort();
 }
 

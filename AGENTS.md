@@ -173,6 +173,10 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Copies of a rule (0.1.119): `ruleScripts` in `src/shared/all-code-tree.ts` alone says which scripts belong to a rule, and `src/client/rule-copies.ts` copies them from All Code, without a call to CPQ. A copy that is there is never changed (user decision, 2026-12-28).
 
+- Configuration copies (0.1.125): `src/shared/config-meta.ts` alone decides the names of a configuration script and what its `-meta.json` holds. The lists follow the code; only `addedNames` are the user's. The checks never read this file, CPQ never gets it, and a script of All Code never has one. A name gets a warning only when `missing` is `wrong` and the CPQ version does not use it, as in `configurationScope`.
+
+- Insert in Code (0.1.125): `src/shared/insert-name.ts` writes the text. It needs a cursor that the user placed (`clicked` in `script-panel.ts`), because VS Code also puts one at the start of a script it opens. It never saves.
+
 - Library use (0.1.124): `src/shared/library-users.ts` alone decides which scripts call a library and which libraries a script calls, for the Script panel and the developer document. It runs in the server (`LIBRARY_USE_REQUEST`), its answer holds no code, and it is never written to `-meta.json`, because that file goes to CPQ. Its walk over All Code and the Open Workspace counts as usage counts, so the setting `countInAnalysis` turns it off.
 
 - Libraries in a developer document (0.1.124): `src/shared/document-libraries.ts`. The user chooses each time whether the code of the called libraries goes to the model, also with the setting `always`. Real calls are copied after the reply and never sent (user decision, 2026-12-29). Their code blocks are marked `bml example`, or `isDocumentOf` takes them for the script.

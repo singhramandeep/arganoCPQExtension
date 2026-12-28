@@ -144,7 +144,7 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
     getConfiguration: () => ({ update: async (key: string, value: unknown) => void (settings[key] = value), get: (key: string, fallback?: unknown) => settings[key] ?? fallback, inspect: () => ({ globalValue: seen.aiMode }) }),
     getWorkspaceFolder: () => ({ uri: uri(root) }),
     findFiles: async () => filesBelow(root).filter((p) => /[\\/]metadata[\\/]/.test(p)).map(uri),
-    openTextDocument: async (u: { fsPath: string }) => ({ uri: u, getText: () => readFileSync(u.fsPath, "utf8"), lineCount: readFileSync(u.fsPath, "utf8").split("\n").length, save: async () => true }),
+    openTextDocument: async (u: { fsPath: string }) => ({ uri: u, getText: () => readFileSync(u.fsPath, "utf8"), lineCount: readFileSync(u.fsPath, "utf8").split("\n").length, validatePosition: (at: unknown) => at, save: async () => true }),
     applyEdit: async (edit: { path: string; text: string }) => {
       writeFileSync(edit.path, edit.text);
       return true;
@@ -194,6 +194,11 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
       this.path = u.fsPath;
       this.text = text;
     }
+    insert(u: { fsPath: string }, at: { line: number; character: number }, text: string): void {
+      const lines = readFileSync(u.fsPath, "utf8").split("\n");
+      lines[at.line] = lines[at.line].slice(0, at.character) + text + lines[at.line].slice(at.character);
+      this.replace(u, null, lines.join("\n"));
+    }
   },
   Range: class {},
   Position: class {
@@ -202,6 +207,9 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
     constructor(line: number, character: number) {
       this.line = line;
       this.character = character;
+    }
+    translate(lines: number, characters: number): object {
+      return { line: this.line + lines, character: this.character + characters };
     }
   },
   RelativePattern: class {},

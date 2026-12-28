@@ -97,7 +97,7 @@ export function scriptTargetOf(path: string): ScriptTarget | null {
   return { codePath, kind, process, varName };
 }
 
-export function isScriptFileOf(target: ScriptTarget, path: string): boolean {
+export function isScriptFileOf(target: Pick<ScriptTarget, "codePath">, path: string): boolean {
   const normalized = normalizePath(path);
   const code = normalizePath(target.codePath);
   return normalized === code || normalized === code.replace(/\.bml$/i, "-meta.json");

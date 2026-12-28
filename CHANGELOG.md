@@ -5,6 +5,13 @@ All notable changes to the **Oracle CPQ BML Workbench** (until 0.1.119: Argano O
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
 
+## 0.1.125 (2026-12-29)
+
+- **The Script panel is the same for every script**: scripts of All Code and the Open Workspace have the CPQ and Versions tabs too. **Validate**, **Save** and **Deploy** are visible but grey there, with the reason. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/metadata-panel.md#scripts-of-all-code-and-the-open-workspace)
+- **Configuration rules** list the attributes, Util libraries and data tables in their code. In a copy you can add names that you plan to use. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/metadata-panel.md#attributes-libraries-and-tables-of-a-configuration-rule)
+- **Insert in Code**: puts an attribute or library of the lists at the cursor, also for downloaded libraries. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/metadata-panel.md#metadata)
+- **Used by** is also shown for the libraries of All Code and their copies, when you downloaded the library. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/metadata-panel.md#used-by)
+
 ## 0.1.124 (2026-12-29)
 
 - **Used by**: the Metadata tab of a Util or Commerce library lists every script that calls it, also rules and actions of All Code. Click one to open it at the call. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/metadata-panel.md#used-by)

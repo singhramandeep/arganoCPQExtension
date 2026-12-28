@@ -5,18 +5,24 @@ import { correctPlacement, isSystemAttribute, isUtilAttributeName } from "./attr
 import type { AttributeListName, KnownCommerceAttributes } from "./attribute-lists.ts";
 import type { AttributeRow } from "./attribute-notes.ts";
 import { attributeReads } from "./meta-actions.ts";
-import { parseMeta, serializeMeta } from "./meta.ts";
+import { parseMeta, serializeMeta, sortedUnique } from "./meta.ts";
 import type { MetaParameter, ScriptMeta } from "./meta.ts";
 import { parse } from "./parser.ts";
 import { classifyScriptFile } from "./pathing.ts";
 import type { ScriptKind } from "./pathing.ts";
 
 /** `attributes` holds the system attributes of a util library; commerce libraries have `systemAttributes`. */
-export type EditableList = AttributeListName | "attributes" | "libraryFunctions";
+export type LibraryList = AttributeListName | "attributes" | "libraryFunctions";
+
+/** The last one is only in the copy of a configuration script (`config-meta.ts`). */
+export type EditableList = LibraryList | "configAttributes";
 
 export interface ListEntry {
   name: string;
   used: boolean;
+  /** Its type, for example. */
+  about?: string;
+  warning?: string;
 }
 
 export interface EditableSection {
@@ -24,6 +30,8 @@ export interface EditableSection {
   entries: ListEntry[];
   /** Names the add box offers: known ones not yet listed, in the order of the Attributes panel. */
   choices: string[];
+  /** What the add box says beside a name. */
+  choiceLabels?: Readonly<Record<string, string>>;
 }
 
 export interface MetaPanelModel {
@@ -32,6 +40,8 @@ export interface MetaPanelModel {
   attributesKnown: boolean;
   /** False until the system attributes are fetched, so that dropdown is empty. */
   systemKnown: boolean;
+  /** Only for configuration: the data tables that the code uses. */
+  tables?: readonly string[];
 }
 
 export interface MetaPanelInput {
@@ -50,20 +60,16 @@ export interface MetaPanelInput {
 
 export type EditResult = { meta: ScriptMeta } | { error: string };
 
-const EDITABLE_LISTS: Record<ScriptKind, EditableList[]> = {
+const EDITABLE_LISTS: Record<ScriptKind, LibraryList[]> = {
   util: ["attributes", "libraryFunctions"],
   commerce: ["mainDocAttributes", "subDocAttributes", "systemAttributes", "libraryFunctions"],
 };
 
-const ATTRIBUTE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const LIBRARY_NAME = /^(util|commerce)\.[A-Za-z_][A-Za-z0-9_]*$/;
-
-function sortedUnique(values: Iterable<string>): string[] {
-  return [...new Set(values)].sort();
-}
+export const ATTRIBUTE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+export const LIBRARY_NAME = /^(util|commerce)\.[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** The names the code uses, per editable list. */
-export function usedNames(meta: ScriptMeta, kind: ScriptKind, source: string, known?: KnownCommerceAttributes): Record<EditableList, ReadonlySet<string>> {
+export function usedNames(meta: ScriptMeta, kind: ScriptKind, source: string, known?: KnownCommerceAttributes): Record<LibraryList, ReadonlySet<string>> {
   const program = parse(source).program;
   const libraries = new Set(libraryCalls(program).map((c) => `${c.kind}.${c.name}`));
   const none: ReadonlySet<string> = new Set();
@@ -72,7 +78,7 @@ export function usedNames(meta: ScriptMeta, kind: ScriptKind, source: string, kn
   return { mainDocAttributes: bare, subDocAttributes: onLine, systemAttributes: new Set([...bare, ...onLine].filter((name) => isSystemAttribute(name, known))), attributes: none, libraryFunctions: libraries };
 }
 
-function knownChoices(list: EditableList, input: MetaPanelInput): Iterable<string> {
+function knownChoices(list: LibraryList, input: MetaPanelInput): Iterable<string> {
   if (list === "libraryFunctions") {
     const self = `${input.kind}.${input.meta.variableName}`;
     return input.libraries.filter((name) => name !== self && (input.kind === "commerce" || name.startsWith("util.")));
@@ -83,7 +89,7 @@ function knownChoices(list: EditableList, input: MetaPanelInput): Iterable<strin
 }
 
 /** Leaves out Wrong attributes and puts the rest in the panel's order; names the panel does not have come last, A-Z. */
-function panelOrder(list: EditableList, names: readonly string[], input: MetaPanelInput): string[] {
+function panelOrder(list: LibraryList, names: readonly string[], input: MetaPanelInput): string[] {
   const rows = list === "libraryFunctions" ? undefined : input.attributeRows?.[list === "attributes" ? "systemAttributes" : list];
   const place = new Map((rows ?? []).map((row, i) => [row.name, row.wrong ? -1 : i]));
   const placeOf = (name: string): number => place.get(name) ?? place.size;
@@ -116,7 +122,7 @@ export function availableLibraries(codePaths: readonly string[], script: { kind:
 
 export interface AddRequest {
   kind: ScriptKind;
-  list: EditableList;
+  list: LibraryList;
   name: string;
   knownAttributes?: KnownCommerceAttributes;
 }
@@ -134,7 +140,7 @@ const LEVEL_LABEL: Record<AttributeListName, string> = {
 };
 
 /** Refuses a name that belongs in another list or has another name in BML; names attributes.json does not know are accepted. */
-function attributeError(list: Exclude<EditableList, "libraryFunctions">, name: string, known?: KnownCommerceAttributes): string | null {
+function attributeError(list: Exclude<LibraryList, "libraryFunctions">, name: string, known?: KnownCommerceAttributes): string | null {
   if (!ATTRIBUTE_NAME.test(name)) return `'${name}' is not a valid attribute name.`;
   if (list === "attributes") return isUtilAttributeName(name) ? null : `A util library can only use system attributes, such as _system_date. ${name} is not one.`;
   const right = correctPlacement(name, list, known, list === "subDocAttributes");
@@ -160,7 +166,7 @@ export function addMetaEntry(meta: ScriptMeta, request: AddRequest): EditResult 
   return { meta: { ...meta, [request.list]: [...listed, name] } };
 }
 
-export function removeMetaEntry(meta: ScriptMeta, request: { list: EditableList; name: string; used: ReadonlySet<string> }): EditResult {
+export function removeMetaEntry(meta: ScriptMeta, request: { list: LibraryList; name: string; used: ReadonlySet<string> }): EditResult {
   if (request.used.has(request.name)) return { error: `${request.name} is used in the code. Remove it from the code first.` };
   return { meta: { ...meta, [request.list]: (meta[request.list] ?? []).filter((name) => name !== request.name) } };
 }
@@ -170,13 +176,15 @@ export type MetadataFormMessage =
   | { type: "setFields"; fields: unknown }
   | { type: "generate" | "openText" | "leaveOut" | "include" | "getLatest" | "revert" };
 
-const ALL_EDITABLE_LISTS: ReadonlySet<string> = new Set([...EDITABLE_LISTS.commerce, ...EDITABLE_LISTS.util]);
+const ALL_EDITABLE_LISTS: ReadonlySet<string> = new Set([...EDITABLE_LISTS.commerce, ...EDITABLE_LISTS.util, "configAttributes"]);
+
+export const isEditableList = (list: unknown): list is EditableList => typeof list === "string" && ALL_EDITABLE_LISTS.has(list);
 
 /** Messages come from the webview page, so they are checked before use. */
 export function isMetadataFormMessage(value: unknown): value is MetadataFormMessage {
   if (typeof value !== "object" || value === null) return false;
   const m = value as Record<string, unknown>;
-  if (m.type === "add" || m.type === "remove") return typeof m.list === "string" && ALL_EDITABLE_LISTS.has(m.list) && typeof m.name === "string";
+  if (m.type === "add" || m.type === "remove") return isEditableList(m.list) && typeof m.name === "string";
   return m.type === "setFields" || m.type === "generate" || m.type === "openText" || m.type === "leaveOut" || m.type === "include" || m.type === "getLatest" || m.type === "revert";
 }
 

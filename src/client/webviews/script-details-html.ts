@@ -6,6 +6,9 @@ import type { ScriptCategory } from "../../shared/all-code-tree.ts";
 import type { ScriptMeta } from "../../shared/meta.ts";
 import type { CopyState } from "../../shared/open-workspace.ts";
 import { isSyntaxOnly, UNKNOWN_TYPE_NOTE } from "../../shared/script-types.ts";
+import { counted } from "../../shared/counted.ts";
+import type { DiffCounts } from "../../shared/line-diff.ts";
+import { changeText } from "../../shared/script-history.ts";
 import { bullets, escapeHtml, facts, note, part } from "./html.ts";
 
 export const DETAILS_ACTIONS = ["copy", "edit", "openCopy", "openLibrary", "copyRest", "showChanges", "reset", "review", "document", "describe", "changeType"] as const;
@@ -69,16 +72,42 @@ function typeActionsHtml({ scriptType }: ScriptCategory, cpqType: string | null,
   return `${inCpq}${status.kind === "copy" && scriptType !== null ? ` ${button("changeType", "Change Type")}` : ""}`;
 }
 
-/** The part above the metadata; the form of a copy shows it too. */
-export function detailsHtml({ category, origin, status, cpqType, restOfRule }: ScriptDetails): string {
+function originRows({ origin, status }: Pick<ScriptDetails, "origin" | "status">): [string, string][] {
   const isNew = status.kind === "copy" && !status.isInCpq;
   const missing = (text: string): string => `<span class="soft">${isNew ? "Not in CPQ" : text}</span>`;
   const date = (value: string): string => (value === "" ? missing(NO_DATE) : escapeHtml(value));
+  return [["CPQ path", origin.location === "" ? missing(`${AGAIN} to see the path`) : escapeHtml(origin.location)], ["Date added", date(origin.added)], ["Date modified", date(origin.modified)]];
+}
+
+/** For the CPQ tab: where the script is in CPQ, and the only way to bring it there. */
+export const cpqPlaceHtml = (details: Pick<ScriptDetails, "origin" | "status">): string => `${facts(originRows(details))}<p class="bar">${button("copy", "Copy BML")}</p>`;
+
+export interface WorkspaceVersions {
+  /** The version of CPQ; null for a script that CPQ does not have. */
+  cpq: { modified: string; lines: number } | null;
+  /** Only for a copy: the user's file, with what it adds and removes. */
+  own: { lines: number; change: DiffCounts | null; changedInCpq: boolean } | null;
+}
+
+/** The Versions tab of a script that has no stored history. */
+export function workspaceVersionsHtml({ cpq, own }: WorkspaceVersions): string {
+  const row = (title: string, about: string, actions = ""): string => `<li><span class="when"><strong>${title}</strong></span><span>${about}</span>${actions}</li>`;
+  const lines = (count: number): string => `<span class="soft">${counted(count, "line")}</span>`;
+  const mine = own === null ? "" : row("Now", `Your copy<br>${lines(own.lines)}${own.change === null ? "" : `<span class="soft"> · ${changeText(own.change)}</span>`}`);
+  const actions = own === null ? "" : `<span class="bar">${button("showChanges", "Show Changes")}${button("reset", "Reset to CPQ Version")}</span>`;
+  const theirs = cpq === null ? "" : row(cpq.modified === "" ? "Date not known" : escapeHtml(cpq.modified), `Version of CPQ<br>${lines(cpq.lines)}`, actions);
+  const newer = own?.changedInCpq === true ? note("<p><strong>Changed in CPQ since you copied it.</strong> This is the new version.</p>", "warning") : "";
+  const about = own === null ? "This is the version of the last Get All Code. No earlier versions are stored for scripts of All Code." : cpq === null ? "CPQ does not have this script, or its version is not known." : "No other versions are stored for a copy. The numbers show what you added and removed.";
+  return part("Versions", `${newer}<p class="soft">${about}</p><ul class="rows versions">${mine}${theirs}</ul>`);
+}
+
+/** The part above the metadata; the form of a copy shows it too. */
+export function detailsHtml({ category, origin, status, cpqType, restOfRule }: ScriptDetails): string {
   const placeLabel = category.category === "Commerce" ? "Process" : "Product";
   const rows: [string, string][] = [["Category", category.category]];
   if (category.place !== "") rows.push([placeLabel, escapeHtml(category.place)]);
   if (category.level !== null) rows.push(["Level", category.level]);
-  rows.push(["Script type", `${scriptTypeHtml(category)}${typeActionsHtml(category, cpqType, status)}`], ["CPQ path", origin.location === "" ? missing(`${AGAIN} to see the path`) : escapeHtml(origin.location)], ["Date added", date(origin.added)], ["Date modified", date(origin.modified)]);
+  rows.push(["Script type", `${scriptTypeHtml(category)}${typeActionsHtml(category, cpqType, status)}`], ...originRows({ origin, status }));
   return `${statusHtml(status)}${buttonsHtml({ status, restOfRule })}${facts(rows)}`;
 }
 
@@ -101,12 +130,17 @@ export interface DetailsTabInput {
   details: ScriptDetails;
   /** Only for Commerce and Util. */
   metadata: { meta: ScriptMeta; hint: string } | null;
+  /** The lists of a configuration script, as HTML. */
+  configLists?: string;
   description: string;
 }
 
 /** The Details tab of a script without a metadata form. */
-export function detailsTabHtml({ details, metadata, description }: DetailsTabInput): string {
+export function detailsTabHtml({ details, metadata, configLists = "", description }: DetailsTabInput): string {
   const about = description === "" ? "" : part("Description", `<p>${escapeHtml(description)}</p>`);
   const lists = metadata === null ? "" : `${metadata.hint}${metadataHtml(metadata.meta)}`;
-  return `${detailsHtml(details)}${about}${lists}`;
+  const { status } = details;
+  const canEdit = status.kind === "readOnly" && `${lists}${configLists}` !== "";
+  const edit = canEdit ? part("Add names", `<p class="soft">This script is read-only. Names are added in your own copy or in the downloaded library.</p>${button(status.next, NEXT_LABEL[status.next])}`) : "";
+  return `${detailsHtml(details)}${about}${lists}${configLists}${edit}`;
 }

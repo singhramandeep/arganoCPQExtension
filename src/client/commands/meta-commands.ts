@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import { addAttributeToMetaText, addLibraryToMetaText, addParameterToMetaText, regenerateMetaText } from "../../shared/meta-actions.ts";
 import type { AttributeList } from "../../shared/meta-actions.ts";
 import { parseMeta } from "../../shared/meta.ts";
-import { readCopy } from "../open-workspace.ts";
+import { readCopy, syncConfigMeta } from "../open-workspace.ts";
 import { isWorkspaceLibraryCodePath, scriptTargetOf } from "../../shared/pathing.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
@@ -14,7 +14,7 @@ import { loadKnownCommerceAttributes } from "../meta-context.ts";
 import { loadMetaSync, syncEnabled, trackMetadataSync } from "../metadata-sync.ts";
 import { openExplorerScript, showScriptPanel } from "../script-panel.ts";
 import { detailsTargetOf } from "../script-details.ts";
-import { editableTargetOf } from "../workspace-target.ts";
+import { configTargetOf, editableTargetOf } from "../workspace-target.ts";
 import { isBmlPath, isMetaPath } from "../../shared/file-kinds.ts";
 
 type Transform = (text: string) => string | null;
@@ -119,6 +119,7 @@ async function syncOnSave(document: vscode.TextDocument, output: vscode.OutputCh
   if (!isBmlPath(document.uri.fsPath)) return;
   const codePath = document.uri.fsPath;
   if (!syncEnabled()) return;
+  if (configTargetOf(codePath) !== null) return trackMetadataSync(codePath, () => syncConfigMeta(codePath, document.getText()));
   if (editableTargetOf(codePath) === null || service.isUnselected(codePath)) return;
   await trackMetadataSync(codePath, async () => {
     const sync = await loadMetaSync(codePath, output);

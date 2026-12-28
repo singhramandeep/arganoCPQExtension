@@ -22,8 +22,8 @@ export type ScriptArea = "library" | "loose" | "copy" | "readOnly" | "result";
 const TABS_OF: Record<ScriptArea, readonly PanelTab[]> = {
   library: PANEL_TABS,
   loose: ["metadata", "cpq", "code", "review", "document"],
-  copy: ["metadata", "code", "review", "document"],
-  readOnly: ["metadata", "code", "review", "document"],
+  copy: PANEL_TABS,
+  readOnly: PANEL_TABS,
   result: ["metadata", "code", "review"],
 };
 
@@ -34,7 +34,7 @@ export const shownTab = (chosen: PanelTab, area: ScriptArea): PanelTab => (tabsO
 
 export const tabTitle = (tab: PanelTab, area: ScriptArea): string => (tab === "metadata" && area !== "library" ? "Details" : TAB_TITLES[tab]);
 
-/** Whether Validate, Save and Deploy are above the tabs. */
+/** Whether the script can go to CPQ, so that Validate, Save and Deploy are not grey. */
 export const canBeSent = (area: ScriptArea): boolean => area === "library" || area === "loose";
 
 export type OptionPlace = PanelTab | "more";
@@ -93,6 +93,14 @@ export const NOT_IN_PANEL: Readonly<Record<string, string>> = {
   restoreCpqVersion: "It opens the Versions tab, where each version has Restore.",
 };
 
+/** A script of All Code or the Open Workspace, which CPQ cannot receive from here. */
+export const isOfWorkspace = (area: ScriptArea): boolean => area === "copy" || area === "readOnly";
+
+/** The options that a script shows. A few would only say that they are not for it. */
+export function optionsFor(place: OptionPlace, area: ScriptArea): readonly ScriptOption[] {
+  return optionsAt(place).filter(({ id }) => (id === "deleteModifications" ? area === "copy" : id !== "prePublishCheck" || !isOfWorkspace(area)));
+}
+
 export const optionsAt = (place: OptionPlace): readonly ScriptOption[] => SCRIPT_OPTIONS.filter((o) => o.place === place);
 export const optionById = (id: unknown): ScriptOption | undefined => SCRIPT_OPTIONS.find((o) => o.id === id);
 
@@ -143,10 +151,10 @@ const REASONS: Readonly<Record<string, (facts: ScriptFacts) => string | null>> =
   validateOnServer: needsLibrary,
   saveToServer: needsLibrary,
   deployToServer: needsLibrary,
-  prePublishCheck: ({ isLeftOut }) => (isLeftOut ? "The script is left out of the checks." : null),
-  getLatestFromServer: ({ area, kind }) => (area === "loose" ? "Only for a library." : kind === "util" ? null : "Only for Util libraries. For Commerce, run Download Code."),
+  prePublishCheck: ({ area, isLeftOut }) => isOfWorkspace(area) ? NOT_RECEIVED : (isLeftOut ? "The script is left out of the checks." : null),
+  getLatestFromServer: ({ area, kind }) => (isOfWorkspace(area) ? "Run Get All Code for the newest version." : area === "loose" ? "Only for a library." : kind === "util" ? null : "Only for Util libraries. For Commerce, run Download Code."),
   openOnServer: ({ noServerPage }) => noServerPage,
-  moveToLibrary: ({ area }) => (area === "loose" ? null : "The script is already in a library."),
+  moveToLibrary: ({ area }) => (area === "loose" ? null : isOfWorkspace(area) ? "Only for a file outside the environment." : "The script is already in a library."),
   generateOrUpdateMetadata: ({ area }) => (area === "library" || area === "copy" ? null : "Only for a script in a library."),
   convertSelectionToStringBuilder: ({ code }) => (code.cursor?.canConvert === true ? null : "Put the cursor on a line that joins text with +."),
   convertAllStringConcats: ({ code }) => (code.hasConcats ? null : "No text to convert."),
@@ -161,7 +169,10 @@ const REASONS: Readonly<Record<string, (facts: ScriptFacts) => string | null>> =
   revertToFetched: fetchedReason,
 };
 
+const NOT_RECEIVED = "CPQ can only receive libraries from here. Use Copy BML and paste it in CPQ.";
+
 function needsLibrary({ area }: ScriptFacts): string | null {
+  if (isOfWorkspace(area)) return NOT_RECEIVED;
   return area === "loose" ? "Move the script to a CPQ library first." : null;
 }
 

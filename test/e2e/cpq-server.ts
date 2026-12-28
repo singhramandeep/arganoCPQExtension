@@ -526,6 +526,42 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await run("argano.bml.refreshExplorer");
     });
 
+    await check("a rule of All Code has all tabs with a grey Save, and in its copy a name is added and put at the cursor", async () => {
+      const file = "Configuration Recommended Item/allEquipment/vision/servers/Recommended Items Rule (SLA Parts).bml";
+      const copy = vscode.Uri.file(join(site, "open-workspace", file));
+      const { showQuickPick } = vscode.window;
+      Object.assign(vscode.window, { showQuickPick: async (items: vscode.QuickPickItem[]) => items[0] });
+      try {
+        await run("argano.bml.openExplorerScript", vscode.Uri.file(join(site, "all-code", file)));
+        await until("six tabs and a grey Save", () => isInPage('#top [data-option="saveToServer"]', `doc.querySelectorAll('[role="tab"]').length === 6 && doc.querySelector('#top [data-option="saveToServer"]').disabled`));
+        await clickInPage("#tab-versions");
+        await until("the version of CPQ", () => isInPage("#panel-versions:not([hidden])", "doc.body.textContent.includes('No earlier versions are stored')"));
+        await clickInPage("#tab-metadata");
+        await until("the Edit button", () => inWebview('[data-details="edit"]', "true"));
+        await clickInPage('[data-details="edit"]');
+        await until("the form of the copy", () => inWebview("#add-configAttributes", "true"));
+        const before = textOf(copy.fsPath);
+        await inWebview("#add-configAttributes", `(doc.querySelector("#add-configAttributes").value = "extraName", doc.querySelector('[data-action="add"][data-list="configAttributes"]').click(), true)`);
+        const insert = '[data-insert="extraName"]';
+        await until("the new name with a grey button", () => isInPage(insert, `doc.querySelector('${insert}').disabled`));
+        await vscode.window.showTextDocument(copy, { viewColumn: vscode.ViewColumn.One });
+        await run("cursorMove", { to: "right" });
+        await until("the button after a click in the script", () => isInPage(insert, `!doc.querySelector('${insert}').disabled`));
+        await clickInPage(insert);
+        const document = await vscode.workspace.openTextDocument(copy);
+        await until("the name in the code", () => (document.getText() === `${before.slice(0, 1)}extraName${before.slice(1)}` ? true : undefined));
+        assert.equal(textOf(copy.fsPath), before, "the script is not saved");
+        await vscode.window.showTextDocument(copy, { viewColumn: vscode.ViewColumn.One });
+        await run("undo");
+        await until("the code as it was", () => (document.getText() === before ? true : undefined));
+        await document.save();
+      } finally {
+        Object.assign(vscode.window, { showQuickPick });
+      }
+      await run("workbench.action.closeAllEditors");
+      rmSync(join(site, "open-workspace/Configuration Recommended Item"), { recursive: true, force: true });
+      await run("argano.bml.refreshExplorer");
+    });
     await check("the menu of several selected rows has only what works on all of them", async () => {
       await run("argano.bml.openInExplorer", vscode.Uri.file(join(site, `${LIBRARIES}/other/other.bml`)));
       await until("the selected library", async () => ((await selectedRow()) === "other.bml" ? true : undefined));

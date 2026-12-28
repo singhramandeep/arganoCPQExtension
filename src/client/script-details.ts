@@ -7,9 +7,14 @@ import type { ScriptOrigin } from "../shared/all-code.ts";
 import { titleOfPlace } from "../shared/bml-search.ts";
 import type { BmlSearchResult, LocalVersion } from "../shared/bml-search.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
-import { categoryOfFile, pathIn, workspaceScriptOf } from "../shared/open-workspace.ts";
+import { categoryOfFile, cpqVersion, pathIn, workspaceScriptOf } from "../shared/open-workspace.ts";
 import type { WorkspaceScript } from "../shared/open-workspace.ts";
+import { configMeta } from "../shared/config-meta.ts";
+import { diffCounts, diffLines } from "../shared/line-diff.ts";
+import { countLines } from "../shared/script-size.ts";
 import { typeLabel } from "../shared/script-types.ts";
+import { loadConfigModel } from "./config-meta-form.ts";
+import { readOnlyListsHtml } from "./webviews/metadata-html.ts";
 import { changeScriptType, chosenTypeOf } from "./script-type-commands.ts";
 import { log, metaPathOf } from "./files.ts";
 import { buildMetadataTab } from "./metadata-form.ts";
@@ -21,9 +26,9 @@ import type { CopySource } from "./open-workspace.ts";
 import { copyToOpenWorkspace, descriptionOf, metadataFor, readCopy, resetCopy, showChanges } from "./open-workspace.ts";
 import { ResultVersions } from "./result-versions.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
-import { attributesHint, DETAILS_ACTIONS, detailsHtml, detailsTabHtml } from "./webviews/script-details-html.ts";
+import { attributesHint, cpqPlaceHtml, DETAILS_ACTIONS, detailsHtml, detailsTabHtml, workspaceVersionsHtml } from "./webviews/script-details-html.ts";
 import type { DetailsAction, ScriptDetails } from "./webviews/script-details-html.ts";
-import { nameOf, readAllCodeIndex, textAt, workspaceTargetOf } from "./workspace-target.ts";
+import { configTargetOf, nameOf, readAllCodeIndex, textAt, workspaceTargetOf } from "./workspace-target.ts";
 
 /** A search result has the path it would have in All Code, so that both are the same script everywhere. */
 const RESULT_SCHEME = "argano-bml-result";
@@ -151,15 +156,42 @@ export async function buildDetailsTab(target: DetailsTarget, output: vscode.Outp
   if (details === null) throw new Error(`${path} is not a script of the Global BML Workspace`);
   const script = workspaceTargetOf(path);
   // Only a copy can have its metadata changed.
-  if (script !== null && details.status.kind === "copy") return buildMetadataTab(script, output, deps.service, detailsHtml(details));
-  const lists = script === null ? null : await metadataFor(script, await codeOf(target), output);
+  const editable = details.status.kind === "copy" ? (script ?? configTargetOf(path)) : null;
+  if (editable !== null) return buildMetadataTab(editable, output, deps.service, detailsHtml(details));
+  const code = await codeOf(target);
+  const lists = script === null ? null : await metadataFor(script, code, output);
+  const isConfiguration = details.category.category === "Configuration";
   return {
     html: detailsTabHtml({
       details,
       metadata: script === null || lists === null ? null : { meta: lists.meta, hint: attributesHint(details.category, script.process, lists.attributesKnown) },
+      configLists: isConfiguration ? readOnlyListsHtml(await loadConfigModel(path, code, configMeta(code, target.varName, null), code)) : "",
       description: details.status.kind === "copy" ? descriptionOf(path) : "",
     }),
   };
+}
+
+/** The downloaded library of a script on disk that is a library too; undefined for every other script, null when it is not downloaded. */
+export function libraryPathOf(target: DetailsTarget): string | null | undefined {
+  const script = target.uri.scheme === "file" ? workspaceScriptOf(target.uri.fsPath) : null;
+  return script !== null && categoryOfFile(script.segments).isLibrary ? libraryOfTarget(target, script) : undefined;
+}
+
+export function buildCpqPlace(target: DetailsTarget): string {
+  const details = detailsOf(target);
+  return details === null ? "" : cpqPlaceHtml(details);
+}
+
+export function buildWorkspaceVersions(target: DetailsTarget, code: string): string {
+  const script = workspaceScriptOf(target.uri.fsPath);
+  const lines = countLines(code).total;
+  if (script?.area !== "openWorkspace") return workspaceVersionsHtml({ cpq: { modified: originOf(target).modified, lines }, own: null });
+  const copy = readCopy(target.uri.fsPath);
+  if (copy === null) return workspaceVersionsHtml({ cpq: null, own: { lines, change: null, changedInCpq: false } });
+  const { origin, latest, state } = copy;
+  const theirs = cpqVersion(origin, latest);
+  const { modified } = state.changedInCpq ? originOf(target) : origin;
+  return workspaceVersionsHtml({ cpq: { modified, lines: countLines(theirs).total }, own: { lines, change: diffCounts(diffLines(theirs, code)), changedInCpq: state.changedInCpq } });
 }
 
 /** The action of a click in the details, or null for every other message. */

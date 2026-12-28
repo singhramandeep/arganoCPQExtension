@@ -8,7 +8,7 @@ import { diffHunks, diffLines } from "../../shared/line-diff.ts";
 import type { DiffLine } from "../../shared/line-diff.ts";
 import { changeText, ORIGIN_WORDS } from "../../shared/script-history.ts";
 import type { HistoryRow } from "../../shared/script-history.ts";
-import { canBeSent, optionLabel, optionsAt, SCRIPT_OPTIONS, tabsOf, tabTitle, whyNot } from "../../shared/script-options.ts";
+import { canBeSent, optionLabel, optionsAt, optionsFor, SCRIPT_OPTIONS, tabsOf, tabTitle, whyNot } from "../../shared/script-options.ts";
 import type { PanelTab, ScriptArea, ScriptFacts, ScriptOption } from "../../shared/script-options.ts";
 import { formatTimestamp } from "../../shared/script-status.ts";
 import type { ServerLink } from "../../shared/server-link.ts";
@@ -35,20 +35,22 @@ export interface TopInput {
   /** The status as in the Explorer; null for a script that has none. */
   status: { words: string; color: string } | null;
   link: ServerLink | null;
+  /** The script is a library that is also downloaded. */
+  hasLibrary: boolean;
 }
 
 const SEND: ReadonlySet<string> = new Set(["validateOnServer", "saveToServer", "deployToServer"]);
 
-export function topHtml({ facts, status, link }: TopInput): string {
+export function topHtml({ facts, status, link, hasLibrary }: TopInput): string {
   const isSent = canBeSent(facts.area);
-  const sending = isSent ? SCRIPT_OPTIONS.filter((o) => SEND.has(o.id)) : [];
+  // A search result has its code only in memory.
+  const sending = facts.area !== "result" ? SCRIPT_OPTIONS.filter((o) => SEND.has(o.id)) : [];
   const send = sending.map((o, i) => optionButton(o, facts, "top", i === 0)).join("");
   const reasons = [...new Set(sending.flatMap((o) => whyNot(o.id, facts) ?? []))].map((reason) => `<p class="soft">${escapeHtml(reason)}</p>`).join("");
   const words = status === null ? "" : `<span>${colourDot(status.color)} ${escapeHtml(status.words)}</span>`;
-  // Every other script would show Delete This Copy only to say that it is not for it.
-  const more = optionsAt("more").filter((o) => o.id !== "deleteModifications" || facts.area === "copy");
-  const menu = `<details class="more" data-key="more"><summary>More</summary>${optionRows(more, facts)}</details>`;
-  return `<div class="head"><div class="bar">${words}${isSent ? serverLinkHtml(link) : ""}</div><div class="bar">${send}</div></div>${reasons}${menu}`;
+  const library = hasLibrary ? `<button type="button" data-details="openLibrary" data-key="top-openLibrary">Open Downloaded Library</button>` : "";
+  const menu = `<details class="more" data-key="more"><summary>More</summary>${optionRows(optionsFor("more", facts.area), facts)}</details>`;
+  return `<div class="head"><div class="bar">${words}${isSent ? serverLinkHtml(link) : ""}</div><div class="bar">${send}${library}</div></div>${reasons}${menu}`;
 }
 
 function resultHtml(result: CheckResult, code: string): string {
@@ -63,8 +65,11 @@ function resultHtml(result: CheckResult, code: string): string {
 
 export function cpqTabHtml(facts: ScriptFacts, results: readonly CheckResult[], code: string): string {
   const last = results.length === 0 ? `<p class="soft">Nothing was checked or sent since VS Code started.</p>` : results.map((r) => resultHtml(r, code)).join("");
-  return part("Options", optionRows(optionsAt("cpq"), facts)) + part("Last result", last);
+  return part("Options", optionRows(optionsFor("cpq", facts.area), facts)) + part("Last result", last);
 }
+
+/** The CPQ tab of a script that CPQ cannot receive from here. `place` says where it is in CPQ. */
+export const workspaceCpqTabHtml = (facts: ScriptFacts, place: string): string => part("In CPQ", place) + part("Options", optionRows(optionsFor("cpq", facts.area), facts));
 
 export function codeTabHtml(facts: ScriptFacts): string {
   const { cursor } = facts.code;
@@ -181,12 +186,11 @@ document.querySelector('.tabs').addEventListener('keydown', (e) => {
   e.preventDefault();
   choose(tabs[(to + tabs.length) % tabs.length]);
 });
-// The form has its own handler for its buttons.
 const hasForm = document.getElementById('lists') !== null;
 document.addEventListener('click', (e) => {
   const target = e.target.closest('button, a[data-line], a[data-used]');
   if (!target || target.disabled) return;
-  const { tab, option, line, version, id, document: ofDocument, details, action, url } = target.dataset;
+  const { tab, option, line, version, id, document: ofDocument, details, action, url, insert, list, table } = target.dataset;
   if (tab) return choose(target);
   if (target.dataset.used) { e.preventDefault(); return send({ type: 'used', at: Number(target.dataset.used) }); }
   if (target.dataset.run) return send({ type: 'run', command: target.dataset.run });
@@ -196,12 +200,22 @@ document.addEventListener('click', (e) => {
   if (ofDocument) return send({ type: 'document', action: ofDocument });
   if (action === 'copy-link' && target.closest('#top')) return void navigator.clipboard.writeText(url);
   if (action && target.closest('#panel-review')) return send({ type: 'review', action });
-  if (hasForm) return;
+  if (insert) return send({ type: 'insert', list, name: insert });
+  if (table) return send({ type: 'table', name: table });
+  // The form has its own handler for its buttons.
+  if (hasForm && target.closest('#panel-metadata')) return;
   if (details) return send({ type: 'details', action: details });
   if (action === 'open-text') send({ type: 'openText' });
 });
 document.addEventListener('change', (e) => { if (e.target.dataset.tick) send({ type: 'version', action: 'tick', id: e.target.dataset.tick }); });
 const shown = {};
+let canInsert = panel.dataset.insert === 'true';
+const allowInsert = () => {
+  for (const button of document.querySelectorAll('[data-insert]')) {
+    button.disabled = !canInsert;
+    button.title = canInsert ? 'Put this at the cursor in the script.' : 'Click in the script first.';
+  }
+};
 const fillPart = (id, html) => {
   if (shown[id] === html) return;
   shown[id] = html;
@@ -214,12 +228,16 @@ const fillPart = (id, html) => {
   if (key) byKey(key)?.focus();
 };
 window.addEventListener('message', ({ data }) => {
+  if (data?.type === 'cursor' && data.script === panel.dataset.script) canInsert = true;
   if (data?.type === 'users' && data.script === panel.dataset.script && document.getElementById('used-by')) fillPart('used-by', data.html);
-  if (data?.type !== 'parts') return;
+  // The form fills its lists before this runs.
+  if (data?.type !== 'parts') return allowInsert();
   for (const [id, html] of Object.entries(data.parts)) fillPart(id, html);
+  allowInsert();
   if (data.tab) showTab(data.tab);
   for (const tab of tabs) tab.classList.toggle('ready', data.ready.includes(tab.dataset.tab));
 });
+allowInsert();
 send({ type: 'loaded' });`;
 
 export interface ScriptPanelInput {
@@ -234,6 +252,10 @@ export interface ScriptPanelInput {
   /** The content of the Metadata tab, and whether it is the form, which has its own script. */
   metadata: string;
   hasForm: boolean;
+  /** The script is a library, so other scripts can call it. */
+  hasUsedBy: boolean;
+  /** The user clicked in the script, so there is a place to insert a name. */
+  canInsert: boolean;
   /** The content of the shown tab, unless that is Metadata; the others are sent when the user goes there. */
   shown: string;
   nonce: string;
@@ -243,16 +265,19 @@ export interface ScriptPanelInput {
 /** The ID of the element of a tab's content. */
 export const partId = (tab: PanelTab): string => `panel-${tab}`;
 
+/** What is above "Used by" in the first tab. */
+export const METADATA_BODY = "metadata-body";
+
 export function scriptPanelHtml(input: ScriptPanelInput): string {
   const { area, tab, ready, metadata, shown, codePath, name } = input;
   const tabButton = (t: PanelTab): string => `<button type="button" role="tab" id="tab-${t}" data-tab="${t}" aria-controls="${partId(t)}" aria-selected="${t === tab}" tabindex="${t === tab ? 0 : -1}"${ready.includes(t) ? ` class="ready"` : ""}>${tabTitle(t, area)}<span class="new" title="New">&nbsp;&#9679;<span class="hidden-text"> new</span></span></button>`;
-  const content = (t: PanelTab): string => (t === "metadata" ? `${metadata}${input.hasForm ? `<div id="used-by">${part("Used by", `<p class="soft">Looking for the scripts that call this library...</p>`)}</div>` : ""}` : t === tab ? shown : "");
+  const content = (t: PanelTab): string => (t === "metadata" ? `<div id="${METADATA_BODY}">${metadata}</div>${input.hasUsedBy ? `<div id="used-by">${part("Used by", `<p class="soft">Looking for the scripts that call this library...</p>`)}</div>` : ""}` : t === tab ? shown : "");
   const panels = tabsOf(area).map((t) => `<div role="tabpanel" id="${partId(t)}" aria-labelledby="tab-${t}"${t === tab ? "" : " hidden"}>${content(t)}</div>`).join("");
   return page({
     help: canBeSent(area) ? HELP.metadata : HELP.scriptDetails,
     title: `Script: ${name}`,
     band: { title: name, place: input.place },
-    body: `<div id="panel" data-script="${escapeHtml(codePath)}"><div class="stay"><div id="top">${input.top}</div><div class="tabs" role="tablist" aria-label="Options of the script">${tabsOf(area).map(tabButton).join("")}</div></div>${panels}</div>`,
+    body: `<div id="panel" data-script="${escapeHtml(codePath)}" data-insert="${input.canInsert}"><div class="stay"><div id="top">${input.top}</div><div class="tabs" role="tablist" aria-label="Options of the script">${tabsOf(area).map(tabButton).join("")}</div></div>${panels}</div>`,
     script: `const vscode = acquireVsCodeApi();\n${input.hasForm ? `{${FORM_SCRIPT}}\n` : ""}{${PANEL_SCRIPT}}`,
     nonce: input.nonce,
     cspSource: input.cspSource,

@@ -6,18 +6,20 @@ import type { EnvironmentPlace } from "../../shared/environments.ts";
 import type { LibraryUser, LibraryUsers } from "../../shared/library-users.ts";
 import { META_TYPES } from "../../shared/meta.ts";
 import type { ScriptMeta } from "../../shared/meta.ts";
-import type { EditableList, EditableSection, MetaPanelModel } from "../../shared/meta-panel-model.ts";
+import type { EditableList, EditableSection, ListEntry, MetaPanelModel } from "../../shared/meta-panel-model.ts";
 import type { ScriptKind } from "../../shared/pathing.ts";
 import { COUNT_SERVER_SCRIPTS_SETTING } from "../../shared/server-scripts.ts";
 import type { ServerLink } from "../../shared/server-link.ts";
 import { HELP } from "../../shared/guides.ts";
 import { bullets, escapeHtml, lead, note, page, part } from "./html.ts";
 
+export type MetaKind = ScriptKind | "configuration";
+
 export interface MetadataFormInput {
   /** False for a copy whose commerce process has no known variable name. */
   isProcessKnown?: boolean;
   meta: ScriptMeta;
-  kind: ScriptKind;
+  kind: MetaKind;
   /** Sent back with every change, so it is saved to this script also when the panel has moved on to another. */
   codePath: string;
   model: MetaPanelModel;
@@ -36,7 +38,10 @@ const SECTION_TITLES: Record<EditableList, string> = {
   libraryFunctions: "Libraries",
   systemAttributes: "System attributes",
   attributes: "System attributes",
+  configAttributes: "Configuration attributes",
 };
+
+const KIND_TITLES: Record<MetaKind, string> = { util: "Util library", commerce: "Commerce library", configuration: "Configuration" };
 
 function typeOptions(selected: string): string {
   const types: string[] = META_TYPES.includes(selected as (typeof META_TYPES)[number]) ? [...META_TYPES] : [...META_TYPES, selected];
@@ -52,13 +57,16 @@ function aiSummaryHtml(aiSummary: string | null | undefined): string {
   return note(`<p><strong>AI summary</strong> from <code>library-directory.md</code>: <span id="ai-summary-text">${escapeHtml(aiSummary)}</span></p><button type="button" data-action="copy-ai-description">Copy to Description</button>`);
 }
 
-function fieldsHtml(meta: ScriptMeta, aiSummary?: string | null): string {
+const descriptionHtml = (meta: ScriptMeta): string => `<div class="fields"><label class="field">Description<textarea id="description">${escapeHtml(meta.description)}</textarea></label></div>`;
+
+function fieldsHtml(meta: ScriptMeta, kind: MetaKind, aiSummary?: string | null): string {
+  if (kind === "configuration") return `<div id="fields"><section class="part">${descriptionHtml(meta)}</section></div>`;
   return `<div id="fields">
 <section class="part"><div class="fields">
 <label class="field">Display name<input id="name" value="${escapeHtml(meta.name)}"></label>
 <label class="field">Variable name<input id="variableName" value="${escapeHtml(meta.variableName)}" readonly></label>
 <label class="field">Return type<select id="returnType">${typeOptions(meta.returnType)}</select></label></div>
-<div class="fields"><label class="field">Description<textarea id="description">${escapeHtml(meta.description)}</textarea></label></div>
+${descriptionHtml(meta)}
 ${aiSummaryHtml(aiSummary)}</section>
 ${part("Parameters", `<div id="params">${meta.parameters.map((p) => parameterRow(p.name, p.type)).join("")}</div>
 <template id="param-template">${parameterRow("", "String")}</template>
@@ -66,22 +74,45 @@ ${part("Parameters", `<div id="params">${meta.parameters.map((p) => parameterRow
 </div>`;
 }
 
-function entryHtml(list: EditableList, name: string, used: boolean): string {
-  const action = used
-    ? `<span class="soft">Used in code</span>`
-    : `<button type="button" data-action="remove" data-list="${list}" data-name="${escapeHtml(name)}">Remove</button>`;
-  return `<li><code>${escapeHtml(name)}</code>${action}</li>`;
+/** The page enables it after a click in the script. */
+const insertButton = (list: EditableList, name: string): string => `<button type="button" data-insert="${escapeHtml(name)}" data-list="${list}" data-key="insert-${list}-${escapeHtml(name)}" disabled>Insert in Code</button>`;
+
+const nameHtml = ({ name, about, warning }: ListEntry): string => `<span><code>${escapeHtml(name)}</code>${about === undefined ? "" : ` <span class="soft">${escapeHtml(about)}</span>`}${warning === undefined ? "" : `<br><span class="warning">&#9888; ${escapeHtml(warning)}</span>`}</span>`;
+
+function entryHtml(list: EditableList, entry: ListEntry, isInPanel: boolean): string {
+  const remove = `<button type="button" data-action="remove" data-list="${list}" data-name="${escapeHtml(entry.name)}">Remove</button>`;
+  const state = `<span class="soft">${entry.used ? "Used in code" : "Not used in code yet"}</span>`;
+  return `<li>${nameHtml(entry)}<span class="bar">${state}${isInPanel ? insertButton(list, entry.name) : ""}${entry.used ? "" : remove}</span></li>`;
 }
 
-function sectionHtml(section: EditableSection): string {
-  const { list } = section;
-  const entries = section.entries.map((e) => entryHtml(list, e.name, e.used)).join("") || `<li class="soft">None</li>`;
-  const options = section.choices.map((c) => `<option value="${escapeHtml(c)}">`).join("");
+/** The lists of a configuration script that cannot be changed here. */
+export function readOnlyListsHtml(model: MetaPanelModel): string {
+  const lists = model.sections.map(({ list, entries }) => part(titleOf(list, "configuration"), `<ul class="rows">${entries.map((e) => `<li>${nameHtml(e)}</li>`).join("") || NONE}</ul>`));
+  return `${configHint(model)}${lists.join("\n")}${tablesHtml(model, true)}`;
+}
+
+const NONE = `<li class="soft">None</li>`;
+
+const titleOf = (list: EditableList, kind: MetaKind): string => (kind === "configuration" && list === "libraryFunctions" ? "Util libraries" : SECTION_TITLES[list]);
+
+const configHint = ({ attributesKnown }: MetaPanelModel): string => (attributesKnown ? "" : note(`<p>The configuration attributes are not fetched, so names are not checked and none are offered. Run ${setupStepTitle("fetchConfigAttributes")} in <b>BML: Manage Customer Environments</b>.</p>`, "warning"));
+
+function tablesHtml({ tables }: MetaPanelModel, isInPanel: boolean): string {
+  if (tables === undefined) return "";
+  const row = (name: string): string => `<li><code>${escapeHtml(name)}</code>${isInPanel ? `<button type="button" data-table="${escapeHtml(name)}" data-key="table-${escapeHtml(name)}">Open Table</button>` : ""}</li>`;
+  return part("Data tables", `<ul class="rows">${tables.map(row).join("") || NONE}</ul>`);
+}
+
+function sectionHtml(section: EditableSection, kind: MetaKind, isInPanel: boolean): string {
+  const { list, choiceLabels = {} } = section;
+  const title = titleOf(list, kind);
+  const entries = section.entries.map((e) => entryHtml(list, e, isInPanel)).join("") || NONE;
+  const options = section.choices.map((c) => `<option value="${escapeHtml(c)}"${choiceLabels[c] === undefined ? "" : ` label="${escapeHtml(choiceLabels[c])}"`}>`).join("");
   const placeholder = list === "libraryFunctions" ? "Search or type util.name" : "Search or type a name";
   return part(
-    SECTION_TITLES[list],
+    title,
     `<ul class="rows">${entries}</ul>
-<div class="add"><input id="add-${list}" aria-label="${SECTION_TITLES[list]}: name to add" list="choices-${list}" placeholder="${placeholder}"><button type="button" data-action="add" data-list="${list}">Add</button></div>
+<div class="add"><input id="add-${list}" aria-label="${title}: name to add" list="choices-${list}" placeholder="${placeholder}"><button type="button" data-action="add" data-list="${list}">Add</button></div>
 <datalist id="choices-${list}">${options}</datalist>`,
   );
 }
@@ -114,12 +145,14 @@ const PROCESS_HINT = `<p class="soft">The variable name of this commerce process
 const FETCH_SYSTEM_HINT = `<p class="soft">The system attributes are not fetched yet, so the System list offers nothing. Run <b>Fetch system attributes</b> from <b>BML: Manage Customer Environments</b>, or type a name.</p>`;
 
 /** Everything below the text fields; the page swaps it on an `update` message. */
-export function metadataListsHtml(input: { kind: ScriptKind; model: MetaPanelModel; isProcessKnown?: boolean; namesFromCpq?: readonly string[] }): string {
-  const { kind, model, isProcessKnown = true, namesFromCpq = [] } = input;
+export function metadataListsHtml(input: { kind: MetaKind; model: MetaPanelModel; isProcessKnown?: boolean; namesFromCpq?: readonly string[]; isInPanel?: boolean }): string {
+  const { kind, model, isProcessKnown = true, namesFromCpq = [], isInPanel = false } = input;
+  const sections = model.sections.map((section) => sectionHtml(section, kind, isInPanel)).join("\n");
+  if (kind === "configuration") return `${configHint(model)}${sections}${tablesHtml(model, isInPanel)}`;
   const fromCpq = namesFromCpq.length === 0 ? "" : part("Names from CPQ", `<p class="soft">The CPQ version uses these names, and they are in no list. They are not reported.</p>${bullets(namesFromCpq)}`);
   return `${kind === "commerce" && !model.attributesKnown ? (isProcessKnown ? FETCH_HINT : PROCESS_HINT) : ""}
 ${model.systemKnown ? "" : FETCH_SYSTEM_HINT}
-${model.sections.map(sectionHtml).join("\n")}${fromCpq}`;
+${sections}${fromCpq}`;
 }
 
 const UPDATE_SCRIPT = `
@@ -129,10 +162,10 @@ let shownDetails = null;
 let shownChecks = null;
 const editing = (node) => document.hasFocus() && node.contains(document.activeElement);
 const ensureOption = (select, value) => { if (![...select.options].some((o) => o.value === value)) select.add(new Option(value)); select.value = value; };
-const setValue = (id, value) => { const f = el(id); if (!editing(f) && f.value !== value) f.value = value; };
+const setValue = (id, value) => { const f = el(id); if (f && !editing(f) && f.value !== value) f.value = value; };
 const namedParams = () => params().map((p) => ({ name: p.name.trim(), type: p.type })).filter((p) => p.name);
 const setParams = (params) => {
-  if (editing(el('params')) || JSON.stringify(namedParams()) === JSON.stringify(params)) return;
+  if (!el('params') || editing(el('params')) || JSON.stringify(namedParams()) === JSON.stringify(params)) return;
   el('params').replaceChildren();
   for (const p of params) {
     el('params').appendChild(el('param-template').content.cloneNode(true));
@@ -152,7 +185,7 @@ const applyUpdate = (data) => {
   pendingAdd = null;
   setValue('name', data.fields.name);
   setValue('description', data.fields.description);
-  if (!editing(el('returnType'))) ensureOption(el('returnType'), data.fields.returnType);
+  if (el('returnType') && !editing(el('returnType'))) ensureOption(el('returnType'), data.fields.returnType);
   setParams(data.fields.parameters);
 };
 window.addEventListener('message', (e) => {
@@ -205,10 +238,10 @@ function topBar(text: string, link: ServerLink | null | undefined, actions = "")
 
 type FormFieldsInput = Pick<MetadataFormInput, "meta" | "aiSummary" | "codePath" | "kind" | "model" | "isProcessKnown">;
 
-function formFields({ meta, aiSummary, codePath, kind, model, isProcessKnown }: FormFieldsInput): string {
+function formFields({ meta, aiSummary, codePath, kind, model, isProcessKnown }: FormFieldsInput, isInPanel: boolean): string {
   return `<p id="status" class="soft" role="status"></p>
-${fieldsHtml(meta, aiSummary)}
-<div id="lists" data-script="${escapeHtml(codePath)}">${metadataListsHtml({ kind, model, isProcessKnown, namesFromCpq: meta.namesFromCpq })}</div>`;
+${fieldsHtml(meta, kind, aiSummary)}
+<div id="lists" data-script="${escapeHtml(codePath)}">${metadataListsHtml({ kind, model, isProcessKnown, namesFromCpq: meta.namesFromCpq, isInPanel })}</div>`;
 }
 
 const FIRST_USERS = 20;
@@ -232,10 +265,15 @@ export function usedByHtml({ users, hidden, rules }: LibraryUsers): string {
 /** When the list cannot be made. */
 export const usersUnknownHtml = (): string => part("Used by", `<p class="soft">The list is not available. Save the script or open this panel again to try again.</p>`);
 
+export const usersNotDownloadedHtml = (): string => part("Used by", `<p class="soft">This library is not downloaded. Run <b>Download Code</b> to see the scripts that call it.</p>`);
+
+/** The lists of configuration follow the code by themselves. */
+const generateButton = (kind: MetaKind): string => (kind === "configuration" ? "" : `<button type="button" data-action="generate">Generate / Update Metadata</button>`);
+
 /** The form in the Metadata tab. The other options of the script are in the other tabs. */
 export function metadataTabHtml(input: FormFieldsInput & { details: string }): string {
-  return `<div id="details">${input.details}</div>${lead(`<p class="soft">Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button>`)}
-${formFields(input)}`;
+  return `<div id="details">${input.details}</div>${lead(`<p class="soft">Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`, `${generateButton(input.kind)}<button type="button" data-action="open-text">Open as JSON</button>`)}
+${formFields(input, true)}`;
 }
 
 /** The Metadata tab without a form: no metadata file yet, or one that cannot be shown. */
@@ -246,9 +284,9 @@ export function metadataNoticeTabHtml(notice: { errors: readonly string[] } | "m
 
 export function metadataFormHtml(input: MetadataFormInput): string {
   const { meta, kind, codePath, model, isProcessKnown, aiSummary, link, isLeftOut, place } = input;
-  const about = `<p class="soft">${kind === "util" ? "Util" : "Commerce"} library metadata. Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`;
-  const body = `<div id="details"></div>${topBar(about, link, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button>${kind === "util" ? '<button type="button" data-action="get-latest">Get Latest from CPQ</button>' : ""}<button type="button" data-action="revert">Revert to Last Fetched</button><span class="bar" id="checks">${checksButtonHtml(isLeftOut)}</span>`)}
-${formFields({ meta, aiSummary, codePath, kind, model, isProcessKnown })}`;
+  const about = `<p class="soft">${KIND_TITLES[kind]} metadata. Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`;
+  const body = `<div id="details"></div>${topBar(about, link, `${generateButton(kind)}<button type="button" data-action="open-text">Open as JSON</button>${kind === "util" ? '<button type="button" data-action="get-latest">Get Latest from CPQ</button>' : ""}<button type="button" data-action="revert">Revert to Last Fetched</button><span class="bar" id="checks">${checksButtonHtml(isLeftOut)}</span>`)}
+${formFields({ meta, aiSummary, codePath, kind, model, isProcessKnown }, false)}`;
   return page({ help: HELP.metadata, title: `Metadata: ${meta.variableName}`, band: { title: meta.variableName, place }, body, script: `const vscode = acquireVsCodeApi();${FORM_SCRIPT}`, nonce: input.nonce, cspSource: input.cspSource });
 }
 

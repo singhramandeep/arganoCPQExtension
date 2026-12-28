@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addMetaEntry, applyFormFields, availableLibraries, buildMetaPanelModel, isMetadataFormMessage, removeMetaEntry } from "../../src/shared/meta-panel-model.ts";
-import type { EditableSection, MetaPanelModel } from "../../src/shared/meta-panel-model.ts";
+import type { LibraryList, EditableSection, MetaPanelModel } from "../../src/shared/meta-panel-model.ts";
 import { regenerateMetaText, syncMetaText } from "../../src/shared/meta-actions.ts";
 import { createMetaTemplate, parseMeta, serializeMeta } from "../../src/shared/meta.ts";
 import type { ScriptMeta } from "../../src/shared/meta.ts";
@@ -96,7 +96,7 @@ test("a wrong name does not get stuck in the system list", () => {
 });
 
 test("the system list refuses names that belong elsewhere", () => {
-  const add = (kind: "util" | "commerce", list: EditableSection["list"], name: string) => addMetaEntry(kind === "util" ? createMetaTemplate("util", "calc", "Calc") : commerceMeta(), { kind, list, name, knownAttributes: KNOWN });
+  const add = (kind: "util" | "commerce", list: LibraryList, name: string) => addMetaEntry(kind === "util" ? createMetaTemplate("util", "calc", "Calc") : commerceMeta(), { kind, list, name, knownAttributes: KNOWN });
   assert.deepEqual(add("commerce", "systemAttributes", "orderType_t"), { error: "orderType_t is a Header attribute." });
   assert.deepEqual(add("commerce", "systemAttributes", "_document_number"), { error: "_document_number is a Line attribute." });
   assert.deepEqual(add("commerce", "mainDocAttributes", "_system_date"), { error: "_system_date is a System attribute." });

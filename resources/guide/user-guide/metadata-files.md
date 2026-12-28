@@ -19,6 +19,10 @@ With [`argano.bml.syncMetadataOnSave`](settings.md#metadata) on:
 - An attribute in the wrong list, or without its `_transaction` prefix, is corrected.
 - Nothing is removed. An entry that the code no longer uses stays.
 
+## The copy of a configuration rule
+
+A copy in the [Open Workspace](open-workspace.md) has this file too. For a configuration rule it holds your description, the names in the code, and the names that you added and do not use yet. It is only a help for you: CPQ never gets it, and the checks do not read it. When you save the script, the lists follow the code, so a name that you removed from the code also leaves the list. A copy from before 0.1.125 gets the file when you save it or add a name.
+
 ## Lists of attributes
 
 | List | What belongs in it |
