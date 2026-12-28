@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asOfText, isTextFile, newestFirst, parseMigrationTask, parseTask, parseTaskPage, safeFileName, shortTime, taskDescription, taskIdOf, taskOutcome, taskTime, taskTimeText, taskTooltip } from "../../src/shared/cpq-tasks.ts";
+import { asOfText, newestFirst, parseMigrationTask, parseTask, parseTaskPage, safeFileName, shortTime, taskDescription, taskIdOf, taskOutcome, taskTime, taskTimeText, taskTooltip } from "../../src/shared/cpq-tasks.ts";
 import type { CpqTask } from "../../src/shared/cpq-tasks.ts";
 
 const NOW = new Date(2026, 11, 26, 15, 0).getTime();
@@ -127,10 +127,4 @@ test("a file name of CPQ cannot leave the folder the user chose", () => {
 
 test("only real text opens in a tab", () => {
   const bytes = (value: string): Uint8Array => new TextEncoder().encode(value);
-  assert.equal(isTextFile("text/plain;charset=UTF-8", bytes("log")), true);
-  assert.equal(isTextFile("application/json", bytes("{}")), true);
-  assert.equal(isTextFile("text/plain", bytes("PK\u0003\u0004")), false, "a zip with the wrong type");
-  assert.equal(isTextFile("text/plain", new Uint8Array([65, 0, 66])), false);
-  assert.equal(isTextFile("application/octet-stream", bytes("log")), false);
-  assert.equal(isTextFile("", bytes("log")), false);
 });

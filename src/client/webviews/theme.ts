@@ -84,6 +84,7 @@ td pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The keyword of a search, in the colour that VS Code uses for a find. */
 mark { color: inherit; background: var(--vscode-editor-findMatchHighlightBackground); outline: 1px solid var(--vscode-editor-findMatchHighlightBorder, transparent); }
 tbody tr:last-child td, .rows > li:last-child { border-bottom: 0; }
+pre.file { margin: 0; max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rows details { flex-basis: 100%; } .rows details pre { margin: 8px 0; white-space: pre-wrap; }
 
 /* The band at the top of every page: where you are. */

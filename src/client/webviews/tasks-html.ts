@@ -6,7 +6,7 @@ import { isFinished, shortTime, taskTimeText } from "../../shared/cpq-tasks.ts";
 import type { CpqTaskFile } from "../../shared/cpq-tasks.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { elapsedText } from "../../shared/elapsed.ts";
-import { canCopy, sizeText } from "../../shared/task-files.ts";
+import { canCopy, SHOW_LIMIT, sizeText, textOf } from "../../shared/task-files.ts";
 import type { TaskFileContent, TaskFilePart } from "../../shared/task-files.ts";
 import { canCancel, canDelete, categoryChoices, CRITERIA, isOpen, OUTCOME_WORDS, taskDuration, taskKey, visibleTasks } from "../../shared/task-table.ts";
 import type { TaskColumn, TaskList, TaskRecord, TaskView } from "../../shared/task-table.ts";
@@ -35,10 +35,14 @@ export interface TasksPageState {
   cachedAt: (key: string, name: string) => number | null;
   /** Files whose content is known on this page, by `fileKey`. */
   contents: ReadonlyMap<string, TaskFileContent>;
+  /** Files whose text is shown, by `partKey`. */
+  shownParts: ReadonlySet<string>;
   now: number;
 }
 
 export const fileKey = (key: string, name: string): string => JSON.stringify([key, name]);
+
+export const partKey = (key: string, name: string, index: number): string => JSON.stringify([key, name, index]);
 
 const SCRIPT = `
 const vscode = acquireVsCodeApi();
@@ -81,7 +85,10 @@ document.addEventListener('click', (event) => {
 window.addEventListener('message', ({ data }) => {
   if (data.type === 'draw') {
     const { act, key, name, part, column } = document.activeElement?.dataset ?? {};
+    const texts = () => Array.from(document.querySelectorAll('pre[data-text]'));
+    const scrolled = new Map(texts().map((text) => [text.dataset.text, text.scrollTop]));
     for (const id of ['status', 'table', 'remove']) field(id).innerHTML = data[id];
+    for (const text of texts()) text.scrollTop = scrolled.get(text.dataset.text) ?? 0;
     field('search').disabled = data.isBusy;
     const category = document.querySelector('[data-filter="category"]');
     const chosen = category.value;
@@ -130,23 +137,31 @@ export function statusHtml({ list, busy, problem, isFresh, updates, cacheBytes, 
 
 const COLUMN_WORDS: Readonly<Record<TaskColumn, string>> = { id: "ID", name: "Name", category: "Category", status: "Status", created: "Created", changed: "Last changed", duration: "Duration", files: "Files" };
 
-function partButtons(key: string, name: string, index: number, file: TaskFilePart): string {
+/** The text below the row of its file. */
+function shownText(id: string, file: TaskFilePart): string {
+  const cut = file.data.byteLength > SHOW_LIMIT ? `<p class="soft">The first ${sizeText(SHOW_LIMIT)} of ${sizeText(file.data.byteLength)}. <strong>Open in Tab</strong> shows everything.</p>` : "";
+  return `<li>${cut}<pre class="file" tabindex="0" data-text="${escapeHtml(id)}">${file.data.byteLength === 0 ? "The file is empty." : escapeHtml(textOf(file.data.subarray(0, SHOW_LIMIT)))}</pre></li>`;
+}
+
+function partButtons(key: string, name: string, index: number, file: TaskFilePart, isShown: boolean): string {
   const target = { key, name, part: index };
   const tooLarge = file.isText && !canCopy(file);
-  return `${file.isText ? button("openFile", "Open", target) + button("copyFile", "Copy Content", target, tooLarge ? "disabled" : "") : ""}${button("downloadFile", "Download", target)}${tooLarge ? `<span class="soft">Too large to copy</span>` : ""}`;
+  return `${file.isText ? button("showFile", isShown ? "Hide" : "Show", target) + button("openFile", "Open in Tab", target) + button("copyFile", "Copy Content", target, tooLarge ? "disabled" : "") : ""}${button("downloadFile", "Download", target)}${tooLarge ? `<span class="soft">Too large to copy</span>` : ""}`;
 }
 
 /** Before the content is known every button is there, and the click reads it. */
-function fileHtml(key: string, file: CpqTaskFile, content: TaskFileContent | undefined, cachedAt: number | null, now: number): string {
+function fileHtml(key: string, file: CpqTaskFile, content: TaskFileContent | undefined, cachedAt: number | null, now: number, shownParts: ReadonlySet<string>): string {
   const { name } = file;
   const about = `<strong>${escapeHtml(name)}</strong> <span class="soft">${escapeHtml(file.type)}</span> ${cachedAt === null ? "" : tag(`Cached ${shortTime(cachedAt, now)}`)}`;
   const zip = content?.isZip === true ? button("downloadZip", "Download Zip", { key, name }) : "";
+  const buttonsOf = (index: number, one: TaskFilePart): string => partButtons(key, name, index, one, shownParts.has(partKey(key, name, index)));
+  const textBelow = (index: number, one: TaskFilePart): string => (shownParts.has(partKey(key, name, index)) ? shownText(partKey(key, name, index), one) : "");
   const row = (text: string, buttons: string): string => `<li class="head"><div>${text}</div><div class="bar">${buttons}</div></li>`;
-  if (content === undefined) return row(about, button("openFile", "Open", { key, name }) + button("copyFile", "Copy Content", { key, name }) + button("downloadFile", "Download", { key, name }));
-  if (!content.isZip) return row(`${about} <span class="soft">${sizeText(content.parts[0].data.byteLength)}</span>`, partButtons(key, name, 0, content.parts[0]));
+  if (content === undefined) return row(about, button("showFile", "Show", { key, name }) + button("openFile", "Open in Tab", { key, name }) + button("copyFile", "Copy Content", { key, name }) + button("downloadFile", "Download", { key, name }));
+  if (!content.isZip) return row(`${about} <span class="soft">${sizeText(content.parts[0].data.byteLength)}</span>`, buttonsOf(0, content.parts[0])) + textBelow(0, content.parts[0]);
   if (content.parts.length === 0) return row(`${about} <span class="soft">The files in this zip cannot be shown.</span>`, zip);
-  if (content.parts.length === 1) return row(`${about}<br>${escapeHtml(content.parts[0].name)} <span class="soft">${sizeText(content.parts[0].data.byteLength)}</span>`, partButtons(key, name, 0, content.parts[0]) + zip);
-  const inside = content.parts.slice(0, FILES_SHOWN).map((one, i) => row(`${escapeHtml(one.name)} <span class="soft">${sizeText(one.data.byteLength)}</span>`, partButtons(key, name, i, one)));
+  if (content.parts.length === 1) return row(`${about}<br>${escapeHtml(content.parts[0].name)} <span class="soft">${sizeText(content.parts[0].data.byteLength)}</span>`, buttonsOf(0, content.parts[0]) + zip) + textBelow(0, content.parts[0]);
+  const inside = content.parts.slice(0, FILES_SHOWN).map((one, i) => row(`${escapeHtml(one.name)} <span class="soft">${sizeText(one.data.byteLength)}</span>`, buttonsOf(i, one)) + textBelow(i, one));
   const more = content.parts.length > FILES_SHOWN ? `<li class="soft">${content.parts.length - FILES_SHOWN} more files are in the zip.</li>` : "";
   return row(`${about} <span class="soft">${counted(content.parts.length, "file")}</span>`, zip) + inside.join("") + more;
 }
@@ -154,7 +169,7 @@ function fileHtml(key: string, file: CpqTaskFile, content: TaskFileContent | und
 function detailsHtml(record: TaskRecord, state: TasksPageState): string {
   const { task, detailsAt, goneAt } = record;
   const key = taskKey(task);
-  const { now, contents, cachedAt, mayChange, isWatched, busy } = state;
+  const { now, contents, shownParts, cachedAt, mayChange, isWatched, busy } = state;
   const time = (value: string | null): string => escapeHtml(taskTimeText(value, now));
   const actions = [
     goneAt === null ? button("refreshTask", "Refresh", { key }, busy === "" ? "" : "disabled") : "",
@@ -165,7 +180,7 @@ function detailsHtml(record: TaskRecord, state: TasksPageState): string {
     const log = one.log.length === 0 ? "" : `<details><summary>${counted(one.log.length, "log message")}</summary><pre>${escapeHtml(one.log.join("\n"))}</pre></details>`;
     return `<li><strong>${escapeHtml(one.label)}</strong> ${escapeHtml([one.status, taskTimeText(one.date, now), one.message].filter((text) => text !== "").join(" · "))}${log}</li>`;
   });
-  const files = task.files.map((file) => fileHtml(key, file, contents.get(fileKey(key, file.name)), cachedAt(key, file.name), now));
+  const files = task.files.map((file) => fileHtml(key, file, contents.get(fileKey(key, file.name)), cachedAt(key, file.name), now, shownParts));
   const noFiles = isFinished(task) ? "CPQ lists no files for this task." : "This task has not ended. Files may appear when it ends.";
   return [
     `<div class="head"><div>${detailsAt === null ? "" : tag(`Cached ${shortTime(detailsAt, now)}`)}${goneAt === null ? "" : `${tag("No longer on CPQ")} <span class="soft">This is what the cache still has.</span>`}</div><div class="bar">${actions}</div></div>`,

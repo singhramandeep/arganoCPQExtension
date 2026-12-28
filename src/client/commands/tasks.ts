@@ -11,7 +11,7 @@ import { isFinished, safeFileName } from "../../shared/cpq-tasks.ts";
 import type { CpqTask } from "../../shared/cpq-tasks.ts";
 import { withTook } from "../../shared/elapsed.ts";
 import { commerceProcessesOf } from "../../shared/environments.ts";
-import { canCopy, sizeText, taskFileContent } from "../../shared/task-files.ts";
+import { canCopy, sizeText, taskFileContent, textOf } from "../../shared/task-files.ts";
 import type { TaskFileContent } from "../../shared/task-files.ts";
 import { ALL_CRITERIA, canCancel, canDelete, categoriesOf, isOpen, mayChangeTasks, NO_TASK_FILTERS, OTHER_MIGRATIONS, parseCriteria, parseTaskFilters, TASK_COLUMNS, taskKey, visibleTasks, withTaskSort, withTaskTick } from "../../shared/task-table.ts";
 import type { TaskRecord, TaskView } from "../../shared/task-table.ts";
@@ -26,7 +26,7 @@ import { log } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import { hasNumberInTasks, readTask, readTaskDetails } from "../task-reader.ts";
 import { TaskWatcher } from "../task-watcher.ts";
-import { categoryOptions, fileKey, removeHtml, statusHtml, tasksHtml, tasksTableHtml } from "../webviews/tasks-html.ts";
+import { categoryOptions, fileKey, partKey, removeHtml, statusHtml, tasksHtml, tasksTableHtml } from "../webviews/tasks-html.ts";
 import type { TasksPageState } from "../webviews/tasks-html.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 import type { SelectedEnvironment } from "./download.ts";
@@ -172,6 +172,8 @@ export class TaskPages implements vscode.Disposable {
     const { customer, environment } = selected;
     const panel = vscode.window.createWebviewPanel("argano.bml.tasks", `CPQ Tasks: ${environment.name}`, vscode.ViewColumn.Active, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true });
     const contents = new Map<string, TaskFileContent>();
+    /** The files whose text is on the page, by `partKey`. */
+    const shownParts = new Set<string>();
     let busy = "";
     let problem = "";
     let isFresh = false;
@@ -209,6 +211,7 @@ export class TaskPages implements vscode.Disposable {
         isWatched: (key) => this.watcher.isWatched(customer, environment.name, key),
         cachedAt: (key, name) => tasks.fileTime(selected, key, name),
         contents,
+        shownParts,
         now: Date.now(),
       };
       await panel.webview.postMessage({ type: "draw", status: statusHtml(state), table: tasksTableHtml(state), remove: removeHtml(state), categories: categoryOptions(state.records, state.view.filters.category), isBusy: busy !== "" });
@@ -305,13 +308,14 @@ export class TaskPages implements vscode.Disposable {
       const kept = isFinished(record.task) ? tasks.fileOf(selected, key, name) : null;
       const file = kept ?? (await download(record, key, name));
       if (file === null) return null;
-      const content = taskFileContent(name, file.contentType, file.data);
+      const content = taskFileContent(name, file.data);
       contents.set(fileKey(key, name), content);
       await draw();
       return { content, raw: file.data };
     };
 
-    const useFile = async (act: "openFile" | "copyFile" | "downloadFile" | "downloadZip", key: string, name: string, part: unknown): Promise<void> => {
+    const useFile = async (act: "showFile" | "openFile" | "copyFile" | "downloadFile" | "downloadZip", key: string, name: string, part: unknown): Promise<void> => {
+      if (act === "showFile" && shownParts.delete(partKey(key, name, typeof part === "number" ? part : 0))) return draw();
       const found = await contentOf(key, name);
       if (found === null) return;
       const { content, raw } = found;
@@ -324,7 +328,11 @@ export class TaskPages implements vscode.Disposable {
       const short = safeFileName(file.name);
       if (act === "downloadFile") return saveFile(short, file.data);
       if (!file.isText) return void vscode.window.showInformationMessage(`${short} is not text. Download it instead.`);
-      const text = new TextDecoder().decode(file.data);
+      if (act === "showFile") {
+        shownParts.add(partKey(key, name, content.parts.indexOf(file)));
+        return draw();
+      }
+      const text = textOf(file.data);
       if (act === "copyFile") {
         if (!canCopy(file)) return void vscode.window.showInformationMessage(`${short} is too large to copy. Download it instead.`);
         await vscode.env.clipboard.writeText(text);
@@ -477,7 +485,7 @@ export class TaskPages implements vscode.Disposable {
       if (type === "watch") return this.watcher.start(watchOf(record));
       if (type === "unwatch") return this.watcher.stop(watchOf(record));
       if (type === "cancel") return cancel(record);
-      if ((type === "openFile" || type === "copyFile" || type === "downloadFile" || type === "downloadZip") && typeof message.name === "string") {
+      if ((type === "showFile" || type === "openFile" || type === "copyFile" || type === "downloadFile" || type === "downloadZip") && typeof message.name === "string") {
         try {
           await useFile(type, key, message.name, message.part);
         } catch (error) {

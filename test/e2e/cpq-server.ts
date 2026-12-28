@@ -597,6 +597,8 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       assert.equal(asked().length, searched, "sorting does not call CPQ");
       await clickInPage('[data-act="openTask"][data-key="t12"]');
       await until("the file of the task", () => isInPage('[data-act="openFile"][data-key="t12"]', "true"));
+      await clickInPage('[data-act="showFile"][data-key="t12"]');
+      await until("the text on the page", () => isInPage("pre.file", `doc.querySelector("pre.file").textContent.includes("12 rows exported")`));
       await clickInPage('[data-act="openFile"][data-key="t12"]');
       const log = await until("the log in a tab", () => vscode.workspace.textDocuments.find((d) => d.uri.scheme === "argano-bml-task-file"));
       assert.equal(log.getText(), "12 rows exported\n");

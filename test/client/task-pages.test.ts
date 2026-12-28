@@ -484,6 +484,20 @@ test("the categories are there before a search, and a filter says when they were
   assert.match(drawn(page).table, /last search did not ask for Data Table Upload/);
 });
 
+test("the text of a file is shown on the page, also when CPQ calls it a binary file", async () => {
+  server = [cpqTask(1)];
+  files = { status: { type: "application/octet-stream", data: "row 3 <failed>" } };
+  const page = await openPage();
+  await page.send({ type: "search", criteria: ["26"] });
+  await page.send({ type: "openTask", key: "t1" });
+  await page.send({ type: "showFile", key: "t1", name: "status" });
+  assert.match(drawn(page).table, /<pre class="file"[^>]*>row 3 &lt;failed&gt;<\/pre>/);
+  assert.match(drawn(page).table, />Hide</);
+  assert.deepEqual([opened, saved], [[], []], "no tab and no question where to save");
+  await page.send({ type: "showFile", key: "t1", name: "status", part: 0 });
+  assert.doesNotMatch(drawn(page).table, /row 3/);
+});
+
 test("a refused login ends all watching of the environment after one try", async () => {
   hurry();
   server = [cpqTask(2), cpqTask(3)];

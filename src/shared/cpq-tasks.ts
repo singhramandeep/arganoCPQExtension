@@ -249,9 +249,3 @@ export function safeFileName(name: string): string {
   const clean = last.replace(/[<>:"|?*\u0000-\u001f]/g, "-").replace(/^\.+|[. ]+$/g, "");
   return clean === "" ? "cpq-task-file" : clean;
 }
-
-/** Text opens in a tab; anything else is saved. The bytes decide for a zip, because CPQ names files without an ending. */
-export function isTextFile(contentType: string, data: Uint8Array): boolean {
-  const isZip = data[0] === 0x50 && data[1] === 0x4b;
-  return !isZip && /^(text\/|application\/(json|xml)\b)/i.test(contentType) && !data.subarray(0, 4096).includes(0);
-}
