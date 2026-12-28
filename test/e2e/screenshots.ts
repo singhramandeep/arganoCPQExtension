@@ -267,10 +267,12 @@ async function savedSearchShot(): Promise<void> {
   void cmd("argano.bml.searchCode", PLACE);
   const texts = { name: "Old REST paths", description: "Scripts that still call the old address.", all: "/cpq/", callToAction: "Replace the old address in every script below, then validate and deploy it." };
   const fill = Object.entries(texts).map(([id, text]) => `doc.querySelector("#${id}").value = ${JSON.stringify(text)}`).join("; ");
-  await until("the search form", () => inWebview("#all", `${fill}; doc.querySelector("[data-from]").value = "/cpq/"; doc.querySelector("[data-to]").value = "/cpq/rest/"; doc.querySelector("#all").dispatchEvent(new Event("input", { bubbles: true })); doc.querySelector('[data-action="save"]').click()`));
+  await until("the search form", () => inWebview("#all", `${fill}; doc.querySelector("[data-from]").value = "/cpq/"; doc.querySelector("[data-to]").value = "/cpq/rest/"; doc.querySelector("#all").dispatchEvent(new Event("input", { bubbles: true })); doc.querySelector("form").requestSubmit()`));
+  await until("the results", () => inWebview("#after:not([hidden])", `doc.querySelector('[data-fold="save"] > summary').click(); doc.querySelector('[data-action="save"]').click()`));
   await until("the saved search", () => isInPage("#dirty", 'doc.querySelector("#dirty").textContent === "Saved"'));
+  await inWebview("#after", `doc.querySelector("#after").scrollIntoView({ block: "center" })`);
   await shot("saved-searches", { crop: [EDITOR], settle: 1500 });
-  await inWebview("#request", `doc.querySelector("#request").scrollIntoView()`);
+  await inWebview("#request", `doc.querySelector('[data-fold="document"] > summary').click(); doc.querySelector("#request").scrollIntoView()`);
   await shot("call-to-action", { crop: [EDITOR], settle: 1500 });
 }
 

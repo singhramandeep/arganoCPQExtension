@@ -43,6 +43,21 @@ const pageOf = (input: Partial<BmlSearchHtmlInput>): string => {
   return bmlSearchHtml({ query: TERMS, search: null, state: { kind: "ready" }, place: { customer: "Acme", environment: "DEV", type: "non-prod" }, versionOf: () => null, rows, view: newView(rows), saved: { searches: [], openId: null, draft: { name: "", description: "", callToAction: "", query: TERMS, filters: NO_FILTERS, sort: null, pairs: [], selection: null }, remember: false, isDirty: false, hasAi: true, unused: [] }, nonce: "n", cspSource: "c", ...input }).split("<script")[0];
 };
 
+test("saving comes after the search: hidden before it, a closed panel above the table after it, and no document without a saved search", () => {
+  assert.match(pageOf({}), /<div id="after" data-open="" hidden>/);
+  assert.match(pageOf({ search: search(1), state: { kind: "searching" } }), /<div id="after" data-open="" hidden>/);
+  const page = html(1);
+  const order = ["<form>", 'id="after" data-open="">', '<details data-fold="save"><summary>', 'id="request" hidden>', "Results</h2>"].map((text) => page.indexOf(text));
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)), order.join());
+  assert.match(html(0), /<details data-fold="save">/, "also when nothing was found");
+  assert.doesNotMatch(page, /id="savedList"/, "there is nothing to choose yet");
+});
+
+test("the boxes for the name are folded, but never when one has text", () => {
+  assert.match(html(1), /<details data-fold="names"><summary>/);
+  assert.match(pageOf({ query: { ...TERMS, names: { all: [], any: [], none: ["old"] } } }), /<details data-fold="names" open>/);
+});
+
 test("the page has one escaped block, one copy button and one edit button per result", () => {
   const page = html(2);
   assert.equal(page.match(/<pre>/g)?.length, 2);

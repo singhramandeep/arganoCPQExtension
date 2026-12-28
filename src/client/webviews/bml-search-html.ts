@@ -61,6 +61,19 @@ const draft = () => {
   message.pairs = Array.from(document.querySelectorAll('[data-pair]')).map((pair) => ({ from: pair.querySelector('[data-from]').value, to: pair.querySelector('[data-to]').value }));
   return message;
 };
+// Which panels the user opened, for as long as the page shows the same saved search. A new search loads the page again.
+const after = field('after');
+const kept = vscode.getState();
+const folds = kept?.openId === after.dataset.open ? kept.folds : {};
+const keepFolds = () => vscode.setState({ openId: after.dataset.open, folds });
+for (const fold of document.querySelectorAll('[data-fold]')) if (folds[fold.dataset.fold]) fold.open = true;
+keepFolds();
+document.addEventListener('click', (event) => {
+  const fold = event.target.closest('summary')?.closest('[data-fold]');
+  if (!fold) return;
+  folds[fold.dataset.fold] = !fold.open;
+  keepFolds();
+});
 document.addEventListener('input', (event) => {
   if (event.target.closest('form, #saved, #request') && event.target.id !== 'savedList') vscode.postMessage(draft());
 });
@@ -118,7 +131,10 @@ document.addEventListener('click', (event) => {
 window.addEventListener('message', ({ data }) => {
   if (data.type === 'dirty') field('dirty').textContent = data.text;
   if (data.type === 'saved') {
-    field('saved').innerHTML = data.html;
+    for (const id of ['pick', 'saveLine', 'saved', 'unused']) field(id).innerHTML = data.parts[id];
+    after.dataset.open = data.openId ?? '';
+    field('request').hidden = data.openId === null;
+    keepFolds();
   }
   if (data.type === 'suggestion') { field('suggestion').innerHTML = data.html; document.querySelectorAll('[data-ai]').forEach((button) => { button.disabled = data.isBusy; }); }
   if (data.type === 'callToAction') { field('callToAction').value = data.text; field('callToAction').focus(); }
@@ -144,31 +160,37 @@ function formHtml(query: BmlSearchQuery, isSearching: boolean): string {
   const keywords = (id: string, label: string, help: string, values: readonly string[] = []): string =>
     `<label class="field">${label}<textarea id="${id}" class="short" rows="2" autocomplete="off" spellcheck="false">${escapeHtml(values.join("\n"))}</textarea><span class="soft">${help}</span></label>`;
   const box = (id: "matchCase" | "wholeWord" | "ignoreComments" | "newestFirst" | "alsoLocal", label: string): string => `<label class="choice"><input type="checkbox" id="${id}"${query[id] === true ? " checked" : ""}> ${label}</label>`;
+  // A name that is searched for must never be out of sight.
+  const hasNames = Object.values(query.names ?? {}).some((texts) => texts.length > 0);
   return `<form><p class="soft">One keyword per line. Enter starts the search, Shift+Enter adds a line. The CPQ server is searched; your own files only when you tick that option.</p>
 <div class="fields">${keywords("all", "Contains all of", "Every keyword is in the script", query.all)}${keywords("any", "Contains any of", "At least one keyword is in the script", query.any)}${keywords("none", "Does not contain", "None of these is in the script", query.none)}</div>
-<p class="soft">The boxes below look at the name of the script, for a configuration rule with its type before it. Capital letters do not count. Without a keyword above, every script is fetched from CPQ first, which takes longer.</p>
-<div class="fields">${keywords("nameAll", "Name contains all of", "Every text is in the name", query.names?.all)}${keywords("nameAny", "Name contains any of", "At least one text is in the name", query.names?.any)}${keywords("nameNone", "Name does not contain", "None of these is in the name", query.names?.none)}</div>
+<details data-fold="names"${hasNames ? " open" : ""}><summary>Search by script name</summary>
+<p class="soft">These boxes look at the name of the script, for a configuration rule with its type before it. Capital letters do not count. Without a keyword above, every script is fetched from CPQ first, which takes longer.</p>
+<div class="fields">${keywords("nameAll", "Name contains all of", "Every text is in the name", query.names?.all)}${keywords("nameAny", "Name contains any of", "At least one text is in the name", query.names?.any)}${keywords("nameNone", "Name does not contain", "None of these is in the name", query.names?.none)}</div></details>
 <div class="bar"><button type="submit" class="primary"${isSearching ? " disabled" : ""}>${isSearching ? "Searching..." : "Search"}</button>${box("matchCase", "Match case")}${box("wholeWord", "Whole word")}${box("ignoreComments", "Ignore comments")}${box("newestFirst", "Newest first")}${box("alsoLocal", "Also search this computer")}</div></form>`;
 }
 
 export const dirtyText = ({ openId, isDirty }: Pick<SavedPartInput, "openId" | "isDirty">): string => (openId === null ? "Not saved" : isDirty ? "Unsaved changes" : "Saved");
 
-/** The list and the name, drawn again after a change of the saved searches. */
-export function savedHtml(input: SavedPartInput): string {
+/** What shows the saved searches, by the ID of its place on the page. Drawn again after a change of the saved searches. */
+export function savedParts(input: SavedPartInput): Record<"pick" | "saveLine" | "saved" | "unused", string> {
   const { searches, openId, draft, remember, unused } = input;
   const isNew = openId === null;
   const options = searches.map(({ id, name }) => `<option value="${escapeHtml(id)}"${id === openId ? " selected" : ""}>${escapeHtml(name)}</option>`).join("");
   const button = (action: string, label: string, isOff = false, kind = ""): string => `<button type="button"${kind === "" ? "" : ` class="${kind}"`} data-action="${action}"${isOff ? " disabled" : ""}>${label}</button>`;
   const missing = unused.map(({ filter, value }) => `${FILTER_WORDS[filter]} <strong>${escapeHtml(value)}</strong>`).join(", ");
   const warning = unused.length === 0 ? "" : note(`<p>Not used here, because no result has it: ${missing}. It stays in the saved search.</p>${button("forgetFilters", "Remove from This Search")}`, "warning");
-  return part(
-    "Saved search",
-    `<div class="fields"><label class="field">Saved searches<select id="savedList"><option value="">New search</option>${options}</select></label>
-<label class="field">Name<input id="name" type="text" maxlength="${MAX_NAME}" autocomplete="off" value="${escapeHtml(draft.name)}"></label>
+  const opened = searches.find(({ id }) => id === openId);
+  const list = searches.length === 0 ? "" : `<label class="choice">Saved searches <select id="savedList"><option value="">New search</option>${options}</select></label>`;
+  return {
+    pick: `<div class="bar">${list}${button("import", searches.length === 0 ? "Import Saved Search..." : "Import...")}</div>`,
+    saveLine: `${opened === undefined ? "Save this search" : `Saved search: <strong>${escapeHtml(opened.name)}</strong>`} <span class="soft" id="dirty" role="status">${dirtyText(input)}</span>`,
+    unused: warning,
+    saved: `<div class="fields"><label class="field">Name<input id="name" type="text" maxlength="${MAX_NAME}" autocomplete="off" value="${escapeHtml(draft.name)}"></label>
 <label class="field">Description<textarea id="description" class="short" rows="2">${escapeHtml(draft.description)}</textarea></label></div>
 <label class="choice"><input type="checkbox" id="remember"${remember ? " checked" : ""}> Also remember which results I selected</label>
-<div class="bar">${button("save", "Save")}${button("saveAs", "Save As...", isNew)}${button("export", "Export...", isNew)}${button("import", "Import...")}<span class="soft" id="dirty" role="status">${dirtyText(input)}</span></div>${isNew ? `<p class="soft">Save the search first to make a copy of it or to export it.</p>` : ""}${warning}`,
-  );
+<div class="bar">${button("save", "Save")}${button("saveAs", "Save As...", isNew)}${button("export", "Export...", isNew)}</div>${isNew ? `<p class="soft">Save the search first to make a copy of it, to export it or to make a document of its results.</p>` : ""}`,
+  };
 }
 
 /** The text of the AI beside the user's own, which does not change until the user takes it. */
@@ -182,13 +204,20 @@ function requestHtml({ draft, hasAi }: SavedPartInput, hasResults: boolean): str
   const pairs = [...draft.pairs, ...(draft.pairs.length < MAX_PAIRS ? [{ from: "", to: "" }] : [])];
   const rows = pairs.map(({ from, to }) => `<div class="fields" data-pair><label class="field">Replace<input type="text" data-from autocomplete="off" spellcheck="false" value="${escapeHtml(from)}"></label><label class="field">With<input type="text" data-to autocomplete="off" spellcheck="false" value="${escapeHtml(to)}"></label></div>`).join("");
   const ai = hasAi ? `<div class="bar"><button type="button" data-ai data-action="improve">Improve with AI</button><button type="button" data-ai data-action="generate">Generate with AI</button><span class="soft">The AI gets what you typed on this page, and the number and types of the results. It gets no code or script names from the results.</span></div><div id="suggestion"></div>` : `<div id="suggestion"></div>`;
-  return part(
-    "Call to action and document",
-    `<label class="field">Call to action<textarea id="callToAction" rows="4" aria-describedby="callHelp">${escapeHtml(draft.callToAction)}</textarea><span class="soft" id="callHelp">What the developer has to do with these scripts. It is at the top of the document.</span></label>${ai}
+  return `<label class="field">Call to action<textarea id="callToAction" rows="4" aria-describedby="callHelp">${escapeHtml(draft.callToAction)}</textarea><span class="soft" id="callHelp">What the developer has to do with these scripts. It is at the top of the document.</span></label>${ai}
 <p class="soft">Optional: texts to replace. The document then shows each line now and as suggested. No script changes.</p>${rows}
 <div class="bar"><button type="button" data-action="addPair"${pairs.length >= MAX_PAIRS ? " disabled" : ""}>Add Another</button><span class="soft">Up to ${MAX_PAIRS}.</span></div>
-<div class="bar"><button type="button" class="primary" data-action="createDocument"${hasResults ? "" : " disabled"}>Create Document...</button><span class="soft">${hasResults ? "With the selected results, as Markdown or PDF. The file holds customer code, and the protection against AI reading it does not cover it." : "Search first. The document has the results that you select."}</span></div>`,
-  );
+<div class="bar"><button type="button" class="primary" data-action="createDocument"${hasResults ? "" : " disabled"}>Create Document...</button><span class="soft">${hasResults ? "With the selected results, as Markdown or PDF. The file holds customer code, and the protection against AI reading it does not cover it." : "This search found no scripts, so there is nothing to put in a document."}</span></div>`;
+}
+
+/** The panels above the results. They are closed until the user opens one, and always on the page, because the draft is read from them. */
+function foldsHtml(saved: SavedPartInput, hasResults: boolean, isShown: boolean): string {
+  const { saveLine, saved: form, unused } = savedParts(saved);
+  const fold = (id: string, line: string, content: string, rest = ""): string => `<details data-fold="${id}"${rest}><summary>${line}</summary>${content}</details>`;
+  const call = saved.draft.callToAction.trim() === "" ? "" : ` <span class="soft">Has a call to action</span>`;
+  return `<div id="after" data-open="${escapeHtml(saved.openId ?? "")}"${isShown ? "" : " hidden"}><div id="unused">${unused}</div>
+${fold("save", `<span id="saveLine">${saveLine}</span>`, `<div id="saved">${form}</div>`)}
+${fold("document", `Create document${call}`, requestHtml(saved, hasResults), ` id="request"${saved.openId === null ? " hidden" : ""}`)}</div>`;
 }
 
 /** The filters stay on the page when the table is drawn again, so the keyboard stays in the field that changed. */
@@ -296,21 +325,21 @@ export function blocksHtml(search: BmlSearch, rows: readonly ResultRow[], view: 
   return `${more}${blocks === "" ? "<p>No script is selected.</p>" : blocks}`;
 }
 
-function resultsHtml({ search, rows, view, versionOf }: BmlSearchHtmlInput & { search: BmlSearch }): string {
+function resultsHtml({ search, rows, view, versionOf, saved }: BmlSearchHtmlInput & { search: BmlSearch }): string {
   const { results, hidden, text, newestFirst } = search;
   const hiddenNote = hidden === 0 ? "" : `<p class="soft">${counted(hidden, "result")} in commerce processes that are not selected ${hidden === 1 ? "is" : "are"} hidden. To see ${hidden === 1 ? "it" : "them"}, tick the process in <strong>BML: Manage Customer Environments</strong>.</p>`;
   const onlyLocal = results.filter((result) => result.onlyLocal !== undefined).length;
   const local = onlyLocal === 0 ? "" : ` ${onlyLocal.toLocaleString("en-US")} of them only on this computer, at the end.`;
   const about = `<p role="status"><strong>${counted(results.length, "script")}</strong> found for <code>${escapeHtml(text)}</code>, the ${newestFirst ? "newest" : "oldest"} first.${local} Press Ctrl+F to find a text on this page.</p>${hiddenNote}`;
-  if (results.length === 0) return lead(about);
-  return `${lead(about)}${part("Results", `${filtersHtml(rows, view)}<div id="table">${tableHtml(search, rows, view, versionOf)}</div>`)}<div id="results">${blocksHtml(search, rows, view, versionOf)}</div>`;
+  const folds = foldsHtml(saved, results.length > 0, true);
+  if (results.length === 0) return `${lead(about)}${folds}`;
+  return `${lead(about)}${folds}${part("Results", `${filtersHtml(rows, view)}<div id="table">${tableHtml(search, rows, view, versionOf)}</div>`)}<div id="results">${blocksHtml(search, rows, view, versionOf)}</div>`;
 }
 
 export function bmlSearchHtml(input: BmlSearchHtmlInput): string {
   const { query, search, state, place, nonce, cspSource } = input;
   const failed = state.kind === "failed" ? `<div role="alert">${note(`<strong>BML Search failed.</strong> ${escapeHtml(state.message)}`, "error")}</div>` : "";
-  const found = search === null || state.kind !== "ready" ? "" : resultsHtml({ ...input, search });
-  const hasResults = found !== "" && (search?.results.length ?? 0) > 0;
-  const body = `<div id="saved">${savedHtml(input.saved)}</div>${formHtml(query, state.kind === "searching")}${failed}<div id="request">${requestHtml(input.saved, hasResults)}</div>${found}`;
+  const found = search === null || state.kind !== "ready" ? foldsHtml(input.saved, false, false) : resultsHtml({ ...input, search });
+  const body = `<div id="pick">${savedParts(input.saved).pick}</div>${formHtml(query, state.kind === "searching")}${failed}${found}`;
   return page({ help: HELP.search, band: { title: "BML Search", place }, body, wide: true, script: SCRIPT, nonce, cspSource });
 }

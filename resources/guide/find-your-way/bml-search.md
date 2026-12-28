@@ -4,22 +4,25 @@ Finds scripts of the whole site by the text in them. Click **BML > Global BML Wo
 
 ![The form of BML Search](../images/bml-search.webp)
 
-## Saved search
+## Saved searches
 
-The list at the top opens a search that you saved, with its name and description. [Saved searches](../user-guide/saved-searches.md) explains it.
+The list at the top opens a search that you saved, and runs it. **Import...** reads one from a file. [Saved searches](../user-guide/saved-searches.md) explains them.
 
 ## The form
 
 - **Contains all of**, **Contains any of** and **Does not contain** look in the code. Write one keyword on each line.
-- The three boxes for the **name** look at the name of the script.
+- **Search by script name** opens three boxes that look at the name of the script.
 - **Match case**, **Whole word** and **Ignore comments** make the search stricter.
 - **Also search this computer** finds text that only your own files have.
 
 `Enter` searches, and `Shift+Enter` starts a new line.
 
-## Call to action
+## Save and create a document
 
-What the readers of a document must do, and the texts to replace. **Create Document...** makes a Markdown or PDF file of the ticked results.
+After a search, two closed panels can be above the table. Click one to open it.
+
+- **Save this search** has the name, the description and the buttons to save and export. For a search that is saved, the line shows its name and whether you changed something.
+- **Create document** is there when a saved search is open. It has the call to action, the texts to replace, and **Create Document...**, which makes a Markdown or PDF file of the ticked results.
 
 ## The table
 

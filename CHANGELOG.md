@@ -11,6 +11,7 @@ All notable changes to the **Oracle CPQ BML Workbench** (until 0.1.119: Argano O
 - **Configuration rules** list the attributes, Util libraries and data tables in their code. In a copy you can add names that you plan to use. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/metadata-panel.md#attributes-libraries-and-tables-of-a-configuration-rule)
 - **Insert in Code**: puts an attribute or library of the lists at the cursor, also for downloaded libraries. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/metadata-panel.md#metadata)
 - **Used by** is also shown for the libraries of All Code and their copies, when you downloaded the library. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/metadata-panel.md#used-by)
+- **A calmer BML Search page**: saving a search and creating a document are in closed panels above the results. The boxes for the script name are folded too. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/bml-search.md#save-and-create-a-document)
 - Fixed: the Script panel could stay on the previous script when you opened another one. <!-- no guide -->
 
 ## 0.1.124 (2026-12-29)

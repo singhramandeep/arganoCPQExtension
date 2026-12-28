@@ -34,7 +34,7 @@ import { SavedSearches } from "../saved-searches-store.ts";
 import { productNamesOf } from "../config-attributes.ts";
 import { ResultVersions } from "../result-versions.ts";
 import { compareSearchResult, editSearchResult, openSearchResult } from "../script-details.ts";
-import { blocksHtml, bmlSearchHtml, dirtyText, savedHtml, suggestionHtml, tableHtml } from "../webviews/bml-search-html.ts";
+import { blocksHtml, bmlSearchHtml, dirtyText, savedParts, suggestionHtml, tableHtml } from "../webviews/bml-search-html.ts";
 import type { BmlSearchHtmlInput, SavedPartInput } from "../webviews/bml-search-html.ts";
 import { saveChangeRequest, sayWhereSaved } from "./change-request.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
@@ -259,7 +259,7 @@ export class BmlSearches implements vscode.Disposable {
       return !isSameDraft(base, current());
     };
     const savedPart = (): SavedPartInput => ({ searches: this.saved.of(place.customer), openId, draft, remember, isDirty: isDirty(), hasAi: callMode() !== "never", unused });
-    const showSaved = async (): Promise<void> => void (await panel.webview.postMessage({ type: "saved", html: savedHtml(savedPart()) }));
+    const showSaved = async (): Promise<void> => void (await panel.webview.postMessage({ type: "saved", openId, parts: savedParts(savedPart()) }));
     const showDirty = async (): Promise<void> => void (await panel.webview.postMessage({ type: "dirty", text: dirtyText({ openId, isDirty: isDirty() }) }));
     // The rows and ticks belong to one list of results, so they start again whenever that list can be another one.
     // A saved search brings its own filters, order and ticks; `keep` has the ticks of the results before.

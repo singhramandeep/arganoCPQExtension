@@ -69,7 +69,8 @@ test("a search is saved without code, and opening it runs it again with its sele
   const [search] = saved.of("Acme");
   assert.deepEqual([search.name, search.pairs, search.selection?.off], ["Rest", [{ from: "/cpq/", to: "/cpq/rest/" }], ["Util Library Function : two"]]);
   assert.doesNotMatch(JSON.stringify([...memory]), /u = /, "never code");
-  assert.match(String(last("saved").html), />Saved</);
+  assert.equal(last("saved").openId, search.id);
+  assert.match((last("saved").parts as Record<string, string>).saveLine, /Saved search: <strong>Rest<\/strong>.*>Saved</);
   await page.send({ type: "tick", index: 0, isOn: false });
   assert.equal(last("dirty").text, "Unsaved changes");
 
@@ -80,6 +81,8 @@ test("a search is saved without code, and opening it runs it again with its sele
   assert.match(html(), /three\s*<strong>New<\/strong>/);
   assert.deepEqual([...html().matchAll(/data-tick="(\d)"[^>]*?( checked)?>/g)].map((m) => m[2] !== undefined), [true, false, true]);
   assert.match(html(), /Replace them<\/textarea>/);
+  assert.match(html(), /<details data-fold="save"><summary>/, "closed");
+  assert.match(html(), /<details data-fold="document" id="request"><summary>Create document <span class="soft">Has a call to action/);
 });
 
 test("cancelling the question keeps the page as it is, and a taken name is not used twice", async (t) => {
@@ -89,7 +92,7 @@ test("cancelling the question keeps the page as it is, and a taken name is not u
   await page.send({ ...DRAFT, callToAction: "Changed" });
   await page.send({ type: "openSaved", id: "" });
   assert.equal(last("dirty").text, "Unsaved changes");
-  assert.match(String(last("saved").html), /Unsaved changes/);
+  assert.match((last("saved").parts as Record<string, string>).saveLine, /Unsaved changes/);
   dialogs.input = "Copy";
   await page.send({ type: "saveAs" });
   assert.deepEqual(saved.of("Acme").map(({ name, callToAction }) => [name, callToAction]), [["Copy", "Changed"], ["Rest", "Replace them"]]);
