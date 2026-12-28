@@ -170,7 +170,7 @@ test("the page and the Explorer show both versions of a result that differs, and
   assert.match(rows[2].description ?? "", /^only on this computer/);
 });
 
-test("the row of a script is found with its parents, and names show the CPQ name", () => {
+test("the row of a script is found with its parents, and names show the CPQ name", async () => {
   const tree = new BmlTreeDataProvider(service, output, fileURLToPath(new URL("../../resources", import.meta.url)), { shownStatus: async () => null } as never, noTasks, { of: () => undefined });
   const pathOf = (path: string): string[] => {
     const labels: string[] = [];
@@ -181,5 +181,8 @@ test("the row of a script is found with its parents, and names show the CPQ name
   assert.deepEqual(pathOf(file), ["Acme", "DEV", "BML", "Commerce", "Quote Flow (alpha)", "Quote Total.bml"]);
   const rule = write("all-code/Commerce Process/Quote Flow/Validations/Check.bml", "return 4;");
   assert.deepEqual(pathOf(rule), ["Acme", "DEV", "BML", "Global BML Workspace", "All Code [WIP]", "Commerce", "Quote Flow (alpha)", "Validation Rule", "Check", "Check.bml"]);
+  const parent = tree.getParent(tree.rowOf(rule)!);
+  const iconOf = async (row: typeof parent) => ((await tree.getTreeItem(row!)).iconPath as { id: string }).id;
+  assert.deepEqual([await iconOf(parent), await iconOf(tree.getParent(parent!))], ["law", "folder"], "a rule does not look like a folder");
   assert.equal(tree.rowOf(`${env}/none/none.bml`), null);
 });
