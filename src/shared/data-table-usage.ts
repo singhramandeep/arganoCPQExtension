@@ -1,5 +1,6 @@
 // Pure BMQL data-table usage analysis: static + dynamic queries, all verbs, JOINs, and missing indexes.
 
+import { atOnce } from "./breathe.ts";
 import { hasRuntimeWhere } from "./bmql-where.ts";
 import { walk } from "./analysis.ts";
 import type { Expression, Program, Statement } from "./ast.ts";
@@ -360,17 +361,21 @@ function resolveWhereForTable(
 }
 
 /** Analyzes all `.bml` scripts in one Environment and builds the `data-table-usage.json` model. */
-export function analyzeDataTableUsage(
+export const analyzeDataTableUsage = (...input: Parameters<typeof dataTableUsageWork>): DataTableUsageFile => atOnce(dataTableUsageWork(...input));
+
+/** The same in steps, one for each script, so that a caller can pause between them. */
+export function* dataTableUsageWork(
   scripts: readonly EnvironmentScriptSource[],
   tables: readonly ParsedDataTable[],
   analyzedAt = new Date().toISOString(),
-): DataTableUsageFile {
+): Generator<undefined, DataTableUsageFile> {
   const tableByLower = new Map<string, ParsedDataTable>();
   for (const t of tables) tableByLower.set(t.name.toLowerCase(), t);
 
   const byTable = new Map<string, Map<string, DataTableScriptUsage>>();
 
   for (const script of scripts) {
+    yield;
     const normalizedPath = normalizePath(script.relativePath);
     const label = scriptDisplayLabel(normalizedPath);
     const queries = extractBmqlQueries(parse(script.source).program, script.source);

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { escapeHtml, page } from "../../src/client/webviews/html.ts";
 import { checksButtonHtml, metadataErrorHtml, metadataFormHtml, metadataListsHtml, metadataMissingHtml, serverLinkHtml } from "../../src/client/webviews/metadata-html.ts";
 import { environmentsHtml } from "../../src/client/webviews/environments-html.ts";
+import type { AnySetupStep, VisibleSetupStep } from "../../src/shared/environment-setup.ts";
 import type { EnvironmentsPageInput, EnvironmentsView } from "../../src/client/webviews/environments-html.ts";
 import { DEFAULT_COMMERCE_PROCESS } from "../../src/shared/environments.ts";
 import { createMetaTemplate } from "../../src/shared/meta.ts";
@@ -269,6 +270,36 @@ test("the steps that ask something say so, before and after they ran, and one bu
   assert.match(done, /Requires input: which product families to read/);
   assert.match(done, /data-action="runAllSteps">Run All Steps</);
   assert.doesNotMatch(markup(environmentsPage({ visibleSteps: [{ action: "fetchDataTables", finished: false }] })).split("Fetch Data Tables")[1].split("</li>")[0], /Requires input/);
+});
+
+test("while all steps run, only the steps that finished in this run have a tick, and the others keep when they last ran", () => {
+  const ran = { endedAt: Date.now() - 120_000, durationMs: 4000 };
+  const stepRuns = Object.fromEntries(["downloadEnvironment", "getAllCode", "fetchSystemAttributes", "analyzeCode"].map((step) => [`Acme <Corp>/DEV/${step}`, ran]));
+  const visibleSteps: VisibleSetupStep[] = [{ action: "downloadEnvironment", finished: true }, { action: "fetchSystemAttributes", finished: true }];
+  const run: { startedAt: number; steps: AnySetupStep[] } = { startedAt: 1, steps: ["downloadEnvironment", "getAllCode", "fetchSystemAttributes"] };
+  const running = { action: "getAllCode" as const, title: "x", place: "Acme <Corp>/DEV", startedAt: 1, run };
+  const items = (html: string): string[] => markup(html).split("<li").slice(1);
+  const during = items(environmentsPage({ visibleSteps, stepRuns, running, pendingSteps: { "Acme <Corp>/DEV": ["getAllCode", "fetchSystemAttributes"] } }));
+  assert.equal(during.length, 8, "every step is listed");
+  assert.deepEqual(during.map((item) => item.includes("✓")), [true, false, false, false, false, false, false, false]);
+  assert.match(during[1], /class="now"/);
+  for (const at of [1, 2, 7]) assert.match(during[at], /Last: .*took 4\.0s/);
+  assert.match(during[7], /Not in this run\./);
+  assert.doesNotMatch(during[2], /Not in this run/);
+
+  const stopped = items(environmentsPage({ visibleSteps, stepRuns, pendingSteps: { "Acme <Corp>/DEV": ["fetchSystemAttributes"] } }));
+  assert.deepEqual(stopped.slice(0, 3).map((item) => item.includes("✓")), [true, true, false]);
+  const elsewhere = items(environmentsPage({ visibleSteps, stepRuns, running: { ...running, place: "Acme/TEST" } }));
+  assert.ok(elsewhere[0].includes("✓") && !elsewhere.some((item) => item.includes("Not in this run")), "a run of another environment changes nothing");
+});
+
+test("customers without environments are listed with their own delete button, and the message about the Explorer can be closed", () => {
+  const html = markup(environmentsPage({ customers: [{ name: "Acme", environments: [] }, { name: 'A"<b>', environments: [] }], isGuideShown: true }));
+  assert.match(html, /Customers without environments/);
+  assert.match(html, /data-action="deleteCustomer" data-customer="A&quot;&lt;b&gt;"/);
+  assert.match(html, /Work in the Argano Explorer\..*data-action="openExplorer".*data-action="closeGuide"/);
+  const plain = markup(environmentsPage({}));
+  assert.doesNotMatch(plain, /Customers without environments|data-action="closeGuide"/);
 });
 
 test("the page knows which step runs, as text that cannot break out of the page", () => {

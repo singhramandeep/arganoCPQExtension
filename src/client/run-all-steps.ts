@@ -7,6 +7,7 @@ import type { AnySetupStep } from "../shared/environment-setup.ts";
 import { counted } from "../shared/counted.ts";
 import { withTook } from "../shared/elapsed.ts";
 import { environmentKey, type Environment } from "../shared/environments.ts";
+import { parsePendingSteps, PENDING_STEPS_KEY, withPending } from "../shared/pending-steps.ts";
 import { selectedProcessesOf } from "../shared/selected-processes.ts";
 import { loadSystemAttributes } from "./attribute-notes-store.ts";
 import { resolvePassword } from "./commands/download.ts";
@@ -94,6 +95,11 @@ export async function runAllSteps(deps: RunAllDeps, customer: string, env: Envir
   }
 
   const startedAt = Date.now();
+  const place = environmentKey(customer, env.name);
+  const run = { startedAt, steps };
+  // Without a tick from here on, until each one has finished; also when the run stops before that.
+  const setPending = (pending: readonly AnySetupStep[]): Thenable<void> => state.update(PENDING_STEPS_KEY, withPending(parsePendingSteps(state.get(PENDING_STEPS_KEY)), place, pending));
+  await setPending(steps);
   const done: AnySetupStep[] = [];
   const notes: string[] = [];
   const missed = (): string => (failed.length === 0 ? "" : `${failed.map(setupStepTitle).join(", ")} did not finish, see Output > Argano BML.`);
@@ -105,9 +111,10 @@ export async function runAllSteps(deps: RunAllDeps, customer: string, env: Envir
   for (const step of steps) {
     if (failed.includes(step)) continue;
     let isCancelled = false;
-    lock.show({ action: step, title: `${setupStepTitle(step)} of ${label}`, place: environmentKey(customer, env.name) });
+    lock.show({ action: step, title: `${setupStepTitle(step)} of ${label}`, place, run });
     const ok = await runStep(step, { ...answers, isPart: true, onCancel: () => (isCancelled = true), onNote: (note) => notes.push(note) });
     // A cancelled step can still save a part and give true; the run stops all the same.
+    if (isCancelled) await setPending([step]);
     if (ok && !isCancelled) done.push(step);
     else if (isOptionalStep(step) && !isCancelled) failed.push(step);
     else {

@@ -11,6 +11,7 @@ import type { EnvironmentSetupProgress, SetupRecord, SetupRecordMap, SetupStepAc
 import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, environmentPlatform, markerFor, restVersionOf, validateEnvironment, withRestVersion } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
 import { GUIDE_CLOSED_KEY, isGuideDue } from "../../shared/explorer-guide.ts";
+import { parsePendingSteps, PENDING_STEPS_KEY, withoutPending } from "../../shared/pending-steps.ts";
 import { parseStepRunMap, recordStepRun, STEP_RUN_STATE_KEY, stepRunKey } from "../../shared/step-run.ts";
 import type { StepRunMap } from "../../shared/step-run.ts";
 import { fetchCommerceProcesses, fetchProcessDocuments } from "../cpq-api.ts";
@@ -24,8 +25,8 @@ import { stepLock } from "../step-lock.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { steadyState } from "../steady-state.ts";
 import type { State } from "../steady-state.ts";
-import { environmentsHtml } from "../webviews/environments-html.ts";
-import type { EnvironmentsView } from "../webviews/environments-html.ts";
+import { environmentsHtml, stepsHtml } from "../webviews/environments-html.ts";
+import type { EnvironmentsPageInput, EnvironmentsView } from "../webviews/environments-html.ts";
 import { loadSystemAttributes } from "../attribute-notes-store.ts";
 
 interface Message {
@@ -120,6 +121,8 @@ class EnvironmentsPanel {
   /** This page started the step that runs, so it draws itself again when the step is recorded. */
   private hasStarted = false;
   private view: EnvironmentsView;
+  /** Counts the drawings of the steps, so an older one that ends later is not used. */
+  private drawings = 0;
   /** True while a save or a process request runs, so a second click cannot start another. */
   private busy = false;
   /** Why the process list of an environment could not be loaded, by environment key; kept until it loads. */
@@ -137,6 +140,7 @@ class EnvironmentsPanel {
     // Also for steps that were started from the Explorer or the Command Palette.
     const listener = stepLock.onDidChange((running) => {
       void this.panel.webview.postMessage({ type: "running", running });
+      if (running?.run !== undefined) void this.showSteps();
       if (running === null && !this.hasStarted && !this.isEditing() && !this.busy) void this.render();
     });
     panel.onDidDispose(() => {
@@ -168,6 +172,7 @@ class EnvironmentsPanel {
   private async markStepSucceeded(customer: string, environment: string, step: EnvironmentAction, started: number): Promise<void> {
     const run = { endedAt: Date.now(), durationMs: Math.max(0, Date.now() - started) };
     await this.state.update(STEP_RUN_STATE_KEY, recordStepRun(this.stepRuns(), stepRunKey(customer, environment, step), run));
+    await this.state.update(PENDING_STEPS_KEY, withoutPending(parsePendingSteps(this.state.get(PENDING_STEPS_KEY)), environmentKey(customer, environment), step));
   }
 
 
@@ -214,7 +219,17 @@ class EnvironmentsPanel {
   }
 
   async render(): Promise<void> {
-    if (!this.isOpen) return;
+    if (this.isOpen) this.panel.webview.html = environmentsHtml(await this.pageInput());
+  }
+
+  /** Only the list of steps: drawing the whole page again would lose what the user is typing, and scroll to the top. */
+  private async showSteps(): Promise<void> {
+    const drawing = ++this.drawings;
+    const html = stepsHtml(await this.pageInput());
+    if (this.isOpen && drawing === this.drawings) await this.panel.webview.postMessage({ type: "steps", html });
+  }
+
+  private async pageInput(): Promise<EnvironmentsPageInput> {
     const customers = this.service.customers();
     const current = this.current(customers);
     const selected = current === null ? null : { customer: current.customer, environment: current.env.name };
@@ -230,7 +245,7 @@ class EnvironmentsPanel {
       savedProcesses = await this.savedProcesses(current.customer, current.env);
       visibleSteps = visibleSetupSteps(current.customer, current.env.name, progress, stepRuns, setupRecords[environmentKey(current.customer, current.env.name)]);
     }
-    this.panel.webview.html = environmentsHtml({
+    return {
       customers,
       passwordsSet,
       view: this.view,
@@ -242,11 +257,12 @@ class EnvironmentsPanel {
       running: stepLock.running,
       isGuideShown: isGuideDue(this.state.get(GUIDE_CLOSED_KEY), this.version),
       stepRuns,
+      pendingSteps: parsePendingSteps(this.state.get(PENDING_STEPS_KEY)),
       setupRecords,
       authorName: vscode.workspace.getConfiguration("argano.bml").get<string>("authorName", ""),
       nonce: randomBytes(16).toString("hex"),
       cspSource: this.panel.webview.cspSource,
-    });
+    };
   }
 
   private isEditing(): boolean {

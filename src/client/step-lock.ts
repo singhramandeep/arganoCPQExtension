@@ -3,9 +3,11 @@
 
 import * as vscode from "vscode";
 import { elapsedText } from "../shared/elapsed.ts";
-import { setupStepTitle } from "../shared/environment-setup.ts";
+import type { Clock } from "../shared/elapsed.ts";
+import { setupStepNumber, setupStepTitle } from "../shared/environment-setup.ts";
 import { environmentKey } from "../shared/environments.ts";
 import type { AnySetupStep } from "../shared/environment-setup.ts";
+import { withClock } from "./progress.ts";
 
 export interface RunningStep {
   /** Null for something that is not a step, such as Run All Steps between two steps. */
@@ -14,6 +16,13 @@ export interface RunningStep {
   /** `environmentKey` of its environment; empty when the user still has to choose one. */
   place: string;
   startedAt: number;
+  /** Only while Run All Steps runs: when it started, and the steps that the user chose. */
+  run?: { startedAt: number; steps: readonly AnySetupStep[] };
+}
+
+/** What a page or a notification needs to count the seconds. */
+function clockOf({ action, startedAt, run }: RunningStep): Clock {
+  return { startedAt, number: run === undefined || action === null ? undefined : setupStepNumber(action), totalSince: run?.startedAt };
 }
 
 /** What Run All Steps passes to the command of a step. A step that the user starts gets none of it, and asks. */
@@ -47,15 +56,25 @@ function environmentIn(source: unknown): { customer: string; name: string } | nu
 export function asStep(action: AnySetupStep, task: (source: unknown, options?: StepOptions) => Promise<boolean>): (source?: unknown, options?: unknown) => Promise<boolean> {
   return (source, given) => {
     const options = stepOptionsOf(given);
-    if (options !== undefined) return task(source, options);
+    if (options !== undefined) return stepLock.inStep(() => task(source, options));
     const found = environmentIn(source);
     const title = `${setupStepTitle(action)}${found === null ? "" : ` of ${found.customer} / ${found.name}`}`;
-    return stepLock.run({ action, title, place: found === null ? "" : environmentKey(found.customer, found.name) }, () => task(source));
+    const place = found === null ? "" : environmentKey(found.customer, found.name);
+    return stepLock.run({ action, title, place }, async () => {
+      const ok = await task(source);
+      if (ok) stepLock.succeeded({ action, place });
+      return ok;
+    });
   };
 }
 
 export class StepLock implements vscode.Disposable {
   private current: RunningStep | null = null;
+  /** The same object while something runs, because the notifications keep it. */
+  private clock: Clock = { startedAt: 0 };
+  private readonly success = new vscode.EventEmitter<{ action: AnySetupStep; place: string }>();
+  /** A step that the user started by itself has finished. */
+  readonly onDidSucceed = this.success.event;
   private readonly changed = new vscode.EventEmitter<RunningStep | null>();
   readonly onDidChange = this.changed.event;
 
@@ -69,9 +88,10 @@ export class StepLock implements vscode.Disposable {
       void vscode.window.showInformationMessage(`${this.current.title} is still running (${elapsedText(Date.now() - this.current.startedAt)}). Wait until it has finished, or cancel it.`);
       return false;
     }
+    this.clock = { startedAt: Date.now() };
     this.show(step);
     try {
-      return await task();
+      return await withClock(this.clock, task);
     } finally {
       this.current = null;
       this.changed.fire(null);
@@ -81,11 +101,22 @@ export class StepLock implements vscode.Disposable {
   /** For whoever holds the lock: what it is doing now. */
   show(step: Omit<RunningStep, "startedAt">): void {
     this.current = { ...step, startedAt: Date.now() };
+    Object.assign(this.clock, clockOf(this.current));
     this.changed.fire(this.current);
+  }
+
+  /** For a part of what holds the lock: a command does not always keep the clock of whoever called it. */
+  inStep<T>(task: () => Promise<T>): Promise<T> {
+    return this.current === null ? task() : withClock(this.clock, task);
+  }
+
+  succeeded(step: { action: AnySetupStep; place: string }): void {
+    this.success.fire(step);
   }
 
   dispose(): void {
     this.changed.dispose();
+    this.success.dispose();
   }
 }
 

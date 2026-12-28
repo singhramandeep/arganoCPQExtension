@@ -1,20 +1,36 @@
 // Every progress notification of the extension: it counts the seconds, so the user sees that something still happens.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import * as vscode from "vscode";
-import { elapsedText } from "../shared/elapsed.ts";
+import { clockText } from "../shared/elapsed.ts";
+import type { Clock } from "../shared/elapsed.ts";
+
+/** Often enough that the seconds never look behind a watch; the notification is drawn only when its text changes. */
+const TICK_MS = 250;
+
+const clocks = new AsyncLocalStorage<Clock>();
+
+/** Every notification that `task` shows counts from this clock, so a step with several of them does not start at 0 again. */
+export const withClock = <T>(clock: Clock, task: () => Promise<T>): Promise<T> => clocks.run(clock, task);
 
 type Progress = vscode.Progress<{ message?: string; increment?: number }>;
 
 /** Like `vscode.window.withProgress`, with the elapsed time behind the message. */
 export function withElapsed<T>(options: vscode.ProgressOptions, task: (progress: Progress, token: vscode.CancellationToken) => Thenable<T>): Thenable<T> {
+  // Read here: VS Code calls the function below from elsewhere.
+  const clock = clocks.getStore() ?? { startedAt: Date.now() };
   return vscode.window.withProgress(options, async (progress, token) => {
-    const startedAt = Date.now();
     let message = "";
+    let shown = "";
     const textNow = (): string => {
-      const elapsed = Date.now() - startedAt;
-      return [message, elapsed < 1000 ? "" : elapsedText(elapsed)].filter((part) => part !== "").join(" · ");
+      const now = Date.now();
+      return (shown = [message, now - clock.startedAt < 1000 && clock.totalSince === undefined ? "" : clockText(clock, now)].filter((part) => part !== "").join(" · "));
     };
-    const timer = setInterval(() => progress.report({ message: textNow() }), 1000);
+    const timer = setInterval(() => {
+      const before = shown;
+      const text = textNow();
+      if (text !== before) progress.report({ message: text });
+    }, TICK_MS);
     try {
       return await task(
         {

@@ -11,6 +11,7 @@ import { checkBmlAssociations } from "./association-check.ts";
 import { registerBmlTasks } from "./bml-tasks.ts";
 import { BmlTreeDataProvider } from "./bml-tree-view.ts";
 import { parseSetupRecords, SETUP_RECORD_STATE_KEY } from "../shared/environment-setup.ts";
+import { parsePendingSteps, PENDING_STEPS_KEY, withoutPending } from "../shared/pending-steps.ts";
 import { steadyState } from "./steady-state.ts";
 import { asStep, stepLock } from "./step-lock.ts";
 import type { BmlTreeNode } from "./bml-tree-view.ts";
@@ -294,6 +295,10 @@ export function activate(context: vscode.ExtensionContext): void {
       return ok;
     })),
     stepLock,
+    stepLock.onDidSucceed(({ action, place }) => {
+      const state = steadyState(context.globalState);
+      void state.update(PENDING_STEPS_KEY, withoutPending(parsePendingSteps(state.get(PENDING_STEPS_KEY)), place, action));
+    }),
     ...([
       ["argano.bml.deleteEnvironmentFolder", deleteEnvironmentFolder],
       ["argano.bml.deleteEnvironment", (deps, row) => deleteFromSettings(deps, { customerName: row?.customerName, environmentName: row?.environmentName ?? "" })],

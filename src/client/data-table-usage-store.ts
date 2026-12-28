@@ -3,8 +3,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import * as vscode from "vscode";
+import { breather, withPauses } from "../shared/breathe.ts";
 import { parseDataTablesJson } from "../shared/data-tables.ts";
-import { analyzeDataTableUsage, parseDataTableUsageJson } from "../shared/data-table-usage.ts";
+import { dataTableUsageWork, parseDataTableUsageJson } from "../shared/data-table-usage.ts";
 import type { DataTableUsageFile, EnvironmentScriptSource } from "../shared/data-table-usage.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { ALL_CODE_FOLDER, normalizePath, OPEN_WORKSPACE_FOLDER } from "../shared/pathing.ts";
@@ -26,21 +27,23 @@ function openEditorMap(): Map<string, string> {
   return map;
 }
 
-function collectBmlSources(
+/** In steps, one for each file. */
+function* collectBmlSources(
   envRoot: string,
   dir: string,
   openEditors: ReadonlyMap<string, string>,
   selected: SelectedProcesses,
   out: EnvironmentScriptSource[],
-): void {
+): Generator<undefined, void> {
   if (!existsSync(dir)) return;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name) && !isInUnselectedProcess(`${full}/`, selected)) collectBmlSources(envRoot, full, openEditors, selected, out);
+      if (!SKIP_DIRS.has(entry.name) && !isInUnselectedProcess(`${full}/`, selected)) yield* collectBmlSources(envRoot, full, openEditors, selected, out);
       continue;
     }
     if (!isBmlPath(entry.name)) continue;
+    yield;
     const normalized = normalizePath(full);
     const source = openEditors.get(normalized) ?? readFileSync(full, "utf8");
     out.push({ relativePath: normalizePath(relative(envRoot, full)), source });
@@ -76,14 +79,16 @@ export async function scanAndSaveDataTableUsage(
 ): Promise<DataTableUsageFile> {
   const openEditors = preferOpenEditors ? openEditorMap() : new Map<string, string>();
   const scripts: EnvironmentScriptSource[] = [];
-  collectBmlSources(envPath, envPath, openEditors, selected, scripts);
+  await withPauses(collectBmlSources(envPath, envPath, openEditors, selected, scripts));
+  const pause = breather();
   for (const { path } of serverScriptsOf(envPath, selected)) {
+    await pause();
     scripts.push({ relativePath: normalizePath(relative(envPath, path)), source: openEditors.get(normalizePath(path)) ?? readFileSync(path, "utf8") });
   }
 
   const dtPath = join(envPath, "metadata", "dataTables.json");
   const tables = existsSync(dtPath) ? parseDataTablesJson(readFileSync(dtPath, "utf8"))?.tables ?? [] : [];
-  const report = analyzeDataTableUsage(scripts, tables);
+  const report = await withPauses(dataTableUsageWork(scripts, tables));
 
   const outPath = join(envPath, "metadata", USAGE_FILE);
   await writeTextFile(outPath, `${JSON.stringify(report, null, 2)}\n`);

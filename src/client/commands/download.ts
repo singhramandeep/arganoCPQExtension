@@ -151,16 +151,17 @@ export async function downloadEnvironmentCode(
       },
     );
     const downloaded = [`Downloaded ${counted(scripts, "BML script")} (${counted(count, "file")}) from ${label} into ${root}.`, summaryText(summary)].filter((part) => part !== "").join(" ");
-    const took = tookText(startedAt);
-    log(output, `${downloaded} ${took}`.trimEnd());
+    log(output, `${downloaded} ${tookText(startedAt)}`.trimEnd());
     if (skipped.length > 0) log(output, `Not saved, because these commerce processes are not selected: ${skipped.join(", ")}`);
     const selectedProcesses = selectedProcessesOf(selected.environment);
     await offerToDeleteUnselected(root, label, selectedProcesses, output, options === undefined ? undefined : (options.agreedFolders ?? []));
     await generateLibraryDirectory(root, label, output, selectedProcesses);
     // An earlier usage file can still name scripts of a process that is no longer selected.
-    if (loadDataTableUsage(root, output, selectedProcesses) !== null) await scanAndSaveDataTableUsage(root, output, false, selectedProcesses);
+    if (loadDataTableUsage(root, output, selectedProcesses) !== null) {
+      await withElapsed({ location: vscode.ProgressLocation.Notification, title: `Counting the queries on data tables of ${label}...` }, () => scanAndSaveDataTableUsage(root, output, false, selectedProcesses));
+    }
     if (missing.length > 0) void vscode.window.showWarningMessage(`The download from ${label} has no code for ${missing.map((process) => service.processTitle(selected.customer, selected.environment.name, process)).join(", ")}. Check the name in Manage Customer Environments, or the process may have no BML yet.`);
-    void vscode.window.showInformationMessage(`${downloaded}${skipped.length > 0 ? ` Left out ${skipped.length} commerce process${skipped.length === 1 ? "" : "es"} that ${skipped.length === 1 ? "is" : "are"} not selected.` : ""} ${took}`.trimEnd());
+    void vscode.window.showInformationMessage(`${downloaded}${skipped.length > 0 ? ` Left out ${skipped.length} commerce process${skipped.length === 1 ? "" : "es"} that ${skipped.length === 1 ? "is" : "are"} not selected.` : ""} ${tookText(startedAt)}`.trimEnd());
     askAboutConflicts(selected, root, apply.versions);
     const waiting = apply.versions.conflicts(root).length;
     if (waiting > 0) options?.onNote?.(`${counted(waiting, "script")} ${waiting === 1 ? "needs" : "need"} your decision: right-click the environment and choose Resolve Conflicts with CPQ.`);

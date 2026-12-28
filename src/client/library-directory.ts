@@ -17,6 +17,7 @@ import {
   staticSummaryForScript,
   summaryConsentText,
 } from "../shared/library-directory.ts";
+import { breather } from "../shared/breathe.ts";
 import type { LibraryDirectoryEntry, LibraryLink } from "../shared/library-directory.ts";
 import { parseMeta } from "../shared/meta.ts";
 import { escapeMarkdown } from "../shared/features/markdown.ts";
@@ -59,12 +60,14 @@ function collectBmlFiles(dir: string, selected: SelectedProcesses, out: string[]
   }
 }
 
-function discoverLibraries(envRoot: string, selected: SelectedProcesses): DiscoveredLibrary[] {
+async function discoverLibraries(envRoot: string, selected: SelectedProcesses): Promise<DiscoveredLibrary[]> {
+  const pause = breather();
   const bmlFiles: string[] = [];
   collectBmlFiles(envRoot, selected, bmlFiles);
   const metaDir = join(envRoot, "metadata");
   const libraries: DiscoveredLibrary[] = [];
   for (const bmlPath of bmlFiles) {
+    await pause();
     const info = classifyScriptFile(bmlPath);
     if (!info || info.file !== "code") continue;
     const { kind, process, varName } = info.location;
@@ -177,7 +180,7 @@ export async function generateLibraryDirectory(
   selected: SelectedProcesses,
   onlyKey?: string,
 ): Promise<number> {
-  const libraries = discoverLibraries(envRoot, selected);
+  const libraries = await discoverLibraries(envRoot, selected);
   const dirPath = join(envRoot, "metadata", DIRECTORY_FILE);
   // An existing file is left alone, because it holds the User Notes. Its readers leave out unselected processes themselves.
   if (libraries.length === 0) return 0;
@@ -201,8 +204,10 @@ export async function generateLibraryDirectory(
   await withElapsed(
     { location: vscode.ProgressLocation.Notification, title: `Building Library Directory for ${label}...`, cancellable: true },
     async (progress, token) => {
+      const pause = breather();
       const worker = async (): Promise<void> => {
         while (!token.isCancellationRequested) {
+          await pause();
           const i = nextIndex++;
           if (i >= libraries.length) return;
           const lib = libraries[i];

@@ -2,12 +2,14 @@
 // The panel owns the state and renders the page again after a message; the script reads fields, posts messages and handles small display changes.
 
 import { processTitle } from "../../shared/cpq-names.ts";
-import { elapsedText } from "../../shared/elapsed.ts";
+import { clockText, elapsedText } from "../../shared/elapsed.ts";
 import { DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform, restVersionOf } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
 import { ALL_SETUP_ACTIONS, isOptionalStep, lastUpdatedAt, SETUP_GROUPS, SETUP_STEP_ACTIONS, setupStepGroup, setupStepInput, setupStepNumber, setupStepPurpose, setupStepTitle } from "../../shared/environment-setup.ts";
 import type { AnySetupStep, SetupRecordMap, VisibleSetupStep } from "../../shared/environment-setup.ts";
 import { EXPLORER_GUIDE, OPEN_EXPLORER } from "../../shared/explorer-guide.ts";
+import { stepMarkOf } from "../../shared/pending-steps.ts";
+import type { PendingSteps, StepMark } from "../../shared/pending-steps.ts";
 import { formatLastRunHint, formatRelativeAgo, stepRunKey } from "../../shared/step-run.ts";
 import type { StepRun, StepRunMap } from "../../shared/step-run.ts";
 import { escapeHtml, facts, note, page, part, PLACE_KIND, table } from "./html.ts";
@@ -43,7 +45,9 @@ export interface EnvironmentsPageInput {
   /** A request is running, so the page takes no input. */
   busy?: boolean;
   /** The step that runs now, of whichever environment; then no other one can start. */
-  running?: { action: AnySetupStep | null; title: string; place: string; startedAt: number } | null;
+  running?: { action: AnySetupStep | null; title: string; place: string; startedAt: number; run?: { startedAt: number; steps: readonly AnySetupStep[] } } | null;
+  /** Steps of the last Run All Steps that did not finish yet, by `environmentKey`: they get no tick. */
+  pendingSteps?: PendingSteps;
   /** The message about the Argano Explorer, until the user closes it for this version. */
   isGuideShown?: boolean;
   stepRuns: StepRunMap;
@@ -198,35 +202,49 @@ ${save}`;
   return part("Commerce processes", body, refresh);
 }
 
-function stepItem({ action, finished }: VisibleSetupStep, run: StepRun | undefined, now: number): string {
+const NOT_IN_RUN = "Not in this run.";
+
+/** `mark`: a tick only for "done". `isNext`: the step that runs now, or the next one to run. */
+function stepItem(action: AnySetupStep, mark: StepMark, isNext: boolean, run: StepRun | undefined, now: number): string {
+  const finished = mark === "done";
   const number = setupStepNumber(action);
   const title = escapeHtml(setupStepTitle(action));
   const lastRun = run === undefined ? "" : formatLastRunHint(run, now);
   // A step can have run while its files are missing here, for example in another workspace folder.
-  const about = finished ? `${setupStepInput(action)} ${lastRun || "Done earlier"}`.trim() : `${setupStepPurpose(action)} ${lastRun}`.trim();
+  const about = finished ? `${setupStepInput(action)} ${lastRun || "Done earlier"}`.trim() : `${mark === "notInRun" ? NOT_IN_RUN : setupStepPurpose(action)} ${lastRun}`.trim();
   const button = finished
     ? `<button type="button" data-action="${action}" aria-label="Run step ${number} again">Run again</button>`
     : `<button type="button" class="primary" data-action="${action}">Run step ${number}</button>`;
-  return `<li class="${finished ? "done" : "now"}"><span class="dot" aria-hidden="true">${finished ? "✓" : number}</span><div><strong>${title}</strong><span class="soft">${escapeHtml(about)}</span></div>${button}</li>`;
+  return `<li class="${finished ? "done" : isNext ? "now" : ""}"><span class="dot" aria-hidden="true">${finished ? "✓" : number}</span><div><strong>${title}</strong><span class="soft">${escapeHtml(about)}</span></div>${button}</li>`;
 }
 
 /** An optional step can run at any time, so it is never the next one. */
-function optionalStepItem(action: AnySetupStep, run: StepRun | undefined, now: number): string {
+function optionalStepItem(action: AnySetupStep, mark: StepMark, isNext: boolean, run: StepRun | undefined, now: number): string {
   const number = setupStepNumber(action);
-  const about = [setupStepPurpose(action), run === undefined ? "" : formatLastRunHint(run, now)].join(" ").trim();
+  const about = [mark === "notInRun" ? NOT_IN_RUN : setupStepPurpose(action), run === undefined ? "" : formatLastRunHint(run, now)].join(" ").trim();
   const button = `<button type="button" data-action="${action}"${run === undefined ? "" : ` aria-label="Run step ${number} again"`}>${run === undefined ? `Run step ${number}` : "Run again"}</button>`;
-  return `<li class="${run === undefined ? "" : "done"}"><span class="dot" aria-hidden="true">${run === undefined ? number : "✓"}</span><div><strong>${escapeHtml(setupStepTitle(action))} <span class="soft">(optional)</span></strong><span class="soft">${escapeHtml(about)}</span></div>${button}</li>`;
+  return `<li class="${mark === "done" ? "done" : isNext ? "now" : ""}"><span class="dot" aria-hidden="true">${mark === "done" ? "✓" : number}</span><div><strong>${escapeHtml(setupStepTitle(action))} <span class="soft">(optional)</span></strong><span class="soft">${escapeHtml(about)}</span></div>${button}</li>`;
 }
 
 function stepSection(input: EnvironmentsPageInput, customer: string, environment: string): string {
   const now = Date.now();
-  const steps = input.visibleSteps;
-  const done = steps.filter((step) => step.finished).length;
+  const place = environmentKey(customer, environment);
+  const running = input.running?.place === place ? input.running : null;
+  const isRunningAll = running?.run !== undefined;
+  // During Run All Steps every step is listed, also those that come later.
+  const steps = isRunningAll ? SETUP_STEP_ACTIONS.map((action) => ({ action, finished: input.visibleSteps.some((s) => s.action === action && s.finished) })) : input.visibleSteps;
   const runOf = (action: AnySetupStep): StepRun | undefined => input.stepRuns[stepRunKey(customer, environment, action)];
+  const markOf = (action: AnySetupStep): StepMark =>
+    stepMarkOf(action, {
+      isFinished: isOptionalStep(action) ? runOf(action) !== undefined : steps.some((s) => s.action === action && s.finished),
+      pending: input.pendingSteps?.[place] ?? [],
+      running: running?.run?.steps ?? null,
+    });
+  const done = steps.filter(({ action }) => markOf(action) === "done").length;
+  const next = isRunningAll ? running?.action : steps.find(({ action }) => markOf(action) === "open")?.action;
   const itemOf = (action: AnySetupStep): string => {
-    if (isOptionalStep(action)) return optionalStepItem(action, runOf(action), now);
-    const step = steps.find((s) => s.action === action);
-    return step === undefined ? "" : stepItem(step, runOf(action), now);
+    if (!isOptionalStep(action) && !steps.some((s) => s.action === action)) return "";
+    return (isOptionalStep(action) ? optionalStepItem : stepItem)(action, markOf(action), action === next, runOf(action), now);
   };
   const groups = SETUP_GROUPS.map((group) => {
     const items = ALL_SETUP_ACTIONS.filter((action) => setupStepGroup(action) === group).map(itemOf).join("");
@@ -244,7 +262,13 @@ function environmentSection(input: EnvironmentsPageInput, customer: string, env:
   return `<div id="settings" data-customer="${escapeHtml(customer)}" data-environment="${escapeHtml(env.name)}">
 ${connectionSection(input, env, hasPassword)}
 ${ready ? processSection(input, key) : ""}
-${ready && draft === null && input.savedProcesses.length > 0 ? stepSection(input, customer, env.name) : ""}</div>`;
+<div id="steps">${ready && draft === null && input.savedProcesses.length > 0 ? stepSection(input, customer, env.name) : ""}</div></div>`;
+}
+
+/** The list of steps alone, to replace the one on the page while Run All Steps runs; empty when no environment is shown. */
+export function stepsHtml(input: EnvironmentsPageInput): string {
+  const { selected } = input.view;
+  return selected === null || input.savedProcesses.length === 0 ? "" : stepSection(input, selected.customer, selected.environment);
 }
 
 function addSection(customers: readonly Customer[], customer: string): string {
@@ -329,30 +353,37 @@ function showSelection() {
 }
 showSelection();
 const elapsed = ${elapsedText.toString()};
+const clock = ${clockText.toString()};
+const numbers = ${JSON.stringify(Object.fromEntries(ALL_SETUP_ACTIONS.map((action) => [action, setupStepNumber(action)])))};
 const note = document.getElementById('running');
 const free = ['cancelEdit', 'saveAuthor', 'openExplorer', 'closeGuide'];
-const locked = Array.from(document.querySelectorAll('button[data-action]')).filter((b) => !free.includes(b.dataset.action));
-const texts = new Map(locked.map((b) => [b, b.textContent]));
 let ticking;
+let shown = null;
 function showRunning(running) {
+  shown = running;
   clearInterval(ticking);
   note.hidden = !running;
-  document.querySelectorAll('[data-locked]').forEach((b) => { b.disabled = false; delete b.dataset.locked; b.textContent = texts.get(b); });
+  document.querySelectorAll('[data-locked]').forEach((b) => { b.disabled = false; b.textContent = b.dataset.locked; delete b.dataset.locked; });
   if (!running) return showSelection();
-  for (const b of locked) if (!b.disabled) { b.disabled = true; b.dataset.locked = ''; }
+  for (const b of document.querySelectorAll('button[data-action]')) if (!b.disabled && !free.includes(b.dataset.action)) { b.disabled = true; b.dataset.locked = b.textContent; }
+  const times = { startedAt: running.startedAt, number: running.run && running.action ? numbers[running.action] : undefined, totalSince: running.run ? running.run.startedAt : undefined };
   note.querySelector('strong').textContent = running.title;
   const button = block && note.dataset.place === running.place ? block.querySelector('[data-action="' + running.action + '"]') : null;
   const tick = () => {
-    const time = elapsed(Date.now() - running.startedAt);
-    note.querySelector('[data-time]').textContent = time;
-    if (button) button.textContent = 'Running… ' + time;
+    const now = Date.now();
+    note.querySelector('[data-time]').textContent = clock(times, now, elapsed);
+    if (button) button.textContent = 'Running… ' + elapsed(now - running.startedAt);
   };
   tick();
-  ticking = setInterval(tick, 1000);
+  ticking = setInterval(tick, 250);
 }
 showRunning(JSON.parse(note.dataset.running));
 window.addEventListener('message', (e) => {
   if (e.data.type === 'running') showRunning(e.data.running);
+  if (e.data.type === 'steps' && e.data.html && document.getElementById('steps')) {
+    document.getElementById('steps').innerHTML = e.data.html;
+    showRunning(shown);
+  }
   if (e.data.type === 'busy') document.body.inert = e.data.busy;
 });
 document.addEventListener('change', (e) => {

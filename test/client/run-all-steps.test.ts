@@ -190,6 +190,50 @@ test("a progress notification counts the seconds behind its message", async () =
   assert.match(withTook("Saved.", Date.now() - 3500), /^Saved\. Took 3 s\.$/);
 });
 
+test("the notifications of a step go on counting from its start, and show the total during Run All Steps", async () => {
+  mock.timers.enable({ apis: ["setInterval", "Date"] });
+  const withProgress = stub.withProgress;
+  try {
+    const texts: string[] = [];
+    stub.withProgress = (_options: unknown, task: (p: unknown, t: unknown) => unknown) => task({ report: ({ message }: { message?: string }) => texts.push(message ?? "") }, {});
+    const show = (seconds: number) =>
+      withElapsed({ location: 1 } as never, async (progress) => {
+        progress.report({ message: "Busy" });
+        for (let i = 0; i < seconds; i++) mock.timers.tick(1000);
+      });
+    await stepLock.run({ action: "downloadEnvironment", title: "Step", place: "" }, async () => {
+      await show(2);
+      mock.timers.tick(3000);
+      await show(1);
+    });
+    assert.deepEqual(texts, ["Busy", "Busy · 1 s", "Busy · 2 s", "Busy · 5 s", "Busy · 6 s"]);
+    texts.length = 0;
+    await stepLock.run({ action: null, title: "All", place: "" }, async () => {
+      const run = { startedAt: Date.now(), steps: ["downloadEnvironment", "analyzeCode"] as AnySetupStep[] };
+      stepLock.show({ action: "downloadEnvironment", title: "1", place: "", run });
+      mock.timers.tick(65_000);
+      stepLock.show({ action: "analyzeCode", title: "8", place: "", run });
+      await show(1);
+    });
+    assert.deepEqual(texts, ["Busy · Step 8: 0 s · Total: 1 min 5 s", "Busy · Step 8: 1 s · Total: 1 min 6 s"]);
+    texts.length = 0;
+    await show(1);
+    assert.deepEqual(texts, ["Busy", "Busy · 1 s"], "something else starts at 0");
+  } finally {
+    stub.withProgress = withProgress;
+    mock.timers.reset();
+  }
+});
+
+test("steps that do not finish in Run All Steps are remembered, also after a cancel", async () => {
+  ticked = (step) => step === "downloadEnvironment" || step === "fetchDataTables" || step === "analyzeCode";
+  write("metadata/system-attributes.json", JSON.stringify({ attributes: [] }));
+  answers = { "Run ": "Run It Too" };
+  await runAll({ outcome: (step, options) => (step === "fetchDataTables" && options.onCancel?.(), true) });
+  // The page takes a finished step out of the list; here only the run itself writes it.
+  assert.ok((saved.get("argano.bml.pendingSteps") as Record<string, string[]>)["Acme/DEV"].includes("fetchDataTables"));
+});
+
 test("Delete Environment Folder says what is lost, deletes only after a yes, and the steps count as not run", async () => {
   write("developerTools/bmlLibrary/tax/tax.bml", "return 1;");
   write("open-workspace/Util Library Function/copy.bml", "return 1;");
