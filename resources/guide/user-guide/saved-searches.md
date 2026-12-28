@@ -22,7 +22,7 @@ Right-click a saved search for **Open Saved Search**, **Rename...**, **Duplicate
 
 ## Share a search
 
-**Export...** writes one search to a JSON file. The file has no code, password, address or customer name, but it does have your own texts. If the search remembers your selection, you are asked whether the file may have it, because it holds the names of scripts.
+**Export...** writes one search to a JSON file. The file has no code, no password and no address. Your own texts and filters are in it, and they can name a process or a product, so read them before you share the file. If the search remembers your selection, you are asked whether the file may have it, because it holds the names of scripts.
 
 To read such a file, select **Import...** on the page, or right-click **Saved Searches** and choose **Import Saved Search...**. If the customer already has a search with that name, you can replace it, keep both, or skip.
 
@@ -35,7 +35,7 @@ Write under **Call to action** what the reader of the document must do. Two butt
 - **Improve with AI** rewrites your text.
 - **Generate with AI** writes a first version from the name, the description and the keywords.
 
-Compare the suggestion with your text, then select **Use This** or **Keep Mine**. The model gets no code and no names of scripts. [AI and your code](ai-and-your-code.md) says what it does get.
+Compare the suggestion with your text, then select **Use This** or **Keep Mine**. The model gets what you typed, and the number and types of the results. It gets no code or script names from the results. [AI and your code](ai-and-your-code.md) says what it does get.
 
 Under **Replace** and **With** you can give up to 10 texts to replace, such as `/cpq/` with `/cpq/rest/`. They are only used in the document. No script changes.
 
@@ -54,7 +54,7 @@ The document has:
 
 Good to know:
 
-- **Location** is experimental. The extension works it out from the path on CPQ, for example `Commerce > Transaction > Rule`, so check it before you rely on it.
+- **Location** is experimental. The extension works it out from the path on CPQ, for example `Commerce > Transaction > Library function` or `Pumps (pumps) > Product Family > Constraint Rule`, so check it before you rely on it.
 - **Check by hand** marks a line that already has the new text, so that nobody replaces it twice.
 - The code is the version on the CPQ server. A script that differs on your computer is marked.
 - Only ticked scripts that the filters show are in the document, 200 at most.

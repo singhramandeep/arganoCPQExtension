@@ -141,3 +141,44 @@ test("an export goes without the selection unless the user wants it, and an impo
   await saved.forget("Acme");
   assert.deepEqual([saved.of("Acme").length, saved.of("Other").length], [0, 1]);
 });
+
+test("a saved search that cannot run shows no results of the one before, and keeps its ticks", async (t) => {
+  const { saved, page, searches, html } = await start(t);
+  await page.send({ type: "search", ...FORM });
+  await page.send(DRAFT);
+  await page.send({ type: "tick", index: 0, isOn: false });
+  await page.send({ type: "save" });
+  const [{ id }] = saved.of("Acme");
+  dialogs.target = join(mkdtempSync(join(tmpdir(), "bml-none-")), "x.md");
+  await page.send({ type: "openSaved", id: "" });
+  await page.send({ type: "search", ...FORM });
+  t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 500 }));
+  await searches.runSaved("Acme", "DEV", id);
+  assert.match(html(), /role="alert"/);
+  assert.equal(searches.of("Acme", "DEV"), undefined);
+  await page.send({ type: "createDocument" });
+  assert.ok(!existsSync(dialogs.target));
+  await page.send({ ...DRAFT, description: "Changed" });
+  await page.send({ type: "save" });
+  assert.deepEqual(saved.of("Acme")[0].selection?.off, ["Util Library Function : one"]);
+});
+
+test("a change made elsewhere is taken over, or asked about when this page has changes too", async (t) => {
+  const { saved, page, html } = await start(t);
+  await page.send({ type: "search", ...FORM });
+  await page.send(DRAFT);
+  await page.send({ type: "save" });
+  const [search] = saved.of("Acme");
+  await saved.save("Acme", { ...search, callToAction: "From TEST" }, search.id);
+  assert.match(html(), /<textarea id="callToAction"[^>]*>From TEST</, "this page had no changes");
+  await page.send({ ...DRAFT, name: "Typing", callToAction: "Mine" });
+  await saved.save("Other", { ...search, name: "Else" });
+  await saved.save("Acme", { ...search, callToAction: "TEST again" }, search.id);
+  dialogs.answers = [];
+  await page.send({ type: "save" });
+  assert.match(dialogs.warnings.at(-1) ?? "", /changed on the page of another environment/);
+  assert.equal(saved.of("Acme")[0].callToAction, "TEST again", "without an answer nothing is replaced");
+  dialogs.answers = ["Replace"];
+  await page.send({ type: "save" });
+  assert.deepEqual(saved.of("Acme").map(({ name, callToAction }) => [name, callToAction]), [["Typing", "Mine"]], "the typed name stayed");
+});

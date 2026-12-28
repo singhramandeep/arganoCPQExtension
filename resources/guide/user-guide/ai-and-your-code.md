@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Review Script, Regenerate Code, Developer Document, description of a library | This script, its metadata and BML guidance | `argano.bml.ai.scriptReview` |
 | Library summaries, in Step 1, Step 8 and **Get Latest from CPQ** | Up to 6,000 characters of each changed library | `argano.bml.ai.librarySummaries` |
-| Improve with AI and Generate with AI on the BML Search page | Name, description, call to action, keywords and texts to replace of the search, with the number and types of its results. No code from CPQ and no names of scripts. | `argano.bml.ai.callToAction` |
+| Improve with AI and Generate with AI on the BML Search page | Name, description, call to action, keywords and texts to replace of the search, with the number and types of its results. No code or script names from the results. | `argano.bml.ai.callToAction` |
 | Chat with an assistant | What the assistant reads. That is up to the assistant. | The settings of the assistant |
 
 Nothing else sends code to a model.

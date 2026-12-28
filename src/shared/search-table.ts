@@ -66,6 +66,8 @@ export function rowsOf(results: readonly BmlSearchResult[], versionOf: (result: 
 export const LIST_FILTERS = ["area", "place", "level", "group", "type"] as const;
 export type ListFilter = (typeof LIST_FILTERS)[number];
 
+export const FILTER_WORDS: Readonly<Record<ListFilter, string>> = { area: "Area", place: "Process or product", level: "Level", group: "Rule group", type: "Script type" };
+
 export type ResultFilters = Readonly<Record<ListFilter, string>> & {
   /** `2026-12-28`: modified on this day or later; empty for every date. */
   since: string;

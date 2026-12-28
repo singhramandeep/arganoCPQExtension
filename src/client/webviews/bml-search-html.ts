@@ -7,7 +7,7 @@ import type { BmlSearch, BmlSearchQuery, BmlSearchResult, LocalVersion } from ".
 import { counted } from "../../shared/counted.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { previewOf } from "../../shared/search-preview.ts";
-import { categoryText, chosenRows, detailsOf, LIST_FILTERS, SHOWN_LIMIT, valuesOf, visibleRows } from "../../shared/search-table.ts";
+import { categoryText, chosenRows, detailsOf, FILTER_WORDS, LIST_FILTERS, SHOWN_LIMIT, valuesOf, visibleRows } from "../../shared/search-table.ts";
 import type { ListFilter, ResultRow, SortColumn, TableView } from "../../shared/search-table.ts";
 import { matcherOf } from "../../shared/search-terms.ts";
 import type { SearchMatcher } from "../../shared/search-terms.ts";
@@ -167,7 +167,7 @@ export function savedHtml(input: SavedPartInput): string {
 <label class="field">Name<input id="name" type="text" maxlength="${MAX_NAME}" autocomplete="off" value="${escapeHtml(draft.name)}"></label>
 <label class="field">Description<textarea id="description" class="short" rows="2">${escapeHtml(draft.description)}</textarea></label></div>
 <label class="choice"><input type="checkbox" id="remember"${remember ? " checked" : ""}> Also remember which results I selected</label>
-<div class="bar">${button("save", "Save")}${button("saveAs", "Save As...", isNew)}${button("export", "Export...", isNew)}${button("import", "Import...")}<span class="soft" id="dirty" role="status">${dirtyText(input)}</span></div>${warning}`,
+<div class="bar">${button("save", "Save")}${button("saveAs", "Save As...", isNew)}${button("export", "Export...", isNew)}${button("import", "Import...")}<span class="soft" id="dirty" role="status">${dirtyText(input)}</span></div>${isNew ? `<p class="soft">Save the search first to make a copy of it or to export it.</p>` : ""}${warning}`,
   );
 }
 
@@ -175,23 +175,21 @@ export function savedHtml(input: SavedPartInput): string {
 export function suggestionHtml(state: { kind: "none" } | { kind: "busy" } | { kind: "ready"; text: string }): string {
   if (state.kind === "none") return "";
   if (state.kind === "busy") return `<p class="soft" role="status">The AI model is writing...</p>`;
-  return note(`<p><strong>Suggestion</strong></p><pre>${escapeHtml(state.text)}</pre><div class="bar"><button type="button" class="primary" data-action="useSuggestion">Use This</button><button type="button" data-action="dropSuggestion">Keep Mine</button></div>`);
+  return note(`<p><strong>Suggestion</strong></p><pre>${escapeHtml(state.text)}</pre><div class="bar"><button type="button" data-action="useSuggestion">Use This</button><button type="button" data-action="dropSuggestion">Keep Mine</button></div>`);
 }
 
 function requestHtml({ draft, hasAi }: SavedPartInput, hasResults: boolean): string {
   const pairs = [...draft.pairs, ...(draft.pairs.length < MAX_PAIRS ? [{ from: "", to: "" }] : [])];
   const rows = pairs.map(({ from, to }) => `<div class="fields" data-pair><label class="field">Replace<input type="text" data-from autocomplete="off" spellcheck="false" value="${escapeHtml(from)}"></label><label class="field">With<input type="text" data-to autocomplete="off" spellcheck="false" value="${escapeHtml(to)}"></label></div>`).join("");
-  const ai = hasAi ? `<div class="bar"><button type="button" data-ai data-action="improve">Improve with AI</button><button type="button" data-ai data-action="generate">Generate with AI</button><span class="soft">The AI gets your texts and keywords, never code or names of scripts.</span></div><div id="suggestion"></div>` : `<div id="suggestion"></div>`;
+  const ai = hasAi ? `<div class="bar"><button type="button" data-ai data-action="improve">Improve with AI</button><button type="button" data-ai data-action="generate">Generate with AI</button><span class="soft">The AI gets what you typed on this page, and the number and types of the results. It gets no code or script names from the results.</span></div><div id="suggestion"></div>` : `<div id="suggestion"></div>`;
   return part(
     "Call to action and document",
     `<label class="field">Call to action<textarea id="callToAction" rows="4" aria-describedby="callHelp">${escapeHtml(draft.callToAction)}</textarea><span class="soft" id="callHelp">What the developer has to do with these scripts. It is at the top of the document.</span></label>${ai}
 <p class="soft">Optional: texts to replace. The document then shows each line now and as suggested. No script changes.</p>${rows}
-<div class="bar"><button type="button" data-action="addPair"${pairs.length >= MAX_PAIRS ? " disabled" : ""}>Add Another</button></div>
+<div class="bar"><button type="button" data-action="addPair"${pairs.length >= MAX_PAIRS ? " disabled" : ""}>Add Another</button><span class="soft">Up to ${MAX_PAIRS}.</span></div>
 <div class="bar"><button type="button" class="primary" data-action="createDocument"${hasResults ? "" : " disabled"}>Create Document...</button><span class="soft">${hasResults ? "With the selected results, as Markdown or PDF. The file holds customer code, and the protection against AI reading it does not cover it." : "Search first. The document has the results that you select."}</span></div>`,
   );
 }
-
-const FILTER_WORDS: Readonly<Record<ListFilter, string>> = { area: "Area", place: "Process or product", level: "Level", group: "Rule group", type: "Script type" };
 
 /** The filters stay on the page when the table is drawn again, so the keyboard stays in the field that changed. */
 function filtersHtml(rows: readonly ResultRow[], { filters }: TableView): string {

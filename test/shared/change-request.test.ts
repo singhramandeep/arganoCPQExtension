@@ -41,7 +41,9 @@ const request: ChangeRequest = {
 
 test("the location says where a script is, and never invents a level", () => {
   assert.equal(locationOf(rows[0]), "Commerce > Transaction > Library function");
-  assert.match(locationOf(rows[1]), /^Configuration > .*lamps.* > Recommendation Rule/);
+  assert.match(locationOf(rows[1]), /^.*lamps.* > Product Family > Recommendation Rule/);
+  const all = { ...rows[1], place: "All Products", level: "All Products", group: "Constraint Rule", type: "Configuration Rule Action" };
+  assert.equal(locationOf(all), "All Products > Constraint Rule > Configuration Rule Action");
   assert.doesNotMatch(locationOf({ ...rows[0], level: "Level not given by CPQ" }), /not given/);
 });
 

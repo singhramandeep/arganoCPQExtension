@@ -230,8 +230,14 @@ export class BmlSearches implements vscode.Disposable {
     const panel = vscode.window.createWebviewPanel("argano.bml.search", `BML Search: ${place.environment}`, vscode.ViewColumn.Active, { ...PAGE_OPTIONS, enableFindWidget: true, retainContextWhenHidden: true });
     const last = (): BmlSearch | undefined => this.of(place.customer, place.environment);
     const { query: lastQuery } = this.searches.get(key) ?? { query: undefined };
-    let draft: SearchDraft = { name: "", description: "", callToAction: "", query: last() === undefined || lastQuery === undefined ? { all: [], any: [], none: [], newestFirst: false, alsoLocal: this.alsoLocal(key) } : lastQuery, filters: NO_FILTERS, sort: null, pairs: [], selection: null };
+    const emptyDraft = (): SearchDraft => ({ name: "", description: "", callToAction: "", query: { all: [], any: [], none: [], newestFirst: false, alsoLocal: this.alsoLocal(key) }, filters: NO_FILTERS, sort: null, pairs: [], selection: null });
+    const queryOf = (message: PageMessage): BmlSearchQuery => ({ ...termsFrom(message), newestFirst: message.newestFirst === true, alsoLocal: message.alsoLocal === true });
+    let draft: SearchDraft = last() === undefined || lastQuery === undefined ? emptyDraft() : { ...emptyDraft(), query: lastQuery };
     let openId: string | null = null;
+    /** The open saved search as this page last read or wrote it. The page of another environment can have changed it since. */
+    let base: SavedSearch | undefined;
+    /** Goes up when the page shows another saved search, so that a late answer is not used for it. */
+    let turn = 0;
     let remember = false;
     let unused: SavedPartInput["unused"] = [];
     let suggestion: string | null = null;
@@ -247,9 +253,8 @@ export class BmlSearches implements vscode.Disposable {
     /** What Save writes: the page as it is now. */
     const current = (): SearchDraft => ({ ...draft, selection: !remember ? null : rows.length === 0 ? (draft.selection ?? { known: [], off: [] }) : selectionOf(paths(), view.selected, draft.selection) });
     const isDirty = (): boolean => {
-      const before = stored();
-      if (before === undefined) return draft.name !== "" || draft.description.trim() !== "" || draft.callToAction.trim() !== "" || draft.pairs.length > 0;
-      return !isSameDraft(before, current());
+      if (base === undefined) return draft.name !== "" || draft.description.trim() !== "" || draft.callToAction.trim() !== "" || draft.pairs.length > 0;
+      return !isSameDraft(base, current());
     };
     const savedPart = (): SavedPartInput => ({ searches: this.saved.of(place.customer), openId, draft, remember, isDirty: isDirty(), hasAi: callMode() !== "never", unused });
     const showSaved = async (): Promise<void> => void (await panel.webview.postMessage({ type: "saved", html: savedHtml(savedPart()) }));
@@ -259,7 +264,8 @@ export class BmlSearches implements vscode.Disposable {
     const show = (state: BmlSearchHtmlInput["state"], keep: SavedSelection | null = null): void => {
       const search = last();
       hiddenNow = search?.hidden ?? 0;
-      rows = rowsOf(search?.results ?? [], versionOf);
+      // During a search and after a failed one the page shows no results, so nothing is ticked or put in a document.
+      rows = state.kind === "ready" ? rowsOf(search?.results ?? [], versionOf) : [];
       view = newView(rows);
       unused = [];
       if (state.kind === "ready" && rows.length > 0 && (openId !== null || keep !== null)) {
@@ -318,9 +324,14 @@ export class BmlSearches implements vscode.Disposable {
       const isTaken = other !== undefined && other.id !== id;
       const name = asNew || draft.name === "" || isTaken ? await askSearchName(this.saved, place.customer, asNew ? "Save As" : isTaken ? "Another saved search has this name" : "Save Search", draft.name, id) : draft.name;
       if (name === undefined) return false;
+      const now = id === undefined ? undefined : stored();
+      if (now !== undefined && base !== undefined && !isSameDraft(now, base)) {
+        const answer = await vscode.window.showWarningMessage(`"${now.name}" was changed on the page of another environment. Replace those changes?`, { modal: true, detail: "To keep both, cancel and use Save As." }, "Replace");
+        if (answer !== "Replace") return false;
+      }
       const saved = await this.saved.save(place.customer, { ...current(), name }, id);
       openId = saved.id;
-      draft = saved;
+      draft = base = saved;
       view = { ...view, fresh: undefined };
       await showSaved();
       return true;
@@ -335,13 +346,16 @@ export class BmlSearches implements vscode.Disposable {
       const isSame = id !== "" && id === openId && !isDirty();
       if (running !== null || (!isSame && !(await mayLeave()))) return showSaved();
       const search = this.saved.find(place.customer, id);
+      turn += 1;
       openId = search?.id ?? null;
+      base = search;
       remember = search !== undefined && search.selection !== null;
       rows = [];
+      // The results of the search before must not look like those of this one, also when it is cancelled.
+      this.searches.delete(key);
+      this.changed.fire();
       if (search === undefined) {
-        draft = { name: "", description: "", callToAction: "", query: { all: [], any: [], none: [], newestFirst: false, alsoLocal: this.alsoLocal(key) }, filters: NO_FILTERS, sort: null, pairs: [], selection: null };
-        this.searches.delete(key);
-        this.changed.fire();
+        draft = emptyDraft();
         return show({ kind: "ready" });
       }
       draft = search;
@@ -352,12 +366,13 @@ export class BmlSearches implements vscode.Disposable {
       if (mode === "improve" && draft.callToAction.trim() === "") return void vscode.window.showInformationMessage("Write a call to action first, or use Generate with AI.");
       const say = (state: Parameters<typeof suggestionHtml>[0]): Thenable<boolean> => panel.webview.postMessage({ type: "suggestion", html: suggestionHtml(state), isBusy: state.kind === "busy" });
       isAsking = true;
+      const asked = turn;
       try {
         const choice = await chooseModel({
           mode: callMode(),
           subject: "AI call to action",
           fallback: "the text stays as it is",
-          consentTitle: "Send the texts and keywords of this search to an AI model? No code and no names of scripts are sent.",
+          consentTitle: "Send what you typed for this search to an AI model, with the number and types of the results? No code or script names from the results are sent.",
           settingName: CALL_SETTING,
           reads: "these texts",
           declineLabel: "Do not use AI",
@@ -370,10 +385,12 @@ export class BmlSearches implements vscode.Disposable {
         const { model } = choice;
         await say({ kind: "busy" });
         const reply = await withElapsed({ location: vscode.ProgressLocation.Notification, title: "Writing a call to action...", cancellable: true }, (_progress, token) => completeWithModel(model, callToActionPrompt(mode, draft, chosenRows(rows, view).map(categoryText)), token));
+        if (asked !== turn) return;
         suggestion = readCallToAction(reply);
         if (suggestion === null) throw new Error("the model gave no text");
         await say({ kind: "ready", text: suggestion });
       } catch (error) {
+        if (asked !== turn) return;
         suggestion = null;
         await say({ kind: "none" });
         if (error instanceof vscode.CancellationError) return;
@@ -404,7 +421,7 @@ export class BmlSearches implements vscode.Disposable {
         if (answer === undefined) return;
         if (answer === "Search Again") {
           draft = { ...draft, filters: view.filters, sort: view.sort };
-          if (!(await start(this.searches.get(key)?.query ?? draft.query, selectionOf(paths(), view.selected)))) return;
+          if (!(await start(problemWith(draft.query) === null ? draft.query : (this.searches.get(key)?.query ?? draft.query), selectionOf(paths(), view.selected)))) return;
         }
       }
       const search = last();
@@ -455,10 +472,22 @@ export class BmlSearches implements vscode.Disposable {
     const page: OpenPage = { panel, redraw, openSaved };
     this.pages.set(key, page);
     const changes = this.saved.onDidChange(() => {
-      // Renamed or deleted in the Explorer.
       const now = stored();
-      if (now === undefined) openId = null;
-      else if (now.name !== draft.name && draft.name !== "") draft = { ...draft, name: now.name };
+      if (now === undefined) {
+        openId = null;
+        base = undefined;
+      } else if (base !== undefined) {
+        const isClean = !isDirty();
+        // Renamed in the Explorer. A name that the user is typing here stays.
+        if (draft.name === base.name) draft = { ...draft, name: now.name };
+        base = { ...base, name: now.name };
+        if (isClean && running === null && !isSameDraft(base, now)) {
+          // Saved on the page of another environment, and nothing is lost here.
+          draft = base = now;
+          remember = now.selection !== null;
+          return show({ kind: "ready" });
+        }
+      }
       void showSaved();
     });
     panel.onDidDispose(() => {
@@ -469,19 +498,17 @@ export class BmlSearches implements vscode.Disposable {
     panel.webview.onDidReceiveMessage(async (message: PageMessage) => {
       const text = (value: unknown): string => (typeof value === "string" ? value : "");
       if (message.type === "draft") {
-        const query: BmlSearchQuery = { ...termsFrom(message), newestFirst: message.newestFirst === true, alsoLocal: message.alsoLocal === true };
-        draft = { ...draft, name: cleanName(message.name), description: text(message.description), callToAction: text(message.callToAction), pairs: parsePairs(message.pairs), query };
+        draft = { ...draft, name: cleanName(message.name), description: text(message.description), callToAction: text(message.callToAction), pairs: parsePairs(message.pairs), query: queryOf(message) };
         remember = message.remember === true;
         return showDirty();
       }
       if (message.type === "openSaved") return openSaved(text(message.id));
       if (typeof message.type === "string" && Object.hasOwn(actions, message.type)) return void (await actions[message.type]());
       if (message.type === "search") {
-        const alsoLocal = message.alsoLocal === true;
-        const next: BmlSearchQuery = { ...termsFrom(message), newestFirst: message.newestFirst === true, alsoLocal };
+        const next = queryOf(message);
         const problem = problemWith(next);
         if (problem !== null) return void vscode.window.showWarningMessage(problem);
-        await this.keepAlsoLocal(key, alsoLocal);
+        await this.keepAlsoLocal(key, next.alsoLocal === true);
         return void (await start(next));
       }
       if (message.type === "filter") {

@@ -6,7 +6,7 @@ import { counted } from "./counted.ts";
 import { buildStyledPdfDocument } from "./pdf-writer.ts";
 import type { PdfBlock, Rgb } from "./pdf-writer.ts";
 import type { ReplacePair } from "./saved-searches.ts";
-import { categoryText, LEVEL_NOT_GIVEN } from "./search-table.ts";
+import { categoryText, FILTER_WORDS, LEVEL_NOT_GIVEN, LIST_FILTERS } from "./search-table.ts";
 import type { ResultFilters, ResultRow } from "./search-table.ts";
 import { matcherOf, patternOf } from "./search-terms.ts";
 import type { SearchOptions } from "./search-terms.ts";
@@ -58,9 +58,9 @@ export interface ChangeRequest {
 
 /** Where the script is in CPQ, from what CPQ sends. An experiment: a commerce rule does not say its level. */
 export function locationOf({ area, place, level, group, type }: ResultRow): string {
-  const kind = [group, type].filter((part, at, all) => part !== "" && part !== all[at - 1]);
-  if (area === "Configuration") return [area, level === "" ? place : `${place} (${level})`, ...kind].filter((part) => part !== "").join(" > ");
-  return [area, level === LEVEL_NOT_GIVEN ? "" : level, ...kind].filter((part) => part !== "").join(" > ");
+  // For configuration the products say where it is: "All Products > Constraint Rule".
+  const start = area === "Configuration" && place !== "" ? place : area;
+  return [start, level === LEVEL_NOT_GIVEN ? "" : level, group, type].filter((part, at, all) => part !== "" && part !== all[at - 1]).join(" > ");
 }
 
 /** Whether the new text is there already. Not when it is only a piece of the old text, as with `/cpq/rest` that becomes `/cpq/`. */
@@ -114,13 +114,11 @@ export function changeScript(row: ResultRow, result: BmlSearchResult, query: Bml
   return { name, location: locationOf(row), path: result.location, place, type: categoryText(row), level, added: result.added, modified, occurrences, notes, groups };
 }
 
-const FILTER_WORDS = { area: "Area", place: "Process or product", level: "Level", group: "Rule group", type: "Script type" } as const;
-
 /** The search in plain words, one condition per line. */
 export function conditionsOf({ all, any, none, names, matchCase, wholeWord, ignoreComments }: BmlSearchQuery, filters: ResultFilters): string[] {
   const terms = (words: string, values: readonly string[] | undefined): string[] => (values === undefined || values.length === 0 ? [] : [`${words}: ${values.join(" | ")}`]);
   const options = [matchCase === true ? "match case" : "", wholeWord === true ? "whole word" : "", ignoreComments === true ? "ignore comments" : ""].filter((text) => text !== "");
-  const listed = (Object.keys(FILTER_WORDS) as (keyof typeof FILTER_WORDS)[]).flatMap((key) => (filters[key] === "" ? [] : [`${FILTER_WORDS[key]}: ${filters[key]}`]));
+  const listed = LIST_FILTERS.flatMap((key) => (filters[key] === "" ? [] : [`${FILTER_WORDS[key]}: ${filters[key]}`]));
   return [
     ...terms("Code contains all of", all),
     ...terms("Code contains any of", any),
