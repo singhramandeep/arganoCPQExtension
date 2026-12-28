@@ -197,6 +197,11 @@ export class TaskPages implements vscode.Disposable {
 
     const draw = async (): Promise<void> => {
       if (isClosed || !isDrawn) return;
+      // The cache was cleared: no text of a file stays on the page or in its memory.
+      if (tasks.listOf(selected) === undefined) {
+        contents.clear();
+        shownParts.clear();
+      }
       const state: TasksPageState = {
         list: tasks.listOf(selected),
         records: records(),

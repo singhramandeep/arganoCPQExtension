@@ -496,6 +496,13 @@ test("the text of a file is shown on the page, also when CPQ calls it a binary f
   assert.deepEqual([opened, saved], [[], []], "no tab and no question where to save");
   await page.send({ type: "showFile", key: "t1", name: "status", part: 0 });
   assert.doesNotMatch(drawn(page).table, /row 3/);
+
+  await page.send({ type: "showFile", key: "t1", name: "status" });
+  answer = "Clear Cache";
+  await page.send({ type: "clearCache" });
+  await page.send({ type: "search", criteria: ["26"] });
+  await page.send({ type: "openTask", key: "t1" });
+  assert.doesNotMatch(drawn(page).table, /row 3/, "Clear Cache also clears what the page shows");
 });
 
 test("a refused login ends all watching of the environment after one try", async () => {
