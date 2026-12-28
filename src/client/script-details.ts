@@ -221,7 +221,7 @@ async function run(target: DetailsTarget, action: DetailsAction, output: vscode.
     case "showChanges":
       return showChanges(path);
     case "reset": {
-      const detail = `Your changes in this copy are lost.${existsSync(metaPathOf(path)) ? " Its metadata is made again from the code; your description stays." : ""}`;
+      const detail = `Your changes in this copy are lost.${existsSync(metaPathOf(path)) ? " Its metadata is made again from the code; your description and the names that you added stay." : ""}`;
       const choice = await vscode.window.showWarningMessage(`Reset ${target.varName} to its CPQ version?`, { modal: true, detail }, "Reset");
       return choice === "Reset" ? resetCopy(path, output) : undefined;
     }

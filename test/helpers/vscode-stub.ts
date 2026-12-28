@@ -6,7 +6,7 @@ import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-const NAMES = ["window", "workspace", "commands", "languages", "env", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "ViewColumn", "lm", "extensions", "LanguageModelChatMessage", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "MarkdownString", "Range", "WorkspaceEdit", "QuickPickItemKind", "Position", "TabInputText", "TabInputTextDiff", "RelativePattern"];
+const NAMES = ["window", "workspace", "commands", "languages", "env", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "ViewColumn", "lm", "extensions", "LanguageModelChatMessage", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "MarkdownString", "Range", "WorkspaceEdit", "QuickPickItemKind", "Position", "TabInputText", "TabInputTextDiff", "RelativePattern", "TextEditorSelectionChangeKind"];
 registerHooks({
   resolve: (specifier, context, next) => (specifier === "vscode" ? { url: "stub:vscode", shortCircuit: true } : next(specifier, context)),
   load: (url, context, next) =>
@@ -213,6 +213,7 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
     }
   },
   RelativePattern: class {},
+  TextEditorSelectionChangeKind: { Keyboard: 1, Mouse: 2, Command: 3 },
   TabInputText: class {},
   TabInputTextDiff: class {},
   ProgressLocation: { Notification: 1 },

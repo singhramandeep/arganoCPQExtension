@@ -13,7 +13,7 @@ import { COMMANDS } from "../shared/quick-fixes.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { fileExists, log, metaPathOf, replaceTextFile, writeTextFile } from "./files.ts";
 import { loadConfigModel } from "./config-meta-form.ts";
-import { readCopy } from "./open-workspace.ts";
+import { readCopy, syncConfigMeta } from "./open-workspace.ts";
 import type { ConfigTarget, MetaTarget } from "./workspace-target.ts";
 import { readAiSummaryForTarget } from "./library-directory.ts";
 import { trackMetadataSync } from "./metadata-sync.ts";
@@ -144,6 +144,8 @@ async function applyMessage(target: MetaTarget, message: MetadataFormMessage, we
     case "generate":
       return void (await vscode.commands.executeCommand(COMMANDS.generateMetadata, target.codePath));
     case "openText":
+      // The form of a configuration copy is also shown before it has a file.
+      if (target.kind === "configuration" && !(await fileExists(metaUri))) await syncConfigMeta(target.codePath, await currentSource(target.codePath));
       return void (await vscode.commands.executeCommand("vscode.openWith", metaUri, "default"));
     case "getLatest":
       return void (await vscode.commands.executeCommand(COMMANDS.getLatest, vscode.Uri.file(target.codePath)));

@@ -38,7 +38,7 @@ Below the form of a Util or Commerce library is the list of scripts that call it
 - Without All Code, rules and actions are missing. **Get All Code** downloads them.
 - Scripts of processes that you did not select are not shown. The list says how many.
 
-A script without metadata shows **Generate metadata file** instead. [Metadata files](../user-guide/metadata-files.md) has the details.
+A downloaded library without metadata shows **Generate metadata file** instead. [Metadata files](../user-guide/metadata-files.md) has the details.
 
 ## CPQ
 
@@ -113,10 +113,10 @@ They have the same tabs as a library, and the first one is called **Details**. A
 
 Details lists what the code of a configuration rule uses:
 
-- **Configuration attributes**, with their type. A name that the product, its line, its family and All Products do not have gets a warning. Names of the version of CPQ never get one.
+- **Configuration attributes**, with their type. A name in a copy that the product, its line, its family and All Products do not have gets a warning, when all of these are fetched. Names of the version of CPQ never get one.
 - **Util libraries**.
 - **Data tables**. **Open Table** shows the table.
 
-In a copy you can add attributes and libraries that you plan to use. The box offers the attributes of the product. A name that you add is marked **Not used in code yet**, until the code uses it. To change a name, change it in the code and save; the list follows.
+In a copy you can add attributes and libraries that you plan to use. The box offers the attributes of the product. A name that you add is marked **Not used in code yet**, until the code uses it. To change a name, change it in the code; the list follows.
 
 **All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

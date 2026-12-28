@@ -112,13 +112,38 @@ test("in a configuration copy a name is added and put at the cursor, and its fil
   const { Position } = stub as unknown as { Position: new (line: number, character: number) => object };
   const textEditor = { document: { uri: uriOf(path) }, selection: { active: new Position(0, 7) }, viewColumn: 1 };
   on.selection({ textEditor });
-  assert.equal(posted("cursor").length, 0, "VS Code moved the cursor, not the user");
+  on.selection({ textEditor, kind: 3 });
+  assert.equal(posted("cursor").length, 0, "VS Code or a command moved the cursor, not the user");
   await settled(() => on.selection({ textEditor, kind: 2 }));
   assert.equal(posted("cursor").length, 1);
   await say(insert, path);
   assert.equal(readFileSync(path, "utf8"), "return regionheight + odd;\n");
   await say({ type: "tab", tab: "versions" }, path);
+  assert.match(page().html(), /id="insert-hint"/);
   assert.match(parts()["panel-versions"], /Your copy[\s\S]*Version of CPQ[\s\S]*data-details="showChanges"[\s\S]*data-details="reset"/);
+});
+
+test("Open as JSON makes the file of an older configuration copy, and a name that the CPQ version sets and reads gets no warning", async () => {
+  const path = writePrice("open-workspace", "return rows + odd;\n");
+  write(`open-workspace/${PRICE}`.replace(".bml", "-cpq.json"), JSON.stringify({ location: "x", added: "", modified: "", code: "rows = 1;\nreturn rows;" }));
+  await settled(() => showScriptPanel(uriOf(path)));
+  const row = (name: string): string => page().html().match(new RegExp(`<li><span><code>${name}<.*?</li>`, "s"))?.[0] ?? "no row";
+  assert.match(row("odd"), /Not found in this product/);
+  assert.match(row("rows"), /<code>rows<\/code><\/span>/);
+  await say({ type: "openText" }, path);
+  assert.equal(existsSync(path.replace(".bml", "-meta.json")), true);
+});
+
+test("a second drawing while a newly opened script is still read does not leave the page of the script before", async () => {
+  const readOnly = writePrice("all-code");
+  const copy = writePrice("open-workspace");
+  await settled(() => showScriptPanel(uriOf(readOnly)));
+  await settled(async () => {
+    showScriptPanel(uriOf(copy));
+    // Like a drawing that was planned just before: it starts while the first one still reads the files.
+    await page().send({ type: "tab", tab: "metadata", script: copy });
+  });
+  assert.match(page().html(), /data-details="showChanges"/);
 });
 
 test("a library of All Code shows who calls its download, or says that it is not downloaded", async () => {

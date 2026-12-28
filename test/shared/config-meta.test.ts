@@ -49,6 +49,7 @@ test("a name that cannot be right is refused", () => {
   assert.match(refused(addConfigName(meta, "configAttributes", "height")), /already listed/);
   assert.match(refused(addConfigName(meta, "libraryFunctions", "commerce.total")), /only call Util/);
   assert.match(refused(addConfigName(meta, "configAttributes", " ")), /Enter a name/);
+  assert.match(refused(addConfigName(meta, "configAttributes", "_system_user_login")), /CPQ always knows/);
   assert.match(refused(removeConfigName(meta, "height", CODE)), /used in the code/);
   assert.equal(changed(removeConfigName(changed(addConfigName(meta, "configAttributes", "width")), "width", CODE)).addedNames?.length, 0);
 });
@@ -60,6 +61,14 @@ test("only a name that is certainly not of the product gets a warning, and never
   assert.ok(entries(usable("maybeAllProducts", "height")).every((e) => e.warning === undefined));
   assert.ok(entries(usable("unknown")).every((e) => e.warning === undefined && e.about === undefined));
   assert.ok(entries(null).every((e) => e.warning === undefined));
+});
+
+test("of two attributes with one name, the best match gives the type", () => {
+  const list = usable("wrong", "height", "width");
+  const other = parseConfigAttribute({ variableName: "height", name: "Other", type: { displayValue: "Integer" } })!;
+  list.attributes.push({ ...list.attributes[0], attribute: other });
+  const { sections } = configModel({ meta: configMeta("return height;", "Rule", null), code: "return height;", usable: list, cpqNames: new Set(), libraries: [] });
+  assert.equal(sections[0].entries[0].about, "String");
 });
 
 test("the add boxes offer what is not listed, with the type", () => {

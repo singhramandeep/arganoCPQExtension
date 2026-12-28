@@ -129,8 +129,9 @@ class ScriptPanel implements vscode.Disposable {
   private renders = 0;
   /** What the page was made for; its parts can be sent as long as this is the same. */
   private frame: string | undefined;
-  /** The Metadata tab must be made again. Moving the cursor alone does not need that. */
-  private isMetadataDue = true;
+  /** Counts what makes the Metadata tab due again; moving the cursor does not. It stays due until a page with the last change was shown, also when a newer drawing overtakes this one. */
+  private metadataChange = 1;
+  private shownChange = 0;
   /** The page must go to `tab`, because the panel changed it and not the user. */
   private isTabMoved = false;
   /** The page has all of its content from `html`: nothing was sent to it since. */
@@ -158,7 +159,7 @@ class ScriptPanel implements vscode.Disposable {
     if (this.panel === undefined || target.codePath !== this.target?.codePath) this.show(target, editor.viewColumn);
   }
 
-  /** `byUser` is false when VS Code moved the cursor, for example when it opened the script. */
+  /** `byUser` is false when VS Code or a command moved the cursor, for example when a link opened the script. */
   cursorMoved(editor: vscode.TextEditor, byUser: boolean): void {
     const target = panelTargetOf(editor.document.uri);
     if (target === null) return;
@@ -172,6 +173,8 @@ class ScriptPanel implements vscode.Disposable {
 
   /** Disposes the panel when its Script .bml tab closes, without latching closed-by-user, then follows the active editor. */
   closeIfTarget(codePath: string): void {
+    // VS Code chooses the cursor when the script opens again.
+    this.clicked.delete(codePath);
     if (this.target === undefined || normalizePath(this.target.codePath) !== normalizePath(codePath)) return;
     this.closeProgrammatically();
     this.follow(vscode.window.activeTextEditor);
@@ -179,7 +182,7 @@ class ScriptPanel implements vscode.Disposable {
 
   scheduleRender(uri?: vscode.Uri): void {
     if (this.target === undefined || (uri !== undefined && !this.isAbout(this.target, uri))) return;
-    this.isMetadataDue = true;
+    this.metadataChange++;
     if (uri === undefined) this.isUsersDue = true;
     this.schedule();
   }
@@ -238,7 +241,7 @@ class ScriptPanel implements vscode.Disposable {
   private show(target: PanelTarget, editorColumn: vscode.ViewColumn | undefined): void {
     this.target = target;
     this.shown.set(target.codePath, target);
-    this.isMetadataDue = true;
+    this.metadataChange++;
     if (this.panel === undefined) this.panel = this.createPanel();
     else if (this.panel.viewColumn === editorColumn) this.panel.reveal(vscode.ViewColumn.Beside, true);
     else if (!this.panel.visible) this.panel.reveal(undefined, true);
@@ -303,7 +306,7 @@ class ScriptPanel implements vscode.Disposable {
     void this.sendUsers();
     if (this.target !== undefined) void this.sendCursor(this.target);
     if (!this.isPageFresh) {
-      this.isMetadataDue = true;
+      this.metadataChange++;
       this.isTabMoved = true;
       this.schedule();
     }
@@ -457,7 +460,7 @@ class ScriptPanel implements vscode.Disposable {
       vscode.window.setStatusBarMessage("Copied the code of this version", 3000);
       return;
     } else if (action === "restore") {
-      if (await restoreStored(path, version, this.deps)) this.isMetadataDue = true;
+      if (await restoreStored(path, version, this.deps)) this.metadataChange++;
     }
     return this.render();
   }
@@ -526,22 +529,20 @@ class ScriptPanel implements vscode.Disposable {
     const { panel, target } = this;
     if (panel === undefined || target === undefined) return;
     const render = ++this.renders;
-    const isMetadataDue = this.isMetadataDue || this.frame === undefined;
-    // Before the files are read: a change from now on makes it due again.
-    this.isMetadataDue = false;
-    const dropped = (): void => void (this.isMetadataDue ||= isMetadataDue);
+    const change = this.metadataChange;
+    const isMetadataDue = change !== this.shownChange || this.frame === undefined;
     try {
       const state = await this.read(target);
       const tab = shownTab(this.tab, state.facts.area);
       const metadata = isMetadataDue ? await this.metadataOf(target) : null;
       const shown = await this.tabHtml(tab, target, state);
-      if (render !== this.renders || this.panel !== panel) return dropped();
+      if (render !== this.renders || this.panel !== panel) return;
       this.readyTabs.get(target.codePath)?.delete(tab);
       await this.present(panel, target, { state, tab, metadata, shown });
+      if (isMetadataDue) this.shownChange = change;
       // A new page asks for them itself, when it can show them.
       if (this.isUsersDue && !this.isPageFresh) await this.sendUsers();
     } catch (error) {
-      dropped();
       log(this.output, `Could not show the Script panel of ${target.codePath}`, error);
     }
   }
@@ -617,7 +618,7 @@ export function registerScriptPanel(context: vscode.ExtensionContext, output: vs
     watcher.onDidDelete(refresh),
     watcher.onDidChange(refresh),
     vscode.window.onDidChangeActiveTextEditor((editor) => panel.follow(editor)),
-    vscode.window.onDidChangeTextEditorSelection(({ textEditor, kind }) => panel.cursorMoved(textEditor, kind !== undefined)),
+    vscode.window.onDidChangeTextEditorSelection(({ textEditor, kind }) => panel.cursorMoved(textEditor, kind === vscode.TextEditorSelectionChangeKind.Mouse || kind === vscode.TextEditorSelectionChangeKind.Keyboard)),
     vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argano.bml.customers") && refresh()),
     vscode.workspace.onDidChangeTextDocument((event) => panel.scheduleRender(event.document.uri)),
     vscode.workspace.onDidCloseTextDocument((document) => {

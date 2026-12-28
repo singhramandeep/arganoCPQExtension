@@ -14,7 +14,7 @@ Open the folder that holds all customers. Below it, each environment has its own
     bml-developer-docs/                                    documents made with AI
 ```
 
-Each library has its metadata beside it, in `<name>-meta.json`.
+Each library, and each copy in the Open Workspace, has its metadata beside it, in `<name>-meta.json`.
 
 ## Rules
 

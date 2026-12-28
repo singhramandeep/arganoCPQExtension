@@ -211,7 +211,9 @@ document.addEventListener('change', (e) => { if (e.target.dataset.tick) send({ t
 const shown = {};
 let canInsert = panel.dataset.insert === 'true';
 const allowInsert = () => {
-  for (const button of document.querySelectorAll('[data-insert]')) {
+  const hint = document.getElementById('insert-hint');
+  if (hint !== null) hint.hidden = canInsert;
+  for (const button of document.querySelectorAll('button[data-insert]')) {
     button.disabled = !canInsert;
     button.title = canInsert ? 'Put this at the cursor in the script.' : 'Click in the script first.';
   }

@@ -273,6 +273,7 @@ const generateButton = (kind: MetaKind): string => (kind === "configuration" ? "
 /** The form in the Metadata tab. The other options of the script are in the other tabs. */
 export function metadataTabHtml(input: FormFieldsInput & { details: string }): string {
   return `<div id="details">${input.details}</div>${lead(`<p class="soft">Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`, `${generateButton(input.kind)}<button type="button" data-action="open-text">Open as JSON</button>`)}
+<p class="soft" id="insert-hint">To use <b>Insert in Code</b>, click in the script first.</p>
 ${formFields(input, true)}`;
 }
 
@@ -285,7 +286,7 @@ export function metadataNoticeTabHtml(notice: { errors: readonly string[] } | "m
 export function metadataFormHtml(input: MetadataFormInput): string {
   const { meta, kind, codePath, model, isProcessKnown, aiSummary, link, isLeftOut, place } = input;
   const about = `<p class="soft">${KIND_TITLES[kind]} metadata. Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`;
-  const body = `<div id="details"></div>${topBar(about, link, `${generateButton(kind)}<button type="button" data-action="open-text">Open as JSON</button>${kind === "util" ? '<button type="button" data-action="get-latest">Get Latest from CPQ</button>' : ""}<button type="button" data-action="revert">Revert to Last Fetched</button><span class="bar" id="checks">${checksButtonHtml(isLeftOut)}</span>`)}
+  const body = `<div id="details"></div>${topBar(about, link, `${generateButton(kind)}<button type="button" data-action="open-text">Open as JSON</button>${kind === "util" ? '<button type="button" data-action="get-latest">Get Latest from CPQ</button>' : ""}${kind === "configuration" ? "" : '<button type="button" data-action="revert">Revert to Last Fetched</button>'}<span class="bar" id="checks">${checksButtonHtml(isLeftOut)}</span>`)}
 ${formFields({ meta, aiSummary, codePath, kind, model, isProcessKnown }, false)}`;
   return page({ help: HELP.metadata, title: `Metadata: ${meta.variableName}`, band: { title: meta.variableName, place }, body, script: `const vscode = acquireVsCodeApi();${FORM_SCRIPT}`, nonce: input.nonce, cspSource: input.cspSource });
 }

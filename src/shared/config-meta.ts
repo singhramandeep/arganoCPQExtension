@@ -57,6 +57,7 @@ export function addConfigName(meta: ScriptMeta, list: ConfigList, typed: string)
   if (name === "") return { error: "Enter a name to add." };
   if (list === "libraryFunctions" && !/^util\.[A-Za-z_]\w*$/.test(name)) return { error: "Enter a library as util.<name>. Configuration can only call Util libraries." };
   if (list === "configAttributes" && !ATTRIBUTE_NAME.test(name)) return { error: `'${name}' is not a valid attribute name.` };
+  if (list === "configAttributes" && isImplicitName(name)) return { error: `CPQ always knows ${name}, so it does not belong in this list.` };
   if ((meta[list] ?? []).includes(name)) return { error: `${name} is already listed.` };
   return { meta: { ...meta, addedNames: [...(meta.addedNames ?? []), name] } };
 }
@@ -85,7 +86,9 @@ export interface ConfigModelInput {
 export function configModel({ meta, code, usable, cpqNames, libraries }: ConfigModelInput): MetaPanelModel {
   const use = configUse(code);
   const used = new Set([...use.attributes, ...use.libraries]);
-  const known = new Map((usable?.attributes ?? []).map(({ attribute }) => [attribute.variableName, attribute]));
+  // The best match comes first, so the first one with a name wins, as in the hover.
+  const known = new Map<string, ConfigAttribute>();
+  for (const { attribute } of usable?.attributes ?? []) if (!known.has(attribute.variableName)) known.set(attribute.variableName, attribute);
   const attributeEntry = (name: string): ListEntry => {
     const attribute = known.get(name);
     const entry = { name, used: used.has(name) };
