@@ -16,3 +16,7 @@ dist-test/
 # Local scratch notes for topic ideas; not part of bundled AI knowledge.
 resources/topics/others
 resources/topics.zip
+
+# Specs and their tickets stay on this computer. .scratch/ is the old place.
+/specs/
+/.scratch/

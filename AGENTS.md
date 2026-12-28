@@ -187,6 +187,10 @@ All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and wher
 
 ## Agent skills
 
+### Specs
+
+A spec that comes out of a brainstorming session (`/grill-with-docs`, `/to-spec`, `/to-tickets` and the like) goes in `specs/<name>/SPEC.md`, its tickets in `specs/<name>/issues/`. Always use the `specs/` folder of the main checkout, `C:\Users\RamandeepSingh\workspaces\arganoCPQExtension\specs`, also when you work in another worktree: Git ignores it, so a worktree does not get a copy. Never commit or publish a spec or ticket, also not with `git add -f`, and do not put new ones in `.scratch/` or `TODO/` (user decision, 2026-12-28).
+
 ### Issue tracker
 
 GitHub Issues in `singhramandeep/arganoCPQExtension`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
