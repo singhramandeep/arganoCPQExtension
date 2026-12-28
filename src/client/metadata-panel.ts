@@ -115,8 +115,11 @@ class MetadataPanel implements vscode.Disposable {
       if (target === undefined) return;
       const action = detailsActionOf(message);
       const script = "uri" in target ? workspaceTargetOf(target.uri.fsPath) : target;
-      if (action !== null && "uri" in target) void runDetailsAction(target, action, this.output);
-      else if (script !== null) void handleMetadataFormMessage(script, message, panel.webview, this.output, this.deps.service);
+      if (action !== null && "uri" in target) {
+        // Every other action that changes the page opens another script.
+        void runDetailsAction(target, action, this.output).then(() => (action === "copyRest" ? this.render() : undefined));
+      }
+      if (action === null && script !== null) void handleMetadataFormMessage(script, message, panel.webview, this.output, this.deps.service);
     });
     return panel;
   }

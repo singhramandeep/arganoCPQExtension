@@ -242,6 +242,29 @@ function treePlaceOf(file: readonly string[], chosen: FoundScriptType | null): P
 /** The folders of a script for a zip: those of the Explorer, always with the Script type, so that a condition and an action stay apart. */
 export const exportFoldersOf = (segments: readonly string[], chosen: FoundScriptType | null = null): string[] => treePlaceOf(segments, chosen).folders;
 
+/** The scripts below a folder, in the order of the Explorer. */
+export const scriptsBelow = ({ folders, files }: AllCodeFolder): string[][] => [...folders.flatMap(scriptsBelow), ...files];
+
+/** The scripts in the folder of the rule that `segments` belongs to, in the order of the Explorer; empty for a library. */
+export function ruleScripts(files: readonly string[][], segments: readonly string[]): string[][] {
+  const folderOf = (file: readonly string[]): string | null => {
+    const { folders, rule } = treePlaceOf(file, null);
+    return rule === -1 ? null : JSON.stringify(folders.slice(0, rule + 1));
+  };
+  const own = folderOf(segments);
+  return own === null ? [] : scriptsBelow(arrangeAllCode(files.filter((file) => folderOf(file) === own), { hideLibraries: false }));
+}
+
+/** For example `1 Access Rule Condition, 3 Access Rule Action`. */
+export function typesText(files: readonly (readonly string[])[]): string {
+  const counts = new Map<string, number>();
+  for (const file of files) {
+    const type = categoryOf(file).scriptType?.type ?? "";
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+  }
+  return [...counts].map(([type, count]) => `${count} ${type}`).join(", ");
+}
+
 export function arrangeAllCode(files: readonly string[][], shown: ShownScripts): AllCodeFolder {
   const root = newFolder("");
   const rules = new Set<AllCodeFolder>();

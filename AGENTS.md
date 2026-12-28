@@ -155,6 +155,8 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Rule folders (0.1.119): `arrangeAllCode` in `src/shared/all-code-tree.ts` alone puts scripts in the folder of their rule, by name, because CPQ sends no ID. The order of the Script types is that of `SCRIPT_TYPES` (user decision, 2026-12-28). "Script 2" is only a label: `copyOf` in `src/shared/script-types.ts` gives the number, which stays the same in the Open Workspace.
 
+- Copies of a rule (0.1.119): `ruleScripts` in `src/shared/all-code-tree.ts` alone says which scripts belong to a rule, and `src/client/rule-copies.ts` copies them from All Code, without a call to CPQ. A copy that is there is never changed (user decision, 2026-12-28).
+
 - Selected rows (0.1.119): the Explorer allows several selected rows, and VS Code gives a command only the clicked row first. Every entry of `view/item/context` that works on one row must end with `&& !listMultiSelection` (a test checks). `src/shared/selected-scripts.ts` decides titles, comparisons and the paths in a zip. A zip goes only where the user chooses.
 
 - Search by name (0.1.119): `isNameMatch` in `src/shared/search-terms.ts` looks at the full name of CPQ, with the Rule group. CPQ is never asked for a name: without a text for the code, every script is fetched (`EVERY_SCRIPT`).

@@ -10,6 +10,8 @@ import { categoryOfFile, workspaceScriptOf } from "../../src/shared/open-workspa
 
 const { collectScripts } = await import("../../src/client/script-files.ts");
 const { copyToOpenWorkspace, ensureDescriptionFile, metadataFor, readCopy, resetCopy, scriptFilesIn, serverScriptsOf } = await import("../../src/client/open-workspace.ts");
+const { askForRule, copyScripts, restOfRule, sayRuleIsUnknown } = await import("../../src/client/rule-copies.ts");
+const { editRule } = await import("../../src/client/script-details.ts");
 const { downloadedLibraryOf } = await import("../../src/client/local-libraries.ts");
 const { attributesHint, detailsHtml, scriptDetailsHtml } = await import("../../src/client/webviews/script-details-html.ts");
 const { editableTargetOf, workspaceTargetOf } = await import("../../src/client/workspace-target.ts");
@@ -112,7 +114,7 @@ test("Analyze Code counts a rule once, and no library a second time", async () =
 });
 
 const details = (status: ScriptDetails["status"], segments: string[] = RULE, dates = "2026-01-02"): ScriptDetails =>
-  ({ name: "<Check>", category: categoryOfFile(segments), origin: { location: dates && "A : <b>", added: dates, modified: dates }, status, cpqType: null });
+  ({ name: "<Check>", category: categoryOfFile(segments), origin: { location: dates && "A : <b>", added: dates, modified: dates }, status, cpqType: null, restOfRule: 0 });
 
 test("the details say what the script is and offer only what fits", () => {
   const readOnly = detailsHtml(details({ kind: "readOnly", next: "edit" }));
@@ -125,6 +127,68 @@ test("the details say what the script is and offer only what fits", () => {
   assert.match(copy, /Changed in CPQ since you copied it/);
   assert.deepEqual(actions(detailsHtml(details({ kind: "copy", state: null, isInCpq: true }))), ["copy", "describe", "review", "document", "changeType"]);
   assert.match(detailsHtml(details({ kind: "readOnly", next: "edit" }, RULE, "")), /Run Step 2: Get All Code again to see the dates/);
+});
+
+/** A rule in All Code with a condition and two actions, and another rule beside it. */
+function wholeRule(): { condition: string[]; action: string[]; second: string[] } {
+  const [process, name] = RULE;
+  const condition = [process, name, "Access Rule Condition", "Check.bml"];
+  const second = [process, name, "Access Rule Action", "Check (duplicate).bml"];
+  const files = [RULE, condition, second, [process, name, "Access Rule Action", "Other.bml"], [process, name, "Validations", "Check.bml"]];
+  write("all-code/all-code-index.json", JSON.stringify({ processes: { [name]: "alpha" }, files: Object.fromEntries(files.map((file) => [file.join("/"), { location: file.join(" : "), added: "2026-01-02", modified: "2026-02-03" }])) }));
+  for (const file of files) write(`all-code/${file.join("/")}`, `return "${file[2]}";`);
+  return { condition, action: RULE, second };
+}
+const isCopied = (segments: string[]): boolean => existsSync(at("open-workspace", segments));
+
+test("editing a script of a rule asks for the script or the whole rule, and only when there is a choice", async () => {
+  const { condition, action, second } = wholeRule();
+  seen.pick = "This script only";
+  assert.deepEqual(await askForRule(env, action, false), []);
+  seen.pick = "Whole rule: Check (3 scripts)";
+  assert.deepEqual(await askForRule(env, action, false), [condition, second], "the condition first, and no script of another rule");
+  seen.pick = undefined;
+  assert.equal(await askForRule(env, action, false), null, "the question was closed");
+  assert.deepEqual(await askForRule(env, [...RULE.slice(0, 3), "Other.bml"], false), [], "a rule with one script has no question");
+  assert.deepEqual(await askForRule(env, ["Util Library Function", "Rate.bml"], false), []);
+});
+
+test("copying a rule never touches a copy that is there", async () => {
+  const { condition, action, second } = wholeRule();
+  await copyToOpenWorkspace(source(action), output);
+  write(`open-workspace/${action.join("/")}`, "return mine;");
+  assert.deepEqual(restOfRule(env, action), [condition, second]);
+  assert.deepEqual(await copyScripts(env, [condition, action, second], output), { copied: 2, kept: 1, missing: 0 });
+  assert.equal(read(`open-workspace/${action.join("/")}`), "return mine;");
+  assert.equal(read(`open-workspace/${condition.join("/")}`), 'return "Access Rule Condition";');
+  assert.equal(readCopy(at("open-workspace", condition))?.origin.location, condition.join(" : "));
+  assert.deepEqual(restOfRule(env, action), []);
+});
+
+test("the folder of a rule copies all its scripts and opens the first", async () => {
+  const { condition, action, second } = wholeRule();
+  await editRule(env, [condition, action, second], output);
+  assert.ok([condition, action, second].every(isCopied));
+  assert.ok(seen.messages.includes("Copied 3 scripts to the Open Workspace."), seen.messages.join());
+  await editRule(env, [condition, action, second], output);
+  assert.ok(seen.messages.includes("Nothing was copied. 3 were already in the Open Workspace and did not change."), seen.messages.join());
+  const opened = seen.commands.filter(([id]) => id === "argano.bml.openExplorerScript").map(([, uri]) => join((uri as { fsPath: string }).fsPath));
+  assert.deepEqual(opened, [at("open-workspace", condition), at("open-workspace", condition)]);
+});
+
+test("a search result whose rule is not in All Code says how to get whole rules", () => {
+  const { action } = wholeRule();
+  sayRuleIsUnknown(env, action);
+  sayRuleIsUnknown(env, ["Util Library Function", "Rate.bml"]);
+  assert.deepEqual(seen.messages, []);
+  sayRuleIsUnknown(env, [...RULE.slice(0, 3), "Unknown.bml"]);
+  assert.match(seen.messages[0], /^Copied this script only.*Get All Code/);
+});
+
+test("a copy offers the rest of its rule while scripts are missing", () => {
+  const status = { kind: "readOnly", next: "openCopy" } as const;
+  assert.match(detailsHtml({ ...details(status), restOfRule: 2 }), /data-details="copyRest">Copy Rest of Rule \(2\)</);
+  assert.doesNotMatch(detailsHtml(details(status)), /copyRest/);
 });
 
 test("the page of a read-only script lists its metadata and says when attributes are missing", async () => {

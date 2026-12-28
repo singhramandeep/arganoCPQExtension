@@ -9,7 +9,7 @@ import type { CopyState } from "../../shared/open-workspace.ts";
 import { isSyntaxOnly, UNKNOWN_TYPE_NOTE } from "../../shared/script-types.ts";
 import { bullets, escapeHtml, facts, note, page, part } from "./html.ts";
 
-export const DETAILS_ACTIONS = ["copy", "edit", "openCopy", "openLibrary", "showChanges", "reset", "review", "document", "describe", "changeType"] as const;
+export const DETAILS_ACTIONS = ["copy", "edit", "openCopy", "openLibrary", "copyRest", "showChanges", "reset", "review", "document", "describe", "changeType"] as const;
 export type DetailsAction = (typeof DETAILS_ACTIONS)[number];
 
 export interface ScriptDetails {
@@ -18,6 +18,8 @@ export interface ScriptDetails {
   origin: ScriptOrigin;
   /** `readOnly`: from CPQ. `copy`: in the Open Workspace; `state` is null when its CPQ version is not known. */
   status: { kind: "readOnly"; next: "edit" | "openCopy" | "openLibrary" } | { kind: "copy"; state: CopyState | null; isInCpq: boolean };
+  /** The other scripts of the rule without a copy in the Open Workspace, when this one has a copy. */
+  restOfRule: number;
   /** The type in its CPQ path, when the user chose another one. */
   cpqType: string | null;
 }
@@ -50,12 +52,12 @@ function statusHtml(status: ScriptDetails["status"]): string {
   return note(`<p>${edited}</p>${inCpq}`, status.state.changedInCpq ? "warning" : "");
 }
 
-function buttonsHtml(status: ScriptDetails["status"]): string {
+function buttonsHtml({ status, restOfRule }: Pick<ScriptDetails, "status" | "restOfRule">): string {
   const own =
     status.kind === "readOnly"
       ? button(status.next, NEXT_LABEL[status.next])
       : `${status.state === null ? "" : button("showChanges", "Show Changes") + button("reset", "Reset to CPQ Version")}${button("describe", "Write Description with AI")}`;
-  return `<p class="bar">${button("copy", "Copy BML")}${own}${button("review", "Review Code")}${button("document", "Developer Document")}</p>`;
+  return `<p class="bar">${button("copy", "Copy BML")}${own}${restOfRule === 0 ? "" : button("copyRest", `Copy Rest of Rule (${restOfRule})`)}${button("review", "Review Code")}${button("document", "Developer Document")}</p>`;
 }
 
 function scriptTypeHtml({ kind, scriptType }: ScriptCategory): string {
@@ -69,7 +71,7 @@ function typeActionsHtml({ scriptType }: ScriptCategory, cpqType: string | null,
 }
 
 /** The part above the metadata; the form of a copy shows it too. */
-export function detailsHtml({ category, origin, status, cpqType }: ScriptDetails): string {
+export function detailsHtml({ category, origin, status, cpqType, restOfRule }: ScriptDetails): string {
   const isNew = status.kind === "copy" && !status.isInCpq;
   const missing = (text: string): string => `<span class="soft">${isNew ? "Not in CPQ" : text}</span>`;
   const date = (value: string): string => (value === "" ? missing(NO_DATE) : escapeHtml(value));
@@ -78,7 +80,7 @@ export function detailsHtml({ category, origin, status, cpqType }: ScriptDetails
   if (category.place !== "") rows.push([placeLabel, escapeHtml(category.place)]);
   if (category.level !== null) rows.push(["Level", category.level]);
   rows.push(["Script type", `${scriptTypeHtml(category)}${typeActionsHtml(category, cpqType, status)}`], ["CPQ path", origin.location === "" ? missing(`${AGAIN} to see the path`) : escapeHtml(origin.location)], ["Date added", date(origin.added)], ["Date modified", date(origin.modified)]);
-  return `${statusHtml(status)}${buttonsHtml(status)}${facts(rows)}`;
+  return `${statusHtml(status)}${buttonsHtml({ status, restOfRule })}${facts(rows)}`;
 }
 
 /** What the lists of a commerce script need before they can be right. */

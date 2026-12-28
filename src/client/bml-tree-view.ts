@@ -796,7 +796,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.contextValue = "bmlAllCode";
     }
     else if (node.kind === "allCodeFolder") {
-      item.contextValue = node.inRule === true && (node.allCode?.files.length ?? 0) > 1 ? "bmlCodeFolderSeveral" : "bmlCodeFolder";
+      // Only in All Code: a rule of the Open Workspace is there already.
+      const isRule = node.allCode?.rule !== undefined && !isOpenWorkspacePath(join(node.path ?? "", "x"));
+      item.contextValue = `${isRule ? "bmlRule" : "bmlCodeFolder"}${node.inRule === true && (node.allCode?.files.length ?? 0) > 1 ? "Several" : ""}`;
       item.iconPath = node.allCode?.isUnknownType === true ? themeIcon("warning", "list.warningForeground") : new vscode.ThemeIcon(node.allCode?.isProduct === true ? "package" : "folder");
     }
     else if (node.kind === "configProduct") {

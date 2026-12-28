@@ -74,7 +74,8 @@ import { newWorkspaceScript } from "./script-type-commands.ts";
 import { isOpenWorkspacePath } from "../shared/open-workspace.ts";
 import { useSelectedProcesses } from "./meta-context.ts";
 import { deleteCopyCommand, onDidChangeCopies, registerCpqVersions } from "./open-workspace.ts";
-import { registerSearchResults } from "./script-details.ts";
+import { editRule, registerSearchResults } from "./script-details.ts";
+import { scriptsBelow } from "../shared/all-code-tree.ts";
 import { openAttributesPanel, openForReading, refreshAttributesPanel } from "./commands/attributes-panel.ts";
 import { newLibrary } from "./commands/new-library.ts";
 import { selectOccurrences } from "./commands/select-occurrences.ts";
@@ -327,6 +328,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidSaveTextDocument(({ uri }) => isOpenWorkspacePath(uri.fsPath) && treeProvider.refresh({ keepCounts: true })),
     vscode.commands.registerCommand("argano.bml.compareSelected", (row?: BmlTreeNode, rows?: BmlTreeNode[]) => selectedScripts.compare(row, rows)),
     vscode.commands.registerCommand("argano.bml.compareScripts", (row?: BmlTreeNode) => selectedScripts.compareFolder(row)),
+    vscode.commands.registerCommand("argano.bml.editRule", async (row?: BmlTreeNode) => {
+      if (row?.path !== undefined && row.allCode !== undefined) await editRule(dirname(row.path), scriptsBelow(row.allCode), output);
+    }),
     vscode.commands.registerCommand("argano.bml.exportZip", (row?: BmlTreeNode, rows?: BmlTreeNode[]) => selectedScripts.exportZip(row, rows)),
     vscode.commands.registerCommand("argano.bml.searchCode", (source?: unknown) => searches.run(source)),
     vscode.commands.registerCommand("argano.bml.newWorkspaceScript", (node?: BmlTreeNode) => {

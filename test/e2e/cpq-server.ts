@@ -436,6 +436,40 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await run("workbench.action.closeAllEditors");
     });
 
+    await check("Edit on a script of a rule can copy the whole rule, and a copy offers the rest of it", async () => {
+      const folder = "Configuration Recommended Item/allEquipment/vision/servers";
+      const [first, second] = ["Recommended Items Rule (SLA Parts)", "Recommended Items Rule (SLA Parts) (duplicate)"].map((name) => `${folder}/${name}.bml`);
+      const copy = (file: string): string => join(site, "open-workspace", file);
+      const { showQuickPick } = vscode.window;
+      const asked: string[][] = [];
+      const answer = (start: string): unknown =>
+        Object.assign(vscode.window, {
+          showQuickPick: async (items: vscode.QuickPickItem[]) => {
+            asked.push(items.map(({ label }) => label));
+            return items.find(({ label }) => label.startsWith(start));
+          },
+        });
+      const open = async (file: string): Promise<void> => void (await run("argano.bml.openExplorerScript", vscode.Uri.file(join(site, "all-code", file))));
+      try {
+        answer("This script only");
+        await open(first);
+        await until("the Edit button", () => inWebview('[data-details="edit"]', "true"));
+        await clickInPage('[data-details="edit"]');
+        await until("the copy of one script", () => (existsSync(copy(first)) ? true : undefined));
+        assert.deepEqual(asked, [["This script only", "Whole rule: SLA Parts (2 scripts)"]]);
+        assert.ok(!existsSync(copy(second)));
+        await until("the button for the rest", () => isInPage('[data-details="copyRest"]', `doc.querySelector('[data-details="copyRest"]').textContent === "Copy Rest of Rule (1)"`));
+        await clickInPage('[data-details="copyRest"]');
+        await until("the copy of the other script", () => (existsSync(copy(second)) ? true : undefined));
+        await until("the page without the button", async () => ((await inWebview('[data-details="copyRest"]', "true")) === undefined ? true : undefined));
+      } finally {
+        Object.assign(vscode.window, { showQuickPick });
+      }
+      await run("workbench.action.closeAllEditors");
+      rmSync(join(site, "open-workspace/Configuration Recommended Item"), { recursive: true, force: true });
+      await run("argano.bml.refreshExplorer");
+    });
+
     await check("the menu of several selected rows has only what works on all of them", async () => {
       await run("argano.bml.openInExplorer", vscode.Uri.file(join(site, `${LIBRARIES}/other/other.bml`)));
       await until("the selected library", async () => ((await selectedRow()) === "other.bml" ? true : undefined));

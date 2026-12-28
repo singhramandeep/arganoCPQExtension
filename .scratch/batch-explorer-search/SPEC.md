@@ -116,3 +116,12 @@ Agreed with the user on 2026-12-28. Terms: `GLOSSARY.md`. Branch: `batch/explore
 - **Name contains all of**, **Name contains any of**, **Name does not contain**: one text per line, without looking at capital letters, on the full name of CPQ with the Rule group.
 - Without a code keyword, all scripts come from CPQ as in Get All Code and the names are filtered here. With one, CPQ searches as before and the names are filtered after it.
 - Proof: unit tests; e2e of a search by name only.
+
+### 14. Edit a whole rule
+- **Edit in Open Workspace** (details panel, search page): when the rule has two or more scripts, a list asks **This script only** or **Whole rule: name (n scripts)** with the types. It asks each time. No question for one script or a library.
+- Copies that are there are never touched; a message gives the numbers.
+- **Copy Rest of Rule (n)** in the details panel, beside **Open in Open Workspace** and on the copy, until nothing is missing.
+- **Edit Rule in Open Workspace** on the folder of a rule in All Code, without a question.
+- Search result: the clicked script comes from the search, the others from All Code, with its date in the list. Without the rule in All Code: one script, and a message about Get All Code.
+- Afterwards only the clicked script opens; from a folder the first one.
+- Proof: client tests of question, copies and messages; e2e of one script and then the rest.

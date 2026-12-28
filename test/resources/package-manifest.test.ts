@@ -82,6 +82,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.deployProcess",
     "argano.bml.deployToServer",
     "argano.bml.downloadEnvironment",
+    "argano.bml.editRule",
     "argano.bml.exportZip",
     "argano.bml.fetchAttributeDetails",
     "argano.bml.fetchCommerceAttributes",
@@ -166,7 +167,7 @@ const ROW_KINDS = [
   "bmlScript", "bmlUtilScript", "bmlScriptChanged", "bmlUtilScriptChanged", "bmlScriptConflict", "bmlUtilScriptConflict",
   "bmlAllCodeScript", "bmlAllCodeDownloaded", "bmlCustomer",
   "bmlAttribute", "bmlDataTable", "bmlDataTableIndex", "bmlEnvironment", "bmlWorkspaceCopy", "bmlWorkspaceNew",
-  "bmlSearchResult", "bmlSearchResultLocal", "bmlSearch", "bmlAllCode", "bmlOpenWorkspace", "bmlCodeFolder", "bmlCodeFolderSeveral",
+  "bmlSearchResult", "bmlSearchResultLocal", "bmlSearch", "bmlAllCode", "bmlOpenWorkspace", "bmlCodeFolder", "bmlCodeFolderSeveral", "bmlRule", "bmlRuleSeveral",
   "utilLibrariesGroup", "commerceLibrariesGroup", "commerceProcessGroup", "commerceProcessGroupProd", "tasksGroup",
 ];
 const ALL_SCRIPT_ROWS = ROW_KINDS.slice(0, 6);
@@ -196,8 +197,9 @@ test("the copy, reveal and environment entries show only on the right rows of th
 test("with several rows selected the menu has only the commands that use all of them", () => {
   const SELECTABLE = [...ALL_SCRIPT_ROWS, "bmlAllCodeScript", "bmlAllCodeDownloaded", "bmlWorkspaceCopy", "bmlWorkspaceNew", "bmlSearchResult", "bmlSearchResultLocal"];
   assert.deepEqual(rowsWith("compareSelected"), SELECTABLE);
-  assert.deepEqual(rowsWith("compareScripts"), ["bmlCodeFolderSeveral"]);
-  assert.deepEqual(rowsWith("exportZip"), [...SELECTABLE, "bmlSearch", "bmlAllCode", "bmlOpenWorkspace", "bmlCodeFolder", "bmlCodeFolderSeveral", "utilLibrariesGroup", "commerceLibrariesGroup", "commerceProcessGroup", "commerceProcessGroupProd"]);
+  assert.deepEqual(rowsWith("compareScripts"), ["bmlCodeFolderSeveral", "bmlRuleSeveral"]);
+  assert.deepEqual(rowsWith("editRule"), ["bmlRule", "bmlRuleSeveral"]);
+  assert.deepEqual(rowsWith("exportZip"), [...SELECTABLE, "bmlSearch", "bmlAllCode", "bmlOpenWorkspace", "bmlCodeFolder", "bmlCodeFolderSeveral", "bmlRule", "bmlRuleSeveral", "utilLibrariesGroup", "commerceLibrariesGroup", "commerceProcessGroup", "commerceProcessGroupProd"]);
   const entries = manifest.contributes.menus["view/item/context"] as { command?: string; when: string; group?: string }[];
   for (const { command, when, group } of entries) {
     if (group?.startsWith("inline") || command === "argano.bml.exportZip") continue;

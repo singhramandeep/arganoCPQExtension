@@ -355,6 +355,11 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.editRule",
+        "title": "Edit Rule in Open Workspace",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.exportZip",
         "title": "Export as Zip...",
         "category": "BML"
@@ -1058,18 +1063,23 @@
           "group": "1_open@2"
         },
         {
+          "command": "argano.bml.editRule",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bmlRule(Several)?$/ && !listMultiSelection",
+          "group": "1_open@1"
+        },
+        {
           "command": "argano.bml.compareSelected",
           "when": "view == argano.bml.explorer && listMultiSelection && viewItem =~ /^(bml(Util)?Script.*|bmlAllCode(Script|Downloaded)|bmlWorkspace(Copy|New)|bmlSearchResult(Local)?)$/",
           "group": "5_selected@1"
         },
         {
           "command": "argano.bml.compareScripts",
-          "when": "view == argano.bml.explorer && viewItem == bmlCodeFolderSeveral && !listMultiSelection",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(CodeFolder|Rule)Several$/ && !listMultiSelection",
           "group": "5_selected@1"
         },
         {
           "command": "argano.bml.exportZip",
-          "when": "view == argano.bml.explorer && viewItem =~ /^(bml(Util)?Script.*|bmlAllCode(Script|Downloaded)|bmlWorkspace(Copy|New)|bmlSearchResult(Local)?|bmlCodeFolder(Several)?|bmlAllCode|bmlOpenWorkspace|bmlSearch|utilLibrariesGroup|commerceLibrariesGroup|commerceProcessGroup(Prod)?)$/",
+          "when": "view == argano.bml.explorer && viewItem =~ /^(bml(Util)?Script.*|bmlAllCode(Script|Downloaded)|bmlWorkspace(Copy|New)|bmlSearchResult(Local)?|bml(CodeFolder|Rule)(Several)?|bmlAllCode|bmlOpenWorkspace|bmlSearch|utilLibrariesGroup|commerceLibrariesGroup|commerceProcessGroup(Prod)?)$/",
           "group": "5_selected@2"
         }
       ],
@@ -1218,6 +1228,10 @@
         },
         {
           "command": "argano.bml.compareScripts",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.editRule",
           "when": "false"
         },
         {

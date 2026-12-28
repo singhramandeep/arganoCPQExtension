@@ -16,6 +16,8 @@ import { log, metaPathOf } from "./files.ts";
 import { buildMetadataView } from "./metadata-form.ts";
 import { productNamesOf } from "./config-attributes.ts";
 import { downloadedLibraryOf } from "./local-libraries.ts";
+import { askForRule, copyScripts, restOfRule, sayCopied, sayRuleIsUnknown } from "./rule-copies.ts";
+import type { CopySource } from "./open-workspace.ts";
 import { copyToOpenWorkspace, descriptionOf, metadataFor, readCopy, resetCopy, showChanges } from "./open-workspace.ts";
 import { ResultVersions } from "./result-versions.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
@@ -82,7 +84,32 @@ export async function editSearchResult(root: string, found: BmlSearchResult, out
   const local = versions.localOf(found);
   if (local !== null && local.kind !== "allCode") return void (await openScript(vscode.Uri.file(local.path)));
   const { segments, code, location, added, modified } = versions.located(found);
-  await openScript(vscode.Uri.file(await copyToOpenWorkspace({ root, segments, code, location, added, modified }, output)));
+  await editWithRule({ root, segments, code, location, added, modified }, true, output);
+}
+
+/** Copies the script and, when the user wants that, the rest of its rule. Opens only the script. */
+async function editWithRule(source: CopySource, isSearchResult: boolean, output: vscode.OutputChannel): Promise<void> {
+  const others = await askForRule(source.root, source.segments, isSearchResult);
+  if (others === null) return;
+  const isThere = existsSync(pathIn("openWorkspace", { root: source.root, segments: [...source.segments] }));
+  const path = await copyToOpenWorkspace(source, output);
+  if (others.length > 0) {
+    const { copied, kept, missing } = await copyScripts(source.root, others, output);
+    sayCopied({ copied: copied + (isThere ? 0 : 1), kept: kept + (isThere ? 1 : 0), missing });
+  } else if (isSearchResult) sayRuleIsUnknown(source.root, source.segments);
+  await openScript(vscode.Uri.file(path));
+}
+
+/** "Edit Rule in Open Workspace" on the folder of a rule in All Code. Opens its first script. */
+export async function editRule(root: string, scripts: readonly string[][], output: vscode.OutputChannel): Promise<void> {
+  try {
+    sayCopied(await copyScripts(root, scripts, output));
+    const first = scripts.map((segments) => pathIn("openWorkspace", { root, segments })).find((path) => existsSync(path));
+    if (first !== undefined) await openScript(vscode.Uri.file(first));
+  } catch (error) {
+    log(output, "A rule could not be copied to the Open Workspace", error);
+    void vscode.window.showErrorMessage(`The rule could not be copied: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 export function registerSearchResults(context: vscode.ExtensionContext): void {
@@ -110,11 +137,13 @@ function detailsOf(target: DetailsTarget): ScriptDetails | null {
   const shared = { name: target.varName, category: { ...category, place }, cpqType: chosen === null || ofPath === null ? null : typeLabel(ofPath) };
   if (script.area === "openWorkspace") {
     const copy = readCopy(target.uri.fsPath);
-    return { ...shared, origin: copy?.origin ?? originOf(target), status: { kind: "copy", state: copy?.state ?? null, isInCpq: copy !== null || existsSync(pathIn("allCode", script)) } };
+    const isInCpq = copy !== null || existsSync(pathIn("allCode", script));
+    // A script that the user wrote here can have the name of a rule of CPQ, and is not a part of it.
+    return { ...shared, origin: copy?.origin ?? originOf(target), status: { kind: "copy", state: copy?.state ?? null, isInCpq }, restOfRule: isInCpq ? restOfRule(script.root, script.segments).length : 0 };
   }
   const hasCopy = existsSync(pathIn("openWorkspace", script));
   const next = hasCopy ? "openCopy" : libraryOfTarget(target, script) !== null ? "openLibrary" : "edit";
-  return { ...shared, origin: originOf(target), status: { kind: "readOnly", next } };
+  return { ...shared, origin: originOf(target), status: { kind: "readOnly", next }, restOfRule: next === "openCopy" ? restOfRule(script.root, script.segments).length : 0 };
 }
 
 export async function buildDetailsView(target: DetailsTarget, webview: vscode.Webview, output: vscode.OutputChannel, deps: ServerLinkDeps): Promise<MetadataView> {
@@ -153,7 +182,9 @@ async function run(target: DetailsTarget, action: DetailsAction, output: vscode.
       await vscode.env.clipboard.writeText(await codeOf(target));
       return void vscode.window.setStatusBarMessage(`BML of ${target.varName} copied`, 3000);
     case "edit":
-      return void (await openScript(vscode.Uri.file(await copyToOpenWorkspace({ root: script.root, segments: script.segments, code: await codeOf(target), ...pickOrigin(originOf(target)) }, output))));
+      return editWithRule({ root: script.root, segments: script.segments, code: await codeOf(target), ...pickOrigin(originOf(target)) }, results.has(target.uri.toString()), output);
+    case "copyRest":
+      return sayCopied(await copyScripts(script.root, restOfRule(script.root, script.segments), output));
     case "openCopy":
       return void (await openScript(vscode.Uri.file(pathIn("openWorkspace", script))));
     case "openLibrary": {
