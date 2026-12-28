@@ -12,6 +12,8 @@ import type { ListFilter, ResultRow, SortColumn, TableView } from "../../shared/
 import { matcherOf } from "../../shared/search-terms.ts";
 import type { SearchMatcher } from "../../shared/search-terms.ts";
 import { HELP } from "../../shared/guides.ts";
+import { MAX_NAME, MAX_PAIRS } from "../../shared/saved-searches.ts";
+import type { SavedSearch, SearchDraft } from "../../shared/saved-searches.ts";
 import { escapeHtml, facts, lead, note, page, part, table } from "./html.ts";
 
 type VersionOf = (result: BmlSearchResult) => LocalVersion | null;
@@ -27,8 +29,24 @@ export interface BmlSearchHtmlInput {
   versionOf: VersionOf;
   rows: readonly ResultRow[];
   view: TableView;
+  saved: SavedPartInput;
   nonce: string;
   cspSource: string;
+}
+
+export interface SavedPartInput {
+  /** The saved searches of the customer. */
+  searches: readonly Pick<SavedSearch, "id" | "name">[];
+  /** The one that is open, or null for a search that is not saved. */
+  openId: string | null;
+  draft: SearchDraft;
+  /** The user also saves which results are selected. */
+  remember: boolean;
+  isDirty: boolean;
+  /** The setting allows the two AI buttons. */
+  hasAi: boolean;
+  /** Filters of the saved search that these results do not have. */
+  unused: readonly { filter: ListFilter; value: string }[];
 }
 
 const SCRIPT = `
@@ -36,6 +54,16 @@ const vscode = acquireVsCodeApi();
 const form = document.querySelector('form');
 const field = (id) => document.getElementById(id);
 const BOXES = ['matchCase', 'wholeWord', 'ignoreComments', 'newestFirst', 'alsoLocal'];
+const draft = () => {
+  const message = { type: 'draft', remember: field('remember').checked };
+  for (const id of ['all', 'any', 'none', 'nameAll', 'nameAny', 'nameNone', 'name', 'description', 'callToAction']) message[id] = field(id).value;
+  for (const box of BOXES) message[box] = field(box).checked;
+  message.pairs = Array.from(document.querySelectorAll('[data-pair]')).map((pair) => ({ from: pair.querySelector('[data-from]').value, to: pair.querySelector('[data-to]').value }));
+  return message;
+};
+document.addEventListener('input', (event) => {
+  if (event.target.closest('form, #saved, #request') && event.target.id !== 'savedList') vscode.postMessage(draft());
+});
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   if (['all', 'any', 'nameAll', 'nameAny'].every((id) => field(id).value.trim() === '')) { field('all').setAttribute('aria-invalid', 'true'); field('all').focus(); return; }
@@ -59,6 +87,7 @@ const sayCount = () => {
   document.querySelector('[data-show]').disabled = ticked === 0;
 };
 document.addEventListener('change', (event) => {
+  if (event.target.id === 'savedList') { vscode.postMessage({ type: 'openSaved', id: event.target.value }); return; }
   const { tick, filter } = event.target.dataset ?? {};
   if (tick) { vscode.postMessage({ type: 'tick', index: Number(tick), isOn: event.target.checked }); sayCount(); }
   if (filter) {
@@ -68,6 +97,15 @@ document.addEventListener('change', (event) => {
   }
 });
 document.addEventListener('click', (event) => {
+  const { action } = event.target.closest('button')?.dataset ?? {};
+  if (action === 'addPair') {
+    const pairs = document.querySelectorAll('[data-pair]');
+    const next = pairs[pairs.length - 1].cloneNode(true);
+    for (const input of next.querySelectorAll('input')) input.value = '';
+    pairs[pairs.length - 1].after(next);
+    next.querySelector('input').focus();
+    event.target.closest('button').disabled = pairs.length + 1 >= ${MAX_PAIRS};
+  } else if (action) { vscode.postMessage(draft()); vscode.postMessage({ type: action }); }
   const { copy, edit, version, index, all, sort, show, preview } = event.target.closest('button')?.dataset ?? {};
   if (copy) vscode.postMessage({ type: 'copy', index: Number(copy) });
   if (version) vscode.postMessage({ type: version, index: Number(index) });
@@ -78,6 +116,12 @@ document.addEventListener('click', (event) => {
   if (show) vscode.postMessage({ type: 'show' });
 });
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'dirty') field('dirty').textContent = data.text;
+  if (data.type === 'saved') {
+    field('saved').innerHTML = data.html;
+  }
+  if (data.type === 'suggestion') { field('suggestion').innerHTML = data.html; document.querySelectorAll('[data-ai]').forEach((button) => { button.disabled = data.isBusy; }); }
+  if (data.type === 'callToAction') { field('callToAction').value = data.text; field('callToAction').focus(); }
   if (data.type === 'table') {
     const { sort, preview } = document.activeElement?.dataset ?? {};
     field('table').innerHTML = data.html;
@@ -107,6 +151,46 @@ function formHtml(query: BmlSearchQuery, isSearching: boolean): string {
 <div class="bar"><button type="submit" class="primary"${isSearching ? " disabled" : ""}>${isSearching ? "Searching..." : "Search"}</button>${box("matchCase", "Match case")}${box("wholeWord", "Whole word")}${box("ignoreComments", "Ignore comments")}${box("newestFirst", "Newest first")}${box("alsoLocal", "Also search this computer")}</div></form>`;
 }
 
+export const dirtyText = ({ openId, isDirty }: Pick<SavedPartInput, "openId" | "isDirty">): string => (openId === null ? "Not saved" : isDirty ? "Unsaved changes" : "Saved");
+
+/** The list and the name, drawn again after a change of the saved searches. */
+export function savedHtml(input: SavedPartInput): string {
+  const { searches, openId, draft, remember, unused } = input;
+  const isNew = openId === null;
+  const options = searches.map(({ id, name }) => `<option value="${escapeHtml(id)}"${id === openId ? " selected" : ""}>${escapeHtml(name)}</option>`).join("");
+  const button = (action: string, label: string, isOff = false, kind = ""): string => `<button type="button"${kind === "" ? "" : ` class="${kind}"`} data-action="${action}"${isOff ? " disabled" : ""}>${label}</button>`;
+  const missing = unused.map(({ filter, value }) => `${FILTER_WORDS[filter]} <strong>${escapeHtml(value)}</strong>`).join(", ");
+  const warning = unused.length === 0 ? "" : note(`<p>Not used here, because no result has it: ${missing}. It stays in the saved search.</p>${button("forgetFilters", "Remove from This Search")}`, "warning");
+  return part(
+    "Saved search",
+    `<div class="fields"><label class="field">Saved searches<select id="savedList"><option value="">New search</option>${options}</select></label>
+<label class="field">Name<input id="name" type="text" maxlength="${MAX_NAME}" autocomplete="off" value="${escapeHtml(draft.name)}"></label>
+<label class="field">Description<textarea id="description" class="short" rows="2">${escapeHtml(draft.description)}</textarea></label></div>
+<label class="choice"><input type="checkbox" id="remember"${remember ? " checked" : ""}> Also remember which results I selected</label>
+<div class="bar">${button("save", "Save")}${button("saveAs", "Save As...", isNew)}${button("export", "Export...", isNew)}${button("import", "Import...")}<span class="soft" id="dirty" role="status">${dirtyText(input)}</span></div>${warning}`,
+  );
+}
+
+/** The text of the AI beside the user's own, which does not change until the user takes it. */
+export function suggestionHtml(state: { kind: "none" } | { kind: "busy" } | { kind: "ready"; text: string }): string {
+  if (state.kind === "none") return "";
+  if (state.kind === "busy") return `<p class="soft" role="status">The AI model is writing...</p>`;
+  return note(`<p><strong>Suggestion</strong></p><pre>${escapeHtml(state.text)}</pre><div class="bar"><button type="button" class="primary" data-action="useSuggestion">Use This</button><button type="button" data-action="dropSuggestion">Keep Mine</button></div>`);
+}
+
+function requestHtml({ draft, hasAi }: SavedPartInput, hasResults: boolean): string {
+  const pairs = [...draft.pairs, ...(draft.pairs.length < MAX_PAIRS ? [{ from: "", to: "" }] : [])];
+  const rows = pairs.map(({ from, to }) => `<div class="fields" data-pair><label class="field">Replace<input type="text" data-from autocomplete="off" spellcheck="false" value="${escapeHtml(from)}"></label><label class="field">With<input type="text" data-to autocomplete="off" spellcheck="false" value="${escapeHtml(to)}"></label></div>`).join("");
+  const ai = hasAi ? `<div class="bar"><button type="button" data-ai data-action="improve">Improve with AI</button><button type="button" data-ai data-action="generate">Generate with AI</button><span class="soft">The AI gets your texts and keywords, never code or names of scripts.</span></div><div id="suggestion"></div>` : `<div id="suggestion"></div>`;
+  return part(
+    "Call to action and document",
+    `<label class="field">Call to action<textarea id="callToAction" rows="4" aria-describedby="callHelp">${escapeHtml(draft.callToAction)}</textarea><span class="soft" id="callHelp">What the developer has to do with these scripts. It is at the top of the document.</span></label>${ai}
+<p class="soft">Optional: texts to replace. The document then shows each line now and as suggested. No script changes.</p>${rows}
+<div class="bar"><button type="button" data-action="addPair"${pairs.length >= MAX_PAIRS ? " disabled" : ""}>Add Another</button></div>
+<div class="bar"><button type="button" class="primary" data-action="createDocument"${hasResults ? "" : " disabled"}>Create Document...</button><span class="soft">${hasResults ? "With the selected results, as Markdown or PDF. The file holds customer code, and the protection against AI reading it does not cover it." : "Search first. The document has the results that you select."}</span></div>`,
+  );
+}
+
 const FILTER_WORDS: Readonly<Record<ListFilter, string>> = { area: "Area", place: "Process or product", level: "Level", group: "Rule group", type: "Script type" };
 
 /** The filters stay on the page when the table is drawn again, so the keyboard stays in the field that changed. */
@@ -133,7 +217,7 @@ export function tableHtml(search: BmlSearch, rows: readonly ResultRow[], view: T
     const isOpen = view.preview === row.index;
     const counts = row.counts.map(({ term, count }) => `${term}: ${count}`).join("\n");
     const cells = [categoryText(row), row.place, row.level].map((text) => `<td>${escapeHtml(text)}</td>`);
-    return `<tr><td><input type="checkbox" data-tick="${row.index}" aria-label="Select ${escapeHtml(row.name)}"${view.selected.has(row.index) ? " checked" : ""}></td><td title="${escapeHtml(row.fullName)}">${escapeHtml(row.name)}</td>${cells.join("")}<td title="${escapeHtml(row.linesAbout)}">${row.lines.toLocaleString("en-US")}</td><td title="${escapeHtml(counts)}">${row.counts.length === 0 ? "" : row.occurrences.toLocaleString("en-US")}</td><td>${escapeHtml(row.modified)}</td><td><button type="button" data-preview="${row.index}" aria-expanded="${isOpen}" aria-label="${isOpen ? "Close the preview" : "Preview"} of ${escapeHtml(row.name)}">${isOpen ? "Close" : "Preview"}</button></td></tr>${isOpen ? previewHtml(search, row.index, versionOf) : ""}`;
+    return `<tr><td><input type="checkbox" data-tick="${row.index}" aria-label="Select ${escapeHtml(row.name)}"${view.selected.has(row.index) ? " checked" : ""}></td><td title="${escapeHtml(row.fullName)}">${escapeHtml(row.name)}${view.fresh?.has(row.index) === true ? " <strong>New</strong>" : ""}</td>${cells.join("")}<td title="${escapeHtml(row.linesAbout)}">${row.lines.toLocaleString("en-US")}</td><td title="${escapeHtml(counts)}">${row.counts.length === 0 ? "" : row.occurrences.toLocaleString("en-US")}</td><td>${escapeHtml(row.modified)}</td><td><button type="button" data-preview="${row.index}" aria-expanded="${isOpen}" aria-label="${isOpen ? "Close the preview" : "Preview"} of ${escapeHtml(row.name)}">${isOpen ? "Close" : "Preview"}</button></td></tr>${isOpen ? previewHtml(search, row.index, versionOf) : ""}`;
   });
   const filtered = visible.length === rows.length ? "" : ` The filters hide ${counted(rows.length - visible.length, "script")}.`;
   return `<div class="bar"><button type="button" class="primary" data-show="1"${ticked === 0 ? " disabled" : ""}>Show Selected Results</button><button type="button" data-all="on">Select All</button><button type="button" data-all="off">Deselect All</button><span class="soft" id="ticked" role="status">${ticked} of ${visible.length} selected</span></div>
@@ -228,6 +312,7 @@ export function bmlSearchHtml(input: BmlSearchHtmlInput): string {
   const { query, search, state, place, nonce, cspSource } = input;
   const failed = state.kind === "failed" ? `<div role="alert">${note(`<strong>BML Search failed.</strong> ${escapeHtml(state.message)}`, "error")}</div>` : "";
   const found = search === null || state.kind !== "ready" ? "" : resultsHtml({ ...input, search });
-  const body = `${formHtml(query, state.kind === "searching")}${failed}${found}`;
+  const hasResults = found !== "" && (search?.results.length ?? 0) > 0;
+  const body = `<div id="saved">${savedHtml(input.saved)}</div>${formHtml(query, state.kind === "searching")}${failed}<div id="request">${requestHtml(input.saved, hasResults)}</div>${found}`;
   return page({ help: HELP.search, band: { title: "BML Search", place }, body, wide: true, script: SCRIPT, nonce, cspSource });
 }

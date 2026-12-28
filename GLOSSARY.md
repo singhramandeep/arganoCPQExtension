@@ -61,6 +61,17 @@ A search by the user for one or more keywords in every BML script of one **Envir
 One place in a script where a keyword of a **BML Search** is found.
 _Avoid_: hit, result (a result is a script)
 
+**Saved search**:
+What a user entered for a **BML Search**, kept under a name for a **Customer**. It holds no results, and runs again each time it is opened.
+_Avoid_: search history, saved filter
+
+**Call to action**:
+What the readers of a **Change request** must do, in the words of the user.
+
+**Change request**:
+A document made from the selected results of a **BML Search**, for the people who change the code. It changes no script.
+_Avoid_: report, export
+
 **Meta file**:
 The `-meta.json` file that is the source of truth for a **Script**'s name, variable name, description, library functions, return type, parameters and attribute lists. The generated header in the `.bml` can be wrong, so the meta file wins. The return type follows the code when the code makes it certain.
 

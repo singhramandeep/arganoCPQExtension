@@ -51,7 +51,8 @@ export function isNameMatch(name: string, names: NameTerms | undefined): boolean
   return names.all.every(has) && (names.any.length === 0 || names.any.some(has)) && !names.none.some(has);
 }
 
-function patternOf(term: string, { matchCase, wholeWord }: SearchOptions): RegExp {
+/** Finds every place of a text, as the options of the search say. */
+export function patternOf(term: string, { matchCase, wholeWord }: SearchOptions): RegExp {
   const text = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const isWord = (char: string): boolean => /\w/.test(char);
   // Only at an end that is part of a word: `(tax` has no word before it.
@@ -85,7 +86,11 @@ export function matcherOf(terms: SearchTerms): SearchMatcher {
   const hasTerm = (code: string, term: string): boolean => wanted.some((w) => w.term === term && has(code, w.pattern));
   const findsIn = (source: string): { term: string; finds: [start: number, end: number][] }[] => {
     const text = searchable(source);
-    return wanted.map(({ term, pattern }) => ({ term, finds: [...text.matchAll(pattern)].map((match) => [match.index, match.index + match[0].length]) }));
+    return wanted.map(({ term, pattern }) => {
+      // `matchAll` starts where an earlier `test` stopped.
+      pattern.lastIndex = 0;
+      return { term, finds: [...text.matchAll(pattern)].map((match) => [match.index, match.index + match[0].length]) };
+    });
   };
   return {
     isMatch(source, isFromCpq) {

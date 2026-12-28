@@ -88,3 +88,10 @@ test("the name is that of CPQ, with the type of rule, without looking at capital
   assert.ok(isNameMatch("Size", { all: [], any: ["x", "size"], none: [] }));
   assert.ok(isNameMatch("Size", undefined));
 });
+
+test("the counts have every keyword, also after the script was judged", () => {
+  const matcher = matcherOf({ all: ["return"], any: ["return 3", "oddName"], none: [] });
+  const code = "if (oddName) {}\nreturn oddName;";
+  assert.equal(matcher.isMatch(code, true), true);
+  assert.deepEqual(matcher.counts(code).map(({ count }) => count), [1, 0, 2]);
+});

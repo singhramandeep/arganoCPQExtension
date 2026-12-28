@@ -134,6 +134,7 @@ Every feature, command and setting in detail, to look things up.
 - [All Code](user-guide/all-code.md)
 - [Open Workspace](user-guide/open-workspace.md)
 - [BML Search in detail](user-guide/bml-search.md)
+- [Saved searches](user-guide/saved-searches.md)
 
 **AI**
 

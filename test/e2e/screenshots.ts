@@ -263,9 +263,20 @@ async function allCodeShots(): Promise<void> {
   await shot("script-details", { crop: [EDITOR], settle: 3000 });
 }
 
+async function savedSearchShot(): Promise<void> {
+  void cmd("argano.bml.searchCode", PLACE);
+  const texts = { name: "Old REST paths", description: "Scripts that still call the old address.", all: "/cpq/", callToAction: "Replace the old address in every script below, then validate and deploy it." };
+  const fill = Object.entries(texts).map(([id, text]) => `doc.querySelector("#${id}").value = ${JSON.stringify(text)}`).join("; ");
+  await until("the search form", () => inWebview("#all", `${fill}; doc.querySelector("[data-from]").value = "/cpq/"; doc.querySelector("[data-to]").value = "/cpq/rest/"; doc.querySelector("#all").dispatchEvent(new Event("input", { bubbles: true })); doc.querySelector('[data-action="save"]').click()`));
+  await until("the saved search", () => isInPage("#dirty", 'doc.querySelector("#dirty").textContent === "Saved"'));
+  await shot("saved-searches", { crop: [EDITOR], settle: 1500 });
+  await inWebview("#request", `doc.querySelector("#request").scrollIntoView()`);
+  await shot("call-to-action", { crop: [EDITOR], settle: 1500 });
+}
+
 async function searchShot(): Promise<void> {
   void cmd("argano.bml.searchCode", PLACE);
-  await until("the search form", () => inWebview("textarea", `const box = doc.querySelector("textarea"); box.value = "return"; box.dispatchEvent(new Event("input", { bubbles: true })); doc.querySelector("button.primary").click()`));
+  await until("the search form", () => inWebview("#all", `const box = doc.querySelector("#all"); box.value = "return"; box.dispatchEvent(new Event("input", { bubbles: true })); doc.querySelector("button.primary").click()`));
   await shot("bml-search", { crop: [EDITOR], settle: 4000 });
   await inWebview("textarea", `[...doc.querySelectorAll("h2")].find((h) => h.textContent === "Results").scrollIntoView()`);
   await shot("bml-search-results", { crop: [EDITOR], settle: 1500 });
@@ -318,6 +329,7 @@ const STATES: [names: string[], show: () => Promise<void>][] = [
   [["current-file-problems", "bml-topics"], listShots],
   [["all-code", "script-details"], allCodeShots],
   [["bml-search", "bml-search-results"], searchShot],
+  [["saved-searches", "call-to-action"], savedSearchShot],
   [["conflict"], conflictShot],
   [["script-panel-cpq", "script-panel-code"], panelShots],
   [["script-panel-versions"], versionsShot],

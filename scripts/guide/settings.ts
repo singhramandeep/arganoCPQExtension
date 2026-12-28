@@ -157,6 +157,11 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
         why: "Choose `always` to skip the question, or `never` when a customer does not allow AI.",
         effect: "With `always`, the script goes to the model you chose last. With `never`, these commands send nothing.",
       },
+      "argano.bml.ai.callToAction": {
+        what: "Whether **Improve with AI** and **Generate with AI** on the BML Search page may send your texts and keywords to a model.",
+        why: "Choose `always` to skip the question, or `never` when a customer does not allow AI.",
+        effect: "With `never`, the two buttons are hidden. Code and names of scripts are never sent.",
+      },
       "argano.bml.ai.librarySummaries": {
         what: "Whether Step 1, Step 8 and **Get Latest from CPQ** may send libraries to a model for a short summary.",
         why: "Choose `always` to skip the question, or `never` when a customer does not allow AI.",

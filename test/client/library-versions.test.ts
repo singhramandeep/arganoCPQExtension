@@ -164,6 +164,7 @@ test("the page and the Explorer show both versions of a result that differs, and
   type Node = NonNullable<Parameters<typeof tree.getChildren>[0]>;
   let rows: Node[] = tree.getChildren(undefined);
   for (const label of ["Acme", "DEV", "BML", "Global BML Workspace", "BML Search"]) rows = tree.getChildren(rows.find((n) => n.label === label));
+  rows = rows.filter((n) => n.resultIndex !== undefined);
   assert.match(rows[0].description ?? "", /^different on this computer/);
   assert.deepEqual(tree.getChildren(rows[0]).map((n) => [n.label, n.side]), [["On the CPQ server", "server"], ["On this computer", "local"]]);
   assert.deepEqual(tree.getChildren(rows[1]), []);

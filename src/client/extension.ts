@@ -38,6 +38,9 @@ import { generateDataTablesReportCommand } from "./commands/data-tables-report.t
 import { commentAllPrintsCommand, commentUnusedVariablesCommand, registerCodeActionCommands } from "./commands/code-actions.ts";
 import { registerRegenerateCode } from "./commands/regenerate-code.ts";
 import { BmlSearches } from "./commands/bml-search.ts";
+import { deleteSavedSearch, duplicateSavedSearch, exportSavedSearch, importSavedSearch, renameSavedSearch } from "./commands/saved-searches.ts";
+import { SavedSearches } from "./saved-searches-store.ts";
+import type { SavedSearch } from "../shared/saved-searches.ts";
 import { SelectedScripts } from "./commands/selected-scripts.ts";
 import { getAllCodeCommand } from "./commands/get-all-code.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
@@ -190,7 +193,8 @@ export function activate(context: vscode.ExtensionContext): void {
     { dispose: () => autoValidateTimers.forEach((timer) => clearTimeout(timer)) },
   );
   void checkBmlAssociations(output);
-  const searches = new BmlSearches(environments, output, steadyState(context.globalState));
+  const savedSearches = new SavedSearches(steadyState(context.globalState));
+  const searches = new BmlSearches(environments, output, steadyState(context.globalState), savedSearches);
   const configPages = new ConfigAttributesPages(environments, output);
   const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks, searches, versions);
   const selectedScripts = new SelectedScripts(environments, searches, (node) => treeProvider.getChildren(node), output);
@@ -200,6 +204,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerMetadataButton(context);
   context.subscriptions.push(
     searches,
+    savedSearches,
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("argano.bml.globalWorkspace")) treeProvider.refresh({ keepCounts: true });
     }),
@@ -318,6 +323,8 @@ export function activate(context: vscode.ExtensionContext): void {
         };
         const ok = await run({ service: environments, tracker: validationTracker, versions, state: steadyState(context.globalState), lock: stepLock, output, forgetTasks }, row);
         if (!ok) return false;
+        // The customer is gone, and its searches with it.
+        if (row?.customerName !== undefined && !environments.customers().some(({ name }) => name === row.customerName)) await savedSearches.forget(row.customerName);
         searches.forgetVersions();
         treeProvider.refresh();
         return true;
@@ -346,6 +353,24 @@ export function activate(context: vscode.ExtensionContext): void {
       return newWorkspaceScript(dirname(node.path), environments.selectedProcesses(node.path), output);
     }),
     searches.onDidSearch(() => treeProvider.refresh({ keepCounts: true })),
+    savedSearches.onDidChange(() => treeProvider.refresh({ keepCounts: true })),
+    vscode.commands.registerCommand("argano.bml.openSavedSearch", ({ customerName, environmentName, savedId }: BmlTreeNode) => {
+      if (customerName !== undefined && environmentName !== undefined && savedId !== undefined) return searches.runSaved(customerName, environmentName, savedId);
+    }),
+    vscode.commands.registerCommand("argano.bml.importSavedSearch", async (row?: BmlTreeNode) => {
+      if (row?.customerName !== undefined) await importSavedSearch(savedSearches, row.customerName);
+    }),
+    ...([
+      ["argano.bml.renameSavedSearch", renameSavedSearch],
+      ["argano.bml.duplicateSavedSearch", duplicateSavedSearch],
+      ["argano.bml.exportSavedSearch", (_store, _customer, search) => exportSavedSearch(search)],
+      ["argano.bml.deleteSavedSearch", deleteSavedSearch],
+    ] satisfies [string, (store: SavedSearches, customer: string, search: SavedSearch) => Promise<void>][]).map(([id, run]) =>
+      vscode.commands.registerCommand(id, async (row?: BmlTreeNode) => {
+        const search = row?.customerName === undefined ? undefined : savedSearches.find(row.customerName, row.savedId);
+        if (row?.customerName !== undefined && search !== undefined) await run(savedSearches, row.customerName, search);
+      }),
+    ),
     vscode.commands.registerCommand("argano.bml.openSearchResult", ({ customerName, environmentName, resultIndex, side }: BmlTreeNode) => {
       if (customerName !== undefined && environmentName !== undefined && resultIndex !== undefined) return searches.openResult(customerName, environmentName, resultIndex, side);
     }),

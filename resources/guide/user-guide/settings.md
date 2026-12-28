@@ -196,6 +196,14 @@ Whether Review Script, Regenerate Code and Developer Document may send a script 
 - **Why change it:** Choose `always` to skip the question, or `never` when a customer does not allow AI.
 - **Effect:** With `always`, the script goes to the model you chose last. With `never`, these commands send nothing.
 
+### `argano.bml.ai.callToAction`
+
+Whether **Improve with AI** and **Generate with AI** on the BML Search page may send your texts and keywords to a model.
+
+- Default: `ask`. Values: `ask`, `always`, `never`. Only in your user settings.
+- **Why change it:** Choose `always` to skip the question, or `never` when a customer does not allow AI.
+- **Effect:** With `never`, the two buttons are hidden. Code and names of scripts are never sent.
+
 ### `argano.bml.ai.librarySummaries`
 
 Whether Step 1, Step 8 and **Get Latest from CPQ** may send libraries to a model for a short summary.

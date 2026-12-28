@@ -85,6 +85,8 @@ export interface TableView {
   selected: ReadonlySet<number>;
   /** The row whose code is shown below it in the table, or null. */
   preview: number | null;
+  /** The rows that came after the saved search was saved. */
+  fresh?: ReadonlySet<number>;
 }
 
 export const newView = (rows: readonly ResultRow[]): TableView => ({ filters: NO_FILTERS, sort: null, selected: new Set(rows.map((row) => row.index)), preview: null });

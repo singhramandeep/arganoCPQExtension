@@ -62,6 +62,13 @@ export const COMMAND_TEXTS: Record<string, readonly [page: string, does: string]
   restoreMyVersion: ["how-to/undo-changes", "Brings back your own earlier version."],
   restoreCpqVersion: ["how-to/undo-changes", "Brings back what CPQ had before you saved."],
   searchTasks: ["user-guide/tasks-and-operations", "Opens the CPQ Tasks page: the imports, exports and migrations of the site, with their files."],
+  openSavedSearch: ["user-guide/saved-searches", "Opens a saved search and runs it."],
+  renameSavedSearch: ["user-guide/saved-searches", "Gives a saved search another name."],
+  duplicateSavedSearch: ["user-guide/saved-searches", "Makes a copy of a saved search."],
+  exportSavedSearch: ["user-guide/saved-searches", "Writes one saved search to a JSON file, to share it."],
+  importSavedSearch: ["user-guide/saved-searches", "Adds a saved search from a JSON file to a customer."],
+  deleteSavedSearch: ["user-guide/saved-searches", "Deletes a saved search."],
+
   watchTask: ["user-guide/tasks-and-operations", "Looks at a running task every 15 seconds and tells you when it ends."],
   stopWatchingTask: ["user-guide/tasks-and-operations", "Stops looking at a task."],
   clearTaskCache: ["user-guide/tasks-and-operations", "Removes the tasks and task files that are kept on this computer."],

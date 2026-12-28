@@ -412,6 +412,57 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await run("workbench.action.closeAllEditors");
     });
 
+    await check("a saved search runs again from the Explorer, and its ticked results become a document", async () => {
+      await run("argano.bml.searchCode", { customerName: "acme", environmentName: "site" });
+      const type = (id: string, text: string): string => `(doc.querySelector("#${id}").value = ${JSON.stringify(text)}, doc.querySelector("#${id}").dispatchEvent(new Event("input", { bubbles: true })))`;
+      const fill = Object.entries({ all: "return", any: "return 3\noddName", none: "", nameAll: "", nameAny: "", nameNone: "", name: "Old returns", callToAction: "Return the new value." }).map(([id, text]) => type(id, text)).join(", ");
+      await until("the search form", () => inWebview('button[type="submit"]:enabled', `(${fill}, doc.querySelector('button[type="submit"]').click(), true)`));
+      const names = (expected: string): string => `[...doc.querySelectorAll("#table tbody tr td:nth-child(2)")].map((cell) => cell.textContent).join() === "${expected}"`;
+      await until("the results", () => isInPage("#table", names("tax,Check")));
+      await clickInPage("#remember");
+      await clickInPage('[data-tick="0"]');
+      await until("the tick", () => isInPage("#ticked", 'doc.querySelector("#ticked").textContent.startsWith("1 of 2")'));
+      await clickInPage('[data-action="save"]');
+      await until("the saved search", () => isInPage("#dirty", 'doc.querySelector("#dirty").textContent === "Saved" && doc.querySelector("#savedList").selectedOptions[0].textContent === "Old returns"'));
+      await run("workbench.action.closeAllEditors");
+
+      const sent = cpq.requests.length;
+      for (const label of ["acme", "site", "BML", "Global BML Workspace", "BML Search", "Saved Searches"]) await until(label, async () => (await clickRow(label, "expand")) ?? scrollExplorer(60));
+      await until("a click on the saved search", async () => (await clickRow("Old returns", "click")) ?? scrollExplorer(60));
+      await until("the same ticks", () => isInPage("#ticked", `(${names("tax,Check")} && doc.querySelector("#ticked").textContent.startsWith("1 of 2") && !doc.querySelector('[data-tick="0"]').checked && doc.querySelector("#callToAction").value === "Return the new value.")`));
+      assert.ok(cpq.requests.length > sent, "it searches again");
+
+      const files = ["md", "pdf"].map((kind) => join(site, "..", `request.${kind}`));
+      const { showSaveDialog, showQuickPick, showInformationMessage } = vscode.window;
+      try {
+        const both = (items: vscode.QuickPickItem[]): vscode.QuickPickItem | undefined => items.find(({ label }) => label === "Markdown and PDF");
+        Object.assign(vscode.window, { showQuickPick: async (items: vscode.QuickPickItem[]) => both(items), showSaveDialog: async () => vscode.Uri.file(files[0]), showInformationMessage: async () => undefined });
+        await clickInPage('[data-action="createDocument"]');
+        // VS Code can replace a file just after it made it, so a file that is there can be gone again for a moment.
+        const isWhole = (file: string, end: RegExp): boolean => {
+          try {
+            return end.test(readFileSync(file).toString("latin1"));
+          } catch {
+            return false;
+          }
+        };
+        await until("both files", async () => (isWhole(files[0], /oddName/) && isWhole(files[1], /%%EOF\s*$/)) || undefined);
+        const text = readFileSync(files[0], "utf8");
+        assert.match(text, /^# Old returns/);
+        assert.match(text, /Return the new value\./);
+        assert.match(text, /oddName/);
+        assert.match(text, /## Summary: 1 script\n/, "a result without a tick is left out");
+        assert.match(text, /\| 2 \|\n/, "both keywords are counted");
+        assert.match(text, /experimental/i);
+      } finally {
+        Object.assign(vscode.window, { showSaveDialog, showQuickPick, showInformationMessage });
+        for (const file of files) rmSync(file, { force: true });
+      }
+      await until("the row back out of sight", async () => (await clickRow("Saved Searches", "click")) ?? scrollExplorer(-60));
+      await until("a click that closes BML", async () => (await clickRow("BML", "click")) ?? scrollExplorer(-2000));
+      await run("workbench.action.closeAllEditors");
+    });
+
     await check("selected scripts are compared, and exported as a zip", async () => {
       const row = (path: string): object => ({ kind: path.startsWith("all-code") ? "allCodeScript" : "script", label: path, path: join(site, path) });
       const rule = "all-code/Configuration Recommended Item/allEquipment/vision/servers/Recommended Items Rule (SLA Parts)";

@@ -76,6 +76,8 @@ export interface ChooseModelOptions {
   consentTitle: string;
   /** The setting that controls this, without the `argano.bml.` prefix. */
   settingName: string;
+  /** What the model reads, in the picker; `this code` when left out. */
+  reads?: string;
   /** The picker's "send nothing" entry. */
   declineLabel: string;
   declineDetail: string;
@@ -124,7 +126,7 @@ async function pickModel(models: LmChatModel[], lastId: string | undefined, opti
   ];
   const picked = await vscode.window.showQuickPick(items, {
     title: options.consentTitle,
-    placeHolder: `Choose the AI model that may read this code, or send nothing. Set argano.bml.${options.settingName} to "always" or "never" to stop this question.`,
+    placeHolder: `Choose the AI model that may read ${options.reads ?? "this code"}, or send nothing. Set argano.bml.${options.settingName} to "always" or "never" to stop this question.`,
     ignoreFocusOut: true,
   });
   if (picked?.model == null) {

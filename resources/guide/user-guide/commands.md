@@ -81,6 +81,12 @@ Press `Ctrl+Shift+P` and type `BML:` to start a command from the **Command Palet
 | **BML: Restore My Version** | Brings back your own earlier version. [Read more](../how-to/undo-changes.md) | Command Palette; CPQ Explorer, on a row |
 | **BML: Restore CPQ's Earlier Version** | Brings back what CPQ had before you saved. [Read more](../how-to/undo-changes.md) | Command Palette; CPQ Explorer, on a row |
 | **BML: Search Tasks** | Opens the CPQ Tasks page: the imports, exports and migrations of the site, with their files. [Read more](../user-guide/tasks-and-operations.md) | Command Palette; CPQ Explorer, on a row |
+| **BML: Open Saved Search** | Opens a saved search and runs it. [Read more](../user-guide/saved-searches.md) | CPQ Explorer, on a row |
+| **BML: Rename...** | Gives a saved search another name. [Read more](../user-guide/saved-searches.md) | CPQ Explorer, on a row |
+| **BML: Duplicate** | Makes a copy of a saved search. [Read more](../user-guide/saved-searches.md) | CPQ Explorer, on a row |
+| **BML: Export...** | Writes one saved search to a JSON file, to share it. [Read more](../user-guide/saved-searches.md) | CPQ Explorer, on a row |
+| **BML: Import Saved Search...** | Adds a saved search from a JSON file to a customer. [Read more](../user-guide/saved-searches.md) | CPQ Explorer, on a row |
+| **BML: Delete Saved Search** | Deletes a saved search. [Read more](../user-guide/saved-searches.md) | CPQ Explorer, on a row |
 | **BML: Watch** | Looks at a running task every 15 seconds and tells you when it ends. [Read more](../user-guide/tasks-and-operations.md) | CPQ Explorer, on a row |
 | **BML: Stop Watching** | Stops looking at a task. [Read more](../user-guide/tasks-and-operations.md) | CPQ Explorer, on a row |
 | **BML: Clear Task Cache...** | Removes the tasks and task files that are kept on this computer. [Read more](../user-guide/tasks-and-operations.md) | Command Palette |

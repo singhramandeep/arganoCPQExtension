@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Oracle CPQ BML Workbench",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.122",
+  "version": "0.1.123",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -744,6 +744,36 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.openSavedSearch",
+        "title": "Open Saved Search",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.renameSavedSearch",
+        "title": "Rename...",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.duplicateSavedSearch",
+        "title": "Duplicate",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.exportSavedSearch",
+        "title": "Export...",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.deleteSavedSearch",
+        "title": "Delete Saved Search",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.importSavedSearch",
+        "title": "Import Saved Search...",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.deleteCustomer",
         "title": "Delete Customer",
         "category": "BML"
@@ -980,6 +1010,36 @@
           "command": "argano.bml.deleteEnvironment",
           "when": "view == argano.bml.explorer && viewItem == bmlEnvironment && !listMultiSelection",
           "group": "9_delete@2"
+        },
+        {
+          "command": "argano.bml.openSavedSearch",
+          "when": "view == argano.bml.explorer && viewItem == bmlSavedSearch && !listMultiSelection",
+          "group": "1_open@1"
+        },
+        {
+          "command": "argano.bml.renameSavedSearch",
+          "when": "view == argano.bml.explorer && viewItem == bmlSavedSearch && !listMultiSelection",
+          "group": "2_edit@1"
+        },
+        {
+          "command": "argano.bml.duplicateSavedSearch",
+          "when": "view == argano.bml.explorer && viewItem == bmlSavedSearch && !listMultiSelection",
+          "group": "2_edit@2"
+        },
+        {
+          "command": "argano.bml.exportSavedSearch",
+          "when": "view == argano.bml.explorer && viewItem == bmlSavedSearch && !listMultiSelection",
+          "group": "3_share@1"
+        },
+        {
+          "command": "argano.bml.deleteSavedSearch",
+          "when": "view == argano.bml.explorer && viewItem == bmlSavedSearch && !listMultiSelection",
+          "group": "9_delete@1"
+        },
+        {
+          "command": "argano.bml.importSavedSearch",
+          "when": "view == argano.bml.explorer && viewItem == bmlSavedSearches && !listMultiSelection",
+          "group": "1_open@1"
         },
         {
           "command": "argano.bml.deleteCustomer",
@@ -1467,6 +1527,30 @@
           "when": "false"
         },
         {
+          "command": "argano.bml.openSavedSearch",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.renameSavedSearch",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.duplicateSavedSearch",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.exportSavedSearch",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.deleteSavedSearch",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.importSavedSearch",
+          "when": "false"
+        },
+        {
           "command": "argano.bml.deleteCustomer",
           "when": "false"
         },
@@ -1787,6 +1871,22 @@
           ],
           "default": "ask",
           "markdownDescription": "Whether **Download Environment Code** and **Analyze Code** may send library scripts (up to 6,000 characters each) to a VS Code language model (Copilot, Claude or any other provider extension) to write the summaries in `library-directory.md`. Read from user settings only."
+        },
+        "argano.bml.ai.callToAction": {
+          "type": "string",
+          "scope": "application",
+          "enum": [
+            "ask",
+            "always",
+            "never"
+          ],
+          "enumDescriptions": [
+            "Before each request, ask which AI model may read the texts, or send nothing.",
+            "Use the model chosen last time (or the first available) without asking.",
+            "Never send these texts to an AI model. The two AI buttons are hidden."
+          ],
+          "default": "ask",
+          "markdownDescription": "Whether **Improve with AI** and **Generate with AI** on the BML Search page may send the name, description, call to action, keywords and texts to replace of a search, with the number and types of its results, to a VS Code language model (Copilot, Claude or any other provider extension) or Claude Code. Code and names of scripts are never sent. Read from user settings only."
         },
         "argano.bml.ai.scriptReview": {
           "type": "string",

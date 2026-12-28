@@ -24,6 +24,7 @@ import { readAllCodeIndex, readOrigin, textAt } from "./workspace-target.ts";
 import type { AllCodeFolder, ShownScripts } from "../shared/all-code-tree.ts";
 import { linesAbout, LOCAL_VERSION_WORDS, NOT_CERTAIN } from "../shared/bml-search.ts";
 import type { BmlSearch, LocalVersion } from "../shared/bml-search.ts";
+import type { SavedSearch } from "../shared/saved-searches.ts";
 import type { BmlSearches } from "./commands/bml-search.ts";
 import type { AttributeMetadataStatus, AttributeSortMode } from "../shared/attributes-explorer.ts";
 import { environmentSystemAttributes } from "../shared/attribute-lists.ts";
@@ -110,6 +111,8 @@ export interface BmlTreeNode {
     | "bmlSearch"
     | "bmlSearchResult"
     | "bmlSearchVersion"
+    | "savedSearches"
+    | "savedSearch"
     | "dataTableFolder"
     | "dataTable"
     | "dataTableIndex"
@@ -147,6 +150,8 @@ export interface BmlTreeNode {
   isNumbered?: true;
   /** The position of a result in the last BML Search. */
   resultIndex?: number;
+  /** The ID of a saved search. */
+  savedId?: string;
   /** The version of the result on this computer, when there is one. */
   localVersion?: LocalVersion;
   /** Which version of a result a row opens. */
@@ -448,7 +453,7 @@ function systemAttributesNode(system: readonly SystemAttribute[] | null, files: 
 }
 
 /** The last search; without `versionOf` the rows say nothing about this computer. */
-type SearchSource = Pick<BmlSearches, "of"> & Partial<Pick<BmlSearches, "versionOf">>;
+type SearchSource = Pick<BmlSearches, "of"> & Partial<Pick<BmlSearches, "versionOf" | "savedOf">>;
 
 const hasFile = ({ folders, files }: AllCodeFolder, target: string): boolean => files.some((file) => file.join("/").toLowerCase() === target) || folders.some((folder) => hasFile(folder, target));
 
@@ -705,6 +710,15 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     ];
   }
 
+  private savedOf({ customerName }: Pick<BmlTreeNode, "customerName">): SavedSearch[] {
+    return customerName === undefined ? [] : (this.searches.savedOf?.(customerName) ?? []);
+  }
+
+  private savedRow({ customerName, environmentName }: BmlTreeNode): BmlTreeNode {
+    const count = this.savedOf({ customerName }).length;
+    return { kind: "savedSearches", label: "Saved Searches", description: count === 0 ? "none yet" : String(count), tooltip: "Searches that you saved for this customer, for all its environments. Right-click to import one.", customerName, environmentName };
+  }
+
   private searchRows(node: BmlTreeNode): BmlTreeNode[] {
     const { customerName, environmentName } = node;
     if (customerName === undefined || environmentName === undefined) return [];
@@ -774,7 +788,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       (node.kind === "configProduct" && configChildren(node).length === 0) ||
       (node.kind === "bmlSearchResult" && node.localVersion?.isSame !== false) ||
       node.kind === "bmlSearchVersion" ||
-      (node.kind === "bmlSearch" && (this.searchOf(node)?.results.length ?? 0) === 0) ||
+      (node.kind === "savedSearches" && this.savedOf(node).length === 0) ||
+      node.kind === "savedSearch" ||
       (node.kind === "dataTable" && (node.table?.indexes.length ?? 0) === 0) ||
       node.kind === "dataTableIndex" ||
       node.kind === "notFetched" ||
@@ -818,6 +833,13 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.contextValue = "bmlSearch";
       item.command = { title: "BML Search", command: "argano.bml.searchCode", arguments: [node] };
       if (item.collapsibleState !== vscode.TreeItemCollapsibleState.None) item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
+    } else if (node.kind === "savedSearches") {
+      item.iconPath = new vscode.ThemeIcon("bookmark");
+      item.contextValue = "bmlSavedSearches";
+    } else if (node.kind === "savedSearch") {
+      item.iconPath = new vscode.ThemeIcon("search");
+      item.contextValue = "bmlSavedSearch";
+      item.command = { title: "Open Saved Search", command: "argano.bml.openSavedSearch", arguments: [node] };
     } else if (node.kind === "bmlSearchResult" || node.kind === "bmlSearchVersion") {
       item.iconPath = new vscode.ThemeIcon(node.kind === "bmlSearchResult" ? "file-code" : node.side === "local" ? "device-desktop" : "cloud");
       if (node.kind === "bmlSearchResult") item.contextValue = node.localVersion === undefined ? "bmlSearchResult" : "bmlSearchResultLocal";
@@ -1035,7 +1057,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     if (element.kind === "configProduct" || (element.kind === "attributeLevel" && element.configPath !== undefined)) return configChildren(element);
     if (element.kind === "attributeUsageType" && element.configAttributes !== undefined) return configTypeRows(element.configAttributes);
     if (element.kind === "attributeType" && element.configAttributes !== undefined) return element.configAttributes.map(configAttributeRow);
-    if (element.kind === "bmlSearch") return this.searchRows(element);
+    if (element.kind === "bmlSearch") return [this.savedRow(element), ...this.searchRows(element)];
+    if (element.kind === "savedSearches") return this.savedOf(element).map(({ id, name, description }) => ({ kind: "savedSearch", label: name, description: description.replace(/\s+/g, " ").trim(), tooltip: [name, description.trim(), "Click to open and run it."].filter((text) => text !== "").join("\n"), customerName: element.customerName, environmentName: element.environmentName, savedId: id }));
     if (element.kind === "bmlSearchResult") return this.versionRows(element);
     if (element.kind === "group" && element.groupKind === "tasks") return this.taskRows(element);
     if (element.kind === "inbuiltFunctions") return functionFolderNodes(this.resources, this.output);

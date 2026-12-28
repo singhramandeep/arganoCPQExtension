@@ -42,7 +42,7 @@
         { "title": "Writing code", "pages": ["editing", "checks", "leaving-out-checks"] },
         { "title": "Metadata", "pages": ["metadata-files", "commerce-attributes", "configuration-attributes", "data-tables"] },
         { "title": "Publishing", "pages": ["publishing", "script-status", "conflicts-and-versions", "tasks-and-operations"] },
-        { "title": "Global BML Workspace", "pages": ["all-code", "open-workspace", "bml-search"] },
+        { "title": "Global BML Workspace", "pages": ["all-code", "open-workspace", "bml-search", "saved-searches"] },
         { "title": "AI", "pages": ["ai-assistants", "ai-features", "ai-and-your-code"] },
         { "title": "Look up", "pages": ["settings", "commands", "troubleshooting"] }
       ]

@@ -32,4 +32,4 @@ Each result says whether the script is on your computer: a copy in the Open Work
 
 Results of processes that you did not tick are hidden. The page says how many.
 
-Only the last search of each environment is kept, until you reload VS Code. Results are not saved to disk.
+Only the last search of each environment is kept, until you reload VS Code. Results are not saved to disk, except in a document that you create yourself. To keep the search itself, [save it](saved-searches.md).

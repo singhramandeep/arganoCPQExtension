@@ -9,7 +9,7 @@ import type { BmlSearch } from "../../src/shared/bml-search.ts";
 import { blocksHtml, bmlSearchHtml, tableHtml } from "../../src/client/webviews/bml-search-html.ts";
 import type { BmlSearchHtmlInput } from "../../src/client/webviews/bml-search-html.ts";
 
-import { newView, rowsOf, SHOWN_LIMIT, withAll, withPreview, withSort, withTick } from "../../src/shared/search-table.ts";
+import { newView, NO_FILTERS, rowsOf, SHOWN_LIMIT, withAll, withPreview, withSort, withTick } from "../../src/shared/search-table.ts";
 
 import { countLines } from "../../src/shared/script-size.ts";
 
@@ -40,7 +40,7 @@ const search = (count: number): BmlSearch => ({ ...TERMS, text: "<b>", hidden: 0
 const html = (count: number): string => pageOf({ search: search(count) });
 const pageOf = (input: Partial<BmlSearchHtmlInput>): string => {
   const rows = rowsOf(input.search?.results ?? [], () => null);
-  return bmlSearchHtml({ query: TERMS, search: null, state: { kind: "ready" }, place: { customer: "Acme", environment: "DEV", type: "non-prod" }, versionOf: () => null, rows, view: newView(rows), nonce: "n", cspSource: "c", ...input }).split("<script")[0];
+  return bmlSearchHtml({ query: TERMS, search: null, state: { kind: "ready" }, place: { customer: "Acme", environment: "DEV", type: "non-prod" }, versionOf: () => null, rows, view: newView(rows), saved: { searches: [], openId: null, draft: { name: "", description: "", callToAction: "", query: TERMS, filters: NO_FILTERS, sort: null, pairs: [], selection: null }, remember: false, isDirty: false, hasAi: true, unused: [] }, nonce: "n", cspSource: "c", ...input }).split("<script")[0];
 };
 
 test("the page has one escaped block, one copy button and one edit button per result", () => {
@@ -117,7 +117,7 @@ test("the page opens with the form alone, keeps what was typed, and says when it
   const empty = pageOf({});
   assert.match(empty, /<textarea id="all"[^>]*>&lt;b&gt;<\/textarea>/);
   assert.match(empty, /id="newestFirst" checked/);
-  assert.doesNotMatch(empty, /<pre>|role="status"/);
+  assert.doesNotMatch(empty, /<pre>|id="ticked"/);
   assert.match(pageOf({ search: search(1), state: { kind: "searching" } }), /disabled>Searching\.\.\./);
   assert.doesNotMatch(pageOf({ search: search(1), state: { kind: "searching" } }), /<pre>/);
   const failed = pageOf({ search: search(1), state: { kind: "failed", message: "HTTP <500>" } });
@@ -157,7 +157,8 @@ test("the workspace is always there, and shows All Code and the last search", ()
   assert.equal(voltage.label, "Set Voltage.bml");
   assert.match(voltage.path ?? "", /Recommendation Rule \(Set Voltage\)\.bml$/, "the file keeps its name");
   assert.match(voltage.tooltip ?? "", /^Recommendation Rule \(Set Voltage\)/);
-  const results = open(...workspace, "BML Search");
+  const [saved, ...results] = open(...workspace, "BML Search");
+  assert.equal(saved.label, "Saved Searches", "always first");
   assert.deepEqual(results.map((n) => [n.label, n.resultIndex]), [["lib0", 0], ["lib1", 1]]);
   const tooltip = tree.resolveTreeItem({} as never, results[1]).tooltip as { value: string };
   assert.match(tooltip.value, /lib1[\s\S]*Not on this computer[\s\S]*return "<i>1<\/i>";/, "the code, before the script is opened");

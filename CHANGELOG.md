@@ -5,6 +5,14 @@ All notable changes to the **Oracle CPQ BML Workbench** (until 0.1.119: Argano O
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
 
+## 0.1.123 (2026-12-28)
+
+- **Saved searches.** Save a BML search with its filters, a name and a description, and open it later from the BML Search page or from **Saved Searches** in the CPQ Explorer. It runs again, so the results are always new. If you want, it also remembers which results you ticked. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/saved-searches.md)
+- **Share a search**: export one saved search to a JSON file, and import it for another customer or on another computer. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/saved-searches.md)
+- **Call to action**: write what must be done with the results, and let an AI model improve it or write a first version. The model gets no code. The new setting `argano.bml.ai.callToAction` turns it off. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/saved-searches.md)
+- **Create Document**: make a Markdown or PDF file of the ticked results for the people who change the code, with every line that was found and, if you want, the suggested new text. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/saved-searches.md)
+- **Fixed: Occurrences in BML Search** could be one too low for a keyword when the search had several keywords or options. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/bml-search.md)
+
 ## 0.1.122 (2026-12-28)
 
 **Argano Oracle CPQ BML Extension is now called Oracle CPQ BML Workbench. Your settings, passwords and files are unchanged.**

@@ -4,6 +4,10 @@ Finds scripts of the whole site by the text in them. Click **BML > Global BML Wo
 
 ![The form of BML Search](../images/bml-search.webp)
 
+## Saved search
+
+The list at the top opens a search that you saved, with its name and description. [Saved searches](../user-guide/saved-searches.md) explains it.
+
 ## The form
 
 - **Contains all of**, **Contains any of** and **Does not contain** look in the code. Write one keyword on each line.
@@ -12,6 +16,10 @@ Finds scripts of the whole site by the text in them. Click **BML > Global BML Wo
 - **Also search this computer** finds text that only your own files have.
 
 `Enter` searches, and `Shift+Enter` starts a new line.
+
+## Call to action
+
+What the readers of a document must do, and the texts to replace. **Create Document...** makes a Markdown or PDF file of the ticked results.
 
 ## The table
 

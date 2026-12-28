@@ -34,6 +34,7 @@ Read them here, or run **BML: Open User Guide** in the extension.
 - **[Validate, save and deploy](resources/guide/user-guide/publishing.md)**: with a check of CPQ just before sending. Production is off unless you allow it.
 - **[Your changes are safe](resources/guide/user-guide/conflicts-and-versions.md)**: a download never replaces your work without your decision.
 - **[Global BML Workspace (WIP)](resources/guide/user-guide/all-code.md)**: read and search every script of a site, also those of rules and configuration.
+- **[Saved searches](resources/guide/user-guide/saved-searches.md)**: keep a search, and make a Markdown or PDF document of its results for the people who change the code.
 - **[Tasks and commerce operations](resources/guide/user-guide/tasks-and-operations.md)**: exports, imports and migrations, and the deployment of a whole process.
 - **[Script review and developer documents](resources/guide/user-guide/ai-features.md)**: an AI model finds issues, suggests a rewrite, or explains a script.
 - **[AI assistants](resources/guide/user-guide/ai-assistants.md)**: Copilot, Claude Code and Cursor get the BML rules and the names of your environment.
