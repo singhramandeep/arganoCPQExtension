@@ -9,9 +9,10 @@ import type { BmlSearch, BmlSearchQuery, BmlSearchResult, LocalVersion } from ".
 import { counted } from "../../shared/counted.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
-import { newView, parseFilters, rowsOf, SORT_COLUMNS, withAll, withSort, withTick } from "../../shared/search-table.ts";
+import { newView, parseFilters, rowsOf, SORT_COLUMNS, withAll, withPreview, withSort, withTick } from "../../shared/search-table.ts";
 import type { ResultRow, TableView } from "../../shared/search-table.ts";
-import { keywordsOf, matcherOf, mergeAnswers, problemWith, requestsFor, searchTitle } from "../../shared/search-terms.ts";
+import { mergeAnswers, problemWith, requestsFor, searchTitle, termsFrom } from "../../shared/search-request.ts";
+import { matcherOf } from "../../shared/search-terms.ts";
 import { isExcludedScript } from "../../shared/server-scripts.ts";
 import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import { searchScripts } from "../cpq-api.ts";
@@ -26,21 +27,8 @@ import type { BmlSearchHtmlInput } from "../webviews/bml-search-html.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 import { environmentArgument, processNames, rootFor } from "./get-all-code.ts";
 
-interface PageMessage {
-  type?: unknown;
-  index?: unknown;
-  all?: unknown;
-  any?: unknown;
-  none?: unknown;
-  matchCase?: unknown;
-  wholeWord?: unknown;
-  ignoreComments?: unknown;
-  isOn?: unknown;
-  filters?: unknown;
-  column?: unknown;
-  newestFirst?: unknown;
-  alsoLocal?: unknown;
-}
+/** The page can send anything, so each value is checked where it is used. */
+type PageMessage = Readonly<Record<string, unknown>>;
 
 /** Per environment, whether the last search also looked on this computer. Never the text. */
 const ALSO_LOCAL_KEY = "argano.bml.searchAlsoLocal";
@@ -212,7 +200,8 @@ export class BmlSearches implements vscode.Disposable {
     };
     const changeView = async (next: TableView): Promise<void> => {
       view = next;
-      await panel.webview.postMessage({ type: "table", html: tableHtml(rows, view) });
+      const search = last();
+      await panel.webview.postMessage({ type: "table", html: search === undefined ? "" : tableHtml(search, rows, view, versionOf) });
     };
     const start = async (next: BmlSearchQuery): Promise<void> => {
       if (running !== null) return;
@@ -245,20 +234,11 @@ export class BmlSearches implements vscode.Disposable {
     });
     panel.webview.onDidReceiveMessage(async (message: PageMessage) => {
       if (message.type === "search") {
-        const isOn = (name: "matchCase" | "wholeWord" | "ignoreComments" | "newestFirst" | "alsoLocal"): boolean => message[name] === true;
-        const next: BmlSearchQuery = {
-          all: keywordsOf(message.all),
-          any: keywordsOf(message.any),
-          none: keywordsOf(message.none),
-          matchCase: isOn("matchCase"),
-          wholeWord: isOn("wholeWord"),
-          ignoreComments: isOn("ignoreComments"),
-          newestFirst: isOn("newestFirst"),
-          alsoLocal: isOn("alsoLocal"),
-        };
+        const alsoLocal = message.alsoLocal === true;
+        const next: BmlSearchQuery = { ...termsFrom(message), newestFirst: message.newestFirst === true, alsoLocal };
         const problem = problemWith(next);
         if (problem !== null) return void vscode.window.showWarningMessage(problem);
-        await this.keepAlsoLocal(key, isOn("alsoLocal"));
+        await this.keepAlsoLocal(key, alsoLocal);
         return void (await start(next));
       }
       if (message.type === "filter") return changeView({ ...view, filters: parseFilters(message.filters) });
@@ -277,6 +257,7 @@ export class BmlSearches implements vscode.Disposable {
         view = withTick(view, message.index, message.isOn === true);
         return;
       }
+      if (message.type === "preview") return changeView(withPreview(view, message.index));
       const result = last()?.results[message.index];
       if (result === undefined) return;
       const root = this.rootOf(place.customer, place.environment);

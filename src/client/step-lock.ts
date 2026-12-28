@@ -71,8 +71,9 @@ export function asStep(action: AnySetupStep, task: (source: unknown, options?: S
 
 export class StepLock implements vscode.Disposable {
   private current: RunningStep | null = null;
-  /** The same object while something runs, because the notifications keep it. */
-  private clock: Clock = { startedAt: 0 };
+  /** What the notifications count from. They ask for it each time, because Run All Steps goes from step to step. */
+  private readClock = (): Clock => ({ startedAt: 0 });
+  private setClock = (_clock: Clock): void => undefined;
   private readonly success = new vscode.EventEmitter<{ action: AnySetupStep; place: string }>();
   /** A step that the user started by itself has finished. */
   readonly onDidSucceed = this.success.event;
@@ -89,10 +90,13 @@ export class StepLock implements vscode.Disposable {
       void vscode.window.showInformationMessage(`${this.current.title} is still running (${elapsedText(Date.now() - this.current.startedAt)}). Wait until it has finished, or cancel it.`);
       return false;
     }
-    this.clock = { startedAt: Date.now() };
+    // A clock for each run, so a notification that is still open does not count the seconds of the next one.
+    let clock: Clock = { startedAt: Date.now() };
+    this.readClock = () => clock;
+    this.setClock = (next) => void (clock = next);
     this.show(step);
     try {
-      return await withClock(this.clock, task);
+      return await withClock(this.readClock, task);
     } finally {
       this.current = null;
       this.changed.fire(null);
@@ -102,7 +106,7 @@ export class StepLock implements vscode.Disposable {
   /** For whoever holds the lock: what it is doing now. */
   show(step: Omit<RunningStep, "startedAt">): void {
     this.current = { ...step, startedAt: Date.now() };
-    Object.assign(this.clock, clockOf(this.current));
+    this.setClock(clockOf(this.current));
     this.changed.fire(this.current);
   }
 
@@ -115,7 +119,7 @@ export class StepLock implements vscode.Disposable {
 
   /** For a part of what holds the lock: a command does not always keep the clock of whoever called it. */
   inStep<T>(task: () => Promise<T>): Promise<T> {
-    return this.current === null ? task() : withClock(this.clock, task);
+    return this.current === null ? task() : withClock(this.readClock, task);
   }
 
   succeeded(step: { action: AnySetupStep; place: string }): void {

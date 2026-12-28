@@ -9,7 +9,7 @@ import type { BmlSearch } from "../../src/shared/bml-search.ts";
 import { blocksHtml, bmlSearchHtml, tableHtml } from "../../src/client/webviews/bml-search-html.ts";
 import type { BmlSearchHtmlInput } from "../../src/client/webviews/bml-search-html.ts";
 
-import { newView, rowsOf, SHOWN_LIMIT, withAll, withSort, withTick } from "../../src/shared/search-table.ts";
+import { newView, rowsOf, SHOWN_LIMIT, withAll, withPreview, withSort, withTick } from "../../src/shared/search-table.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
@@ -66,6 +66,22 @@ test("the keyword is marked in the code, and the code around it and in it stays 
   assert.equal(code, `<mark>return</mark> "<mark>&lt;i&gt;</mark>0&lt;/i&gt;";`.replaceAll('"', "&quot;"));
 });
 
+test("a preview opens below its row, one at a time, with the lines around the keyword, their numbers and a way to open the script", () => {
+  const code = Array.from({ length: 100 }, (_, i) => (i === 49 ? 'x = "<b>";' : `y = ${i};`)).join("\n");
+  const found: BmlSearch = { ...search(0), results: searchResults([item("Util Library Function : one", code), item("Util Library Function : two", code)]) };
+  const rows = rowsOf(found.results, () => null);
+  const view = withPreview(newView(rows), 1);
+  const html = tableHtml(found, rows, view, () => null);
+  assert.equal(html.match(/<pre>/g)?.length, 1);
+  assert.match(html, /<span class="soft"> {2}50<\/span> {2}x = &quot;<mark>&lt;b&gt;<\/mark>&quot;;/);
+  assert.doesNotMatch(html, /y = 10;/, "far from the keyword");
+  assert.match(html, /data-preview="1" aria-expanded="true"/);
+  assert.match(html, /data-preview="0" aria-expanded="false"/);
+  assert.match(html, /data-version="openServer" data-index="1"/);
+  assert.equal(withPreview(view, 0).preview, 0);
+  assert.equal(withPreview(view, 1).preview, null);
+});
+
 test("the results are those that are ticked in the table, in its order", () => {
   const found = search(3);
   const rows = rowsOf(found.results, () => null);
@@ -73,9 +89,10 @@ test("the results are those that are ticked in the table, in its order", () => {
   const two = withTick(newView(rows), 1, false);
   assert.deepEqual(shown(two), ["0", "2"]);
   assert.deepEqual(shown(withSort(withSort(two, "name"), "name")), ["2", "0"]);
-  assert.match(tableHtml(rows, two), /2 of 3 selected/);
+  const table = (view: ReturnType<typeof newView>): string => tableHtml(found, rows, view, () => null);
+  assert.match(table(two), /2 of 3 selected/);
   const none = withAll(rows, two, false);
-  assert.match(tableHtml(rows, none), /data-show="1" disabled/);
+  assert.match(table(none), /data-show="1" disabled/);
   assert.match(blocksHtml(found, rows, none, () => null), /No script is selected/);
 });
 
@@ -117,5 +134,8 @@ test("the workspace is always there, and shows All Code and the last search", ()
   const [script] = open(...workspace, "All Code [WIP]", "Commerce", "Quote A", "Validation Rule", "Validations");
   assert.match(script.path ?? "", /all-code[\\/]Commerce Process[\\/]Quote A[\\/]Validations[\\/]Check\.bml$/);
   assert.deepEqual(open(...workspace, "All Code [WIP]").map((n) => n.label), ["Commerce"]);
-  assert.deepEqual(open(...workspace, "BML Search").map((n) => [n.label, n.resultIndex]), [["lib0", 0], ["lib1", 1]]);
+  const results = open(...workspace, "BML Search");
+  assert.deepEqual(results.map((n) => [n.label, n.resultIndex]), [["lib0", 0], ["lib1", 1]]);
+  const tooltip = tree.resolveTreeItem({} as never, results[1]).tooltip as { value: string };
+  assert.match(tooltip.value, /lib1[\s\S]*Not on this computer[\s\S]*return "<i>1<\/i>";/, "the code, before the script is opened");
 });

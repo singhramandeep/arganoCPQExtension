@@ -6,7 +6,7 @@ import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-const NAMES = ["window", "workspace", "commands", "languages", "env", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "ViewColumn", "lm", "extensions", "LanguageModelChatMessage", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "Range", "WorkspaceEdit", "QuickPickItemKind"];
+const NAMES = ["window", "workspace", "commands", "languages", "env", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "ViewColumn", "lm", "extensions", "LanguageModelChatMessage", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "MarkdownString", "Range", "WorkspaceEdit", "QuickPickItemKind"];
 registerHooks({
   resolve: (specifier, context, next) => (specifier === "vscode" ? { url: "stub:vscode", shortCircuit: true } : next(specifier, context)),
   load: (url, context, next) =>
@@ -173,6 +173,11 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
   languages: { getDiagnostics: () => [] },
   env: { clipboard: { writeText: async (text: string) => void (seen.clipboard = text) } },
   Uri: { file: uri, joinPath: (u: { fsPath: string }, ...parts: string[]) => uri(join(u.fsPath, ...parts)) },
+  MarkdownString: class {
+    value = "";
+    appendText = (text: string): void => void (this.value += text);
+    appendCodeblock = (code: string): void => void (this.value += `\n\`\`\`\n${code}\n\`\`\`\n`);
+  },
   EventEmitter: class {
     event = (): void => undefined;
     fire = (): void => undefined;

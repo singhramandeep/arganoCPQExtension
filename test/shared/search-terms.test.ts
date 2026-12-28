@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keywordsOf, matcherOf, mergeAnswers, problemWith, requestsFor, searchTitle } from "../../src/shared/search-terms.ts";
+import { keywordsOf, mergeAnswers, problemWith, requestsFor, searchTitle, termsFrom } from "../../src/shared/search-request.ts";
+import { matcherOf } from "../../src/shared/search-terms.ts";
 import type { SearchTerms } from "../../src/shared/search-terms.ts";
 
 const terms = (given: Partial<SearchTerms>): SearchTerms => ({ all: [], any: [], none: [], ...given });
@@ -9,6 +10,7 @@ const isMatch = (given: Partial<SearchTerms>, code: string, isFromCpq = false): 
 test("a box has one keyword per line, which can have spaces", () => {
   assert.deepEqual(keywordsOf(" tax rate \r\n\r\nprint\ntax rate"), ["tax rate", "print"]);
   assert.deepEqual(keywordsOf(undefined), []);
+  assert.deepEqual(termsFrom({ all: "tax", none: 3, matchCase: "yes", wholeWord: true }), { all: ["tax"], any: [], none: [], matchCase: false, wholeWord: true, ignoreComments: false });
 });
 
 test("CPQ needs a text to look for, and is not asked too often", () => {

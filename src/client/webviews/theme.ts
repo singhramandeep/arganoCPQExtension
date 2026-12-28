@@ -79,6 +79,8 @@ td textarea { min-width: 220px; min-height: 0; } td .bar { flex-wrap: nowrap; } 
 .rows { list-style: none; margin: 0 0 12px; padding: 0; }
 .rows > li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; min-height: 36px; margin: 0; padding: 4px 0; max-width: none; border-bottom: 1px solid var(--line); }
 th .sort { padding: 0; min-height: 0; border: 0; background: none; color: inherit; font-weight: 600; text-align: left; } th .sort:hover { color: var(--text); text-decoration: underline; }
+/* Code in a table wraps, so that a long line does not make the table wider than the page. */
+td pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The keyword of a search, in the colour that VS Code uses for a find. */
 mark { color: inherit; background: var(--vscode-editor-findMatchHighlightBackground); outline: 1px solid var(--vscode-editor-findMatchHighlightBorder, transparent); }
 tbody tr:last-child td, .rows > li:last-child { border-bottom: 0; }

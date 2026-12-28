@@ -149,7 +149,7 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Stored versions (0.1.116): `src/client/script-versions.ts` alone reads and writes `bml-versions/` in VS Code's storage. It holds customer code: keep the hook protection, and never put it in the workspace, a log or an AI tool. `stopForConflict` in `publish.ts` runs again just before sending; keep both calls.
 
-- BML Search (0.1.119): `src/shared/search-terms.ts` alone decides what CPQ is asked, which scripts match, the counts and the marks; CPQ can only find one text, without looking at capital letters. `src/shared/search-table.ts` alone holds the rows, filters, sort, ticks and the limit of 200. A filter never calls CPQ. The level comes only from the location that CPQ sends; never guess it from code. Build marked code from `matcher.ranges` and escape each piece.
+- BML Search (0.1.119): `src/shared/search-request.ts` alone decides what CPQ is asked, which can only be one text without looking at capital letters; `src/shared/search-terms.ts` alone decides which scripts match, the counts and the marks. `src/shared/search-preview.ts` alone picks the lines of a preview, for the page and for the tooltip in the Explorer, which is made only when the mouse is on the row (`resolveTreeItem`). `src/shared/search-table.ts` alone holds the rows, filters, sort, ticks and the limit of 200. A filter never calls CPQ. The level comes only from the location that CPQ sends; never guess it from code. Build marked code from `matcher.ranges` and escape each piece.
 
 - Ticks in Run All Steps (0.1.119): `stepMarkOf` in `src/shared/pending-steps.ts` alone decides whether a step has a tick. A step loses it when the run starts and gets it back only when it has succeeded.
 

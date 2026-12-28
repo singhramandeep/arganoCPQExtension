@@ -380,6 +380,13 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await search("return", "return 3\noddName", "", "tax,Check");
 
       const sent = cpq.requests.length;
+      const tabs = (): number => vscode.window.tabGroups.all.flatMap((g) => g.tabs).length;
+      const open = tabs();
+      await clickInPage('[data-preview="1"]');
+      await until("the preview below the row", () => isInPage("#table pre", `doc.querySelector("#table pre mark").textContent === "oddName"`));
+      assert.equal(tabs(), open, "a preview opens no file");
+      await clickInPage('[data-preview="1"]');
+      await until("the closed preview", () => isInPage("#table", `doc.querySelector("#table pre") === null`));
       await clickInPage('[data-tick="0"]');
       await until("the count without it", () => isInPage("#ticked", `doc.querySelector("#ticked").textContent === "1 of 2 selected"`));
       await clickInPage("[data-show]");

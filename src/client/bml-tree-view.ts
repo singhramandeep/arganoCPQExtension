@@ -16,6 +16,8 @@ import { ALL_CODE_STEP, setupStepNumber, setupStepTitle } from "../shared/enviro
 import { ALL_CODE_INDEX_FILE } from "../shared/all-code.ts";
 import { allCodeCount, arrangeAllCode, scriptCount } from "../shared/all-code-tree.ts";
 import { counted } from "../shared/counted.ts";
+import { previewText } from "../shared/search-preview.ts";
+import { matcherOf } from "../shared/search-terms.ts";
 import { isExcludedScript } from "../shared/server-scripts.ts";
 import { UNKNOWN_TYPE_NOTE } from "../shared/script-types.ts";
 import { readAllCodeIndex } from "./workspace-target.ts";
@@ -695,6 +697,18 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     ];
   }
 
+  /** VS Code asks for this when the mouse is on a row without a tooltip: a preview, so the user need not open the script. */
+  resolveTreeItem(item: vscode.TreeItem, node: BmlTreeNode): vscode.TreeItem {
+    const search = node.kind === "bmlSearchResult" ? this.searchOf(node) : undefined;
+    const result = search?.results[node.resultIndex ?? -1];
+    if (search === undefined || result === undefined) return item;
+    const tooltip = new vscode.MarkdownString();
+    tooltip.appendText(node.tooltip ?? result.name);
+    tooltip.appendCodeblock(previewText(result.code, matcherOf(search).ranges(result.code)), "bml");
+    item.tooltip = tooltip;
+    return item;
+  }
+
   private itemOf(node: BmlTreeNode): vscode.TreeItem {
     const expandableAttribute = node.kind === "attribute" && node.menuItems !== undefined && node.menuItems.length > 0;
     const leaf =
@@ -730,7 +744,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       leaf ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Collapsed,
     );
     item.description = node.description;
-    if (node.tooltip !== undefined) item.tooltip = node.tooltip;
+    // A search result gets its tooltip in `resolveTreeItem`, because that one has code in it.
+    if (node.tooltip !== undefined && node.kind !== "bmlSearchResult") item.tooltip = node.tooltip;
     if (node.kind === "globalWorkspace") item.iconPath = new vscode.ThemeIcon("globe");
     else if (node.kind === "allCode") {
       item.iconPath = new vscode.ThemeIcon("files");

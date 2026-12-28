@@ -5,6 +5,7 @@ import { LOCAL_VERSION_WORDS, NOT_CERTAIN } from "../../shared/bml-search.ts";
 import type { BmlSearch, BmlSearchQuery, BmlSearchResult, LocalVersion } from "../../shared/bml-search.ts";
 import { counted } from "../../shared/counted.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
+import { previewOf } from "../../shared/search-preview.ts";
 import { categoryText, chosenRows, detailsOf, LIST_FILTERS, SHOWN_LIMIT, valuesOf, visibleRows } from "../../shared/search-table.ts";
 import type { ListFilter, ResultRow, SortColumn, TableView } from "../../shared/search-table.ts";
 import { matcherOf } from "../../shared/search-terms.ts";
@@ -64,19 +65,22 @@ document.addEventListener('change', (event) => {
   }
 });
 document.addEventListener('click', (event) => {
-  const { copy, edit, version, index, all, sort, show } = event.target.closest('button')?.dataset ?? {};
+  const { copy, edit, version, index, all, sort, show, preview } = event.target.closest('button')?.dataset ?? {};
   if (copy) vscode.postMessage({ type: 'copy', index: Number(copy) });
   if (version) vscode.postMessage({ type: version, index: Number(index) });
   if (edit) vscode.postMessage({ type: 'edit', index: Number(edit) });
   if (all) vscode.postMessage({ type: 'tickAll', isOn: all === 'on' });
   if (sort) vscode.postMessage({ type: 'sort', column: sort });
+  if (preview) vscode.postMessage({ type: 'preview', index: Number(preview) });
   if (show) vscode.postMessage({ type: 'show' });
 });
 window.addEventListener('message', ({ data }) => {
   if (data.type === 'table') {
-    const sorted = document.activeElement?.dataset?.sort;
+    const { sort, preview } = document.activeElement?.dataset ?? {};
     field('table').innerHTML = data.html;
-    if (sorted) document.querySelector('[data-sort="' + sorted + '"]')?.focus();
+    // The button that had the keyboard is drawn again.
+    if (sort) document.querySelector('[data-sort="' + sort + '"]')?.focus();
+    if (preview) document.querySelector('[data-preview="' + preview + '"]')?.focus();
   }
   if (data.type === 'results') {
     field('results').innerHTML = data.html;
@@ -113,7 +117,7 @@ function filtersHtml(rows: readonly ResultRow[], { filters }: TableView): string
 
 const COLUMNS: readonly (readonly [column: SortColumn, title: string])[] = [["name", "Name"], ["category", "Category"], ["place", "Process or product"], ["level", "Level"], ["occurrences", "Occurrences"], ["modified", "Modified"]];
 
-export function tableHtml(rows: readonly ResultRow[], view: TableView): string {
+export function tableHtml(search: BmlSearch, rows: readonly ResultRow[], view: TableView, versionOf: VersionOf): string {
   const visible = visibleRows(rows, view);
   const ticked = visible.filter((row) => view.selected.has(row.index)).length;
   const heads = COLUMNS.map(([column, title]) => {
@@ -121,24 +125,36 @@ export function tableHtml(rows: readonly ResultRow[], view: TableView): string {
     return `<th aria-sort="${sort === null ? "none" : sort.isDown ? "descending" : "ascending"}"><button type="button" class="sort" data-sort="${column}">${title}${sort === null ? "" : sort.isDown ? " ↓" : " ↑"}</button></th>`;
   });
   const lines = visible.map((row) => {
+    const isOpen = view.preview === row.index;
     const counts = row.counts.map(({ term, count }) => `${term}: ${count}`).join("\n");
     const cells = [row.name, categoryText(row), row.place, row.level].map((text) => `<td>${escapeHtml(text)}</td>`);
-    return `<tr><td><input type="checkbox" data-tick="${row.index}" aria-label="Select ${escapeHtml(row.name)}"${view.selected.has(row.index) ? " checked" : ""}></td>${cells.join("")}<td title="${escapeHtml(counts)}">${row.occurrences.toLocaleString("en-US")}</td><td>${escapeHtml(row.modified)}</td></tr>`;
+    return `<tr><td><input type="checkbox" data-tick="${row.index}" aria-label="Select ${escapeHtml(row.name)}"${view.selected.has(row.index) ? " checked" : ""}></td>${cells.join("")}<td title="${escapeHtml(counts)}">${row.occurrences.toLocaleString("en-US")}</td><td>${escapeHtml(row.modified)}</td><td><button type="button" data-preview="${row.index}" aria-expanded="${isOpen}" aria-label="${isOpen ? "Close the preview" : "Preview"} of ${escapeHtml(row.name)}">${isOpen ? "Close" : "Preview"}</button></td></tr>${isOpen ? previewHtml(search, row.index, versionOf) : ""}`;
   });
   const filtered = visible.length === rows.length ? "" : ` The filters hide ${counted(rows.length - visible.length, "script")}.`;
   return `<div class="bar"><button type="button" class="primary" data-show="1"${ticked === 0 ? " disabled" : ""}>Show Selected Results</button><button type="button" data-all="on">Select All</button><button type="button" data-all="off">Deselect All</button><span class="soft" id="ticked" role="status">${ticked} of ${visible.length} selected</span></div>
-${filtered === "" ? "" : `<p class="soft">${filtered.trim()}</p>`}<div class="scroll"><table><thead><tr><th><span class="soft">Select</span></th>${heads.join("")}</tr></thead><tbody>${lines.join("")}</tbody></table></div>`;
+${filtered === "" ? "" : `<p class="soft">${filtered.trim()}</p>`}<div class="scroll"><table><thead><tr><th><span class="soft">Select</span></th>${heads.join("")}<th><span class="soft">Preview</span></th></tr></thead><tbody>${lines.join("")}</tbody></table></div>`;
 }
 
-/** The code with every keyword marked. */
-function codeHtml(code: string, matcher: SearchMatcher): string {
+/** `code` from `from` to `to`, with every keyword marked. */
+function codeHtml(code: string, ranges: ReturnType<SearchMatcher["ranges"]>, from = 0, to = code.length): string {
   let html = "";
-  let at = 0;
-  for (const [start, end] of matcher.ranges(code)) {
-    html += `${escapeHtml(code.slice(at, start))}<mark>${escapeHtml(code.slice(start, end))}</mark>`;
-    at = end;
+  let at = from;
+  for (const [start, end] of ranges) {
+    if (end <= from || start >= to) continue;
+    html += `${escapeHtml(code.slice(at, Math.max(at, start)))}<mark>${escapeHtml(code.slice(Math.max(from, start), Math.min(to, end)))}</mark>`;
+    at = Math.min(to, end);
   }
-  return html + escapeHtml(code.slice(at));
+  return html + escapeHtml(code.slice(at, to));
+}
+
+/** The lines around the keywords, below the row in the table, so the user can judge a script without opening it. */
+function previewHtml(search: BmlSearch, index: number, versionOf: VersionOf): string {
+  const result = search.results[index];
+  const ranges = matcherOf(search).ranges(result.code);
+  const { lines, isShort } = previewOf(result.code, ranges);
+  const code = lines.map((line) => (line === null ? "..." : `<span class="soft">${String(line.number).padStart(4)}</span>  ${codeHtml(result.code, ranges, line.start, line.end)}`)).join("\n");
+  const about = isShort ? `<p class="soft">${ranges.length === 0 ? "The start of the script." : "The lines around the keywords."} Open the script to see all of it.</p>` : "";
+  return `<tr><td colspan="${COLUMNS.length + 2}">${versionsHtml(result, index, versionOf(result))}${about}<pre>${code}</pre></td></tr>`;
 }
 
 /** Where the script is, one row per version that differs, so that both can be opened and compared. */
@@ -178,7 +194,7 @@ function block(result: BmlSearchResult, index: number, local: LocalVersion | nul
   const canCopy = result.onlyLocal === undefined && (local === null || local.kind === "allCode");
   const buttons = `<button type="button" data-copy="${index}" aria-label="${escapeHtml(`Copy BML of result ${index + 1}, ${result.name}`)}">Copy BML</button>${canCopy ? `<button type="button" data-edit="${index}" aria-label="${escapeHtml(`Edit in Open Workspace: result ${index + 1}, ${result.name}`)}">Edit in Open Workspace</button>` : ""}`;
   const shown = local?.isSame === false ? `<p class="soft">The code of the CPQ server:</p>` : "";
-  return part(`${index + 1}. ${result.name}`, `${found}${versionsHtml(result, index, local)}${shown}<pre>${codeHtml(result.code, matcher)}</pre>`, buttons);
+  return part(`${index + 1}. ${result.name}`, `${found}${versionsHtml(result, index, local)}${shown}<pre>${codeHtml(result.code, matcher.ranges(result.code))}</pre>`, buttons);
 }
 
 /** The code of the selected results. */
@@ -199,7 +215,7 @@ function resultsHtml({ search, rows, view, versionOf }: BmlSearchHtmlInput & { s
   const local = onlyLocal === 0 ? "" : ` ${onlyLocal.toLocaleString("en-US")} of them only on this computer, at the end.`;
   const about = `<p role="status"><strong>${counted(results.length, "script")}</strong> found for <code>${escapeHtml(text)}</code>, the ${newestFirst ? "newest" : "oldest"} first.${local} Press Ctrl+F to find a text on this page.</p>${hiddenNote}`;
   if (results.length === 0) return lead(about);
-  return `${lead(about)}${part("Results", `${filtersHtml(rows, view)}<div id="table">${tableHtml(rows, view)}</div>`)}<div id="results">${blocksHtml(search, rows, view, versionOf)}</div>`;
+  return `${lead(about)}${part("Results", `${filtersHtml(rows, view)}<div id="table">${tableHtml(search, rows, view, versionOf)}</div>`)}<div id="results">${blocksHtml(search, rows, view, versionOf)}</div>`;
 }
 
 export function bmlSearchHtml(input: BmlSearchHtmlInput): string {

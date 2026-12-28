@@ -28,7 +28,7 @@ interface Doomed {
 }
 
 /** Removes the password and everything remembered about an environment. */
-async function forgetEnvironment(service: Pick<EnvironmentService, "deletePassword">, state: State, customer: string, environment: string): Promise<void> {
+async function forgetEnvironment({ service, state }: DeleteDeps, customer: string, environment: string): Promise<void> {
   await service.deletePassword(customer, environment);
   await state.update(STEP_RUN_STATE_KEY, withoutStepRuns(parseStepRunMap(state.get(STEP_RUN_STATE_KEY)), customer, environment));
   const key = environmentKey(customer, environment);
@@ -83,7 +83,7 @@ export async function deleteFromSettings(deps: DeleteDeps, row?: { customerName?
         continue;
       }
       await removeSettings(service, customer.name, environment.name);
-      await forgetEnvironment(service, state, customer.name, environment.name);
+      await forgetEnvironment(deps, customer.name, environment.name);
     }
     if (kept.length > 0) {
       void vscode.window.showWarningMessage(`${kept.map((name) => `${customer.name} / ${name}`).join(", ")} ${kept.length === 1 ? "is" : "are"} not deleted, because the folder could not be deleted. The settings and the password are still there.`);

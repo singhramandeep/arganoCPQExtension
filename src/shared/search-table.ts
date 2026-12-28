@@ -70,9 +70,11 @@ export interface TableView {
   sort: { column: SortColumn; isDown: boolean } | null;
   /** By `index`. Also has rows that a filter hides now, so they are still ticked when the filter goes. */
   selected: ReadonlySet<number>;
+  /** The row whose code is shown below it in the table, or null. */
+  preview: number | null;
 }
 
-export const newView = (rows: readonly ResultRow[]): TableView => ({ filters: NO_FILTERS, sort: null, selected: new Set(rows.map((row) => row.index)) });
+export const newView = (rows: readonly ResultRow[]): TableView => ({ filters: NO_FILTERS, sort: null, selected: new Set(rows.map((row) => row.index)), preview: null });
 
 export const categoryText = ({ area, group, type }: ResultDetails): string => [area, group, type].filter((part, at, all) => part !== "" && part !== all[at - 1]).join(" > ");
 
@@ -127,6 +129,9 @@ export function withTick(view: TableView, index: number, isOn: boolean): TableVi
   else selected.delete(index);
   return { ...view, selected };
 }
+
+/** Opens the preview of a row, in place of another one, or closes it. */
+export const withPreview = (view: TableView, index: number): TableView => ({ ...view, preview: view.preview === index ? null : index });
 
 /** The first click sorts up, but numbers and dates down, because the highest is what the user looks for. */
 export function withSort(view: TableView, column: SortColumn): TableView {
