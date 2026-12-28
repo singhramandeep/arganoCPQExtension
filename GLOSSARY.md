@@ -51,7 +51,11 @@ The names that the CPQ version of a script uses and that are in none of its attr
 _Avoid_: unknown attributes, unverified names
 
 **BML Search**:
-A search by the user for a text in every BML script of one **Environment**, answered by the **CPQ server**. Its results are not part of **All Code**.
+A search by the user for one or more keywords in every BML script of one **Environment**. The **CPQ server** finds the scripts with a keyword; the extension then applies the other conditions. Its results are not part of **All Code**.
+
+**Occurrence**:
+One place in a script where a keyword of a **BML Search** is found.
+_Avoid_: hit, result (a result is a script)
 
 **Meta file**:
 The `-meta.json` file that is the source of truth for a **Script**'s name, variable name, description, library functions, return type, parameters and attribute lists. The generated header in the `.bml` can be wrong, so the meta file wins. The return type follows the code when the code makes it certain.
@@ -129,7 +133,7 @@ _Avoid_: concat string, commerce output string
 ## Environments and data
 
 **Customer**:
-A client of Argano. Has one or more **Environments**.
+A client of Argano. Has any number of **Environments**, also none.
 
 **Environment**:
 A CPQ site of a **Customer**, with a name (for example DEV or TEST1), a type (`non-prod` or `prod`), a platform (**Standalone CPQ** or **Fusion CPQ**), a URL and credentials (username/password for Standalone, or OAuth 2.0 client credentials for Fusion). Secrets are stored in OS secure storage, never in settings.
