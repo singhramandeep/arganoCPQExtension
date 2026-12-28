@@ -83,7 +83,13 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Get Latest from CPQ (0.1.106): `src/shared/latest-library.ts` decides whether to replace, to ask or to do nothing. It reads the full download (`adminMeta`), because the answer of Oracle's endpoint for one library is not a Meta file. The status of a script fetched alone has `server.alone`, so its environment does not count as downloaded.
 
-- CPQ tasks (0.1.106): `src/shared/cpq-tasks.ts` reads the answers and decides outcome, order and words; an unknown status is running, never finished. Tasks are read only after a click, kept in memory (`src/client/cpq-tasks.ts`), and never written to the workspace or given to an AI tool: logs can hold customer data.
+- CPQ tasks: `src/shared/cpq-tasks.ts` reads the answers and decides outcome, order and words; an unknown status is running, never finished. `src/shared/task-table.ts` alone decides criteria, filters, sort, when a task is **No longer on CPQ** (only in a list that was read to the end) and who may be cancelled or deleted. CPQ can filter only by category; ask the user before using anything else in `q`. A filter never calls CPQ.
+
+- Task cache (ADR 0015): `src/client/task-cache.ts` alone reads and writes `cpq-task-cache/` in VS Code's global storage. It can hold customer data: keep the hook protection, never put it in the workspace, a log or an AI tool. Files of a type other than `non-prod` stay in memory. Only tasks that certainly ended are kept as final.
+
+- Task updates and Watch: only `src/client/task-watcher.ts` and the timer of the page in `src/client/commands/tasks.ts` read tasks without a click, with the saved password and never with a question. The page does it only while it is visible, and stops at the first error. Watching never starts by itself after a restart (user decision, 2026-12-28).
+
+- Cancel and Delete of tasks: only on the CPQ Tasks page, behind `argano.bml.tasks.allowCancelAndDelete` (off, user settings), never on production, and `mayChangeTasks` is asked again after the question. Sent once, never repeated. No AI tool, key, menu or Command Palette entry (user decision, 2026-12-28).
 
 - Commerce operations (0.1.106): never on production, with no setting for it (user decision, 2026-12-26, TODO #48). `canRunCommerceOperation` in `src/shared/commerce-operations.ts` alone decides that, for the menu and for the command, which reads the environment from the settings, never from the row. No AI tool, key or Command Palette entry starts one. Never send the request a second time.
 

@@ -98,6 +98,14 @@ test("the saved reviews file holds customer code, so no tool may read it, even i
   assert.equal(run("Bash", { command: "npm test" }), null);
 });
 
+test("the Task cache can hold customer data, so no tool may read it", () => {
+  const stored = "C:\\Users\\me\\AppData\\Roaming\\Code\\User\\globalStorage\\argano.bml\\cpq-task-cache";
+  assert.match(String(run("Read", { file_path: `${stored}\\0a-1b\\list.json` })), /CPQ tasks/);
+  assert.match(String(run("Grep", { pattern: "x", path: stored })), /CPQ tasks/);
+  assert.match(String(run("Bash", { command: "cat ~/x/cpq-task-cache/0a-1b/list.json" })), /CPQ tasks/);
+  assert.equal(run("Bash", { command: 'grep -rn "cpq-task-cache" src' }), null, "a search for the word is no read");
+});
+
 test("the stored earlier versions hold customer code, so no tool may read them", () => {
   const stored = "C:\\Users\\me\\AppData\\Roaming\\Code\\User\\workspaceStorage\\1a\\argano.bml\\bml-versions";
   assert.match(String(run("Read", { file_path: `${stored}\\fetched\\0a1b.json` })), /earlier versions/);

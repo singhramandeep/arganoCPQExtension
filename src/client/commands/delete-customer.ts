@@ -20,6 +20,8 @@ const KEEP_FOLDERS = "Delete, but Keep the Files";
 
 export interface DeleteDeps extends DeleteFolderDeps {
   service: Pick<EnvironmentService, "environmentFolder" | "customers" | "saveCustomers" | "deletePassword">;
+  /** Deletes what the Task cache has of an environment. */
+  forgetTasks: (customer: string, environment: string) => Promise<void>;
 }
 
 interface Doomed {
@@ -28,7 +30,8 @@ interface Doomed {
 }
 
 /** Removes the password and everything remembered about an environment. */
-async function forgetEnvironment({ service, state }: DeleteDeps, customer: string, environment: string): Promise<void> {
+async function forgetEnvironment({ service, state, forgetTasks, output }: DeleteDeps, customer: string, environment: string): Promise<void> {
+  await forgetTasks(customer, environment).catch((error: unknown) => log(output, `The task cache of ${customer} / ${environment} could not be deleted`, error));
   await service.deletePassword(customer, environment);
   await state.update(STEP_RUN_STATE_KEY, withoutStepRuns(parseStepRunMap(state.get(STEP_RUN_STATE_KEY)), customer, environment));
   const key = environmentKey(customer, environment);

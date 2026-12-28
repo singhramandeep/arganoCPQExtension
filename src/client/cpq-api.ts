@@ -5,8 +5,8 @@ import type { CommerceProcessOption, ProcessDocuments } from "../shared/commerce
 import { cpqRestBase, environmentPlatform, isSecureCpqUrl, REST_VERSIONS_TO_TRY, sameOriginUrl } from "../shared/environments.ts";
 import type { RestSite } from "../shared/environments.ts";
 import { formatDurationMs } from "../shared/step-run.ts";
-import { parseMigrationTask, parseTask, parseTaskPage, TASK_CATEGORIES, taskIdOf } from "../shared/cpq-tasks.ts";
-import type { CpqTask } from "../shared/cpq-tasks.ts";
+import { parseMigrationTask, parseTask, parseTaskFiles, parseTaskPage, TASK_CATEGORIES, taskIdOf } from "../shared/cpq-tasks.ts";
+import type { CpqTask, CpqTaskFile } from "../shared/cpq-tasks.ts";
 import { EVERY_SCRIPT } from "../shared/search-request.ts";
 import { systemAttributesPage } from "../shared/system-attributes.ts";
 import { extractZip } from "../shared/zip.ts";
@@ -112,18 +112,19 @@ async function getJson(url: string, headers: Record<string, string>, signal?: Ab
 interface AuthedRequest<T> {
   url: string;
   accept: string;
-  /** Sent as JSON with POST; without it the request is a GET. */
+  /** Sent as JSON with POST, or with `method`; without it the request is a GET. */
   body?: unknown;
+  method?: "POST" | "PATCH";
   timeoutMs: number;
   read: (response: Response) => Promise<T>;
   signal?: AbortSignal;
 }
 
 /** One request with environment auth. A GET refreshes a Fusion Bearer token once on HTTP 401; an action gets a new one at once, so that it is never sent twice. */
-async function requestAuthed<T>(env: CpqEnvRef, secret: string, { url, accept, body, timeoutMs, read, signal }: AuthedRequest<T>): Promise<T> {
+async function requestAuthed<T>(env: CpqEnvRef, secret: string, { url, accept, body, method = "POST", timeoutMs, read, signal }: AuthedRequest<T>): Promise<T> {
   const run = async (forceRefresh: boolean): Promise<T> => {
     const headers = { Authorization: await cpqAuthHeader(env, secret, signal, forceRefresh), Accept: accept, ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
-    const init = { method: body === undefined ? "GET" : "POST", headers, signal, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
+    const init = { method: body === undefined ? "GET" : method, headers, signal, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
     return cpqRequest(url, init, timeoutMs, async (response) => {
       if (response.status === 401 && !forceRefresh && environmentPlatform(env) === "fusion") {
         await response.body?.cancel().catch(() => undefined);
@@ -623,9 +624,9 @@ export async function postAdminMetaAction(
   return run(false);
 }
 
-/** Oracle requires the filter on categories. */
-export function tasksUrl(site: RestSite): string {
-  return `${cpqRestBase(site)}/tasks?q=${encodeURIComponent(`{category:{$in:[${TASK_CATEGORIES.join(",")}]}}`)}`;
+/** Oracle requires the filter on categories, and documents no other one. */
+export function tasksUrl(site: RestSite, categories: readonly number[] = TASK_CATEGORIES): string {
+  return `${cpqRestBase(site)}/tasks?q=${encodeURIComponent(`{category:{$in:[${categories.join(",")}]}}`)}`;
 }
 
 export function migrationTasksUrl(site: RestSite, offset: number, limit: number): string {
@@ -647,8 +648,8 @@ function taskPage(raw: unknown, url: string, parse: (item: unknown) => CpqTask |
 }
 
 /** The tasks this user can see. Oracle documents no paging, so `offset` is sent only when the server says there is more. */
-export async function fetchTasks(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<CpqTask[]> {
-  const url = tasksUrl(env);
+export async function fetchTasks(env: CpqEnvRef, password: string, signal?: AbortSignal, categories?: readonly number[]): Promise<CpqTask[]> {
+  const url = tasksUrl(env, categories);
   return fetchAllPages(async (offset) => taskPage(await getJsonAuthed(env, password, offset === 0 ? url : `${url}&offset=${offset}`, signal), url, parseTask));
 }
 
@@ -673,6 +674,32 @@ export async function downloadTaskFile(env: CpqEnvRef, password: string, taskId:
     return { contentType: response.headers.get("content-type") ?? "", data: await readBoundedBytes(response) };
   };
   return requestAuthed(env, password, { url, accept: "text/plain, application/zip, application/octet-stream", timeoutMs: ZIP_TIMEOUT_MS, read, signal });
+}
+
+export async function fetchMigrationTask(env: CpqEnvRef, password: string, taskId: number, signal?: AbortSignal): Promise<CpqTask> {
+  const url = `${cpqRestBase(env)}/migrationTasks/${taskId}?expand=categories`;
+  const task = parseMigrationTask(await getJsonAuthed(env, password, url, signal));
+  if (task === null) throw new Error(`Unexpected response from ${url}: expected a migration task.`);
+  return task;
+}
+
+/** The files that a task has now. */
+export async function fetchTaskFiles(env: CpqEnvRef, password: string, taskId: number, signal?: AbortSignal): Promise<CpqTaskFile[]> {
+  const url = taskFilesUrl(env, taskId);
+  const files = parseTaskFiles(await getJsonAuthed(env, password, url, signal));
+  if (files === null) throw new Error(`Unexpected response from ${url}: expected a list of files.`);
+  return files;
+}
+
+/** Asks CPQ to stop a task. CPQ can take a while, and refuses it for a task that has ended (409). */
+export async function cancelTask(env: CpqEnvRef, password: string, taskId: number): Promise<void> {
+  const read = (response: Response): Promise<void> => failWithDetail(response, "CPQ Cancel Task API");
+  await requestAuthed(env, password, { url: taskStatusUrl(env, taskId), accept: "application/json", method: "PATCH", body: { status: "Cancellation Requested" }, timeoutMs: JSON_TIMEOUT_MS, read });
+}
+
+export async function deleteTasks(env: CpqEnvRef, password: string, taskIds: readonly number[]): Promise<void> {
+  const read = (response: Response): Promise<void> => failWithDetail(response, "CPQ Delete Tasks API");
+  await requestAuthed(env, password, { url: `${cpqRestBase(env)}/tasks/actions/deleteTasks`, accept: "application/json", body: { selections: taskIds }, timeoutMs: JSON_TIMEOUT_MS, read });
 }
 
 /** Starts an action of CPQ's Deployment Center now, without an email. Returns the number of its task, or null when CPQ gives none. */

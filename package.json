@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Argano Oracle CPQ BML Extension",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.119",
+  "version": "0.1.121",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -542,10 +542,25 @@
         "icon": "$(link-external)"
       },
       {
-        "command": "argano.bml.fetchTasks",
-        "title": "Fetch Tasks",
+        "command": "argano.bml.searchTasks",
+        "title": "Search Tasks",
         "category": "BML",
-        "icon": "$(refresh)"
+        "icon": "$(search)"
+      },
+      {
+        "command": "argano.bml.clearTaskCache",
+        "title": "Clear Task Cache...",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.watchTask",
+        "title": "Watch",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.stopWatchingTask",
+        "title": "Stop Watching",
+        "category": "BML"
       },
       {
         "command": "argano.bml.deployProcess",
@@ -978,9 +993,19 @@
           "group": "2_operations"
         },
         {
-          "command": "argano.bml.fetchTasks",
+          "command": "argano.bml.searchTasks",
           "when": "view == argano.bml.explorer && viewItem == tasksGroup",
           "group": "inline"
+        },
+        {
+          "command": "argano.bml.watchTask",
+          "when": "view == argano.bml.explorer && viewItem == cpqTaskOpen && !listMultiSelection",
+          "group": "1_watch@1"
+        },
+        {
+          "command": "argano.bml.stopWatchingTask",
+          "when": "view == argano.bml.explorer && viewItem == cpqTaskWatched && !listMultiSelection",
+          "group": "1_watch@2"
         },
         {
           "command": "argano.bml.getLatestFromServer",
@@ -1437,6 +1462,14 @@
         {
           "command": "argano.bml.hideInternalFiles",
           "when": "!argano.bml.internalFilesHidden"
+        },
+        {
+          "command": "argano.bml.watchTask",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.stopWatchingTask",
+          "when": "false"
         }
       ]
     },
@@ -1779,6 +1812,12 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Open the Argano CPQ Explorer when a workspace with a CPQ environment opens, and say once that it exists when you open a script while it is not visible."
+        },
+        "argano.bml.tasks.allowCancelAndDelete": {
+          "type": "boolean",
+          "scope": "application",
+          "default": false,
+          "markdownDescription": "Shows **Cancel Task** and **Delete Tasks** on the CPQ Tasks page. They change the CPQ server and cannot be undone. Never available for a production environment."
         }
       }
     }

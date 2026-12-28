@@ -25,6 +25,7 @@ let deps: Parameters<typeof deleteFromSettings>[0];
 const customers = (): Customer[] => deps.service.customers();
 const environmentsOfAcme = (): string[] | undefined => customers().find((c) => c.name === "Acme")?.environments.map((e) => e.name);
 
+let forgotten: string[] = [];
 beforeEach(async () => {
   reset();
   [answer, asked, secrets, saved] = [undefined, [], new Map(), new Map()];
@@ -43,7 +44,8 @@ beforeEach(async () => {
   saved.set(PENDING_STEPS_KEY, { "Acme/DEV": ["analyzeCode"], "Acme/LIVE": ["analyzeCode"] });
   saved.set(SETUP_RECORD_STATE_KEY, { "Acme/DEV": { updatedAt: 1 }, "Acme/LIVE": { updatedAt: 1 } });
   const state = { get: (key: string) => saved.get(key), update: async (key: string, value: unknown) => void saved.set(key, value) };
-  deps = { service, versions: { forgetFolder: async () => undefined }, tracker: { countUndeployed: async (paths) => paths.length }, state: state as never, lock: new StepLock(), output };
+  forgotten = [];
+  deps = { service, versions: { forgetFolder: async () => undefined }, tracker: { countUndeployed: async (paths) => paths.length }, state: state as never, lock: new StepLock(), output, forgetTasks: async (customer, name) => void forgotten.push(`${customer}/${name}`) };
 });
 
 test("a customer without environments goes after a simple question", async () => {
@@ -59,6 +61,7 @@ test("Delete Environment takes the settings, the password and the folder of that
   write("developerTools/bmlLibrary/tax/tax.bml", "return 1;");
   answer = "Delete Everything";
   assert.equal(await deleteFromSettings(deps, { customerName: "Acme", environmentName: "DEV" }), true);
+  assert.deepEqual(forgotten, ["Acme/DEV"], "its task cache goes too");
   assert.match(asked[0].detail, /DEV: 1 script not deployed, 0 copies in the Open Workspace/);
   assert.match(asked[0].detail, /cannot be restored/);
   assert.ok(!existsSync(env));

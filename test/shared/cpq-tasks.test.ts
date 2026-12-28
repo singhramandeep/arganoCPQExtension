@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asOfText, groupTasks, isTextFile, parseMigrationTask, parseTask, parseTaskPage, safeFileName, shortTime, taskDescription, taskIdOf, taskOutcome, taskTime, taskTimeText, taskTooltip } from "../../src/shared/cpq-tasks.ts";
+import { asOfText, isTextFile, newestFirst, parseMigrationTask, parseTask, parseTaskPage, safeFileName, shortTime, taskDescription, taskIdOf, taskOutcome, taskTime, taskTimeText, taskTooltip } from "../../src/shared/cpq-tasks.ts";
 import type { CpqTask } from "../../src/shared/cpq-tasks.ts";
 
 const NOW = new Date(2026, 11, 26, 15, 0).getTime();
@@ -22,6 +22,10 @@ test("a task is read as Oracle documents it, and missing parts have a readable t
   });
   assert.deepEqual(read, {
     id: 41365769,
+    isMigration: false,
+    code: 26,
+    canCancel: null,
+    canDelete: null,
     name: "Export Prices",
     category: "Data Table Export",
     status: "Completed",
@@ -47,7 +51,7 @@ test("a migration shows its parts, whether CPQ sends them as a list or a collect
     assert.equal(read?.category, "Migration: Migrate");
     assert.equal(read?.outcome, "failed");
     assert.equal(read?.started, null);
-    assert.deepEqual(read?.parts, [{ label: "Commerce", status: "Successful", outcome: "succeeded", date: part.date, message: "Warning occurred." }]);
+    assert.deepEqual(read?.parts, [{ label: "Commerce", status: "Successful", outcome: "succeeded", date: part.date, message: "Warning occurred.", log: [] }]);
   }
   assert.deepEqual(parseMigrationTask(raw)?.parts, []);
   assert.equal(parseMigrationTask({ id: 7 }), null);
@@ -82,16 +86,10 @@ test("only a status that is certainly an end counts as one", () => {
   for (const [status, result, expected] of cases) assert.equal(taskOutcome(status, result), expected, `${status} / ${result}`);
 });
 
-test("tasks are grouped by category, newest first", () => {
-  const groups = groupTasks([
-    task({ id: 1, category: { displayValue: "Export" }, dateModified: "2026-12-24T10:00:00Z" }),
-    task({ id: 2, category: { displayValue: "Export" }, dateModified: "2026-12-26T10:00:00Z" }),
-    task({ id: 3, category: { displayValue: "Export" }, dateModified: "2026-12-25T10:00:00Z" }),
-    task({ id: 9, category: { displayValue: "Deploy" } }),
-  ]);
-  assert.deepEqual(groups.map((g) => [g.category, g.tasks.map((t) => t.id)]), [["Deploy", [9]], ["Export", [2, 3, 1]]]);
-  const unreadable = groupTasks([task({ id: 1, dateModified: "2026-12-26T10:00:00Z" }), task({ id: 5, dateModified: "yesterday" }), task({ id: 3, dateModified: "2026-12-25T10:00:00Z" })]);
-  assert.deepEqual(unreadable[0].tasks.map((t) => t.id), [5, 3, 1], "the task numbers decide when a date cannot be read");
+test("tasks are shown newest first", () => {
+  const ids = (...dates: string[]): number[] => newestFirst(dates.map((dateModified, i) => task({ id: i + 1, dateModified }))).map((t) => t.id);
+  assert.deepEqual(ids("2026-12-24T10:00:00Z", "2026-12-26T10:00:00Z", "2026-12-25T10:00:00Z"), [2, 3, 1]);
+  assert.deepEqual(ids("2026-12-26T10:00:00Z", "2026-12-25T10:00:00Z", "yesterday"), [3, 2, 1], "the task numbers decide when a date cannot be read");
 });
 
 test("dates are shown short, and one that cannot be read as it came", () => {

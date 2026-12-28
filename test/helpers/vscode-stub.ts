@@ -139,7 +139,7 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
     onDidSaveTextDocument: () => ({ dispose: () => undefined }),
     onDidChangeConfiguration: (run: (event: unknown) => void) => {
       configurationListeners.push(run);
-      return { dispose: () => undefined };
+      return { dispose: () => void configurationListeners.splice(configurationListeners.indexOf(run), 1) };
     },
     getConfiguration: () => ({ update: async (key: string, value: unknown) => void (settings[key] = value), get: (key: string, fallback?: unknown) => settings[key] ?? fallback, inspect: () => ({ globalValue: seen.aiMode }) }),
     getWorkspaceFolder: () => ({ uri: uri(root) }),
@@ -179,9 +179,13 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
     appendCodeblock = (code: string): void => void (this.value += `\n\`\`\`\n${code}\n\`\`\`\n`);
   },
   EventEmitter: class {
-    event = (): void => undefined;
-    fire = (): void => undefined;
-    dispose = (): void => undefined;
+    private readonly listeners = new Set<(value: unknown) => unknown>();
+    event = (run: (value: unknown) => unknown): { dispose: () => void } => {
+      this.listeners.add(run);
+      return { dispose: () => void this.listeners.delete(run) };
+    };
+    fire = (value?: unknown): void => [...this.listeners].forEach((run) => run(value));
+    dispose = (): void => this.listeners.clear();
   },
   WorkspaceEdit: class {
     path = "";

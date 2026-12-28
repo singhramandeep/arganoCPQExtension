@@ -24,6 +24,7 @@ import { ScriptVersions } from "./script-versions.ts";
 import { registerCommerceOperations } from "./commands/commerce-operations.ts";
 import { registerTasks } from "./commands/tasks.ts";
 import { CpqTaskStore } from "./cpq-tasks.ts";
+import { TaskCache } from "./task-cache.ts";
 import { registerMetadataPanel } from "./metadata-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
@@ -147,8 +148,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const linkDeps = { service: environments, tracker: validationTracker };
   registerGetLatest(context, conflictDeps);
   registerConflicts(context, conflictDeps);
-  const tasks = new CpqTaskStore(context.globalState);
-  registerTasks(context, { service: environments, output, tasks });
+  const taskCache = new TaskCache(context.globalStorageUri.fsPath);
+  const tasks = new CpqTaskStore(context.globalState, taskCache, (error) => log(output, "The task cache could not be written", error));
+  taskCache.prune().catch((error: unknown) => log(output, "The task cache could not be cleaned up", error));
+  const taskWatcher = registerTasks(context, { service: environments, output, tasks });
   registerCommerceOperations(context, { service: environments, output, tasks });
   registerMetadataEditor(context, output, linkDeps);
   registerMetadataPanel(context, output, linkDeps);
@@ -254,6 +257,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.deleteWorkspaceScript", (source?: vscode.Uri | { path?: string }) => deleteCopyCommand(source, output)),
     tasks,
     tasks.onDidChange(refreshTreeSoon),
+    taskWatcher.onDidChange(refreshTreeSoon),
     onDidChangeRulesFiles(() => {
       treeProvider.forgetRules();
       refreshTreeSoon();
@@ -308,7 +312,11 @@ export function activate(context: vscode.ExtensionContext): void {
       ["argano.bml.deleteCustomer", (deps, row) => deleteFromSettings(deps, { customerName: row?.customerName })],
     ] satisfies [string, (deps: DeleteDeps, row?: BmlTreeNode) => Promise<boolean>][]).map(([id, run]) =>
       vscode.commands.registerCommand(id, async (row?: BmlTreeNode) => {
-        const ok = await run({ service: environments, tracker: validationTracker, versions, state: steadyState(context.globalState), lock: stepLock, output }, row);
+        const forgetTasks = (customer: string, environment: string): Promise<void> => {
+          taskWatcher.stopAll(customer, environment);
+          return tasks.forget(customer, environment);
+        };
+        const ok = await run({ service: environments, tracker: validationTracker, versions, state: steadyState(context.globalState), lock: stepLock, output, forgetTasks }, row);
         if (!ok) return false;
         searches.forgetVersions();
         treeProvider.refresh();

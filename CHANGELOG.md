@@ -5,6 +5,15 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
 
+## 0.1.121 (2026-12-28)
+
+- **BML: Search Tasks replaces Fetch Tasks.** The **CPQ Tasks** page asks CPQ for the categories you tick and shows the tasks in a table. Sort it, and filter it by ID or name, category, status, date and files; a filter does not call CPQ again.
+- **Details and files of a task.** Select a task to see its status, its messages and its files. Open a text file, copy its content or download it. A zip with one file is shown as that file; a zip with more files is shown as a list, and you can also download the zip.
+- **Watch a task.** **Watch** asks CPQ every 15 seconds, also when the page is closed, and tells you when the task ends. The bottom bar shows how many tasks are watched, and stays coloured until you look. **Refresh** asks at once.
+- **Task cache.** The last list, finished tasks and the files you opened are kept on this computer for 30 days, up to 200 MB. The page says **From cache** or **Cached** with the date, and **No longer on CPQ** when CPQ does not have the task any more. Files of a production environment are never written to disk. **Clear Cache** on the page, or **BML: Clear Task Cache**, removes them.
+- **Cancel and delete tasks**, only when you turn on `argano.bml.tasks.allowCancelAndDelete` in your user settings, and never on production.
+- The **Tasks** row in the Argano CPQ Explorer opens the page, shows how many tasks run or failed, and lists the tasks of your last search with the filters of the page.
+
 ## 0.1.119 (2026-12-28)
 
 - **BML Search combines keywords.** Fill in **Contains all of**, **Contains any of** and **Does not contain**, one keyword per line, and tick **Match case**, **Whole word** or **Ignore comments**.

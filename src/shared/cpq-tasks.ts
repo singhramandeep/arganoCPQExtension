@@ -3,8 +3,6 @@
 
 /** The categories Oracle documents for `/tasks`: data table import, deploy and export, and migration import and export. */
 export const TASK_CATEGORIES: readonly number[] = [13, 17, 26, 51, 52];
-/** How many tasks of a category are shown, and how many **Show more** adds. */
-export const TASKS_SHOWN = 10;
 
 /** `waiting`: in the queue of CPQ. An unknown status counts as running, so that it is never reported as finished. */
 export type TaskOutcome = "waiting" | "running" | "succeeded" | "failed";
@@ -29,10 +27,19 @@ export interface MigrationPart {
   outcome: TaskOutcome;
   date: string | null;
   message: string;
+  /** Log messages of this part; empty when CPQ sends none. */
+  log: string[];
 }
 
 export interface CpqTask {
   id: number;
+  /** From `/migrationTasks`. Its number can be the same as that of a task of `/tasks`. */
+  isMigration: boolean;
+  /** The number of the category, one of `TASK_CATEGORIES`; null when CPQ gives another or none. */
+  code: number | null;
+  /** What CPQ says about a migration; null when it says nothing. */
+  canCancel: boolean | null;
+  canDelete: boolean | null;
   name: string;
   category: string;
   status: string;
@@ -45,11 +52,6 @@ export interface CpqTask {
   message: string;
   files: CpqTaskFile[];
   parts: MigrationPart[];
-}
-
-export interface TaskGroup {
-  category: string;
-  tasks: CpqTask[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -83,9 +85,13 @@ export function parseTask(raw: unknown): CpqTask | null {
   const status = text(raw.status);
   const result = text(raw.result);
   const detail = isRecord(raw.detailStatus) ? text(raw.detailStatus.message) : "";
-  const files = (itemsOf(raw.files) ?? []).map((file) => ({ name: text(file.name), type: text(file.type) })).filter((file) => file.name !== "");
+  const code = isRecord(raw.category) ? Number(raw.category.lookupCode) : Number.NaN;
   return {
     id,
+    isMigration: false,
+    code: TASK_CATEGORIES.includes(code) ? code : null,
+    canCancel: null,
+    canDelete: null,
     name: text(raw.name) || `Task ${id}`,
     category: category || "Other",
     status: status || "Unknown",
@@ -94,14 +100,29 @@ export function parseTask(raw: unknown): CpqTask | null {
     started: orNull(text(raw.executionTime)),
     ended: orNull(text(raw.dateModified)),
     message: [...new Set([result, detail])].filter((part) => part !== "").join(". "),
-    files,
-    parts: [],
+    files: parseTaskFiles(raw.files) ?? [],
+    parts: isRecord(raw.detailStatus) ? (itemsOf(raw.detailStatus.items) ?? []).map(parseEntity) : [],
   };
+}
+
+const flag = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
+
+/** The files of a task: from the task itself or from `/tasks/{id}/files`. Null when the answer is not a list. */
+export function parseTaskFiles(raw: unknown): CpqTaskFile[] | null {
+  return itemsOf(raw)?.map((file) => ({ name: text(file.name), type: text(file.type) })).filter((file) => file.name !== "") ?? null;
+}
+
+/** One entry of `detailStatus.items`, such as Util Library, with its log messages. */
+function parseEntity(raw: Record<string, unknown>): MigrationPart {
+  const status = text(raw.status);
+  const messages = (itemsOf(raw.summary) ?? []).flatMap((summary) => itemsOf(summary.messages) ?? []);
+  const log = messages.map((message) => [text(message.date), text(message.levelLabel) || text(message.level), text(message.message)].filter((part) => part !== "").join(" · ")).filter((line) => line !== "");
+  return { label: text(raw.entity) || "Part", status: status || "Unknown", outcome: taskOutcome(status), date: null, message: "", log };
 }
 
 function parseMigrationPart(raw: Record<string, unknown>): MigrationPart {
   const status = text(raw.statusLabel) || text(raw.status);
-  return { label: text(raw.categoryLabel) || text(raw.category) || "Part", status: status || "Unknown", outcome: taskOutcome(status), date: orNull(text(raw.date)), message: text(raw.statusMessage) };
+  return { label: text(raw.categoryLabel) || text(raw.category) || "Part", status: status || "Unknown", outcome: taskOutcome(status), date: orNull(text(raw.date)), message: text(raw.statusMessage), log: [] };
 }
 
 /** One task of `/migrationTasks`; CPQ gives only the time it was completed. */
@@ -113,6 +134,10 @@ export function parseMigrationTask(raw: unknown): CpqTask | null {
   const status = text(raw.statusLabel) || text(raw.status);
   return {
     id,
+    isMigration: true,
+    code: null,
+    canCancel: flag(raw.isCancel),
+    canDelete: flag(raw.isDelete),
     name: text(raw.description) || kind || `Migration ${id}`,
     category: kind === "" ? "Migration" : `Migration: ${kind}`,
     status: status || "Unknown",
@@ -140,17 +165,14 @@ export function taskTime(value: string | null): number | null {
 
 const latestTime = ({ ended, started, added }: Pick<CpqTask, "ended" | "started" | "added">): string | null => ended ?? started ?? added;
 
+/** CPQ will not change it any more. */
+export const isFinished = ({ outcome }: Pick<CpqTask, "outcome">): boolean => outcome === "succeeded" || outcome === "failed";
+
 /** Newest first. The number of a task grows, so it is used when one of the dates cannot be read. */
-function newestFirst(tasks: readonly CpqTask[]): CpqTask[] {
+export function newestFirst(tasks: readonly CpqTask[]): CpqTask[] {
   const times = new Map(tasks.map((task) => [task, taskTime(latestTime(task))]));
   const allDated = tasks.every((task) => times.get(task) !== null);
   return [...tasks].sort((a, b) => (allDated ? (times.get(b) ?? 0) - (times.get(a) ?? 0) : 0) || b.id - a.id);
-}
-
-export function groupTasks(tasks: readonly CpqTask[]): TaskGroup[] {
-  const byCategory = new Map<string, CpqTask[]>();
-  for (const task of tasks) byCategory.set(task.category, [...(byCategory.get(task.category) ?? []), task]);
-  return [...byCategory].map(([category, list]) => ({ category, tasks: newestFirst(list) })).sort((a, b) => a.category.localeCompare(b.category));
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

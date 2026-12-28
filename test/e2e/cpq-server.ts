@@ -88,6 +88,8 @@ class FakeCpq {
     if (route === "/adminMeta") return send(200, "application/zip", this.download());
     if (route.startsWith("/tasks?")) return json({ items: Array.from({ length: 12 }, (_, i) => this.exportTask(i + 1)) });
     if (route.startsWith("/migrationTasks?")) return json({ items: [{ taskId: 501, description: "Package 1", status: "Successful", date: "2026-12-24T14:41:23Z", taskCategory: { value: 19, displayValue: "Migrate" }, categories: { items: [{ categoryLabel: "Commerce", status: "Successful" }] } }] });
+    const ofExport = Number(/^\/tasks\/(\d{1,2})(\/files)?$/.exec(route)?.[1]);
+    if (ofExport >= 1 && ofExport <= 12) return json(route.endsWith("/files") ? { items: [{ name: "run.log", type: "text/plain" }] } : this.exportTask(ofExport));
     if (route === "/tasks/12/files/run.log") return send(200, "text/plain", "12 rows exported\n");
     const taskId = Number(/^\/tasks\/(\d+)$/.exec(route)?.[1]);
     return taskId > FIRST_TASK ? json(this.deployment(taskId)) : json({ message: "Not found" }, 404);
@@ -572,22 +574,34 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await run("workbench.action.closeAllEditors");
     });
 
-    await check("the Explorer fetches the tasks after a click, shows ten of a category and opens a text log", async () => {
+    await check("the CPQ Tasks page searches after a click, filters without CPQ, opens a log, and shows its tasks in the Explorer", async () => {
       const before = cpq.requests.length;
+      const asked = (): string[] => cpq.requests.slice(before).filter((r) => /tasks/i.test(r));
       await run("argano.bml.explorer.focus");
-      for (const name of ["acme", "site", "Tasks"]) await until(`the open row ${name}`, () => clickRow(name, "expand"));
-      await until("the Fetch Tasks row", () => clickRow("Fetch Tasks", "find"));
-      assert.equal(cpq.requests.slice(before).filter((r) => /tasks/i.test(r)).length, 0, "nothing is read before the click");
-      await until("a click on Fetch Tasks", () => clickRow("Fetch Tasks", "click"));
-      await until("the category of the migrations", async () => (await clickRow("Migration: Migrate", "find")) ?? scrollExplorer(60));
-      await until("the category of the tasks", async () => (await clickRow("Data Table Export", "expand")) ?? scrollExplorer(-60));
-      assert.match(await workbenchText(), /Tasksas of \d\d:\d\d/);
-      await until("the newest task", () => clickRow("Export 12", "expand"));
-      await until("a click on the log", () => clickRow("run.log", "click"));
+      for (const name of ["acme", "site"]) await until(`the open row ${name}`, () => clickRow(name, "expand"));
+      await until("a click on Tasks", async () => (await clickRow("Tasks", "click")) ?? scrollExplorer(60));
+      await until("the page", () => isInPage("#search", "true"));
+      assert.equal(asked().length, 0, "nothing is read before Search");
+      await clickInPage("#search");
+      await until("the newest task", () => isInPage('[data-row="t12"]', "true"));
+      const searched = asked().length;
+      await clickInPage('[data-act="sort"][data-column="id"]');
+      assert.equal(asked().length, searched, "sorting does not call CPQ");
+      await clickInPage('[data-act="openTask"][data-key="t12"]');
+      await until("the file of the task", () => isInPage('[data-act="openFile"][data-key="t12"]', "true"));
+      await clickInPage('[data-act="openFile"][data-key="t12"]');
       const log = await until("the log in a tab", () => vscode.workspace.textDocuments.find((d) => d.uri.scheme === "argano-bml-task-file"));
       assert.equal(log.getText(), "12 rows exported\n");
-      await until("Show more after ten tasks", async () => (await clickRow("Show more", "click")) ?? scrollExplorer(60));
-      await until("the oldest task", async () => (await clickRow("Export 1", "find")) ?? scrollExplorer(60));
+      await until("the open row Tasks", async () => (await clickRow("Tasks", "expand")) ?? scrollExplorer(60));
+      await until("a task in the Explorer", async () => (await clickRow("Export 12", "find")) ?? scrollExplorer(60));
+      assert.match(await workbenchText(), /Tasksas of \d\d:\d\d/);
+      const files = asked().filter((r) => r.includes("run.log")).length;
+      await run("workbench.action.closeAllEditors");
+      await until("the task again", async () => (await clickRow("Export 12", "click")) ?? scrollExplorer(60));
+      await until("the file from the cache", () => isInPage('[data-act="openFile"][data-key="t12"]', "true"));
+      await clickInPage('[data-act="openFile"][data-key="t12"]');
+      await until("the log again", () => vscode.window.activeTextEditor?.document.uri.scheme === "argano-bml-task-file");
+      assert.equal(asked().filter((r) => r.includes("run.log")).length, files, "the file came from the cache");
       assert.equal(cpq.posts.length, 0);
       await run("workbench.action.closeAllEditors");
     });

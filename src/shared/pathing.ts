@@ -10,6 +10,8 @@ export const ALL_CODE_FOLDER = "all-code";
 export const OPEN_WORKSPACE_FOLDER = "open-workspace";
 /** Below VS Code's storage for the extension, never in the workspace: earlier versions of customer scripts. */
 export const VERSIONS_FOLDER = "bml-versions";
+/** Beside it: lists and files of CPQ tasks, which can hold customer data. */
+export const TASK_CACHE_FOLDER = "cpq-task-cache";
 
 export type ScriptKind = "util" | "commerce";
 

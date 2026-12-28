@@ -40,9 +40,10 @@ import type { DataTableIndexNode, DataTableNode } from "../shared/data-tables-ex
 import { metadataFileDescription, metadataFiles } from "../shared/metadata-files.ts";
 import { INDEX_STATES } from "../shared/index-states.ts";
 import { canRunCommerceOperation, lastDeploymentText, lastDeploymentTooltip } from "../shared/commerce-operations.ts";
-import { asOfText, TASK_LOOKS, taskDescription, taskTimeText, taskTooltip } from "../shared/cpq-tasks.ts";
-import type { CpqTask, MigrationPart } from "../shared/cpq-tasks.ts";
-import type { CpqTaskStore } from "./cpq-tasks.ts";
+import { asOfText, TASK_LOOKS, taskDescription, taskTooltip } from "../shared/cpq-tasks.ts";
+import type { CpqTask } from "../shared/cpq-tasks.ts";
+import { countsOf, isOpen, taskKey } from "../shared/task-table.ts";
+import type { CpqTaskStore, TaskOwner } from "./cpq-tasks.ts";
 import { loadDataTableUsage } from "./data-table-usage-store.ts";
 import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
@@ -128,12 +129,8 @@ export interface BmlTreeNode {
     | "inbuiltFunctions"
     | "functionFolder"
     | "inbuiltFunction"
-    | "fetchTasks"
     | "taskProblem"
-    | "taskCategory"
     | "cpqTask"
-    | "taskFile"
-    | "migrationPart"
     | "moreTasks";
   label: string;
   description?: string;
@@ -173,12 +170,9 @@ export interface BmlTreeNode {
   menuItems?: ParsedMenuItem[];
   /** A Metadata File that is made from the attribute notes. */
   readOnly?: true;
-  /** A CPQ task, also on the rows of its files. */
   task?: CpqTask;
-  taskCategory?: string;
-  /** The name of a file as CPQ gave it. */
-  taskFile?: string;
-  part?: MigrationPart;
+  /** Whether the task is watched; undefined when it has ended. */
+  watching?: "on" | "off";
   /** The name of a downloaded library as BML uses it; its label is the CPQ name. */
   variableName?: string;
   /** The documentation page an Inbuilt Functions node opens. */
@@ -791,12 +785,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       node.kind === "menuItem" ||
       node.kind === "metadataFile" ||
       node.kind === "inbuiltFunction" ||
-      node.kind === "fetchTasks" ||
       node.kind === "taskProblem" ||
-      node.kind === "taskFile" ||
-      node.kind === "migrationPart" ||
+      node.kind === "cpqTask" ||
       node.kind === "moreTasks" ||
-      (node.kind === "cpqTask" && node.task?.files.length === 0 && node.task.parts.length === 0) ||
       (node.kind === "attribute" && !expandableAttribute);
     const item = new vscode.TreeItem(
       node.label,
@@ -851,6 +842,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.iconPath = new vscode.ThemeIcon(decoration?.icon ?? "folder-library");
       if (decoration !== undefined) item.contextValue = decoration.contextValue;
       if (node.groupKind === "commerceAttributes") item.command = openAttributes(node);
+      if (node.groupKind === "tasks") {
+        item.command = { title: "Search Tasks", command: "argano.bml.searchTasks", arguments: [node] };
+        if (this.taskRows(node).length === 0) item.collapsibleState = vscode.TreeItemCollapsibleState.None;
+      }
       if (node.groupKind === "commerceProcess" && !this.isForOperations(node)) item.contextValue = "commerceProcessGroupProd";
     } else if (node.kind === "script" && node.path !== undefined) {
       item.contextValue = scriptTargetOf(node.path)?.kind === "util" ? "bmlUtilScript" : "bmlScript";
@@ -905,20 +900,12 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         : node.readOnly
           ? { title: "Open Metadata File", command: "argano.bml.openGeneratedFile", arguments: [node.path] }
           : { title: "Open Metadata File", command: "vscode.openWith", arguments: [vscode.Uri.file(node.path), "default"] };
-    } else if (node.kind === "fetchTasks") {
-      item.iconPath = themeIcon("cloud-download");
-      item.command = { title: "Fetch Tasks", command: "argano.bml.fetchTasks", arguments: [node] };
     } else if (node.kind === "taskProblem") {
       item.iconPath = themeIcon("warning");
-    } else if (node.kind === "taskCategory") {
-      item.iconPath = themeIcon("folder");
     } else if (node.kind === "cpqTask" && node.task !== undefined) {
       item.iconPath = themeIcon(TASK_LOOKS[node.task.outcome].icon);
-    } else if (node.kind === "migrationPart" && node.part !== undefined) {
-      item.iconPath = themeIcon(TASK_LOOKS[node.part.outcome].icon);
-    } else if (node.kind === "taskFile") {
-      item.iconPath = themeIcon("file");
-      item.command = { title: "Open Task File", command: "argano.bml.openTaskFile", arguments: [node] };
+      item.contextValue = node.watching === "on" ? "cpqTaskWatched" : node.watching === "off" ? "cpqTaskOpen" : "cpqTask";
+      item.command = { title: "Show Task", command: "argano.bml.searchTasks", arguments: [node] };
     } else if (node.kind === "moreTasks") {
       item.iconPath = themeIcon("ellipsis");
       item.command = { title: "Show More Tasks", command: "argano.bml.showMoreTasks", arguments: [node] };
@@ -1033,8 +1020,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         {
           kind: "group",
           label: "Tasks",
-          description: this.tasksTime(element),
-          tooltip: "Tasks on the CPQ server: data table imports, exports and deploys, and migrations",
+          description: this.tasksText(element),
+          tooltip: "Search the tasks on the CPQ server: data table imports, exports and deploys, and migrations",
           envPath: element.envPath,
           customerName: element.customerName,
           environmentName: element.environmentName,
@@ -1050,9 +1037,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     if (element.kind === "attributeType" && element.configAttributes !== undefined) return element.configAttributes.map(configAttributeRow);
     if (element.kind === "bmlSearch") return this.searchRows(element);
     if (element.kind === "bmlSearchResult") return this.versionRows(element);
-    if (element.kind === "taskCategory") return this.taskRows(element);
-    if (element.kind === "cpqTask") return this.partsOfTask(element);
-    if (element.kind === "group" && element.groupKind === "tasks") return this.taskCategories(element);
+    if (element.kind === "group" && element.groupKind === "tasks") return this.taskRows(element);
     if (element.kind === "inbuiltFunctions") return functionFolderNodes(this.resources, this.output);
     if (element.kind === "functionFolder") return functionNodes(this.resources, element.functionPage?.folder, this.output);
     if (element.kind === "group" && element.envPath !== undefined) {
@@ -1199,46 +1184,40 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     return customerName === undefined || environmentName === undefined ? process : this.service.processTitle(customerName, environmentName, process);
   }
 
-  private fetchedTasks({ customerName, environmentName }: BmlTreeNode) {
-    const owner = customerName === undefined || environmentName === undefined ? null : this.service.findEnvironment(customerName, environmentName);
-    const fetched = owner === null ? undefined : this.tasks.tasksOf(owner);
-    return owner === null || fetched === undefined ? null : { owner, fetched };
+  private taskOwner({ customerName, environmentName }: BmlTreeNode): TaskOwner | null {
+    return customerName === undefined || environmentName === undefined ? null : this.service.findEnvironment(customerName, environmentName);
   }
 
-  private tasksTime(element: BmlTreeNode): string {
-    const found = this.fetchedTasks(element);
-    return found === null ? "not fetched" : asOfText(found.fetched.fetchedAt, Date.now());
+  /** `2 running, 1 failed · as of 14:32`. */
+  private tasksText(element: BmlTreeNode): string {
+    const owner = this.taskOwner(element);
+    const list = owner === null ? undefined : this.tasks.listOf(owner);
+    if (owner === null || list === undefined) return "";
+    const { running, failed } = countsOf(this.tasks.recordsOf(owner));
+    const counts = [running === 0 ? "" : `${running} running`, failed === 0 ? "" : `${failed} failed`].filter((text) => text !== "").join(", ");
+    return [counts, asOfText(list.fetchedAt, Date.now())].filter((text) => text !== "").join(" · ");
   }
 
-  private taskCategories(element: BmlTreeNode): BmlTreeNode[] {
+  /** The tasks of the last search, with the filters of the page. */
+  private taskRows(element: BmlTreeNode): BmlTreeNode[] {
     const { customerName, environmentName } = element;
     const place = { customerName, environmentName };
-    const found = this.fetchedTasks(element);
-    if (found === null) return [{ kind: "fetchTasks", label: "Fetch Tasks", description: "Read the tasks of this CPQ site", ...place }];
-    const { groups, problems } = found.fetched;
-    const rows: BmlTreeNode[] = problems.map((problem) => ({ kind: "taskProblem", label: "Not complete", description: problem, tooltip: problem }));
-    if (groups.length === 0 && problems.length === 0) return [{ kind: "fetchTasks", label: "No tasks", description: "Click to fetch again", ...place }];
-    return [...rows, ...groups.map(({ category, tasks }): BmlTreeNode => ({ kind: "taskCategory", label: category, description: String(tasks.length), taskCategory: category, ...place }))];
-  }
-
-  private taskRows(element: BmlTreeNode): BmlTreeNode[] {
-    const { customerName, environmentName, taskCategory = "" } = element;
-    const found = this.fetchedTasks(element);
-    if (found === null) return [];
+    const owner = this.taskOwner(element);
+    const list = owner === null ? undefined : this.tasks.listOf(owner);
+    if (owner === null || list === undefined) return [];
     const now = Date.now();
-    const place = { customerName, environmentName, taskCategory };
-    const all = found.fetched.groups.find((group) => group.category === taskCategory)?.tasks ?? [];
-    const shown = all.slice(0, this.tasks.shownCount(found.owner, taskCategory));
-    const rows = shown.map((task): BmlTreeNode => ({ kind: "cpqTask", label: task.name, description: taskDescription(task, now), tooltip: taskTooltip(task, now), task, ...place }));
-    const left = all.length - shown.length;
-    return left === 0 ? rows : [...rows, { kind: "moreTasks", label: "Show more", description: `${left} older`, ...place }];
-  }
-
-  private partsOfTask({ customerName, environmentName, task }: BmlTreeNode): BmlTreeNode[] {
-    if (task === undefined) return [];
-    const files = task.files.map((file): BmlTreeNode => ({ kind: "taskFile", label: file.name, description: file.type, tooltip: "Click to download. A text file opens in a read-only tab; any other file asks where to save it.", task, taskFile: file.name, customerName, environmentName }));
-    const parts = task.parts.map((part): BmlTreeNode => ({ kind: "migrationPart", label: part.label, description: [part.status, taskTimeText(part.date, Date.now())].filter((p) => p !== "").join(" · "), tooltip: part.message === "" ? undefined : part.message, part }));
-    return [...files, ...parts];
+    const { shown, more } = this.tasks.rowsOf(owner);
+    const problems = list.problems.map((problem): BmlTreeNode => ({ kind: "taskProblem", label: "Not complete", description: problem, tooltip: problem }));
+    const rows = shown.map(({ task, goneAt }): BmlTreeNode => ({
+      kind: "cpqTask",
+      label: task.name,
+      description: [taskDescription(task, now), task.category, goneAt === null ? "" : "no longer on CPQ"].filter((text) => text !== "").join(" · "),
+      tooltip: taskTooltip(task, now),
+      task,
+      watching: this.tasks.isWatched(owner, taskKey(task)) ? "on" : isOpen({ task, goneAt, detailsAt: null }) ? "off" : undefined,
+      ...place,
+    }));
+    return [...problems, ...rows, ...(more === 0 ? [] : [{ kind: "moreTasks" as const, label: "Show More", description: `${more} older`, ...place }])];
   }
 
   private commerceAttributesChildren(element: BmlTreeNode): BmlTreeNode[] {

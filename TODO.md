@@ -34,7 +34,7 @@ Nothing in 0.1.103 to 0.1.107 has been tested on a real CPQ site yet.
 - **0.1.106, on a non-production site:**
   - Select **Refresh list** in Manage Customer Environments: the REST version is shown without "not confirmed".
   - **Get Latest from CPQ** on a Util library that has a saved change which is not deployed: does the script get that change?
-  - **Fetch Tasks**: the statuses, dates and categories look right, and a log and a zip can be opened.
+  - **Search Tasks**: the statuses, dates and categories look right, and a log and a zip can be opened.
   - **Deploy Process...** and **Repopulate Column Data...** on a process where that does no harm. Compare the date and the duration with the CPQ site.
 
 - **0.1.108, Global BML Workspace:**
@@ -203,9 +203,6 @@ when either writing the code ourselves or AI generating the code, when a local v
 
 if extension is installed associate the vscode with the .bml. open the BML file in the code workspace folde in other (opened from explorer)
 
- tasks need to be sorted based on date descending. Also when we click tasks, we need to see more details like file download etc
- search based on tasks
- filter based on success/failure/running
  data table search operations
  one folder under tree that says free BML workspace, ask config/commerce and other categories
  next to each step in manage cstomer environment, also mention a 1 line description of what it does

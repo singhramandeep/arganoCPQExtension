@@ -111,7 +111,7 @@ export function lastDeploymentText(last: LastDeployment, now: number): string {
 export function lastDeploymentTooltip(last: LastDeployment, now: number): string {
   const { taskId, startedAt, endedAt, outcome, durationMs } = last;
   return [
-    `Last deployment of the whole process that was started from this computer: ${outcome === "succeeded" ? "completed" : outcome === "failed" ? "failed" : "result not known yet; Fetch Tasks reads it"}`,
+    `Last deployment of the whole process that was started from this computer: ${outcome === "succeeded" ? "completed" : outcome === "failed" ? "failed" : "result not known yet; Search Tasks reads it"}`,
     `Task number: ${taskId}`,
     `Started: ${shortTime(startedAt, now)}`,
     ...(endedAt === undefined ? [] : [`Ended: ${shortTime(endedAt, now)}`]),

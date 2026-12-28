@@ -107,8 +107,10 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.revealScript",
     "argano.bml.revertAllToFetched",
     "argano.bml.saveToServer",
+    "argano.bml.stopWatchingTask",
     "argano.bml.toggleAttributesSort",
     "argano.bml.validateOnServer",
+    "argano.bml.watchTask",
   ]);
   const contributed = new Set(manifest.contributes.commands.map((c: { command: string }) => c.command));
   for (const command of hidden) assert.ok(contributed.has(command), `${command} must stay contributed for buttons and keys`);
@@ -393,5 +395,5 @@ test("Commerce Operations is only on a process row of a test environment, and no
 
 test("New Library is still offered on the process rows of a production environment", () => {
   assert.deepEqual(rowsWith("newLibrary"), ["utilLibrariesGroup", "commerceLibrariesGroup", "commerceProcessGroup", "commerceProcessGroupProd"]);
-  assert.deepEqual(rowsWith("fetchTasks"), ["tasksGroup"]);
+  assert.deepEqual(rowsWith("searchTasks"), ["tasksGroup"]);
 });

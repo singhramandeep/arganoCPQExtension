@@ -1,4 +1,4 @@
-// The real Fetch Tasks, task files and Commerce Operations, with the Explorer rows, against a fake CPQ server.
+// The real Commerce Operations, with the Explorer rows, against a fake CPQ server.
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { env, output, reset, root, seen, setting } from "../helpers/vscode-stub.ts";
 
-const { fetchTasksCommand, openTaskFileCommand, showMoreTasksCommand } = await import("../../src/client/commands/tasks.ts");
 const { commerceOperationCommand } = await import("../../src/client/commands/commerce-operations.ts");
+const { searchTasks } = await import("../../src/client/commands/tasks.ts");
+const { ALL_CRITERIA } = await import("../../src/shared/task-table.ts");
 const { CpqTaskStore } = await import("../../src/client/cpq-tasks.ts");
+const { TaskCache } = await import("../../src/client/task-cache.ts");
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
 
@@ -40,7 +42,7 @@ let questions: { text: string; detail: string }[] = [];
 let progress: string[] = [];
 let isConfirmed = true;
 
-const newStore = (): InstanceType<typeof CpqTaskStore> => new CpqTaskStore({ get: (key: string) => stored[key], update: async (key: string, value: unknown) => void (stored[key] = structuredClone(value)) } as never);
+const newStore = (): InstanceType<typeof CpqTaskStore> => new CpqTaskStore({ get: (key: string) => stored[key], update: async (key: string, value: unknown) => void (stored[key] = structuredClone(value)) } as never, new TaskCache(join(root, "storage")));
 const deps = () => ({ service, output, tasks });
 const place = { customerName: "Acme", environmentName: "DEV" };
 const alpha = { ...place, processVarName: "alpha" };
@@ -103,129 +105,6 @@ function rows(...path: string[]): Row[] {
 const itemOf = async (row: Row) => (await tree().getTreeItem(row)) as { description?: string; tooltip?: string; contextValue?: string; iconPath?: { id: string }; command?: { command: string; arguments: unknown[] } };
 const processRow = async (name = "alpha") => itemOf(rows("BML", "Commerce").find((r) => r.label === name) as Row);
 
-test("nothing is read before the user fetches; then both lists show, grouped and newest first", async () => {
-  const [first] = rows("Tasks");
-  assert.equal(first.label, "Fetch Tasks");
-  assert.equal((await itemOf(first)).command?.command, "argano.bml.fetchTasks");
-  assert.equal(rows().find((r) => r.label === "Tasks")?.description, "not fetched");
-  assert.equal(calls.length, 0, "opening the Explorer calls nothing");
-
-  serveLists([exportTask(3), exportTask(12, { status: "Failed" }), exportTask(7)]);
-  assert.equal(await fetchTasksCommand(deps(), place), true);
-  assert.deepEqual(calls.map((c) => c.path), ["/rest/v19/tasks?q={category:{$in:[13,17,26,51,52]}}", "/rest/v19/migrationTasks?expand=categories&offset=0&limit=200"]);
-  assert.ok(calls.every((c) => c.method === "GET"));
-  assert.match(rows().find((r) => r.label === "Tasks")?.description ?? "", /^as of \d\d:\d\d$/);
-  assert.deepEqual(rows("Tasks").map((r) => [r.label, r.description]), [["Data Table Export", "3"], ["Migration: Migrate", "1"]]);
-  const exports = rows("Tasks", "Data Table Export");
-  assert.deepEqual(exports.map((r) => r.label), ["Export 12", "Export 7", "Export 3"]);
-  assert.equal((await itemOf(exports[0])).iconPath?.id, "error");
-  assert.equal((await itemOf(exports[1])).iconPath?.id, "pass");
-  assert.deepEqual(rows("Tasks", "Migration: Migrate", "Package").map((r) => r.label), ["Commerce"]);
-  assert.equal(stored["argano.bml.lastProcessDeployments"], undefined);
-});
-
-test("ten tasks are shown, and Show more adds ten", async () => {
-  serveLists(Array.from({ length: 25 }, (_, i) => exportTask(i + 1)));
-  await fetchTasksCommand(deps(), place);
-  let shown = rows("Tasks", "Data Table Export");
-  assert.equal(shown.length, 11);
-  assert.equal(shown[0].label, "Export 25");
-  assert.deepEqual([shown[10].label, shown[10].description], ["Show more", "15 older"]);
-  const more = (await itemOf(shown[10])).command;
-  assert.equal(more?.command, "argano.bml.showMoreTasks");
-  showMoreTasksCommand(deps(), more?.arguments[0] as never);
-  showMoreTasksCommand(deps(), more?.arguments[0] as never);
-  shown = rows("Tasks", "Data Table Export");
-  assert.equal(shown.length, 25);
-  assert.equal(shown.at(-1)?.label, "Export 1");
-});
-
-test("a long list is read page by page", async () => {
-  answers.push(
-    ["/rest/v19/tasks?q={category:{$in:[13,17,26,51,52]}}&offset=1", () => Response.json({ items: [exportTask(2)] })],
-    ["/rest/v19/tasks?", () => Response.json({ items: [exportTask(1)], hasMore: true })],
-    ["/rest/v19/migrationTasks?", () => Response.json({ items: [] })],
-  );
-  await fetchTasksCommand(deps(), place);
-  assert.deepEqual(rows("Tasks", "Data Table Export").map((r) => r.label), ["Export 2", "Export 1"]);
-});
-
-test("when one list cannot be read the other one shows with a warning; a refused login is tried once", async () => {
-  answers.push(["/rest/v19/tasks?", () => Response.json({ items: [exportTask(1)] })], ["/rest/v19/migrationTasks?", () => new Response("", { status: 403 })]);
-  assert.equal(await fetchTasksCommand(deps(), place), true);
-  assert.deepEqual(rows("Tasks").map((r) => r.label), ["Not complete", "Data Table Export"]);
-  assert.match(seen.messages[0], /The migration tasks could not be read: .*HTTP 403/);
-
-  calls = [];
-  answers = [["/rest/", () => new Response("", { status: 401 })]];
-  assert.equal(await fetchTasksCommand(deps(), place), false);
-  assert.equal(calls.length, 1);
-  assert.match(seen.messages.at(-1) ?? "", /Fetch Tasks failed: .*HTTP 401/);
-  assert.deepEqual(rows("Tasks").map((r) => r.label), ["Not complete", "Data Table Export"], "the list fetched before stays");
-
-  calls = [];
-  answers = [["/rest/", () => new Response("<html>Log in</html>")]];
-  assert.equal(await fetchTasksCommand(deps(), place), false);
-  assert.equal(calls.length, 2, "no list at all is an error, not an empty list");
-});
-
-test("a site without tasks says so, and the list goes away when the environment points to another site", async () => {
-  serveLists([], []);
-  await fetchTasksCommand(deps(), place);
-  assert.deepEqual(rows("Tasks").map((r) => r.label), ["No tasks"]);
-  environment().url = "https://other.example.com";
-  assert.deepEqual(rows("Tasks").map((r) => r.label), ["Fetch Tasks"]);
-});
-
-test("tasks can be read on production", async () => {
-  environment().type = "prod";
-  serveLists([exportTask(1)]);
-  assert.equal(await fetchTasksCommand(deps(), place), true);
-  assert.equal(rows("Tasks", "Data Table Export").length, 1);
-});
-
-test("a text file of a task opens read-only, and a zip asks where to go", async () => {
-  serveLists([exportTask(5, { files: [{ name: "run log", type: "text/plain" }, { name: "datatable_1", type: "application/zip" }] })]);
-  await fetchTasksCommand(deps(), place);
-  const files = rows("Tasks", "Data Table Export", "Export 5");
-  assert.deepEqual(files.map((f) => [f.label, f.description]), [["run log", "text/plain"], ["datatable_1", "application/zip"]]);
-  const zip = new Uint8Array([0x50, 0x4b, 3, 4, 0]);
-  answers.unshift(
-    ["/rest/v19/tasks/5/files/run log", () => new Response("line 1", { headers: { "content-type": "text/plain" } })],
-    ["/rest/v19/tasks/5/files/datatable_1", () => new Response(zip, { headers: { "content-type": "application/zip" } })],
-  );
-  const opened: string[] = [];
-  stub.workspace.openTextDocument = async (uri) => {
-    opened.push(String(uri));
-    return { uri };
-  };
-  let suggested = "";
-  const target = join(root, "saved.zip");
-  let choice: unknown = { fsPath: target };
-  stub.window.showSaveDialog = async ({ defaultUri }) => {
-    suggested = defaultUri.fsPath;
-    return choice;
-  };
-  const click = async (row: Row): Promise<void> => {
-    const command = (await itemOf(row)).command;
-    assert.equal(command?.command, "argano.bml.openTaskFile");
-    await openTaskFileCommand(deps(), command?.arguments[0] as never);
-  };
-  await click(files[0]);
-  assert.deepEqual(opened, ["argano-bml-task-file:/Acme/DEV/5/run log"]);
-  assert.equal(suggested, "");
-
-  await click(files[1]);
-  assert.match(suggested, /datatable_1\.zip$/);
-  assert.ok(!suggested.startsWith(root), "not in the workspace");
-  assert.deepEqual(new Uint8Array(readFileSync(target)), zip);
-  choice = undefined;
-  seen.messages.length = 0;
-  await click(files[1]);
-  assert.deepEqual(seen.messages, [], "cancelling the dialog saves nothing");
-  assert.equal(opened.length, 1);
-});
-
 /** CPQ starts task 77 and answers these states, the last one again and again. */
 function serveOperation(states: object[]): void {
   let look = 0;
@@ -233,6 +112,12 @@ function serveOperation(states: object[]): void {
     ["/rest/v19/commerceProcessSetups/", () => new Response("{ taskId: 77 }", { status: 201 })],
     ["/rest/v19/tasks/77", () => Response.json({ id: 77, name: "Deploy", ...states[Math.min(look++, states.length - 1)] })],
   );
+}
+
+/** Reads both lists, as Search on the page does. */
+async function fetchTasksCommand(..._: unknown[]): Promise<boolean> {
+  await searchTasks(deps(), owner(), "secret", [...ALL_CRITERIA], new AbortController().signal);
+  return true;
 }
 
 test("Deploy Process asks once, starts one task, follows it through the queue and shows the result on the row", async () => {
@@ -304,7 +189,7 @@ test("a request that CPQ refuses is not a deployment, and one without an answer 
   assert.doesNotMatch((await processRow()).description ?? "", /deploy/);
 });
 
-test("Cancel only stops watching; the next Fetch Tasks reads the result", async () => {
+test("Cancel only stops watching; the next search reads the result", async () => {
   answers.push(["/rest/v19/commerceProcessSetups/", () => new Response('{"taskId":77}', { status: 201 })]);
   answers.push(["/rest/v19/tasks/77", () => {
     seen.cancel?.();
@@ -379,7 +264,7 @@ test("time in the queue is not counted as the duration of a deployment", async (
   assert.match((await processRow()).description ?? "", /deployed from here \d+ \w+ (\d{4} )?\d\d:\d\d$/);
 });
 
-test("nothing of a task is written to the workspace", () => {
-  assert.deepEqual(readFileSync(new URL("../../src/client/cpq-tasks.ts", import.meta.url), "utf8").match(/writeFile|writeTextFile/g), null);
+test("no module of the tasks knows the workspace folder", () => {
+  for (const name of ["cpq-tasks", "task-cache", "task-reader", "task-watcher", "commands/tasks"]) assert.doesNotMatch(readFileSync(new URL(`../../src/client/${name}.ts`, import.meta.url), "utf8"), /workspaceFolders|writeTextFile/);
   assert.ok(env.startsWith(root));
 });
