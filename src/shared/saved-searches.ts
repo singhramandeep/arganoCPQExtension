@@ -55,7 +55,7 @@ export function parsePairs(raw: unknown): ReplacePair[] {
   return raw.filter(isRecord).map(({ from, to }) => ({ from: textOf(from, 1000), to: textOf(to, 1000) })).filter(({ from }) => from !== "").slice(0, MAX_PAIRS);
 }
 
-function parseQuery(raw: unknown): BmlSearchQuery {
+export function parseQuery(raw: unknown): BmlSearchQuery {
   const given = isRecord(raw) ? raw : {};
   const terms = (value: Raw): NameTerms => ({ all: listOf(value.all), any: listOf(value.any), none: listOf(value.none) });
   const names = isRecord(given.names) ? terms(given.names) : null;

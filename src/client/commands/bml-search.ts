@@ -13,7 +13,7 @@ import type { ChangeRequest } from "../../shared/change-request.ts";
 import { counted } from "../../shared/counted.ts";
 import { formatTimestamp } from "../../shared/script-status.ts";
 import { librarySummaryMode } from "../../shared/library-directory.ts";
-import { applySelection, cleanName, isSameDraft, parsePairs, selectionOf, usableFilters } from "../../shared/saved-searches.ts";
+import { applySelection, cleanName, isSameDraft, parsePairs, parseQuery, selectionOf, usableFilters } from "../../shared/saved-searches.ts";
 import type { SavedSearch, SavedSelection, SearchDraft } from "../../shared/saved-searches.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
@@ -248,7 +248,9 @@ export class BmlSearches implements vscode.Disposable {
     let hiddenNow = 0;
     const versionOf = (result: BmlSearchResult): LocalVersion | null => this.versionOf(place.customer, place.environment, result);
     const isOpen = (): boolean => this.pages.get(key)?.panel === panel;
-    const paths = (): string[] => (last()?.results ?? []).map(({ location }) => location);
+    /** Of the rows on the page. The ticks belong to these, also when the settings hide other processes now. */
+    let shownPaths: string[] = [];
+    const paths = (): string[] => shownPaths;
     const stored = (): SavedSearch | undefined => (openId === null ? undefined : this.saved.find(place.customer, openId));
     /** What Save writes: the page as it is now. */
     const current = (): SearchDraft => ({ ...draft, selection: !remember ? null : rows.length === 0 ? (draft.selection ?? { known: [], off: [] }) : selectionOf(paths(), view.selected, draft.selection) });
@@ -265,7 +267,9 @@ export class BmlSearches implements vscode.Disposable {
       const search = last();
       hiddenNow = search?.hidden ?? 0;
       // During a search and after a failed one the page shows no results, so nothing is ticked or put in a document.
-      rows = state.kind === "ready" ? rowsOf(search?.results ?? [], versionOf) : [];
+      const results = state.kind === "ready" ? (search?.results ?? []) : [];
+      rows = rowsOf(results, versionOf);
+      shownPaths = results.map(({ location }) => location);
       view = newView(rows);
       unused = [];
       if (state.kind === "ready" && rows.length > 0 && (openId !== null || keep !== null)) {
@@ -326,7 +330,7 @@ export class BmlSearches implements vscode.Disposable {
       if (name === undefined) return false;
       const now = id === undefined ? undefined : stored();
       if (now !== undefined && base !== undefined && !isSameDraft(now, base)) {
-        const answer = await vscode.window.showWarningMessage(`"${now.name}" was changed on the page of another environment. Replace those changes?`, { modal: true, detail: "To keep both, cancel and use Save As." }, "Replace");
+        const answer = await vscode.window.showWarningMessage(`"${now.name}" was changed somewhere else since you opened it, such as on the page of another environment. Replace those changes?`, { modal: true, detail: "To keep both, cancel and use Save As." }, "Replace");
         if (answer !== "Replace") return false;
       }
       const saved = await this.saved.save(place.customer, { ...current(), name }, id);
@@ -382,6 +386,8 @@ export class BmlSearches implements vscode.Disposable {
           output: this.output,
         });
         if (choice.model === null) return await explainNoModel(choice.reason, CALL_SETTING);
+        // The question can stay open while the user opens another search.
+        if (asked !== turn) return;
         const { model } = choice;
         await say({ kind: "busy" });
         const reply = await withElapsed({ location: vscode.ProgressLocation.Notification, title: "Writing a call to action...", cancellable: true }, (_progress, token) => completeWithModel(model, callToActionPrompt(mode, draft, chosenRows(rows, view).map(categoryText)), token));
@@ -483,8 +489,15 @@ export class BmlSearches implements vscode.Disposable {
         base = { ...base, name: now.name };
         if (isClean && running === null && !isSameDraft(base, now)) {
           // Saved on the page of another environment, and nothing is lost here.
+          const isSameQuery = JSON.stringify(parseQuery(draft.query)) === JSON.stringify(parseQuery(now.query));
+          const ticks = now.selection === null && rows.length > 0 ? selectionOf(paths(), view.selected) : null;
           draft = base = now;
           remember = now.selection !== null;
+          if (isSameQuery) return show({ kind: "ready" }, ticks);
+          // The results on the page are those of the old keywords.
+          turn += 1;
+          this.searches.delete(key);
+          this.changed.fire();
           return show({ kind: "ready" });
         }
       }
