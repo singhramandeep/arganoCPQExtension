@@ -10,7 +10,7 @@ While a script is open, the left of the bottom bar shows:
 | **Result of the last check** | Whether CPQ accepted the script. A good result disappears after 10 seconds. | Opens the Output, or the Problems panel when CPQ named a line |
 | **Validate**, **Save**, **Deploy** | The three actions for this script | [Runs the action](../how-to/send-to-cpq.md) |
 | **Review** | Point at it to see when the script was last reviewed | Starts a [review with AI](../how-to/review-script.md) |
-| **Metadata** | The script has a Metadata panel | Opens it |
+| **Script** | A script is open; it opens the [Script panel](metadata-panel.md) | Opens it |
 
 At the right, the bar shows the language of the file. It must say **BML**. The `{}` beside it says **not checked** for a script that is left out of the checks.
 

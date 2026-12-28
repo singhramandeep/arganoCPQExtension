@@ -228,7 +228,9 @@ export class ScriptReviewer implements vscode.Disposable {
       return;
     }
     const note = await writeSavedReview(uri, completed, this.deps.output);
-    if (isActive()) this.tab.set(uri, completed, note, { state: "idle" });
+    if (!isActive()) return;
+    this.tab.set(uri, completed, note, { state: "idle" });
+    await panelTabReady(uri, "review", `The rewrite of ${basename(uri.fsPath)} is ready.`);
   }
 
   private baseEntry(code: string, review: ScriptReview, model: LmChatModel): StoredReview {

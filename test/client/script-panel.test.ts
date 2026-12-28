@@ -54,7 +54,7 @@ async function settled(work: () => unknown): Promise<void> {
   let last = state();
   await work();
   for (let i = 0; i < 50 && state() === last; i++) await settle(20);
-  for (last = ""; last !== state(); await settle()) last = state();
+  for (last = ""; last !== state() || seen.pages.at(-1)?.html() === ""; await settle()) last = state();
 }
 /** Longer than the panel waits after a change. */
 const later = (): Promise<void> => settle(420);
@@ -194,6 +194,22 @@ test("a review that is ready marks its tab, and only the panel's own review chan
   await settle(80);
   assert.ok(page().posted.some((m) => (m as Any).tab === "review"), "the user waited for it here");
   assert.equal(seen.messages.length, 1);
+});
+
+test("a page that loads again gets what it missed, and a hidden panel tells that a review is ready", async () => {
+  const path = await openTax();
+  await say({ type: "loaded" }, path);
+  const sent = page().posted.length;
+  assert.equal(sent, 0, "the first page has everything already");
+  await say({ type: "tab", tab: "versions" }, path);
+  await say({ type: "loaded" }, path);
+  await later();
+  assert.equal((page().posted.at(-1) as Any).tab, "versions");
+  assert.ok(page().posted.some((m) => (m as Any).type === "update"), "the form is up to date");
+
+  await page().view(false);
+  await panelTabReady(uriOf(path), "versions", "Ready while hidden.");
+  assert.ok(seen.messages.includes("Ready while hidden."));
 });
 
 test("the Document tab shows the document as a page, and says when the script changed since", async () => {

@@ -8,7 +8,7 @@ The metadata of a library tells CPQ its parameters, return type, and which attri
 
 - Always when you click a library in the CPQ Explorer.
 - When you go to a library in another way, unless you turned off [`argano.bml.showMetadataBeside`](../user-guide/settings.md).
-- With **Metadata** in the bottom bar, or **BML: Open Script Panel**.
+- With **Script** in the bottom bar, or **BML: Open Script Panel**.
 
 It follows the script you are working in. When you close it, it stays closed until you open a script from the CPQ Explorer or ask for it.
 

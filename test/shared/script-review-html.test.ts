@@ -120,3 +120,9 @@ test("a findings-only review shows generating, failed, cancelled and idle rewrit
   assert.match(idle, /Rewrite has not been generated yet\./);
   assert.match(idle, /data-action="retry-rewrite"/);
 });
+
+test("a rewrite of a read-only script cannot be applied, and the page says why", () => {
+  const html = reviewHtml({ entry: storedReview(), state: "current", saveNote: null, isReadOnly: true, timeZone: "UTC" });
+  assert.match(html, /data-action="apply" disabled/);
+  assert.match(html, /<p class="soft">This script is read-only/);
+});

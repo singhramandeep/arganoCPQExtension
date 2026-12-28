@@ -41,10 +41,14 @@ const SEND: ReadonlySet<string> = new Set(["validateOnServer", "saveToServer", "
 
 export function topHtml({ facts, status, link }: TopInput): string {
   const isSent = canBeSent(facts.area);
-  const send = isSent ? SCRIPT_OPTIONS.filter((o) => SEND.has(o.id)).map((o, i) => optionButton(o, facts, "top", i === 0)).join("") : "";
+  const sending = isSent ? SCRIPT_OPTIONS.filter((o) => SEND.has(o.id)) : [];
+  const send = sending.map((o, i) => optionButton(o, facts, "top", i === 0)).join("");
+  const reasons = [...new Set(sending.flatMap((o) => whyNot(o.id, facts) ?? []))].map((reason) => `<p class="soft">${escapeHtml(reason)}</p>`).join("");
   const words = status === null ? "" : `<span>${colourDot(status.color)} ${escapeHtml(status.words)}</span>`;
-  const more = `<details class="more" data-key="more"><summary>More</summary><div class="bar">${optionsAt("more").map((o) => optionButton(o, facts, "more")).join("")}</div></details>`;
-  return `<div class="head"><div class="bar">${words}${isSent ? serverLinkHtml(link) : ""}</div><div class="bar">${send}</div></div>${more}`;
+  // Every other script would show Delete This Copy only to say that it is not for it.
+  const more = optionsAt("more").filter((o) => o.id !== "deleteModifications" || facts.area === "copy");
+  const menu = `<details class="more" data-key="more"><summary>More</summary>${optionRows(more, facts)}</details>`;
+  return `<div class="head"><div class="bar">${words}${isSent ? serverLinkHtml(link) : ""}</div><div class="bar">${send}</div></div>${reasons}${menu}`;
 }
 
 function resultHtml(result: CheckResult, code: string): string {
@@ -85,8 +89,9 @@ export function documentTabHtml(facts: ScriptFacts, document: PanelDocument | nu
   const reason = whyNot("createDeveloperDocument", facts);
   const again = escapeHtml(reason ?? "Makes a new document. You are asked before the old one is replaced.");
   const buttons = `<button type="button" data-document="open" data-key="document-open">Open in VS Code Tab</button><button type="button" data-document="preview" data-key="document-preview">Open Preview</button><button type="button" data-option="createDeveloperDocument" data-key="document-again" title="${again}"${reason === null ? "" : " disabled"}>Create Again</button>`;
+  const off = reason === null ? "" : `<p class="soft">${escapeHtml(reason)}</p>`;
   const outdated = document.isOutdated ? note("<p><strong>The script changed since this document was made.</strong></p>", "warning") : "";
-  return `<div class="head"><p>Saved <strong>${escapeHtml(formatTimestamp(document.at))}</strong></p><div class="bar">${buttons}</div></div>${outdated}<article class="doc">${guideMarkdown(document.markdown, "", "", new Map())}</article>`;
+  return `<div class="head"><p>Saved <strong>${escapeHtml(formatTimestamp(document.at))}</strong></p><div class="bar">${buttons}</div></div>${off}${outdated}<article class="doc">${guideMarkdown(document.markdown, "", "", new Map())}</article>`;
 }
 
 export interface VersionsState {
@@ -148,9 +153,9 @@ export function versionsTabHtml(facts: ScriptFacts, state: VersionsState): strin
   const { rows, current, ticked } = state;
   const conflict = facts.hasConflict ? note(`<p><strong>Changed on CPQ and here.</strong> Decide which version to keep.</p><button type="button" class="primary" data-option="resolveConflicts" data-key="resolve">Resolve</button>`, "warning") : "";
   const now = `<li><span class="when"><strong>Now</strong></span><span>Your file<br><span class="soft">${counted(current.lines, "line")}</span></span></li>`;
-  const compare = `<button type="button" data-version="compare" data-key="compare"${ticked.size === 2 ? "" : " disabled"} title="Select two versions first">Compare Selected</button>`;
+  const compare = `<button type="button" data-version="compare" data-key="compare"${ticked.size === 2 ? "" : " disabled"}>Compare Selected</button>`;
   const none = rows.length === 0 ? `<p>No earlier version is stored yet. One is stored when you download the script, when a Save or Deploy replaces what CPQ had, and when something replaces your own version.</p>` : "";
-  const kept = `<p class="soft">Your own versions are kept for 30 days, and those of CPQ for 90 days. Restore changes only this computer, and keeps what you have now. The numbers show what was added and removed since that version.</p>`;
+  const kept = `<p class="soft">Your own versions are kept for 30 days, and those of CPQ for 90 days. Restore changes only this computer, and keeps what you have now. The numbers show what was added and removed since that version.${rows.length > 1 ? " Select two versions to compare them with each other." : ""}</p>`;
   const options = optionsAt("versions").filter((o) => o.id !== "resolveConflicts");
   return `${conflict}${part("Stored versions", `${kept}${none}<ul class="rows versions">${now}${rows.map((row) => versionRow(row, state)).join("")}</ul>`, compare)}${part("Last fetched version", optionRows(options, facts))}`;
 }
@@ -244,7 +249,7 @@ export function scriptPanelHtml(input: ScriptPanelInput): string {
     help: canBeSent(area) ? HELP.metadata : HELP.scriptDetails,
     title: `Script: ${name}`,
     band: { title: name, place: input.place },
-    body: `<div id="panel" data-script="${escapeHtml(codePath)}"><div id="top">${input.top}</div><div class="tabs" role="tablist" aria-label="Options of the script">${tabsOf(area).map(tabButton).join("")}</div>${panels}</div>`,
+    body: `<div id="panel" data-script="${escapeHtml(codePath)}"><div class="stay"><div id="top">${input.top}</div><div class="tabs" role="tablist" aria-label="Options of the script">${tabsOf(area).map(tabButton).join("")}</div></div>${panels}</div>`,
     script: `const vscode = acquireVsCodeApi();\n${input.hasForm ? `{${FORM_SCRIPT}}\n` : ""}{${PANEL_SCRIPT}}`,
     nonce: input.nonce,
     cspSource: input.cspSource,

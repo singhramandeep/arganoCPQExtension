@@ -12,7 +12,7 @@ const facts = (over: Partial<ScriptFacts> = {}): ScriptFacts => ({ area: "librar
 
 test("every script option of the menus is in the panel, or on the list with the reason why not", () => {
   const { menus } = contributes;
-  const isScriptRow = (when = ""): boolean => /bml\(Util\)\?Script|bmlUtilScript|bml\(\(Util\)\?Script/.test(when);
+  const isScriptRow = (when = ""): boolean => /bml\(Util\)\?Script|bmlUtilScript|bml\(\(Util\)\?Script|bmlAllCode(Script|Downloaded)|bmlWorkspace(Copy|New)|bmlSearchResult/.test(when);
   const offered = [...menus["argano.bml.contextMenu"], ...menus["view/item/context"].filter((e) => isScriptRow(e.when)), ...menus["editor/title"].filter((e) => e.when?.includes("editorLangId == bml"))];
   const ids = new Set(offered.flatMap(({ command }) => (command === undefined ? [] : [command.replace("argano.bml.", "")])));
   assert.ok(ids.size > 20);

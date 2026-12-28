@@ -23,6 +23,9 @@ export interface HeldReview {
   rewriteStatus: RewriteStatus;
 }
 
+/** A script of All Code, or a search result in memory. */
+const isReadOnly = (uri: vscode.Uri): boolean => uri.scheme !== "file" || isAllCodePath(uri.fsPath);
+
 /** Serves the rewritten text for the diff editor. */
 class RewriteContent implements vscode.TextDocumentContentProvider {
   private readonly texts = new Map<string, string>();
@@ -85,7 +88,7 @@ export class ScriptReviewTab implements vscode.Disposable {
   async html(uri: vscode.Uri): Promise<string | null> {
     const held = await this.reviewOf(uri);
     if (held === null) return null;
-    return reviewHtml({ ...held, state: reviewState(held.entry, (await readLiveOrDiskText(uri)) ?? "") });
+    return reviewHtml({ ...held, isReadOnly: isReadOnly(uri), state: reviewState(held.entry, (await readLiveOrDiskText(uri)) ?? "") });
   }
 
   async handle(uri: vscode.Uri, action: string): Promise<void> {
@@ -118,7 +121,7 @@ export class ScriptReviewTab implements vscode.Disposable {
 
   /** Re-checks the script and the rewrite, then replaces the editor text as one undoable edit. Does not save. */
   private async apply(uri: vscode.Uri, { entry }: HeldReview): Promise<void> {
-    if (isAllCodePath(uri.fsPath)) return void vscode.window.showWarningMessage("This script is read-only. Choose Edit in Open Workspace in the Details tab, and review the copy.");
+    if (isReadOnly(uri)) return void vscode.window.showWarningMessage("This script is read-only. Choose Edit in Open Workspace in the Details tab, and review the copy.");
     const { rewrite } = entry.review;
     const text = await readLiveOrDiskText(uri);
     if (rewrite === null || text === null) return;

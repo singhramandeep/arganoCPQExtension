@@ -56,6 +56,7 @@ export const SCRIPT_OPTIONS = [
   option("more", "copyVariableName", "Copy Variable Name", "Copies the name that code uses.", "row"),
   option("more", "revealScript", "Reveal in File Explorer", "Shows the file in its folder.", "row"),
   option("more", "exportZip", "Export as Zip", "Saves the script in a zip file where you choose.", "row"),
+  option("more", "deleteModifications", "Delete This Copy", "Removes the script from the Open Workspace. It goes to the Recycle Bin."),
   option("metadata", "generateOrUpdateMetadata", "Generate / Update Metadata", "Makes the metadata file, or adds what the code uses."),
   option("cpq", "validateOnServer", "Validate", "CPQ checks the script. Nothing is saved there."),
   option("cpq", "prePublishCheck", "Pre-Publish Check", "Checks changed scripts on this computer before you send them."),
@@ -85,6 +86,9 @@ export const NOT_IN_PANEL: Readonly<Record<string, string>> = {
   editMetadata: "It opens the panel.",
   compareSelected: "It needs two or more selected rows.",
   restoreMyVersion: "It opens the Versions tab, where each version has Restore.",
+  deleteWorkspaceScript: "Delete This Copy does the same.",
+  openDownloadedLibrary: "The Details tab has Open Downloaded Library.",
+  openLocalVersion: "The Details tab opens the version on this computer.",
   restoreCpqVersion: "It opens the Versions tab, where each version has Restore.",
 };
 
@@ -131,7 +135,8 @@ const CHANGES_CODE: ReadonlySet<string> = new Set(["convertSelectionToStringBuil
 const FOR_ANY_SCRIPT: ReadonlySet<string> = new Set(["copyVariableName", "revealScript"]);
 
 const REASONS: Readonly<Record<string, (facts: ScriptFacts) => string | null>> = {
-  copyVariableName: ({ area }) => (area === "loose" ? "A file outside a library has no variable name." : null),
+  copyVariableName: ({ area }) => (area === "library" ? null : area === "loose" ? "A file outside a library has no variable name." : "CPQ gives no variable name for this script."),
+  deleteModifications: ({ area }) => (area === "copy" ? null : "Only for a copy in the Open Workspace."),
   revealScript: ({ area }) => (area === "result" ? "This search result is only in memory." : null),
   exportZip: ({ area }) => (area === "result" ? "Export a search result from the CPQ Explorer." : null),
   validateOnServer: needsLibrary,

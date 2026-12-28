@@ -81,7 +81,7 @@ export interface MetadataTab {
 export async function buildMetadataTab(target: ScriptTarget, output: vscode.OutputChannel, service: EnvironmentService, details = ""): Promise<MetadataTab> {
   const read = await readForm(target, output, service);
   if (read === "missing" || "errors" in read) return { html: `${details}${metadataNoticeTabHtml(read)}` };
-  return { html: metadataTabHtml({ ...read.form, details }), update: { ...read.update, details, link: "", checks: "" } };
+  return { html: metadataTabHtml({ ...read.form, details }), update: { ...read.update, details } };
 }
 
 /** Applies `change` to the saved metadata; a refusal is shown on the page instead of saving. Changes run one after another, also with Generate / Update Metadata. */

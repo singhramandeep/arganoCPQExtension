@@ -5,14 +5,14 @@ import type { FormFields } from "../../shared/meta-panel-model.ts";
 
 export interface MetadataFormUpdate {
   type: "update";
-  /** Replaces the page's `#lists` container. */
   /** The details of a copy in the Open Workspace, above the form; empty for a library. */
   details: string;
+  /** Replaces the page's `#lists` container. */
   lists: string;
-  /** Replaces the page's `#server-link` container. */
-  link: string;
-  /** Replaces the page's `#checks` container. */
-  checks: string;
+  /** Replaces the page's `#server-link` container. The Script panel has none. */
+  link?: string;
+  /** Replaces the page's `#checks` container. The Script panel has none. */
+  checks?: string;
   /** Applied to the fields the user is not editing. */
   fields: FormFields;
 }

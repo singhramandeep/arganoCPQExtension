@@ -14,6 +14,7 @@ import { codeFacts, optionById, PANEL_TABS, shownTab, tabsOf, whyNot } from "../
 import type { PanelTab, ScriptArea, ScriptFacts, ScriptOption } from "../shared/script-options.ts";
 import { latchClosedByUserAfterDispose } from "../shared/script-panel-policy.ts";
 import { countLines } from "../shared/script-size.ts";
+import { PROCESS_NOT_SELECTED_MESSAGE } from "../shared/selected-processes.ts";
 import { STATUS_THEME_COLORS } from "../shared/script-status.ts";
 import type { ServerLink } from "../shared/server-link.ts";
 import { isUnchanged } from "../shared/update-decision.ts";
@@ -105,8 +106,8 @@ class ScriptPanel implements vscode.Disposable {
   private readonly versionViews = new Map<string, VersionsView>();
   /** Tabs with something new, by code path. */
   private readonly readyTabs = new Map<string, Set<PanelTab>>();
-  /** Reviews and documents that were started from the panel and still run, as `<code path>|<tab>`. */
-  private readonly waiting = new Set<string>();
+  /** How many reviews or documents were started from the panel and still run, by `<code path>|<tab>`. */
+  private readonly waiting = new Map<string, number>();
   /** Set when the user closes the panel: it stops following until opened again by command / Explorer. */
   private closedByUser = false;
   /** True while we dispose the panel because its .bml tab closed (must not set closedByUser). */
@@ -119,8 +120,8 @@ class ScriptPanel implements vscode.Disposable {
   private isMetadataDue = true;
   /** The page must go to `tab`, because the panel changed it and not the user. */
   private isTabMoved = false;
-  /** Parts were sent before the page said that it listens, so they can be lost. */
-  private isPageLoading = false;
+  /** The page has all of its content from `html`: nothing was sent to it since. */
+  private isPageFresh = false;
 
   constructor(output: vscode.OutputChannel, deps: ScriptPanelDeps) {
     this.output = output;
@@ -168,7 +169,7 @@ class ScriptPanel implements vscode.Disposable {
   async ready(uri: vscode.Uri, tab: PanelTab, message: string): Promise<void> {
     const target = panelTargetOf(uri);
     if (target === null) return;
-    const isShown = this.panel !== undefined && this.target?.codePath === target.codePath;
+    const isShown = this.panel?.visible === true && this.target?.codePath === target.codePath;
     if (isShown && (this.tab === tab || this.waiting.has(`${target.codePath}|${tab}`))) {
       this.moveTo(tab);
       return this.render();
@@ -176,7 +177,11 @@ class ScriptPanel implements vscode.Disposable {
     this.readyTabs.set(target.codePath, new Set([...(this.readyTabs.get(target.codePath) ?? []), tab]));
     if (isShown) this.schedule();
     // Not awaited: the message can stay open for a long time.
-    void vscode.window.showInformationMessage(message, "Show").then((choice) => (choice === "Show" ? openScriptTab(uri, tab) : undefined));
+    const answer = async (): Promise<void> => void ((await vscode.window.showInformationMessage(message, "Show")) === "Show" && (await openScriptTab(uri, tab)));
+    answer().catch((error: unknown) => {
+      log(this.output, `Could not open ${uri.fsPath}`, error);
+      void vscode.window.showErrorMessage("The script could not be opened. It may be deleted.");
+    });
   }
 
   dispose(): void {
@@ -251,12 +256,13 @@ class ScriptPanel implements vscode.Disposable {
     if (type === "tab") return this.chooseTab(tab);
     if (type === "option") return this.run(target, optionById(option));
     if (type === "goto") return typeof line === "number" ? void (await this.focusScript(target, new vscode.Position(Math.max(0, line - 1), 0))) : undefined;
-    if (type === "review") return this.whileWaiting(target, "review", () => this.deps.reviews.handle(uriOf(target), String(action)));
+    if (type === "review") return this.review(target, String(action));
     if (type === "document") return this.openDocument(target, String(action));
     if (type === "version") return this.version(target, String(action), String(id));
     const ofDetails = detailsActionOf(message);
     if (ofDetails !== null && "uri" in target) {
-      await this.whileWaiting(target, "review", () => runDetailsAction(target, ofDetails, this.output));
+      const act = (): Promise<void> => runDetailsAction(target, ofDetails, this.output);
+      await (ofDetails === "review" ? this.whileWaiting(target, "review", act) : act());
       // Every other action that changes the page opens another script.
       if (ofDetails === "copyRest") this.scheduleRender();
       return;
@@ -265,9 +271,14 @@ class ScriptPanel implements vscode.Disposable {
     if (script !== null) await handleMetadataFormMessage(script, message, webview, this.output, this.deps.service);
   }
 
+  /** What was sent before the page listened is lost, and a page that VS Code loads again starts with its old content. */
   private pageLoaded(): void {
-    if (this.isPageLoading) this.schedule();
-    this.isPageLoading = false;
+    if (!this.isPageFresh) {
+      this.isMetadataDue = true;
+      this.isTabMoved = true;
+      this.schedule();
+    }
+    this.isPageFresh = false;
   }
 
   private chooseTab(tab: unknown): Promise<void> | undefined {
@@ -278,14 +289,21 @@ class ScriptPanel implements vscode.Disposable {
     return this.render();
   }
 
+  private review(target: PanelTarget, action: string): Promise<void> {
+    const handle = (): Promise<void> => this.deps.reviews.handle(uriOf(target), action);
+    return action === "again" ? this.whileWaiting(target, "review", handle) : handle();
+  }
+
   /** Remembers that the user waits for this tab in the panel, as long as `work` runs. */
   private async whileWaiting(target: PanelTarget, tab: PanelTab, work: () => Promise<void> | void): Promise<void> {
     const key = `${target.codePath}|${tab}`;
-    this.waiting.add(key);
+    this.waiting.set(key, (this.waiting.get(key) ?? 0) + 1);
     try {
       await work();
     } finally {
-      this.waiting.delete(key);
+      const left = (this.waiting.get(key) ?? 1) - 1;
+      if (left > 0) this.waiting.set(key, left);
+      else this.waiting.delete(key);
     }
   }
 
@@ -399,13 +417,14 @@ class ScriptPanel implements vscode.Disposable {
 
   private async tabHtml(tab: PanelTab, target: PanelTarget, { facts, code }: PanelState): Promise<string> {
     const uri = uriOf(target);
+    if (facts.isUnselected && (tab === "review" || tab === "document" || tab === "versions")) return `<p>${PROCESS_NOT_SELECTED_MESSAGE}</p>`;
     if (tab === "cpq") return cpqTabHtml(facts, scriptResults.of(uri.fsPath), code);
     if (tab === "code") return codeTabHtml(facts);
-    if (tab === "review") return reviewTabHtml(facts, facts.isUnselected ? null : await this.deps.reviews.html(uri));
-    if (tab === "document") return documentTabHtml(facts, facts.isUnselected ? null : await this.documentOf(target, code));
+    if (tab === "review") return reviewTabHtml(facts, await this.deps.reviews.html(uri));
+    if (tab === "document") return documentTabHtml(facts, await this.documentOf(target, code));
     if (tab !== "versions") return "";
     const current = { bml: code, meta: (await localScript(uri.fsPath))?.meta ?? null };
-    const rows = facts.isUnselected ? [] : historyOf(uri.fsPath, this.deps.versions).map((version) => historyRow(version, current));
+    const rows = historyOf(uri.fsPath, this.deps.versions).map((version) => historyRow(version, current));
     const view = this.viewOf(target);
     view.ticked = new Set([...view.ticked].filter((id) => rows.some((row) => row.id === id)));
     return versionsTabHtml(facts, { ...view, rows, current: { bml: code, lines: countLines(code).total } });
@@ -415,16 +434,20 @@ class ScriptPanel implements vscode.Disposable {
     const { panel, target } = this;
     if (panel === undefined || target === undefined) return;
     const render = ++this.renders;
+    const isMetadataDue = this.isMetadataDue || this.frame === undefined;
+    // Before the files are read: a change from now on makes it due again.
+    this.isMetadataDue = false;
+    const dropped = (): void => void (this.isMetadataDue ||= isMetadataDue);
     try {
       const state = await this.read(target);
       const tab = shownTab(this.tab, state.facts.area);
-      const isMetadataDue = this.isMetadataDue || this.frame === undefined;
       const metadata = isMetadataDue ? await this.metadataOf(target) : null;
       const shown = await this.tabHtml(tab, target, state);
-      if (render !== this.renders || this.panel !== panel) return;
+      if (render !== this.renders || this.panel !== panel) return dropped();
       this.readyTabs.get(target.codePath)?.delete(tab);
       await this.present(panel, target, { state, tab, metadata, shown });
     } catch (error) {
+      dropped();
       log(this.output, `Could not show the Script panel of ${target.codePath}`, error);
     }
   }
@@ -440,17 +463,16 @@ class ScriptPanel implements vscode.Disposable {
     const hasForm = metadata === null ? this.frame === frameOf(true) : metadata.update !== undefined;
     const isTabMoved = this.isTabMoved;
     this.isTabMoved = false;
-    if (metadata !== null) this.isMetadataDue = false;
     if (metadata !== null && this.frame !== frameOf(hasForm)) {
       this.frame = frameOf(hasForm);
-      this.isPageLoading = false;
+      this.isPageFresh = true;
       webview.html = scriptPanelHtml({ codePath: target.codePath, name: target.varName, area, place, tab, ready, top, metadata: metadata.html, hasForm, shown, nonce: randomBytes(16).toString("hex"), cspSource: webview.cspSource });
       return;
     }
     const parts: Record<string, string> = { top };
     if (tab !== "metadata") parts[partId(tab)] = shown;
     if (metadata !== null && !hasForm) parts[partId("metadata")] = metadata.html;
-    this.isPageLoading = true;
+    this.isPageFresh = false;
     if (metadata?.update !== undefined) await webview.postMessage(metadata.update);
     await webview.postMessage({ type: "parts", parts, ready, ...(isTabMoved && { tab }) });
   }

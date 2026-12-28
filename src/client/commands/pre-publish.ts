@@ -65,7 +65,7 @@ export async function prePublishCheckCommand(service: EnvironmentService, output
     const suppress = { comments: parsed.comments, rules };
     const issues = auditScriptForPublish({ filePath, source, validationStatus, diagnostics, metrics, suppress });
     allIssues.push(...issues);
-    scriptResults.set(filePath, "prePublish", { title: "Pre-Publish Check", place: "", passed: !issues.some((i) => i.severity === "error"), issues: issues.map(({ message, severity }) => ({ line: null, message, severity })), code: source });
+    scriptResults.set(filePath, "prePublish", { title: "Pre-Publish Check", place: "", passed: !issues.some((i) => i.severity === "error"), issues: issues.map(({ line = null, message, severity }) => ({ line, message, severity })), code: source });
   }
 
   const { passed, message } = prePublishSummary(targets.length - leftOutCount, leftOutCount, allIssues);

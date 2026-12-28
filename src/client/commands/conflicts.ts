@@ -26,7 +26,7 @@ const VERSION_SCHEME = "argano-bml-cpq-version";
 export const RESOLVE_COMMAND = "argano.bml.resolveConflicts";
 
 export interface ConflictDeps extends ApplyDeps {
-  service: Pick<EnvironmentService, "detect" | "environmentFolder">;
+  service: Pick<EnvironmentService, "detect" | "environmentFolder" | "isUnselected">;
   output: vscode.OutputChannel;
 }
 
@@ -267,9 +267,9 @@ export async function restoreStored(codePath: string, version: HistoryVersion, d
   return true;
 }
 
-/** The Versions tab shows the versions of a script that is there. A deleted one has no panel, so its versions are picked from a list. */
-async function showVersions(script: string | null, count: number): Promise<boolean> {
-  if (script === null || count === 0 || !existsSync(script) || scriptTargetOf(script) === null) return false;
+/** The Versions tab shows the versions of a script that is there. For a deleted one, or one of a process that is not selected, they are picked from a list. */
+async function showVersions(script: string | null, count: number, service: Pick<EnvironmentService, "isUnselected">): Promise<boolean> {
+  if (script === null || count === 0 || service.isUnselected(script) || !existsSync(script) || scriptTargetOf(script) === null) return false;
   await openPanelTab(vscode.Uri.file(script), "versions");
   return true;
 }
@@ -280,7 +280,7 @@ async function restoreMine(deps: ConflictDeps, source?: ScriptSource): Promise<v
   const script = scriptOf(source) ?? (path !== undefined && isBmlPath(path) ? path : undefined);
   const own = script === undefined ? [] : deps.versions.backups(script);
   if (source !== undefined && own.length === 0) return void vscode.window.showInformationMessage(`There is no earlier version of yours for this script. They are kept for ${BACKUP_DAYS} days.`);
-  if (await showVersions(script ?? null, own.length)) return;
+  if (await showVersions(script ?? null, own.length, deps.service)) return;
   const backups = own.length > 0 ? own : deps.versions.backups();
   if (backups.length === 0) return void vscode.window.showInformationMessage(`There are no earlier versions of yours. One is stored for ${BACKUP_DAYS} days whenever a revert, a delete or Use CPQ's replaces your script.`);
   const items = backups.map((backup) => ({ label: basename(backup.path), description: `replaced ${formatTimestamp(backup.at)}`, detail: backup.path, backup }));
@@ -296,7 +296,7 @@ async function restoreCpqs(deps: ConflictDeps, source?: ScriptSource): Promise<v
   const script = scriptOf(source);
   const versions = deps.versions.backups(script ?? undefined, "replaced");
   if (versions.length === 0) return void vscode.window.showInformationMessage(`No earlier version of CPQ is stored${script === null ? "" : ` for ${nameOf(script)}`}. One is stored for ${CPQ_VERSION_DAYS} days whenever your Save or Deploy replaces it.`);
-  if (await showVersions(script, versions.length)) return;
+  if (await showVersions(script, versions.length, deps.service)) return;
   const items = versions.map((version) => ({ label: basename(version.path), description: `on CPQ until ${formatTimestamp(version.at)}`, detail: version.path, version }));
   const picked = await vscode.window.showQuickPick(items, { title: "Restore CPQ's Earlier Version", placeHolder: "Changes only the file on this computer. Save it to CPQ afterwards.", matchOnDetail: true });
   if (picked === undefined) return;

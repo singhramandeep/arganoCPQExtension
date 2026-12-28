@@ -63,6 +63,7 @@ class FakeCpq {
     const login = Buffer.from((request.headers.authorization ?? "").replace("Basic ", ""), "base64").toString();
     if (login !== `tester:${PASSWORD}`) return json({ message: "Unauthorized" }, 401);
     const route = path.slice(REST.length);
+    if (route === "/adminMeta/actions/validate") return send(200, "application/zip", new Uint8Array(createZip([{ path: "validation.log", data: new TextEncoder().encode("No errors\n") }])));
     if (route === "/adminMeta/actions/forceSave") {
       const sent = extractZip(new Uint8Array(body.subarray(body.indexOf("PK\x03\x04"), body.lastIndexOf("\r\n--"))));
       this.posts.push({ path: route, body: null });
@@ -559,7 +560,8 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       assert.ok(await isInPage(field, `doc.querySelector('${field}').value === "Half a sen"`), "what the user typed is still there");
       await goTo("versions", '[data-version="toggle"]');
       assert.ok(await isInPage("#panel-versions strong", "true"), "the dates");
-      await clickInPage('[data-version="toggle"]');
+      // The first one is the last fetched version, which is the same as the file; the second is what the Save replaced.
+      await inWebview('[data-version="toggle"]', `doc.querySelectorAll('[data-version="toggle"]')[1].click()`);
       await until("the preview", async () => ((await isInPage('[data-version="restore"]', "true")) ? true : undefined));
       const before = textOf(other);
       said.answers.push("Restore");
@@ -568,10 +570,9 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       assert.notEqual(textOf(other), before);
       assert.equal(cpq.posts.length, 0, "nothing is sent to CPQ");
 
-      const from = said.messages.length;
       await clickInPage('#top [data-option="validateOnServer"]');
-      await until("an answer to Validate", () => (said.messages.length > from ? true : undefined));
-      cpq.posts.length = 0; // later checks count from none
+      await goTo("cpq", ".note");
+      await until("the result in the CPQ tab", () => isInPage("#panel-cpq", `doc.querySelector("#panel-cpq").textContent.includes("Validate: passed")`));
       await run("workbench.action.closeAllEditors");
     });
 

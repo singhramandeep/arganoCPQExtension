@@ -1685,7 +1685,7 @@
         "argano.bml.showMetadataBeside": {
           "type": "boolean",
           "default": true,
-          "description": "Show the Script panel beside a library script when it becomes the active editor outside the CPQ Explorer (File Explorer, tabs, Go to Definition, New Library, and so on). Closing the panel stops this until you run BML: Open Metadata Panel. Opening a script from the CPQ Explorer always shows the panel, even when this setting is off."
+          "description": "Show the Script panel beside a library script when it becomes the active editor outside the CPQ Explorer (File Explorer, tabs, Go to Definition, New Library, and so on). Closing the panel stops this until you run BML: Open Script Panel. Opening a script from the CPQ Explorer always shows the panel, even when this setting is off."
         },
         "argano.bml.diagnostics.commerceUndefinedAttributes": {
           "type": "boolean",

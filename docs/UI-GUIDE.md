@@ -27,9 +27,10 @@ From `html.ts`:
 | `facts(rows)` | Label and value pairs |
 | `table(columns, rows)` | A table that scrolls sideways when narrow. A row with `data-path` opens that file: it gets a hand pointer, and needs a link in it for the keyboard |
 | `bullets(items)` | A list of plain text |
+| `colourDot(themeColor)` | The same dot without the name, for a text that already says it, such as a status |
 | `swatch(themeColor)` | A dot in a VS Code theme colour, with the name of the colour beside it |
 
-Classes from `theme.ts`: `fields`, `group` and `field` (form; `group` is one of several alike), `add` (one field with a button), `choices` and `choice` (tick list), `rows` (list with an action on the right), `param` (name, type and button in a line), `steps` with `dot`, `done` and `now` (ordered track), `finds` with `severity` (review findings), `bar` (buttons in a line), `tag`, `soft`, `error`, `warning`, `short` (a `textarea` as high as its rows), `sort` (a button in a table head that sorts the column). `<mark>` is for the keywords of a search.
+Classes from `theme.ts`: `stay` (stays in view while the page scrolls), `tabs` (tab buttons; `ready` on one shows its dot), `diff` (lines of code with what changed), `doc` (a Markdown document inside a page), `fields`, `group` and `field` (form; `group` is one of several alike), `add` (one field with a button), `choices` and `choice` (tick list), `rows` (list with an action on the right), `param` (name, type and button in a line), `steps` with `dot`, `done` and `now` (ordered track), `finds` with `severity` (review findings), `bar` (buttons in a line), `tag`, `soft`, `error`, `warning`, `short` (a `textarea` as high as its rows), `sort` (a button in a table head that sorts the column). `<mark>` is for the keywords of a search.
 
 If a piece is missing, add it to `html.ts` or `theme.ts` with a general name, and list it here.
 

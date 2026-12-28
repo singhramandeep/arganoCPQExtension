@@ -55,7 +55,7 @@ input[readonly] { background: none; }
 
 /* Layout */
 .part { padding: 24px 0; border-top: 1px solid var(--line); }
-main > .part:first-child, main > div:first-child > .part:first-child, main > form:first-child > .part:first-child, .lead + .part { border-top: 0; padding-top: 0; }
+main > .part:first-child, main > div:first-child > .part:first-child, main > form:first-child > .part:first-child, .lead + .part, [role="tabpanel"] > .part:first-child { border-top: 0; padding-top: 0; }
 p + .part, .facts + .part, ul + .part { margin-top: 16px; }
 .head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .head h2, .head p { margin: 0; }
@@ -109,6 +109,7 @@ pre.file { margin: 0; max-height: 420px; overflow: auto; white-space: pre-wrap; 
 .done .dot { color: var(--back); background: var(--ok); border-color: var(--ok); } .now .dot { border-color: var(--focus); }
 
 /* The Script panel: tabs that wrap onto a second line, so that all of them stay visible. */
+.stay { position: sticky; top: 0; z-index: 1; background: var(--back); margin-top: -12px; padding-top: 12px; } .stay details[open] { max-height: 40vh; overflow-y: auto; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 16px 0; border-bottom: 1px solid var(--line); }
 .tabs button { color: var(--soft); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; }
 .tabs button:hover { color: var(--text); } .tabs [aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--focus); }

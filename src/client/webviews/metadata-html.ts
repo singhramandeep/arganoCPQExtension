@@ -143,8 +143,8 @@ const applyUpdate = (data) => {
   el('lists').innerHTML = data.lists;
   if (data.details !== shownDetails) { shownDetails = data.details; el('details').innerHTML = data.details; }
   // The Script panel shows these two itself.
-  if (el('server-link') && data.link !== shownLink) { shownLink = data.link; el('server-link').innerHTML = data.link; }
-  if (el('checks') && data.checks !== shownChecks) { shownChecks = data.checks; el('checks').innerHTML = data.checks; }
+  if (data.link !== undefined && data.link !== shownLink) { shownLink = data.link; el('server-link').innerHTML = data.link; }
+  if (data.checks !== undefined && data.checks !== shownChecks) { shownChecks = data.checks; el('checks').innerHTML = data.checks; }
   for (const [id, value] of typed) if (el(id) && id !== 'add-' + pendingAdd) el(id).value = value;
   pendingAdd = null;
   setValue('name', data.fields.name);
@@ -248,7 +248,7 @@ document.getElementById('open-text').addEventListener('click', () => vscode.post
   return page({ help: HELP.metadata, title: "Metadata", band: { title: "This metadata file cannot be shown as a form", place: input.place }, body, script, nonce: input.nonce, cspSource: input.cspSource });
 }
 
-/** Shown in the editor of a `-meta.json` file when the active script has no `-meta.json` yet. */
+/** Shown in the editor of a `-meta.json` file that is not on disk any more. */
 export function metadataMissingHtml(input: MetadataNoticeInput & { variableName: string }): string {
   const body = topBar("<p>This script has no metadata file yet.</p>", input.link, `<button type="button" class="primary" id="generate">Generate metadata file</button>${noticeChecks(input)}`);
   const script = `const vscode = acquireVsCodeApi();

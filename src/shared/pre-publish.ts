@@ -14,6 +14,8 @@ export interface PrePublishIssue {
   severity: "error" | "warning";
   rule: string;
   message: string;
+  /** The line of the first one, when the problem is at a place in the code. */
+  line?: number;
 }
 
 export interface PrePublishAuditInput {
@@ -28,6 +30,8 @@ export interface PrePublishAuditInput {
 
 type Issue = Omit<PrePublishIssue, "filePath">;
 
+const lineAt = (source: string, offset: number): number => source.slice(0, offset).split("\n").length;
+
 const VERIFY_TAG_RE = /\/\/\s*VERIFY_VARIABLE\b/g;
 
 function statusIssues(validationStatus: FileValidationStatus, source: string): Issue[] {
@@ -38,7 +42,7 @@ function statusIssues(validationStatus: FileValidationStatus, source: string): I
     issues.push({ severity: "error", rule: "validation-status", message: "Not validated on the CPQ server since last edit." });
   }
   const verifyCount = source.match(VERIFY_TAG_RE)?.length ?? 0;
-  if (verifyCount > 0) issues.push({ severity: "error", rule: "verify-variable", message: `${verifyCount} unverified //VERIFY_VARIABLE tag(s) remain.` });
+  if (verifyCount > 0) issues.push({ severity: "error", rule: "verify-variable", message: `${verifyCount} unverified //VERIFY_VARIABLE tag(s) remain.`, line: lineAt(source, source.search(VERIFY_TAG_RE)) });
   return issues;
 }
 
@@ -49,10 +53,10 @@ const COUNTED: readonly { rule: string; severity: Issue["severity"]; message: (n
   { rule: "bmql-in-loop", severity: "warning", message: (n) => `${n} bmql() call(s) inside loops (N+1 query risk).` },
 ];
 
-function countedIssues(diagnostics: readonly Diagnostic[]): Issue[] {
+function countedIssues(diagnostics: readonly Diagnostic[], source: string): Issue[] {
   return COUNTED.flatMap(({ rule, severity, message }) => {
-    const n = diagnostics.filter((d) => d.code === rule).length;
-    return n > 0 ? [{ severity, rule, message: message(n) }] : [];
+    const found = diagnostics.filter((d) => d.code === rule);
+    return found.length > 0 ? [{ severity, rule, message: message(found.length), line: lineAt(source, Math.min(...found.map((d) => d.start))) }] : [];
   });
 }
 
@@ -75,7 +79,7 @@ export function auditScriptForPublish(input: PrePublishAuditInput): PrePublishIs
   const suppress = input.suppress ?? { comments: [], rules: {} };
   const bmqlInLoop: Diagnostic[] = metrics.bmqlInLoopOffsets.map((o) => ({ code: "bmql-in-loop", severity: "warning", message: "", start: o.start, end: o.end }));
   const diagnostics = applySuppressions([...input.diagnostics, ...bmqlInLoop], source, suppress.comments, {});
-  return [...statusIssues(validationStatus, source), ...countedIssues(diagnostics), ...metricIssues(metrics)]
+  return [...statusIssues(validationStatus, source), ...countedIssues(diagnostics, source), ...metricIssues(metrics)]
     .filter((issue) => suppress.rules[issue.rule] !== "off")
     .map((issue) => ({ filePath, ...issue }));
 }

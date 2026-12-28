@@ -15,6 +15,8 @@ export type RewriteStatus =
 export interface ReviewInput {
   entry: StoredReview;
   state: ReviewState;
+  /** The script cannot be changed, so a rewrite cannot be applied. */
+  isReadOnly?: boolean;
   /** Why the review was not saved, or null when it was. */
   saveNote: string | null;
   rewriteStatus?: RewriteStatus;
@@ -82,19 +84,21 @@ function banners(state: ReviewState, saveNote: string | null): string {
   ].join("");
 }
 
-function topBar({ entry, state, timeZone }: ReviewInput): string {
+function topBar({ entry, state, timeZone, isReadOnly = false }: ReviewInput): string {
   const { rewrite, negatives } = entry.review;
   // On a changed script Apply is off, so reviewing again is the way on.
   const again = `<button type="button"${state === "changed" ? ' class="primary"' : ""} data-action="again">Review again</button>`;
   const decision = applyDecision(entry, state);
-  const off = decision.allowed ? "" : ` disabled title="${escapeHtml(decision.reason ?? "")}"`;
+  const reason = isReadOnly ? "This script is read-only. Review a copy in the Open Workspace to apply a rewrite." : decision.allowed ? null : (decision.reason ?? "");
+  const off = reason === null ? "" : ` disabled title="${escapeHtml(reason)}"`;
+  const why = isReadOnly && rewrite !== null && reason !== null ? `<p class="soft">${escapeHtml(reason)}</p>` : "";
   const apply =
     rewrite === null
       ? ""
       : `<button type="button"${state === "changed" ? "" : ' class="primary"'} data-action="apply"${off}>Apply rewrite</button><button type="button" data-action="diff">Show diff</button>`;
   const when = `Reviewed ${formatReviewTime(entry.reviewedAt, timeZone)} with ${entry.model.name} (${entry.model.vendor}).`;
   return lead(
-    `<p><strong>${issueCountText(negatives.length)}</strong> <span class="tag">${STATE_LABEL[state]}</span></p><p class="soft">${escapeHtml(when)}</p>`,
+    `<p><strong>${issueCountText(negatives.length)}</strong> <span class="tag">${STATE_LABEL[state]}</span></p><p class="soft">${escapeHtml(when)}</p>${why}`,
     `${apply}${again}<button type="button" data-action="copy">Copy as Markdown</button>`,
   );
 }
