@@ -65,6 +65,8 @@ async function later(isReady: () => boolean): Promise<void> {
   for (let i = 0; i < 100 && !isReady(); i++) await settle(50);
 }
 const page = (): OpenPage => seen.pages.at(-1) ?? assert.fail("no panel");
+/** What the page got, without the list of scripts that call the library, which comes in its own time. */
+const tabMessages = (): Any[] => page().posted.filter((m) => (m as Any).type !== "users") as Any[];
 const parts = (): Record<string, string> => Object.assign({}, ...page().posted.filter((m) => (m as Any).type === "parts").map((m) => (m as { parts: object }).parts));
 const say = async (message: Any, script: string): Promise<void> => {
   await settled(() => page().send({ ...message, script }));
@@ -186,38 +188,46 @@ test("a review that is ready marks its tab, and only the panel's own review chan
   const path = await openTax();
   reviews.set(uriOf(path), storedReview(), null);
   await panelTabReady(uriOf(path), "review", "The review of tax.bml is ready.");
-  await later(() => JSON.stringify((page().posted.at(-1) as Any)?.ready) === `["review"]`);
-  assert.deepEqual((page().posted.at(-1) as Any).ready, ["review"]);
-  assert.equal((page().posted.at(-1) as Any).tab, undefined);
+  await later(() => JSON.stringify((tabMessages().at(-1) as Any)?.ready) === `["review"]`);
+  assert.deepEqual((tabMessages().at(-1) as Any).ready, ["review"]);
+  assert.equal((tabMessages().at(-1) as Any).tab, undefined);
   assert.deepEqual(seen.messages, ["The review of tax.bml is ready."]);
 
   await say({ type: "tab", tab: "review" }, path);
   assert.match(parts()["panel-review"], /data-action="apply"/);
-  assert.deepEqual((page().posted.at(-1) as Any).ready, []);
+  assert.deepEqual((tabMessages().at(-1) as Any).ready, []);
   reviewAgain = async () => {
     await say({ type: "tab", tab: "code" }, path);
     await panelTabReady(uriOf(path), "review", "ready again");
   };
   await say({ type: "review", action: "again" }, path);
   await settle(80);
-  assert.ok(page().posted.some((m) => (m as Any).tab === "review"), "the user waited for it here");
+  assert.ok(tabMessages().some((m) => (m as Any).tab === "review"), "the user waited for it here");
   assert.equal(seen.messages.length, 1);
 });
 
 test("a page that loads again gets what it missed, and a hidden panel tells that a review is ready", async () => {
   const path = await openTax();
   await say({ type: "loaded" }, path);
-  const sent = page().posted.length;
+  const sent = tabMessages().length;
   assert.equal(sent, 0, "the first page has everything already");
   await say({ type: "tab", tab: "versions" }, path);
   await say({ type: "loaded" }, path);
-  await later(() => (page().posted.at(-1) as Any)?.tab === "versions" && page().posted.some((m) => (m as Any).type === "update"));
-  assert.equal((page().posted.at(-1) as Any).tab, "versions");
-  assert.ok(page().posted.some((m) => (m as Any).type === "update"), "the form is up to date");
+  await later(() => (tabMessages().at(-1) as Any)?.tab === "versions" && tabMessages().some((m) => (m as Any).type === "update"));
+  assert.equal((tabMessages().at(-1) as Any).tab, "versions");
+  assert.ok(tabMessages().some((m) => (m as Any).type === "update"), "the form is up to date");
 
   await page().view(false);
   await panelTabReady(uriOf(path), "versions", "Ready while hidden.");
   assert.ok(seen.messages.includes("Ready while hidden."));
+});
+
+test("the list of scripts that call the library says when it cannot be made", async () => {
+  use = { usedBy: null, uses: [] };
+  const path = await openTax();
+  await say({ type: "loaded" }, path);
+  await later(() => page().posted.some((m) => /The list is not available/.test(String((m as Any).html))));
+  assert.ok(page().posted.some((m) => /The list is not available/.test(String((m as Any).html))));
 });
 
 test("the Document tab shows the document as a page, and says when the script changed since", async () => {

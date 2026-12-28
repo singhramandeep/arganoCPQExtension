@@ -48,25 +48,22 @@ function listBlocks({ items, ordered }: Tokens.List, depth = 0): PdfBlock[] {
 /** The blocks after the title. The contents list is left out: its links do not work in a PDF. */
 function blocksOf(tokens: readonly Token[]): PdfBlock[] {
   let isContents = false;
-  let line = "";
   return tokens.flatMap((token): PdfBlock[] => {
     if (token.type === "heading") {
       const { depth, tokens: title } = token as Tokens.Heading;
       const heading = words(inline(title));
       isContents = depth === 2 && heading === "Contents";
-      line = heading;
       if (depth === 1 || isContents) return [];
       return depth === 2 ? [{ kind: "section", title: heading, color: navy, accent: blue }] : [{ kind: "paragraph", text: heading, color: navy, font: "F2", size: 11, gapAfter: 4 }];
     }
     if (isContents) return [];
-    if (token.type === "code") return codeBoxes(line === "" ? "Code" : line, String((token as Tokens.Code).text).split("\n"), blue);
+    if (token.type === "code") return codeBoxes("Code", String((token as Tokens.Code).text).split("\n"), blue);
     if (token.type === "table") return [tableBlock(token as Tokens.Table)];
     if (token.type === "list") return listBlocks(token as Tokens.List);
     if (token.type === "blockquote") return blocksOf((token as Tokens.Blockquote).tokens);
     if (token.type !== "paragraph" && token.type !== "text") return [];
     const { tokens: parts, text } = token as Tokens.Paragraph;
     const paragraph = words(parts === undefined ? text : inline(parts));
-    line = paragraph.length <= 80 ? paragraph : line;
     const isNote = parts?.length === 1 && parts[0].type === "em";
     return paragraph === "" ? [] : [{ kind: "paragraph", text: paragraph, color: isNote ? muted : ink }];
   });

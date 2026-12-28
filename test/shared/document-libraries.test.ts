@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildDocumentPrompt, documentConsentText, isDocumentOf, parseDocumentReply, renderDeveloperDocument, scriptFacts } from "../../src/shared/developer-document.ts";
-import { chooseCalls, linesAround } from "../../src/shared/document-libraries.ts";
+import { chooseCalls, linesAround, prose } from "../../src/shared/document-libraries.ts";
 import type { CalledLibrary } from "../../src/shared/document-libraries.ts";
 
 const CODE = "total = util.round2(price);\nreturn string(total);";
@@ -56,7 +56,7 @@ test("a reply without a library that must be explained goes back to the model", 
 });
 
 test("the document of a library shows real calls, and they are no part of its own code", () => {
-  const usage = { name: "util.sum", meta: { parameters: [{ name: "a", type: "Integer" }] }, users: 2, areRulesMissing: true, calls: [{ name: "Check [x]", location: "Commerce > Quotes", href: "../a.bml", lines: ["x = util.sum(1);"], from: 7 }] };
+  const usage = { name: "util.sum", meta: { parameters: [{ name: "a", type: "Integer" }] }, users: 2, hidden: 0, areRulesMissing: true, calls: [{ name: "Check [x]", location: "Commerce > Quotes", href: "../a.bml", lines: ["x = util.sum(1);"], from: 7 }] };
   const markdown = render({ usage });
   assert.match(markdown, /## How to use it\n\n```bml example\nutil\.sum\(a\)\n```\n\n2 scripts on this computer call this library\. Examples from your code:\n\n\*\*\[Check \\\[x\\\]\]\(\.\.\/a\.bml\)\*\*, Commerce \\> Quotes, line 7\n\n```bml example\nx = util\.sum\(1\);\n```/);
   assert.match(markdown, /Rules and actions are not counted here/);
@@ -64,8 +64,11 @@ test("the document of a library shows real calls, and they are no part of its ow
 });
 
 test("a library that nothing calls gets one example that says it is made up", () => {
-  const usage = { name: "util.sum", meta: null, users: 0, areRulesMissing: false, calls: [] };
+  const usage = { name: "util.sum", meta: null, users: 0, hidden: 0, areRulesMissing: false, calls: [] };
   const markdown = render({ usage, document: documentOf({ example: { code: "x = util.sum(1);", explanation: "Adds one." } }, { libraries: [], wantsExample: true }) });
+  assert.match(markdown, /util\.sum\(\.\.\.\)/, "without a Meta file the parameters are not known");
+  const other = render({ usage: { ...usage, hidden: 1 } });
+  assert.match(other, /No script of the selected processes calls this library\.\n\n_1 script of processes that are not selected calls it too and is not shown\._/);
   assert.match(markdown, /No other script on this computer calls this library\.\n\n\*\*Example, not from your code\*\*\n\n```bml example\nx = util\.sum\(1\);\n```\n\nAdds one\./);
 });
 
@@ -74,4 +77,8 @@ test("at most five calls are shown, of as many scripts as possible", () => {
   assert.deepEqual(chooseCalls(users).map(({ user, line }) => `${user.id}${line}`), ["a1", "b2", "c3", "a5", "c4"]);
   assert.deepEqual(linesAround("a\n\nb\ncall\nc\n", 4), { from: 3, lines: ["b", "call", "c"] });
   assert.equal(linesAround("a", 4), null);
+});
+
+test("text of a model cannot bring a picture, a link or HTML into the document", () => {
+  assert.equal(prose("![x](https://example.com/p.png) <img src=x>\n**bold** `a[0] < b`"), "!\\[x\\](https://example.com/p.png) \\<img src=x\\> **bold** `a[0] < b`");
 });

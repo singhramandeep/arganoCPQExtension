@@ -78,7 +78,7 @@ export async function askForLibraries(libraries: readonly CalledLibrary[], state
 }
 
 /** Real calls of the library, copied from the scripts on this computer. */
-export async function usageOf(name: string, meta: ScriptMeta | null, { users, rules }: LibraryUsers, documentPath: string | null): Promise<UsageFacts> {
+export async function usageOf(name: string, meta: ScriptMeta | null, { users, hidden, rules }: LibraryUsers, documentPath: string | null): Promise<UsageFacts> {
   const calls = await Promise.all(
     chooseCalls(users).map(async ({ user, line }): Promise<RealCall | null> => {
       const code = await readLiveOrDiskText(vscode.Uri.file(user.path));
@@ -86,5 +86,5 @@ export async function usageOf(name: string, meta: ScriptMeta | null, { users, ru
       return around === null ? null : { name: user.name, location: user.location, href: hrefTo(user.path, documentPath), ...around };
     }),
   );
-  return { name, meta, calls: calls.filter((call) => call !== null), users: users.length, areRulesMissing: rules !== "counted" };
+  return { name, meta, calls: calls.filter((call) => call !== null), users: users.length, hidden, areRulesMissing: rules !== "counted" };
 }

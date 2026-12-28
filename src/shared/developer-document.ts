@@ -6,7 +6,7 @@ import { assignedNames, directCalls, libraryCalls, readIdentifiers, variablesInT
 import { isSystemAttribute } from "./attribute-lists.ts";
 import type { KnownCommerceAttributes } from "./attribute-lists.ts";
 import { analyzeBmqlSql, extractBmqlQueries } from "./data-table-usage.ts";
-import { HOW_TO_USE, howToUseSection, LIBRARIES_USED, librariesUsedSection, NO_QUESTION, parseLibraryNotes, questionRules, questionSections, questionShape } from "./document-libraries.ts";
+import { HOW_TO_USE, howToUseSection, LIBRARIES_USED, librariesUsedSection, NO_QUESTION, parseLibraryNotes, prose, questionRules, questionSections, questionShape } from "./document-libraries.ts";
 import type { CalledLibrary, LibraryNotes, LibraryQuestion, UsageFacts } from "./document-libraries.ts";
 import { attributeReads } from "./meta-actions.ts";
 import { NON_PARAMETER_NAMES } from "./meta.ts";
@@ -313,7 +313,7 @@ export function renderDeveloperDocument({ scriptName, document, code, facts, mod
   const headings = segments.map((s, i) => `${i + 1}. ${s.category}: ${oneLine(s.title)}`);
   const blocks = codeOfSegments(document, code);
   const flow = (numbers: readonly number[]): string => (numbers.length === 0 ? "None" : numbers.map((n) => link(headings[n - 1])).join(", "));
-  const bullets = (label: string, texts: readonly string[]): string[] => texts.map((text) => `- **${label}:** ${oneLine(text)}`);
+  const bullets = (label: string, texts: readonly string[]): string[] => texts.map((text) => `- **${label}:** ${prose(text)}`);
   const sections = segments.map((s, i) => {
     const block = blocks[i];
     return [
@@ -330,14 +330,14 @@ export function renderDeveloperDocument({ scriptName, document, code, facts, mod
     "## Contents",
     [`- ${link(OVERVIEW)}`, `- ${link(DEPENDENCIES)}`, `- ${link(SEGMENTS)}`, ...headings.map((h) => `  - ${link(h)}`), ...shown.map(([title]) => `- ${link(title)}`), `- ${link(WATCH_OUTS)}`].join("\n"),
     `## ${OVERVIEW}`,
-    oneLine(document.overview).replace(/^(?=[#>]|[-+*] )/, "\\"),
+    prose(document.overview).replace(/^(?=[#>]|[-+*] )/, "\\"),
     `## ${DEPENDENCIES}`,
     dependenciesTable(facts, document.returnFormat),
     `## ${SEGMENTS}`,
     ...sections,
     ...shown.flatMap(([title, text]) => [`## ${title}`, text]),
     `## ${WATCH_OUTS}`,
-    document.watchOuts.length === 0 ? "None identified." : document.watchOuts.map((w) => `- ${oneLine(w)}`).join("\n"),
+    document.watchOuts.length === 0 ? "None identified." : document.watchOuts.map((w) => `- ${prose(w)}`).join("\n"),
   ].join("\n\n")}\n`;
 }
 

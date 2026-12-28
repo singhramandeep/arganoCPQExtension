@@ -127,7 +127,7 @@ async function createDocument(uri: vscode.Uri, deps: DocumentDeps): Promise<void
   // With AI turned off nothing is made, so there is nothing to choose.
   const libraries = modelMode() === "never" ? [] : await askForLibraries(await calledLibraries(uses, { own: path, of: documentPathOf }), deps.state);
   if (libraries === null) return;
-  const question = { libraries, wantsExample: usedBy?.users.length === 0 };
+  const question = { libraries, wantsExample: usedBy !== null && usedBy.users.length + usedBy.hidden === 0 };
   const prompt = buildDocumentPrompt({ scriptName: name, code, meta: metaText, diagnostics: localDiagnostics(vscode.Uri.file(codePath)), question });
   const model = await pickModel(name, code, prompt, libraries, deps);
   if (model === null) return;

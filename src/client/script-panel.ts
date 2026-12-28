@@ -9,7 +9,7 @@ import { isDocumentOf } from "../shared/developer-document.ts";
 import { workspaceScriptOf } from "../shared/open-workspace.ts";
 import { isScriptFileOf, normalizePath, scriptTargetOf } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
-import type { LibraryUse, LibraryUseParams, LibraryUser } from "../shared/library-users.ts";
+import type { LibraryUse, LibraryUseParams, LibraryUser, LibraryUsers } from "../shared/library-users.ts";
 import { historyRow } from "../shared/script-history.ts";
 import { codeFacts, optionById, PANEL_TABS, shownTab, tabsOf, whyNot } from "../shared/script-options.ts";
 import type { PanelTab, ScriptArea, ScriptFacts, ScriptOption } from "../shared/script-options.ts";
@@ -37,7 +37,7 @@ import { scriptRules } from "./script-rules.ts";
 import { serverLinkOf } from "./server-link.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
 import { messageTarget } from "./webviews/metadata-presenter.ts";
-import { usedByHtml } from "./webviews/metadata-html.ts";
+import { usedByHtml, usersUnknownHtml } from "./webviews/metadata-html.ts";
 import { PAGE_OPTIONS } from "./webviews/options.ts";
 import { codeTabHtml, cpqTabHtml, documentTabHtml, partId, reviewTabHtml, scriptPanelHtml, topHtml, versionsTabHtml } from "./webviews/script-panel-html.ts";
 import type { PanelDocument } from "./webviews/script-panel-html.ts";
@@ -351,14 +351,15 @@ class ScriptPanel implements vscode.Disposable {
     const { panel, target } = this;
     if (panel === undefined || target === undefined || "uri" in target || "isLoose" in target) return;
     this.isUsersDue = false;
+    let usedBy: LibraryUsers | null = null;
     try {
-      const { usedBy } = await this.deps.libraryUse({ path: target.codePath, code: "" });
-      if (this.panel !== panel || this.target?.codePath !== target.codePath || usedBy === null) return;
-      this.users = { codePath: target.codePath, list: usedBy.users };
-      await panel.webview.postMessage({ type: "users", script: target.codePath, html: usedByHtml(usedBy) });
+      ({ usedBy } = await this.deps.libraryUse({ path: target.codePath, code: "" }));
     } catch (error) {
       log(this.output, `Could not list the scripts that call ${target.codePath}`, error);
     }
+    if (this.panel !== panel || this.target?.codePath !== target.codePath) return;
+    this.users = { codePath: target.codePath, list: usedBy?.users ?? [] };
+    await panel.webview.postMessage({ type: "users", script: target.codePath, html: usedBy === null ? usersUnknownHtml() : usedByHtml(usedBy) });
   }
 
   private async openUser(target: PanelTarget, at: unknown): Promise<void> {

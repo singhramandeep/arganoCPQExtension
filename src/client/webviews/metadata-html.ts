@@ -211,7 +211,6 @@ ${fieldsHtml(meta, aiSummary)}
 <div id="lists" data-script="${escapeHtml(codePath)}">${metadataListsHtml({ kind, model, isProcessKnown, namesFromCpq: meta.namesFromCpq })}</div>`;
 }
 
-/** The form in the Metadata tab. The other options of the script are in the other tabs. */
 const FIRST_USERS = 20;
 
 /** Which scripts call the library. `data-used` is the place in the list that the extension keeps. */
@@ -230,6 +229,10 @@ export function usedByHtml({ users, hidden, rules }: LibraryUsers): string {
   return part(`Used by (${users.length})`, `${list}${notShown}${missing}`);
 }
 
+/** When the list cannot be made. */
+export const usersUnknownHtml = (): string => part("Used by", `<p class="soft">The list is not available. Save the script or open this panel again to try again.</p>`);
+
+/** The form in the Metadata tab. The other options of the script are in the other tabs. */
 export function metadataTabHtml(input: FormFieldsInput & { details: string }): string {
   return `<div id="details">${input.details}</div>${lead(`<p class="soft">Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button>`)}
 ${formFields(input)}`;

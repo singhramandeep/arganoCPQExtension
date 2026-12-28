@@ -136,6 +136,13 @@ export function linesAround(code: string, line: number): Pick<RealCall, "lines" 
 const plain = (text: string): string => text.replace(/\s+/g, " ").trim().replace(/[\\`*_<>[\]|]/g, "\\$&");
 const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
+/** Text of a model on one line. Bold text and `code` stay, but no link, picture or HTML: a picture would be loaded from its address when the document opens. */
+export const prose = (text: string): string =>
+  oneLine(text)
+    .split(/(`[^`]*`)/)
+    .map((piece, at) => (at % 2 === 1 ? piece : piece.replace(/[<>[\]]/g, "\\$&")))
+    .join("");
+
 /** Marked as an example, so that `isDocumentOf` does not take it for a part of the script. */
 export function exampleBlock(lines: readonly string[]): string {
   const text = lines.join("\n");
@@ -146,7 +153,7 @@ export function exampleBlock(lines: readonly string[]): string {
 function parameterTable(meta: CalledLibrary["meta"], meanings: ReadonlyMap<string, string>): string {
   if (meta === null) return "";
   if (meta.parameters.length === 0) return "**Parameters:** none";
-  const row = ({ name, type }: ScriptMeta["parameters"][number]): string => `| ${plain(name)} | ${plain(type)} | ${oneLine(meanings.get(name) ?? "").replace(/\|/g, "\\|")} |`;
+  const row = ({ name, type }: ScriptMeta["parameters"][number]): string => `| ${plain(name)} | ${plain(type)} | ${prose(meanings.get(name) ?? "").replace(/\|/g, "\\|")} |`;
   return ["| Parameter | Type | Meaning |", "|---|---|---|", ...meta.parameters.map(row)].join("\n");
 }
 
@@ -154,10 +161,10 @@ function librarySection({ name, isHere, meta, code, calls, documentHref }: Calle
   if (!isHere || note === undefined) return `### ${plain(name)}\n\nThis library is not on this computer, so it is not explained.`;
   return [
     `### ${plain(name)}`,
-    oneLine(note.whatItDoes),
+    prose(note.whatItDoes),
     parameterTable(meta, note.parameters),
     meta === null ? "" : `**Returns:** ${plain(meta.returnType)}`,
-    `**How this script uses it:** ${oneLine(note.howItIsUsed)}`,
+    `**How this script uses it:** ${prose(note.howItIsUsed)}`,
     calls.length === 0 ? "" : `**It calls:** ${calls.map((call) => `\`${call}\``).join(", ")}`,
     code === null ? "_Written without the code of the library: only from its description, parameters and saved summary._" : "",
     documentHref === null ? "" : `[Its own developer document](${documentHref})`,
@@ -176,16 +183,22 @@ export interface UsageFacts {
   calls: readonly RealCall[];
   /** How many scripts call it. */
   users: number;
+  /** How many more call it, in processes that are not selected. */
+  hidden: number;
   /** Rules and actions are not in the list. */
   areRulesMissing: boolean;
 }
 
-export function howToUseSection({ name, meta, calls, users, areRulesMissing }: UsageFacts, example: MadeUpExample | null): string {
-  const call = `${name}(${(meta?.parameters ?? []).map((p) => p.name).join(", ")})`;
-  const missing = areRulesMissing ? ["_Rules and actions are not counted here, because All Code is not on this computer or is not counted._"] : [];
+export function howToUseSection({ name, meta, calls, users, hidden, areRulesMissing }: UsageFacts, example: MadeUpExample | null): string {
+  // Without a Meta file the parameters are not known, and "()" would say that there are none.
+  const call = `${name}(${meta === null ? "..." : meta.parameters.map((p) => p.name).join(", ")})`;
+  const missing = [
+    ...(hidden === 0 ? [] : [`_${counted(hidden, "script")} of processes that are not selected ${hidden === 1 ? "calls" : "call"} it too and ${hidden === 1 ? "is" : "are"} not shown._`]),
+    ...(areRulesMissing ? ["_Rules and actions are not counted here, because All Code is not on this computer or is not counted._"] : []),
+  ];
   if (users === 0) {
-    const made = example === null ? [] : ["**Example, not from your code**", exampleBlock(example.code.split(/\r?\n/)), oneLine(example.explanation)];
-    return [exampleBlock([call]), "No other script on this computer calls this library.", ...made, ...missing].join("\n\n");
+    const made = example === null ? [] : ["**Example, not from your code**", exampleBlock(example.code.split(/\r?\n/)), prose(example.explanation)];
+    return [exampleBlock([call]), hidden === 0 ? "No other script on this computer calls this library." : "No script of the selected processes calls this library.", ...made, ...missing].join("\n\n");
   }
   const real = calls.map(({ name: script, location, href, lines, from }) => {
     const to = from + lines.length - 1;
