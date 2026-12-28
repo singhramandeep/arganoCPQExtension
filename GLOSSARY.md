@@ -201,6 +201,14 @@ _Avoid_: CPQ version
 A job that runs on the **CPQ server**, such as a data table export, a migration or a **Process deployment**. It has a number, a status and sometimes files.
 _Avoid_: task alone, where it could mean a VS Code task
 
+**Task cache**:
+The **CPQ tasks** and task files that the extension keeps on this computer, so that they stay available without the **CPQ server**. A task in it can be gone from the server.
+_Avoid_: task history
+
+**Watched task**:
+A **CPQ task** that the extension keeps checking until it ends, because the user asked for it.
+_Avoid_: monitored task, tracked task
+
 **Commerce operation**:
 An action on a whole **Commerce process** on the **CPQ server**: a **Process deployment** or a repopulation of its column data. Each one is started alone.
 
