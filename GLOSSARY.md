@@ -89,9 +89,13 @@ _Avoid_: backup (that is the user's version)
 A **Script** that both the user and somebody on the **CPQ server** changed since its **Fetched version**. Only the user can decide what it becomes.
 _Avoid_: clash, overwrite
 
-**Metadata panel**:
-The **Meta file** form shown beside a library **Script**'s `.bml`. Opening that script from the Argano CPQ Explorer always shows the panel. Other ways of activating the `.bml` (File Explorer, tabs, Go to Definition, New Library, and so on) show it only when the user allows follow. The panel follows whichever library script is active, and closes when that script's `.bml` tab closes.
-_Avoid_: meta tab, sidecar
+**Script panel**:
+The panel beside a **Script**'s `.bml` with everything the user can see and do for that script, in tabs. **Metadata**, the form of the **Meta file**, is one of them. Opening a script from the Argano CPQ Explorer always shows the panel. Other ways of activating the `.bml` (File Explorer, tabs, Go to Definition, New Library, and so on) show it only when the user allows follow. The panel follows whichever script is active, and closes when that script's `.bml` tab closes.
+_Avoid_: Metadata panel (the name before 0.1.123), meta tab, sidecar
+
+**Stored version**:
+An older text of a **Script** that is kept on this computer for a limited time: the **Fetched version**, the user's own text that something replaced, or what the **CPQ server** had before a Save or Deploy.
+_Avoid_: history, backup file
 
 **String builder**:
 A BML value created with `stringbuilder()`, grown with `sbappend()`, and turned into a String with `sbtostring()`. Prefer it over repeated `+` when building strings.
