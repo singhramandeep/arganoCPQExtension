@@ -8,7 +8,7 @@ BML Search finds text in every script of a site: libraries, rules, actions and c
    ![Results of BML Search](../images/bml-search-results.webp)
 
 3. Select **Preview** on a row to see the lines around the keyword.
-4. Select **Open** in the preview, or click the script in the CPQ Explorer. It is read-only, with its details on the right.
+4. Select **Open** in the preview, or click the script in the CPQ Explorer. A script from CPQ is read-only, with its details on the right. Your own file you can edit.
 
 ## Examples
 
