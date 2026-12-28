@@ -11,6 +11,8 @@ import type { BmlSearchHtmlInput } from "../../src/client/webviews/bml-search-ht
 
 import { newView, rowsOf, SHOWN_LIMIT, withAll, withPreview, withSort, withTick } from "../../src/shared/search-table.ts";
 
+import { countLines } from "../../src/shared/script-size.ts";
+
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
 
@@ -82,6 +84,21 @@ test("a preview opens below its row, one at a time, with the lines around the ke
   assert.equal(withPreview(view, 1).preview, null);
 });
 
+test("a result shows its lines, those of the other version when it differs, and the rule without its group", () => {
+  const [rule] = searchResults([item("Configuration Rule Action : allEquipment:lamps : Constraint Rule (Size)", "// a\nreturn 1;\n")]);
+  const found: BmlSearch = { ...search(0), results: [{ ...rule, size: countLines(rule.code) }] };
+  const versionOf = () => ({ kind: "copy" as const, path: "x", isSame: false, size: countLines("return 1;") });
+  const rows = rowsOf(found.results, versionOf);
+  const table = tableHtml(found, rows, newView(rows), versionOf);
+  assert.match(table, /<td title="Constraint Rule \(Size\)">Size<\/td>/);
+  assert.match(table, /<td title="On the CPQ server: 2 lines: 1 code, 1 comment, 0 blank\nOn this computer: 1 line: 1 code, 0 comment, 0 blank">2<\/td>/);
+  const block = blocksHtml(found, rows, newView(rows), versionOf);
+  assert.match(block, /1\. Size</);
+  assert.match(block, /Constraint Rule \(Size\)/, "the CPQ path is whole");
+  assert.match(block, /On this computer: 1 line: 1 code/);
+  assert.equal(rowsOf(found.results, () => null)[0].linesAbout, "2 lines: 1 code, 1 comment, 0 blank");
+});
+
 test("the results are those that are ticked in the table, in its order", () => {
   const found = search(3);
   const rows = rowsOf(found.results, () => null);
@@ -130,10 +147,16 @@ test("the workspace is always there, and shows All Code and the last search", ()
 
   write("all-code/Commerce Process/Quote A/Validations/Check.bml", "return 1;");
   write("all-code/Function with id 12 not found.bml", "x");
+  write("all-code/Configuration Rule Action/allEquipment/Recommendation Rule (Set Voltage).bml", "return 1;");
   last = search(2);
   const [script] = open(...workspace, "All Code [WIP]", "Commerce", "Quote A", "Validation Rule", "Validations");
   assert.match(script.path ?? "", /all-code[\\/]Commerce Process[\\/]Quote A[\\/]Validations[\\/]Check\.bml$/);
-  assert.deepEqual(open(...workspace, "All Code [WIP]").map((n) => n.label), ["Commerce"]);
+  assert.deepEqual(open(...workspace, "All Code [WIP]").map((n) => n.label), ["Commerce", "Configuration"]);
+  const leaves = (nodes: Node[]): Node[] => nodes.flatMap((n) => (n.kind === "allCodeScript" ? [n] : leaves(tree.getChildren(n))));
+  const [voltage] = leaves(open(...workspace, "All Code [WIP]", "Configuration"));
+  assert.equal(voltage.label, "Set Voltage.bml");
+  assert.match(voltage.path ?? "", /Recommendation Rule \(Set Voltage\)\.bml$/, "the file keeps its name");
+  assert.match(voltage.tooltip ?? "", /^Recommendation Rule \(Set Voltage\)/);
   const results = open(...workspace, "BML Search");
   assert.deepEqual(results.map((n) => [n.label, n.resultIndex]), [["lib0", 0], ["lib1", 1]]);
   const tooltip = tree.resolveTreeItem({} as never, results[1]).tooltip as { value: string };

@@ -59,6 +59,7 @@ export function sizeText({ scripts, undeployed, size }: ScriptsSummary): string 
   return [counted(scripts, "script"), counted(size.total, "line"), ...(undeployed > 0 ? [`${number(undeployed)} not deployed`] : [])].join(" · ");
 }
 
-export function sizeTooltip(size: ScriptSize): string {
-  return `${counted(size.total, "line")}: ${number(size.code)} code, ${number(size.comment)} comment, ${number(size.blank)} blank\n${counted(size.blocks, "comment block")}`;
-}
+/** `120 lines: 90 code, 20 comment, 10 blank` */
+export const sizeSplit = (size: ScriptSize): string => `${counted(size.total, "line")}: ${number(size.code)} code, ${number(size.comment)} comment, ${number(size.blank)} blank`;
+
+export const sizeTooltip = (size: ScriptSize): string => `${sizeSplit(size)}\n${counted(size.blocks, "comment block")}`;

@@ -1,7 +1,8 @@
 // The table above the results of a BML Search: what each row says, and what the filters, the ticks and the order do with it.
 // Everything works on results that are loaded already. Pure.
 
-import { categoryOf } from "./all-code-tree.ts";
+import { categoryOf, shownNameOf } from "./all-code-tree.ts";
+import { linesAbout } from "./bml-search.ts";
 import type { BmlSearchResult, LocalVersion } from "./bml-search.ts";
 import type { TermCount } from "./search-terms.ts";
 
@@ -28,8 +29,13 @@ export function detailsOf(segments: readonly string[]): ResultDetails {
 export interface ResultRow extends ResultDetails {
   /** Its position in the results of the search. */
   index: number;
+  /** Without the Rule group, which is in the category. */
   name: string;
+  fullName: string;
   place: string;
+  lines: number;
+  /** The kinds of lines, and the lines of the version on this computer when it differs. */
+  linesAbout: string;
   occurrences: number;
   counts: readonly TermCount[];
   modified: string;
@@ -37,16 +43,23 @@ export interface ResultRow extends ResultDetails {
 }
 
 export function rowsOf(results: readonly BmlSearchResult[], versionOf: (result: BmlSearchResult) => LocalVersion | null): ResultRow[] {
-  return results.map((result, index) => ({
-    ...detailsOf(result.segments),
-    index,
-    name: result.name,
-    place: result.place,
-    occurrences: (result.counts ?? []).reduce((sum, { count }) => sum + count, 0),
-    counts: result.counts ?? [],
-    modified: result.modified,
-    isDifferent: result.onlyLocal !== undefined || versionOf(result)?.isSame === false,
-  }));
+  return results.map((result, index) => {
+    const local = versionOf(result);
+    const counts = result.counts ?? [];
+    return {
+      ...detailsOf(result.segments),
+      index,
+      name: shownNameOf(result.name, result.segments),
+      fullName: result.name,
+      place: result.place,
+      lines: result.size?.total ?? 0,
+      linesAbout: linesAbout(result, local).join("\n"),
+      occurrences: counts.reduce((sum, { count }) => sum + count, 0),
+      counts,
+      modified: result.modified,
+      isDifferent: result.onlyLocal !== undefined || local?.isSame === false,
+    };
+  });
 }
 
 /** The filters with a list of values; an empty text means every value. */
@@ -61,7 +74,7 @@ export type ResultFilters = Readonly<Record<ListFilter, string>> & {
 
 export const NO_FILTERS: ResultFilters = { area: "", place: "", level: "", group: "", type: "", since: "", onlyDifferent: false };
 
-export const SORT_COLUMNS = ["name", "category", "place", "level", "occurrences", "modified"] as const;
+export const SORT_COLUMNS = ["name", "category", "place", "level", "lines", "occurrences", "modified"] as const;
 export type SortColumn = (typeof SORT_COLUMNS)[number];
 
 export interface TableView {
@@ -98,7 +111,7 @@ function isShown(row: ResultRow, filters: ResultFilters): boolean {
 }
 
 function compare(a: ResultRow, b: ResultRow, column: SortColumn): number {
-  if (column === "occurrences") return a.occurrences - b.occurrences;
+  if (column === "lines" || column === "occurrences") return a[column] - b[column];
   if (column === "category") return categoryText(a).localeCompare(categoryText(b));
   if (column === "modified") {
     const [x, y] = [Date.parse(a.modified), Date.parse(b.modified)];
@@ -135,6 +148,6 @@ export const withPreview = (view: TableView, index: number): TableView => ({ ...
 
 /** The first click sorts up, but numbers and dates down, because the highest is what the user looks for. */
 export function withSort(view: TableView, column: SortColumn): TableView {
-  const isDown = view.sort?.column === column ? !view.sort.isDown : column === "occurrences" || column === "modified";
+  const isDown = view.sort?.column === column ? !view.sort.isDown : column === "lines" || column === "occurrences" || column === "modified";
   return { ...view, sort: { column, isDown } };
 }

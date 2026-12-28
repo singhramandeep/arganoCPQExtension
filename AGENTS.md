@@ -151,6 +151,8 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - BML Search (0.1.119): `src/shared/search-request.ts` alone decides what CPQ is asked, which can only be one text without looking at capital letters; `src/shared/search-terms.ts` alone decides which scripts match, the counts and the marks. `src/shared/search-preview.ts` alone picks the lines of a preview, for the page and for the tooltip in the Explorer, which is made only when the mouse is on the row (`resolveTreeItem`). `src/shared/search-table.ts` alone holds the rows, filters, sort, ticks and the limit of 200. A filter never calls CPQ. The level comes only from the location that CPQ sends; never guess it from code. Build marked code from `matcher.ranges` and escape each piece.
 
+- Names of configuration rules (0.1.119): show them with `shownNameOf` (`src/shared/all-code-tree.ts`), only where the Rule group is beside the name, with the full name in the tooltip. Never use the shown name for a path, a match with CPQ or a file (user decision, 2026-12-28).
+
 - Ticks in Run All Steps (0.1.119): `stepMarkOf` in `src/shared/pending-steps.ts` alone decides whether a step has a tick. A step loses it when the run starts and gets it back only when it has succeeded.
 
 - Long work in a step (0.1.119): a loop over many files must pause with `breather` or `withPauses` (`src/shared/breathe.ts`), or the seconds in the notification stop. Do all the work inside `withElapsed`.

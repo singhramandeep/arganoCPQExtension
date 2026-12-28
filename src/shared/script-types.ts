@@ -68,6 +68,24 @@ export function configurationTypeOf(type: string, ruleName: string): FoundScript
   return { group, type: known?.type ?? type, isKnown: known !== undefined };
 }
 
+/** What `freeNames` in `all-code.ts` adds when two files would have the same name. */
+const COPY_MARK = String.raw` \((?:duplicate(?: \d+)?|\d+)\)`;
+
+/**
+ * The rule's own name: "Set Voltage" for "Recommendation Rule (Set Voltage)", because the folder already says the group. A name
+ * that does not start with `group` stays as it is. Only for what the user sees: files and CPQ paths keep the whole name.
+ */
+export function ruleNameOf(name: string, group: string): string {
+  const [, prefix, rest] = /^([^(]+)\((.*)$/s.exec(name) ?? [];
+  if (prefix === undefined || !isSame(prefix, group)) return name;
+  const closed = new RegExp(`^(.*?)\\)(${COPY_MARK})?$`, "s").exec(rest);
+  // The name on disk is cut at 80 characters, and then the last bracket can be gone.
+  const count = (char: string): number => (closed?.[1] ?? "").split(char).length;
+  const isCut = closed === null || count("(") > count(")") || (closed[2] === undefined && new RegExp(`${COPY_MARK}$`).test(`${closed[1]})`));
+  const own = isCut ? rest : `${closed[1]}${closed[2] ?? ""}`;
+  return own.trim() === "" ? name : own;
+}
+
 export type ExpectedReturn = "boolean" | "constraints";
 
 /** What a script of this type must return; null where that is not confirmed (see the topics 37 and 38) or the type is unknown. */

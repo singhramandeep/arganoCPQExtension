@@ -11,7 +11,7 @@ const PATHS = [
   "Util Library Function : tax",
   "Brand New Thing : Something",
 ];
-const results = searchResults(PATHS.map((path, i) => ({ path, scriptText: "x", dateAdded: "2026-01-01", dateModified: `2026-0${5 - i}-01` }))).map((result, i) => ({ ...result, counts: [{ term: "a", count: i }, { term: "b", count: 10 }] }));
+const results = searchResults(PATHS.map((path, i) => ({ path, scriptText: "x", dateAdded: "2026-01-01", dateModified: `2026-0${5 - i}-01` }))).map((result, i) => ({ ...result, size: { total: 10 * i, code: 0, comment: 0, blank: 0, blocks: 0 }, counts: [{ term: "a", count: i }, { term: "b", count: 10 }] }));
 const rows = rowsOf(results, (result) => (result.name === "tax" ? { kind: "library", isSame: false } as never : null));
 const names = (list: { name: string }[]): string[] => list.map(({ name }) => name);
 const filtered = (filters: Partial<ResultFilters>): string[] => names(visibleRows(rows, { ...newView(rows), filters: { ...NO_FILTERS, ...filters } }));
@@ -55,6 +55,7 @@ test("a column sorts both ways, numbers and dates the highest first", () => {
   const byCount = withSort(newView(rows), "occurrences");
   assert.deepEqual(visibleRows(rows, byCount).map((row) => row.occurrences), [14, 13, 12, 11, 10]);
   assert.deepEqual(visibleRows(rows, withSort(byCount, "occurrences")).map((row) => row.occurrences), [10, 11, 12, 13, 14]);
+  assert.deepEqual(visibleRows(rows, withSort(newView(rows), "lines")).map((row) => row.lines), [40, 30, 20, 10, 0]);
   assert.equal(visibleRows(rows, withSort(newView(rows), "modified"))[0].name, "Totals");
   assert.equal(visibleRows(rows, withSort(newView(rows), "name"))[0].name, "Check");
 });

@@ -9,6 +9,7 @@ import type { BmlSearch, BmlSearchQuery, BmlSearchResult, LocalVersion } from ".
 import { counted } from "../../shared/counted.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
+import { countLines } from "../../shared/script-size.ts";
 import { newView, parseFilters, rowsOf, SORT_COLUMNS, withAll, withPreview, withSort, withTick } from "../../shared/search-table.ts";
 import type { ResultRow, TableView } from "../../shared/search-table.ts";
 import { mergeAnswers, problemWith, requestsFor, searchTitle, termsFrom } from "../../shared/search-request.ts";
@@ -160,7 +161,7 @@ export class BmlSearches implements vscode.Disposable {
     const all: BmlSearchResult[] = [];
     for (const result of [...onServer, ...onlyLocal]) {
       await pause();
-      all.push({ ...withPlaceTitle(result, processes, products), counts: matcher.counts(result.code) });
+      all.push({ ...withPlaceTitle(result, processes, products), counts: matcher.counts(result.code), size: countLines(result.code) });
     }
     this.searches.set(environmentKey(place.customer, place.environment), { url: environment.url, query, all, processes });
     return this.of(place.customer, place.environment) ?? null;

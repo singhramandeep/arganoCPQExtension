@@ -34,6 +34,10 @@ _Avoid_: category, kind
 The rules that belong together because they do the same job, for example "Constraint Rule". It holds one or more **Script types**.
 _Avoid_: category, type folder
 
+**Rule name**:
+The name that a person gave a configuration rule, for example "Set Voltage". The **CPQ server** writes it behind the **Rule group**, as in "Recommendation Rule (Set Voltage)", which is the full name.
+_Avoid_: short name, label
+
 **Product level**:
 Where a configuration attribute or rule belongs: All Products, a product family, a product line or a model. A script may use the attributes of its own level and of every level above it, never those below it or of another product beside it.
 _Avoid_: product, segment

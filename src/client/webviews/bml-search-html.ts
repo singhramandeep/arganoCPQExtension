@@ -1,7 +1,8 @@
 // The BML Search page: the keywords to look for, a table with one row per script found, and the code of the selected ones.
 // The panel owns the state. It sends the table or the results again after a change, so the rest of the page stays as it is.
 
-import { LOCAL_VERSION_WORDS, NOT_CERTAIN } from "../../shared/bml-search.ts";
+import { shownNameOf } from "../../shared/all-code-tree.ts";
+import { linesAbout, LOCAL_VERSION_WORDS, NOT_CERTAIN } from "../../shared/bml-search.ts";
 import type { BmlSearch, BmlSearchQuery, BmlSearchResult, LocalVersion } from "../../shared/bml-search.ts";
 import { counted } from "../../shared/counted.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
@@ -115,7 +116,7 @@ function filtersHtml(rows: readonly ResultRow[], { filters }: TableView): string
 <label class="choice"><input type="checkbox" data-filter="onlyDifferent"${filters.onlyDifferent ? " checked" : ""}> Only scripts that are different on this computer</label>`;
 }
 
-const COLUMNS: readonly (readonly [column: SortColumn, title: string])[] = [["name", "Name"], ["category", "Category"], ["place", "Process or product"], ["level", "Level"], ["occurrences", "Occurrences"], ["modified", "Modified"]];
+const COLUMNS: readonly (readonly [column: SortColumn, title: string])[] = [["name", "Name"], ["category", "Category"], ["place", "Process or product"], ["level", "Level"], ["lines", "Lines"], ["occurrences", "Occurrences"], ["modified", "Modified"]];
 
 export function tableHtml(search: BmlSearch, rows: readonly ResultRow[], view: TableView, versionOf: VersionOf): string {
   const visible = visibleRows(rows, view);
@@ -127,8 +128,8 @@ export function tableHtml(search: BmlSearch, rows: readonly ResultRow[], view: T
   const lines = visible.map((row) => {
     const isOpen = view.preview === row.index;
     const counts = row.counts.map(({ term, count }) => `${term}: ${count}`).join("\n");
-    const cells = [row.name, categoryText(row), row.place, row.level].map((text) => `<td>${escapeHtml(text)}</td>`);
-    return `<tr><td><input type="checkbox" data-tick="${row.index}" aria-label="Select ${escapeHtml(row.name)}"${view.selected.has(row.index) ? " checked" : ""}></td>${cells.join("")}<td title="${escapeHtml(counts)}">${row.occurrences.toLocaleString("en-US")}</td><td>${escapeHtml(row.modified)}</td><td><button type="button" data-preview="${row.index}" aria-expanded="${isOpen}" aria-label="${isOpen ? "Close the preview" : "Preview"} of ${escapeHtml(row.name)}">${isOpen ? "Close" : "Preview"}</button></td></tr>${isOpen ? previewHtml(search, row.index, versionOf) : ""}`;
+    const cells = [categoryText(row), row.place, row.level].map((text) => `<td>${escapeHtml(text)}</td>`);
+    return `<tr><td><input type="checkbox" data-tick="${row.index}" aria-label="Select ${escapeHtml(row.name)}"${view.selected.has(row.index) ? " checked" : ""}></td><td title="${escapeHtml(row.fullName)}">${escapeHtml(row.name)}</td>${cells.join("")}<td title="${escapeHtml(row.linesAbout)}">${row.lines.toLocaleString("en-US")}</td><td title="${escapeHtml(counts)}">${row.occurrences.toLocaleString("en-US")}</td><td>${escapeHtml(row.modified)}</td><td><button type="button" data-preview="${row.index}" aria-expanded="${isOpen}" aria-label="${isOpen ? "Close the preview" : "Preview"} of ${escapeHtml(row.name)}">${isOpen ? "Close" : "Preview"}</button></td></tr>${isOpen ? previewHtml(search, row.index, versionOf) : ""}`;
   });
   const filtered = visible.length === rows.length ? "" : ` The filters hide ${counted(rows.length - visible.length, "script")}.`;
   return `<div class="bar"><button type="button" class="primary" data-show="1"${ticked === 0 ? " disabled" : ""}>Show Selected Results</button><button type="button" data-all="on">Select All</button><button type="button" data-all="off">Deselect All</button><span class="soft" id="ticked" role="status">${ticked} of ${visible.length} selected</span></div>
@@ -185,6 +186,7 @@ function block(result: BmlSearchResult, index: number, local: LocalVersion | nul
     ["Script type", escapeHtml(details.type)],
     ["Process or product", escapeHtml(result.place)],
     [details.area === "Configuration" ? "Defined at" : "Level", escapeHtml(details.level)],
+    ["Lines", linesAbout(result, local).map(escapeHtml).join("<br>")],
     ["Occurrences", escapeHtml((result.counts ?? []).map(({ term, count }) => (result.counts?.length === 1 ? String(count) : `${term}: ${count}`)).join(", "))],
     ["CPQ path", `<code>${escapeHtml(result.location)}</code>`],
     ["Added", escapeHtml(result.added)],
@@ -194,7 +196,7 @@ function block(result: BmlSearchResult, index: number, local: LocalVersion | nul
   const canCopy = result.onlyLocal === undefined && (local === null || local.kind === "allCode");
   const buttons = `<button type="button" data-copy="${index}" aria-label="${escapeHtml(`Copy BML of result ${index + 1}, ${result.name}`)}">Copy BML</button>${canCopy ? `<button type="button" data-edit="${index}" aria-label="${escapeHtml(`Edit in Open Workspace: result ${index + 1}, ${result.name}`)}">Edit in Open Workspace</button>` : ""}`;
   const shown = local?.isSame === false ? `<p class="soft">The code of the CPQ server:</p>` : "";
-  return part(`${index + 1}. ${result.name}`, `${found}${versionsHtml(result, index, local)}${shown}<pre>${codeHtml(result.code, matcher.ranges(result.code))}</pre>`, buttons);
+  return part(`${index + 1}. ${shownNameOf(result.name, result.segments)}`, `${found}${versionsHtml(result, index, local)}${shown}<pre>${codeHtml(result.code, matcher.ranges(result.code))}</pre>`, buttons);
 }
 
 /** The code of the selected results. */

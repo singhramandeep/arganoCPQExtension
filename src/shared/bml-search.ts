@@ -5,6 +5,8 @@ import { LIBRARY_FOLDER, productsOf } from "./all-code-tree.ts";
 import { productPathTitle, withVariableName } from "./cpq-names.ts";
 import type { ProductNames } from "./cpq-names.ts";
 import { processVarNameOf } from "./open-workspace.ts";
+import { sizeSplit } from "./script-size.ts";
+import type { ScriptSize } from "./script-size.ts";
 import type { SearchTerms, TermCount } from "./search-terms.ts";
 
 export interface BmlSearchQuery extends SearchTerms {
@@ -26,6 +28,8 @@ export interface BmlSearchResult {
   code: string;
   /** How often each keyword is in it. */
   counts?: readonly TermCount[];
+  /** The lines of `code`. */
+  size?: ScriptSize;
   /** The path as CPQ sent it. */
   location: string;
   /** Its folders and its file, as All Code names them. */
@@ -40,6 +44,8 @@ export interface LocalVersion {
   path: string;
   /** Whether the code is that of the CPQ server; null when CPQ did not return the script. */
   isSame: boolean | null;
+  /** Its lines, only when its code differs from that of the CPQ server. */
+  size?: ScriptSize;
   /** Several downloaded libraries have this name, and it is not certain that one of them is this script. */
   isUncertain?: boolean;
 }
@@ -51,6 +57,13 @@ export const LOCAL_VERSION_WORDS: Readonly<Record<LocalVersion["kind"], string>>
   library: "Downloaded library",
   allCode: "All Code, read-only",
 };
+
+/** The lines of a result, and of the version on this computer when that one differs. */
+export function linesAbout({ size, onlyLocal }: BmlSearchResult, local: LocalVersion | null | undefined): string[] {
+  if (size === undefined) return [];
+  if (onlyLocal !== undefined || local?.size === undefined) return [sizeSplit(size)];
+  return [`On the CPQ server: ${sizeSplit(size)}`, `On this computer: ${sizeSplit(local.size)}`];
+}
 
 export interface BmlSearch extends BmlSearchQuery {
   /** The search in one line, from `searchTitle`. */

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { diskName } from "../shared/all-code.ts";
 import type { ScriptOrigin } from "../shared/all-code.ts";
 import { isDeletedScript, LIBRARY_FOLDER, UTIL_LIBRARY } from "../shared/all-code-tree.ts";
+import { countLines } from "../shared/script-size.ts";
 import { describeLocation, placeOfResult } from "../shared/bml-search.ts";
 import type { BmlSearchResult, KnownScript, LocalVersion } from "../shared/bml-search.ts";
 import { isSameCode } from "../shared/library-match.ts";
@@ -74,7 +75,10 @@ export class ResultVersions {
   localOf(result: BmlSearchResult): LocalVersion | null {
     if (result.onlyLocal !== undefined) return result.onlyLocal;
     const { segments, code, location } = this.located(result);
-    const version = (kind: LocalVersion["kind"], path: string): LocalVersion => ({ kind, path, isSame: isSameCode(textAt(path) ?? "", code) });
+    const version = (kind: LocalVersion["kind"], path: string): LocalVersion => {
+      const text = textAt(path) ?? "";
+      return isSameCode(text, code) ? { kind, path, isSame: true } : { kind, path, isSame: false, size: countLines(text) };
+    };
     const copy = this.at("openWorkspace", segments);
     if (existsSync(copy)) return version("copy", copy);
     const { path: library, isUncertain } = downloadedMatchOf({ area: "allCode", root: this.root, segments }, { code, location, read: this.read });

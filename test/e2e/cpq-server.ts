@@ -379,6 +379,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await search("return", "return 3\noddName", "util.tax", "tax");
       await search("return", "return 3\noddName", "", "tax,Check");
 
+      await until("the lines of each script", () => isInPage("#table", `[...doc.querySelectorAll("#table tbody tr td:nth-child(6)")].map((cell) => cell.textContent).join() === "1,5"`));
       const sent = cpq.requests.length;
       const tabs = (): number => vscode.window.tabGroups.all.flatMap((g) => g.tabs).length;
       const open = tabs();

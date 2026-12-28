@@ -1,7 +1,7 @@
 // How the Explorer arranges All Code. The files keep the folders CPQ gives them; only the rows are arranged here. Pure.
 
 import { counted } from "./counted.ts";
-import { commerceTypeOf, configurationTypeOf, productLevelOf, typeKey, typeLabel } from "./script-types.ts";
+import { commerceTypeOf, configurationTypeOf, productLevelOf, ruleNameOf, typeKey, typeLabel } from "./script-types.ts";
 import type { ChosenTypes, FoundScriptType, ProductLevel } from "./script-types.ts";
 
 export const LIBRARY_FOLDER = "Commerce Library Function";
@@ -86,6 +86,14 @@ export interface ScriptCategory {
   /** The document of a commerce library as CPQ names it, for example "Transaction Line". CPQ does not say it for a rule or an action. */
   document: string | null;
   isLibrary: boolean;
+}
+
+/** The name to show where the Rule group is beside it. `name` is that of the file, with or without `.bml`, or that of CPQ. */
+export function shownNameOf(name: string, segments: readonly string[]): string {
+  const { category, scriptType } = categoryOf(segments);
+  if (category !== CONFIGURATION || scriptType === null) return name;
+  const extension = /\.bml$/i.exec(name)?.[0] ?? "";
+  return `${ruleNameOf(name.slice(0, name.length - extension.length), scriptType.group)}${extension}`;
 }
 
 /** Where a script belongs, for the Script details panel. `segments` are its folders and its name. */

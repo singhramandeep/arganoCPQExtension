@@ -14,7 +14,7 @@ import {
 } from "../shared/attributes-explorer.ts";
 import { ALL_CODE_STEP, setupStepNumber, setupStepTitle } from "../shared/environment-setup.ts";
 import { ALL_CODE_INDEX_FILE } from "../shared/all-code.ts";
-import { allCodeCount, arrangeAllCode, scriptCount } from "../shared/all-code-tree.ts";
+import { allCodeCount, arrangeAllCode, categoryOf, scriptCount, shownNameOf } from "../shared/all-code-tree.ts";
 import { counted } from "../shared/counted.ts";
 import { previewText } from "../shared/search-preview.ts";
 import { matcherOf } from "../shared/search-terms.ts";
@@ -22,7 +22,7 @@ import { isExcludedScript } from "../shared/server-scripts.ts";
 import { UNKNOWN_TYPE_NOTE } from "../shared/script-types.ts";
 import { readAllCodeIndex } from "./workspace-target.ts";
 import type { AllCodeFolder, ShownScripts } from "../shared/all-code-tree.ts";
-import { LOCAL_VERSION_WORDS, NOT_CERTAIN } from "../shared/bml-search.ts";
+import { linesAbout, LOCAL_VERSION_WORDS, NOT_CERTAIN } from "../shared/bml-search.ts";
 import type { BmlSearch, LocalVersion } from "../shared/bml-search.ts";
 import type { BmlSearches } from "./commands/bml-search.ts";
 import type { AttributeMetadataStatus, AttributeSortMode } from "../shared/attributes-explorer.ts";
@@ -207,17 +207,19 @@ function allCodeFolderTitle(envRoot: string, { label, products, isProcess }: All
 function allCodeRows(root: string, { folders, files }: AllCodeFolder): BmlTreeNode[] {
   return [
     ...folders.map((folder): BmlTreeNode => ({ kind: "allCodeFolder", label: allCodeFolderTitle(dirname(root), folder), description: counted(scriptCount(folder), "script"), path: root, allCode: folder, ...(folder.isUnknownType && { tooltip: `${folder.label}\n${UNKNOWN_TYPE_NOTE}` }) })),
-    ...files.map((file): BmlTreeNode => scriptRow(join(root, ...file), file[file.length - 1])),
+    ...files.map((file): BmlTreeNode => scriptRow(join(root, ...file), file)),
   ];
 }
 
-function scriptRow(path: string, label: string): BmlTreeNode {
-  if (!isOpenWorkspacePath(path)) return { kind: "allCodeScript", label, tooltip: `${label}\nRead-only copy from CPQ`, path };
+function scriptRow(path: string, segments: readonly string[]): BmlTreeNode {
+  const file = segments[segments.length - 1];
+  const label = shownNameOf(file, segments);
+  if (!isOpenWorkspacePath(path)) return { kind: "allCodeScript", label, tooltip: `${file}\nRead-only copy from CPQ`, path };
   const state = readCopy(path)?.state;
   const script = workspaceScriptOf(path);
   const isNew = script !== null && !existsSync(originPathOf(path)) && !existsSync(pathIn("allCode", script));
   const marks = [isNew ? NOT_IN_CPQ : "", state?.edited === true ? "changed" : "", state?.changedInCpq === true ? "changed in CPQ" : ""].filter((mark) => mark !== "");
-  return { kind: "openWorkspaceScript", label, description: marks.join(", "), tooltip: label, path };
+  return { kind: "openWorkspaceScript", label, description: marks.join(", "), tooltip: file, path };
 }
 
 /** The library scripts of one commerce process. */
@@ -668,15 +670,19 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     const { customerName, environmentName } = node;
     if (customerName === undefined || environmentName === undefined) return [];
     return (this.searchOf(node)?.results ?? []).map((result, resultIndex): BmlTreeNode => {
-      const about = [result.kind, result.place].filter((part) => part !== "").join(", ");
+      const label = shownNameOf(result.name, result.segments);
+      // The row is not in a folder of its Rule group, so the group is beside the name.
+      const { category, scriptType } = categoryOf(result.segments);
+      const group = category === "Configuration" ? (scriptType?.group ?? "") : "";
+      const about = [group, result.kind, result.place].filter((part) => part !== "").join(", ");
       const localVersion = this.searches.versionOf?.(customerName, environmentName, result) ?? undefined;
       const mark = result.onlyLocal !== undefined ? "only on this computer" : localVersion?.isUncertain === true ? "not certain" : localVersion?.isSame === false ? "different on this computer" : "";
       const where = localVersion === undefined ? "Not on this computer" : `On this computer: ${LOCAL_VERSION_WORDS[localVersion.kind]}${localVersion.isUncertain === true ? `\n${NOT_CERTAIN}` : ""}`;
       return {
         kind: "bmlSearchResult",
-        label: result.name,
-        description: [mark, about].filter((part) => part !== "").join(" · "),
-        tooltip: `${result.name}\n${about}\n${where}`,
+        label,
+        description: [mark, result.size === undefined ? "" : counted(result.size.total, "line"), about].filter((part) => part !== "").join(" · "),
+        tooltip: [result.name, about, where, ...linesAbout(result, localVersion)].join("\n"),
         customerName,
         environmentName,
         resultIndex,
