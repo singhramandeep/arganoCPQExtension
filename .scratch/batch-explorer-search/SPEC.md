@@ -125,3 +125,8 @@ Agreed with the user on 2026-12-28. Terms: `GLOSSARY.md`. Branch: `batch/explore
 - Search result: the clicked script comes from the search, the others from All Code, with its date in the list. Without the rule in All Code: one script, and a message about Get All Code.
 - Afterwards only the clicked script opens; from a folder the first one.
 - Proof: client tests of question, copies and messages; e2e of one script and then the rest.
+
+### 15. Name of numbered scripts
+- A script that was `Script 2` is called by its last return outside every `if` and loop, else its last return, on one line and at most 60 characters. `Script 2` is in grey before the lines. Without a return it stays `Script 2`. The order stays by number.
+- Also in the list and the titles of a comparison. Not in BML Search, file names or a zip.
+- Proof: unit tests of the choice; client test of the rows; e2e of the title of a comparison is unchanged for rows without a number.

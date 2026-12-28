@@ -7,6 +7,7 @@ import { breather } from "../../shared/breathe.ts";
 import { counted } from "../../shared/counted.ts";
 import { workspaceScriptOf } from "../../shared/open-workspace.ts";
 import { scriptTargetOf } from "../../shared/pathing.ts";
+import { returnTextOf } from "../../shared/return-text.ts";
 import { typeKey } from "../../shared/script-types.ts";
 import { comparePlan, MAX_COMPARE, sameCodeMessage, titlesOf, zipPathsOf } from "../../shared/selected-scripts.ts";
 import type { SelectedScript } from "../../shared/selected-scripts.ts";
@@ -56,7 +57,7 @@ export class SelectedScripts {
     });
     if (scripts.length <= MAX_COMPARE) return this.show(scripts.map(({ script }) => script));
     const picked = await vscode.window.showQuickPick(
-      scripts.map(({ row, script }) => ({ label: row.label, description: script.name, script })),
+      scripts.map(({ row, script }) => ({ label: returnTextOf(script.code)?.label ?? row.label, description: `${row.label} · ${script.name}`, script })),
       { title: "Compare Scripts", placeHolder: `Select 2 to ${MAX_COMPARE} scripts. The first one is compared with the others.`, canPickMany: true },
     );
     if (picked !== undefined) await this.show(picked.map(({ script }) => script));
@@ -134,7 +135,7 @@ export class SelectedScripts {
     const code = textAt(row.path);
     if (code === null) return null;
     const place = this.service.placeOf(row.path);
-    const shared = { environment: place === null ? "" : `${place.customer} - ${place.environment}`, code, uri: vscode.Uri.file(row.path) };
+    const shared = { environment: place === null ? "" : `${place.customer} - ${place.environment}`, code, uri: vscode.Uri.file(row.path), ...(row.isNumbered === true && { number: row.label }) };
     const script = workspaceScriptOf(row.path);
     if (script !== null) {
       const chosen = script.area === "openWorkspace" ? (readChosenTypes(script.root).get(typeKey(script.segments)) ?? null) : null;

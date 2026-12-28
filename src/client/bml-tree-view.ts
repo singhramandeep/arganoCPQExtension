@@ -61,6 +61,9 @@ import { processFolders } from "./commands/pick-process.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { bundledFunctionGroups } from "./commands/open-function-doc.ts";
 import { log } from "./files.ts";
+import { returnTextOf } from "../shared/return-text.ts";
+import type { ReturnText } from "../shared/return-text.ts";
+import type { ScriptSize } from "../shared/script-size.ts";
 import { ScriptSizes } from "./script-sizes.ts";
 import { addSizes, sizeText, sizeTooltip } from "../shared/script-size.ts";
 import type { ScriptsSummary } from "../shared/script-size.ts";
@@ -143,7 +146,7 @@ export interface BmlTreeNode {
   allCode?: AllCodeFolder;
   /** The folder of a rule, or that of a Script type below it. */
   inRule?: true;
-  /** The label is "Script 2", which says nothing about the script. */
+  /** The label is "Script 2"; `getTreeItem` puts the return statement of the script in its place. */
   isNumbered?: true;
   /** The position of a result in the last BML Search. */
   resultIndex?: number;
@@ -462,6 +465,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   private readonly resources: string;
   private readonly statuses: Pick<ValidationTracker, "shownStatus">;
   private readonly sizes = new ScriptSizes();
+  /** By the size that `sizes` gives, which is another object after the file changed. */
+  private readonly returns = new WeakMap<ScriptSize, ReturnText | null>();
   /** Counts per environment and process, kept until the next full refresh, so typing never reads the scripts again. */
   private readonly summaries = new Map<string, Promise<ScriptsSummary>>();
   private readonly allCode = new Map<string, string[][]>();
@@ -544,8 +549,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         }
       }
       if (size !== null) {
-        item.description = [counted(size.total, "line"), node.description, mark?.text].filter((part) => part !== undefined && part !== "").join(" · ");
-        item.tooltip = `${item.tooltip}\n${sizeTooltip(size)}`;
+        const result = node.isNumbered === true ? this.returnOf(node.path, size) : null;
+        if (result !== null) item.label = result.label;
+        item.description = [result === null ? "" : node.label, counted(size.total, "line"), node.description, mark?.text].filter((part) => part !== undefined && part !== "").join(" · ");
+        item.tooltip = `${item.tooltip}${result === null || result.full === result.label ? "" : `\n${result.full}`}\n${sizeTooltip(size)}`;
       }
       const modified = node.isNumbered === true ? modifiedOf(node.path) : "";
       if (modified !== "") item.description = [item.description, `modified ${modified}`].filter((part) => part !== undefined && part !== "").join(" · ");
@@ -652,6 +659,14 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         return { kind: "script", label: `${name}.bml`, description: name === variableName ? "" : variableName, variableName, path };
       })
       .sort((a, b) => a.label.localeCompare(b.label));
+  }
+
+  private returnOf(path: string, size: ScriptSize): ReturnText | null {
+    const known = this.returns.get(size);
+    if (known !== undefined) return known;
+    const found = returnTextOf(textAt(path) ?? "");
+    this.returns.set(size, found);
+    return found;
   }
 
   /** The downloaded library of a row of All Code; undefined when it was not downloaded. */

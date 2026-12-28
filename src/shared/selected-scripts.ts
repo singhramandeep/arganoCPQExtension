@@ -4,6 +4,8 @@
 import { diskName } from "./all-code.ts";
 import { counted } from "./counted.ts";
 import { isSameCode } from "./library-match.ts";
+import { returnTextOf } from "./return-text.ts";
+import { copyOf } from "./script-types.ts";
 
 /** More comparisons than this in one tab say nothing any more. */
 export const MAX_COMPARE = 10;
@@ -18,15 +20,20 @@ export interface SelectedScript {
   /** The folders of the script in the Explorer, without the environment and the area. */
   folders: readonly string[];
   code: string;
+  /** "Script 2", for a script that has the name of others in the folder of its rule. */
+  number?: string;
 }
 
-/** The name of each script, with what tells it apart from the others behind it: the environment, the area or its last folder. */
+/** The name of each script, or what it returns when it is one of several with that name, with what tells it apart from the others behind it: the environment, the area or its last folder. */
 export function titlesOf(scripts: readonly SelectedScript[]): string[] {
   const parts = scripts.map(({ environment, area, folders }) => [environment, area, folders[folders.length - 1] ?? ""]);
   const differs = [0, 1, 2].filter((at) => new Set(parts.map((of) => of[at])).size > 1);
-  return scripts.map(({ name }, i) => {
-    const place = differs.map((at) => parts[i][at]).filter((part) => part !== "").join(", ");
-    return place === "" ? name : `${name} (${place})`;
+  // Beside a script of another rule, the name of the rule says more than what the script returns.
+  const isOneRule = new Set(scripts.map(({ name }) => copyOf(name).name)).size === 1;
+  return scripts.map(({ name, number, code }, i) => {
+    const result = isOneRule && number !== undefined ? returnTextOf(code) : null;
+    const about = [result === null ? undefined : number, ...differs.map((at) => parts[i][at])].filter((part) => part !== undefined && part !== "").join(", ");
+    return `${result?.label ?? name}${about === "" ? "" : ` (${about})`}`;
   });
 }
 

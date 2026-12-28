@@ -13,6 +13,13 @@ test("a title has only what tells the scripts apart", () => {
   assert.deepEqual(titlesOf([script("A"), script("A", { folders: ["Access Rule Condition"], area: "Open Workspace" })]), ["A (All Code, Access Rule Action)", "A (Open Workspace, Access Rule Condition)"]);
 });
 
+test("scripts of one rule are called by what they return, with their number", () => {
+  const [one, two] = [script("A", { number: "Script 1", code: "return boards;" }), script("A (duplicate)", { number: "Script 2", code: "x = 1;" })];
+  assert.deepEqual(titlesOf([one, two]), ["return boards (Script 1)", "A (duplicate)"], "one without a return keeps its name");
+  assert.deepEqual(titlesOf([one, { ...one, environment: "Acme - TEST" }]), ["return boards (Script 1, Acme - DEV)", "return boards (Script 1, Acme - TEST)"]);
+  assert.deepEqual(titlesOf([one, script("B")]), ["A", "B"], "another rule: the names of the rules");
+});
+
 test("the first script is the base, and scripts with its code are named and not compared", () => {
   const [a, b, c] = [script("A"), script("B", { code: "return 2;" }), script("C", { code: "return 1;\r\n" })];
   const plan = comparePlan([a, b, c]);

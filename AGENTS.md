@@ -153,7 +153,7 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Names of configuration rules (0.1.119): show them with `shownNameOf` (`src/shared/all-code-tree.ts`), only where the Rule group is beside the name, with the full name in the tooltip. Never use the shown name for a path, a match with CPQ or a file (user decision, 2026-12-28).
 
-- Rule folders (0.1.119): `arrangeAllCode` in `src/shared/all-code-tree.ts` alone puts scripts in the folder of their rule, by name, because CPQ sends no ID. The order of the Script types is that of `SCRIPT_TYPES` (user decision, 2026-12-28). "Script 2" is only a label: `copyOf` in `src/shared/script-types.ts` gives the number, which stays the same in the Open Workspace.
+- Rule folders (0.1.119): `arrangeAllCode` in `src/shared/all-code-tree.ts` alone puts scripts in the folder of their rule, by name, because CPQ sends no ID. The order of the Script types is that of `SCRIPT_TYPES` (user decision, 2026-12-28). `returnTextOf` in `src/shared/return-text.ts` alone picks the return statement that names such a row; it is customer code, so never write it to a log. "Script 2" is only a label: `copyOf` in `src/shared/script-types.ts` gives the number, which stays the same in the Open Workspace.
 
 - Copies of a rule (0.1.119): `ruleScripts` in `src/shared/all-code-tree.ts` alone says which scripts belong to a rule, and `src/client/rule-copies.ts` copies them from All Code, without a call to CPQ. A copy that is there is never changed (user decision, 2026-12-28).
 

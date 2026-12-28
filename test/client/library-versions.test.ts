@@ -170,6 +170,20 @@ test("the page and the Explorer show both versions of a result that differs, and
   assert.match(rows[2].description ?? "", /^only on this computer/);
 });
 
+test("scripts of a rule with one name are shown by what they return, and by number without a return", async () => {
+  const tree = new BmlTreeDataProvider(service, output, fileURLToPath(new URL("../../resources", import.meta.url)), { shownStatus: async () => null }, noTasks, new BmlSearches(service, output, { get: () => undefined, update: async () => undefined } as never));
+  const folder = "all-code/Commerce Process/Quote Flow/Constraint Rule Action";
+  const long = `return "${"x".repeat(80)}"`;
+  const paths = ["return boards;", "a = 1;", `${long};`].map((code, i) => write(`${folder}/Boards${["", " (duplicate)", " (duplicate 2)"][i]}.bml`, code));
+  const items = await Promise.all(paths.map(async (path) => {
+    const row = tree.rowOf(path)!;
+    const item = await tree.getTreeItem(row);
+    return { ...item, about: (tree.resolveTreeItem({ ...item }, row).tooltip as { value: string }).value };
+  }));
+  assert.deepEqual(items.map(({ label, description }) => [label, description]), [["return boards", "Script 1 · 1 line"], ["Script 2", "1 line"], [`return "${"x".repeat(51)}…`, "Script 3 · 1 line"]]);
+  assert.ok(items[2].about.includes(long), "the tooltip has all of it");
+});
+
 test("the row of a script is found with its parents, and names show the CPQ name", async () => {
   const tree = new BmlTreeDataProvider(service, output, fileURLToPath(new URL("../../resources", import.meta.url)), { shownStatus: async () => null } as never, noTasks, { of: () => undefined });
   const pathOf = (path: string): string[] => {
