@@ -10,3 +10,5 @@
 5. Run **Step 1: Download Code** and [resolve the conflicts](resolve-conflict.md).
 
 To see what differs between TEST and PROD, [compare the libraries](compare-scripts.md#the-same-library-in-two-environments).
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

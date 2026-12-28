@@ -36,3 +36,5 @@ The assistant can also answer questions about the extension from these guides. A
 - The metadata with the script.
 - Your request with the date in the header, a comment for every few lines, and debug prints behind a switch that is off. The [settings](settings.md#ai) change this.
 - `//VERIFY_VARIABLE` on a line with a name it is not certain of.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

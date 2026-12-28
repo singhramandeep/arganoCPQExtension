@@ -56,3 +56,5 @@ Contact the extension owner with:
 4. the text of **View > Output > Oracle CPQ BML Workbench**.
 
 **First remove customer names, addresses and code from the text.** Do not put any of them in an issue on GitHub, because everyone can read it.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

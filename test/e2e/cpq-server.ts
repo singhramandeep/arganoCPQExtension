@@ -627,9 +627,32 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await run("workbench.action.closeAllEditors");
     });
 
+    await check("the saved developer document of a library becomes a PDF from its tab", async () => {
+      const document = join(site, "bml-developer-docs", "tax.md");
+      const pdf = join(site, "..", "tax-document.pdf");
+      const { showSaveDialog, showInformationMessage } = vscode.window;
+      mkdirSync(join(site, "bml-developer-docs"), { recursive: true });
+      writeFileSync(document, "# Developer document: tax\n\n## Segments\n\n```bml\nreturn 1;\n```\n");
+      try {
+        Object.assign(vscode.window, { showSaveDialog: async () => vscode.Uri.file(pdf), showInformationMessage: async () => undefined });
+        await run("argano.bml.editMetadata", { path: script("tax") });
+        await until("the tabs", () => isInPage("#tab-document", "true"));
+        await clickInPage("#tab-document");
+        await until("the document", () => isInPage('[data-document="pdf"]', "true"));
+        await clickInPage('[data-document="pdf"]');
+        await until("the PDF", () => (existsSync(pdf) && /%%EOF\s*$/.test(readFileSync(pdf).toString("latin1"))) || undefined);
+        await clickInPage("#tab-metadata");
+      } finally {
+        Object.assign(vscode.window, { showSaveDialog, showInformationMessage });
+        for (const file of [document, pdf]) rmSync(file, { force: true });
+      }
+      await run("workbench.action.closeAllEditors");
+    });
+
     await check("Open Script Panel on a library row opens its panel, and the internal files can be shown again", async () => {
       await run("argano.bml.editMetadata", { path: script("tax") });
       await until("the Script panel", () => (vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((tab) => tab.label === "Script: tax") ? true : undefined));
+      await until("the list of scripts that call the library", async () => ((await isInPage("#used-by h2", 'doc.querySelector("#used-by h2").textContent.startsWith("Used by (")')) ? true : undefined));
       const excluded = (): unknown => vscode.workspace.getConfiguration("files").get<Record<string, unknown>>("exclude")?.["**/developerTools/bmlLibrary/**/*-meta.json"];
       assert.equal(excluded(), true);
       await run("argano.bml.showAllFiles");

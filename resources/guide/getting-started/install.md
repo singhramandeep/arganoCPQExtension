@@ -32,3 +32,5 @@ Use the real file name. When `code` is not found on macOS, first run **Shell Com
 The Command Palette shows only the commands that work at that moment. Many need an open `.bml` file or start from a right-click in the CPQ Explorer. [All commands](../user-guide/commands.md) says where to find each one.
 
 **Next:** [Add a customer and an environment](add-environment.md)
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

@@ -30,13 +30,13 @@ Read them here, or run **BML: Open User Guide** in the extension.
 - **[Customers and environments](resources/guide/user-guide/environments.md)**: Standalone and Fusion CPQ, test and production, with passwords in the safe storage of your computer.
 - **[CPQ Explorer](resources/guide/find-your-way/explorer.md)**: all libraries, attributes, tables and tasks of an environment.
 - **[Script status](resources/guide/user-guide/script-status.md)**: how far each script has got, in words and colours.
-- **[Metadata](resources/guide/user-guide/metadata-files.md)**: the `-meta.json` file of a library as a form, created from the code.
+- **[Metadata](resources/guide/user-guide/metadata-files.md)**: the `-meta.json` file of a library as a form, created from the code, with the list of scripts that call the library.
 - **[Validate, save and deploy](resources/guide/user-guide/publishing.md)**: with a check of CPQ just before sending. Production is off unless you allow it.
 - **[Your changes are safe](resources/guide/user-guide/conflicts-and-versions.md)**: a download never replaces your work without your decision.
 - **[Global BML Workspace (WIP)](resources/guide/user-guide/all-code.md)**: read and search every script of a site, also those of rules and configuration.
 - **[Saved searches](resources/guide/user-guide/saved-searches.md)**: keep a search, and make a Markdown or PDF document of its results for the people who change the code.
 - **[Tasks and commerce operations](resources/guide/user-guide/tasks-and-operations.md)**: exports, imports and migrations, and the deployment of a whole process.
-- **[Script review and developer documents](resources/guide/user-guide/ai-features.md)**: an AI model finds issues, suggests a rewrite, or explains a script.
+- **[Script review and developer documents](resources/guide/user-guide/ai-features.md)**: an AI model finds issues, suggests a rewrite, or explains a script with the libraries it calls, also as a PDF.
 - **[AI assistants](resources/guide/user-guide/ai-assistants.md)**: Copilot, Claude Code and Cursor get the BML rules and the names of your environment.
 
 ## Screenshots

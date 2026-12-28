@@ -23,3 +23,5 @@ CPQ compiles the script without saving it. Then you see one of these:
 On a test environment the extension also validates by itself about 1.5 seconds after you save a file. [Automatic validation](../user-guide/publishing.md#automatic-validation) says how to turn this off.
 
 **Next:** [Save and deploy to CPQ](save-and-deploy.md)
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

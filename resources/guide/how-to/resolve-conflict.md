@@ -29,3 +29,5 @@ Closing the question changes nothing. The script keeps waiting.
 The choices are **Keep Mine** and **Delete**. After **Keep Mine**, a save makes the script on CPQ again.
 
 [Conflicts and versions](../user-guide/conflicts-and-versions.md) explains how the extension compares.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

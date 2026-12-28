@@ -275,6 +275,7 @@ test("right-click BML operations are grouped under one BML submenu in the explor
     "argano.bml.prePublishCheck",
     "argano.bml.regenerateCode",
     "argano.bml.reviewScript",
+    "argano.bml.saveDocumentAsPdf",
     "argano.bml.saveToServer",
     "argano.bml.selectOccurrences",
     "argano.bml.validateOnServer",

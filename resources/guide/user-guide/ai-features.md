@@ -21,12 +21,21 @@ Without a model you can copy the request and use it in any chat. The last review
 
 ## Developer Document
 
-**BML: Create Developer Document** [explains a script](../how-to/developer-document.md) part by part. For a library, it opens in the **Document** tab of the Script panel.
+**BML: Create Developer Document** [explains a script](../how-to/developer-document.md) part by part, with the libraries it calls. For a library, it opens in the **Document** tab of the Script panel. You can save it as a PDF.
 
 ## Library summaries
 
 Step 1: Download Code writes a short summary of each library in `library-directory.md`. A model does it when you choose one; otherwise the text comes from the metadata.
 
+After the next download, only these libraries can go to a model again:
+
+- **Changed**: the code, name or description is different. Other changes in the metadata do not count.
+- **Without an AI summary**: you sent nothing the last time, or the request failed.
+
+The question says how many there are of each, and how many are unchanged and not sent. When there are both, you choose **Changed only** or **Changed and missing** first.
+
 ## Description of a new library
 
 When you ticked it in [New Library](../how-to/create-library.md), a model writes the description before the first save or deploy. A failure never stops the save.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

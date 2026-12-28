@@ -21,3 +21,5 @@ CPQ has no way to save the script of a rule or a configuration from outside. You
 **Validate**, **Save** and **Deploy** do not work on a copy. The extension checks what it can: the syntax, and what the type of script must return.
 
 [Open Workspace](../user-guide/open-workspace.md) has the details.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

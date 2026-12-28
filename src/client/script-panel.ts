@@ -9,6 +9,7 @@ import { isDocumentOf } from "../shared/developer-document.ts";
 import { workspaceScriptOf } from "../shared/open-workspace.ts";
 import { isScriptFileOf, normalizePath, scriptTargetOf } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
+import type { LibraryUse, LibraryUseParams, LibraryUser } from "../shared/library-users.ts";
 import { historyRow } from "../shared/script-history.ts";
 import { codeFacts, optionById, PANEL_TABS, shownTab, tabsOf, whyNot } from "../shared/script-options.ts";
 import type { PanelTab, ScriptArea, ScriptFacts, ScriptOption } from "../shared/script-options.ts";
@@ -36,6 +37,7 @@ import { scriptRules } from "./script-rules.ts";
 import { serverLinkOf } from "./server-link.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
 import { messageTarget } from "./webviews/metadata-presenter.ts";
+import { usedByHtml } from "./webviews/metadata-html.ts";
 import { PAGE_OPTIONS } from "./webviews/options.ts";
 import { codeTabHtml, cpqTabHtml, documentTabHtml, partId, reviewTabHtml, scriptPanelHtml, topHtml, versionsTabHtml } from "./webviews/script-panel-html.ts";
 import type { PanelDocument } from "./webviews/script-panel-html.ts";
@@ -49,6 +51,7 @@ export interface ScriptPanelDeps extends ServerLinkDeps, ConflictDeps {
   service: ServerLinkDeps["service"];
   tracker: ServerLinkDeps["tracker"];
   reviews: ScriptReviewTab;
+  libraryUse: (params: LibraryUseParams) => Promise<LibraryUse>;
 }
 
 /** A file outside the CPQ folders. */
@@ -103,6 +106,10 @@ class ScriptPanel implements vscode.Disposable {
   /** Every script shown in this panel, by code path. */
   private readonly shown = new Map<string, PanelTarget>();
   private readonly cursors = new Map<string, vscode.Position>();
+  /** What the "Used by" list of the shown library has, so that the page can only open these. */
+  private users: { codePath: string; list: readonly LibraryUser[] } | undefined;
+  /** Another script can have changed. Typing in this one changes nothing in its list. */
+  private isUsersDue = true;
   private readonly versionViews = new Map<string, VersionsView>();
   /** Tabs with something new, by code path. */
   private readonly readyTabs = new Map<string, Set<PanelTab>>();
@@ -162,6 +169,7 @@ class ScriptPanel implements vscode.Disposable {
   scheduleRender(uri?: vscode.Uri): void {
     if (this.target === undefined || (uri !== undefined && !this.isAbout(this.target, uri))) return;
     this.isMetadataDue = true;
+    if (uri === undefined) this.isUsersDue = true;
     this.schedule();
   }
 
@@ -254,6 +262,12 @@ class ScriptPanel implements vscode.Disposable {
     const { type, tab, option, line, action, id } = (message ?? {}) as Record<string, unknown>;
     if (type === "loaded") return this.pageLoaded();
     if (type === "tab") return this.chooseTab(tab);
+    if (type === "used") return this.openUser(target, (message as { at?: unknown }).at);
+    if (type === "run") {
+      const place = this.deps.service.placeOf(uriOf(target).fsPath);
+      if ((message as { command?: unknown }).command === "getAllCode") await vscode.commands.executeCommand("argano.bml.getAllCode", place === null ? undefined : { customer: place.customer, environmentName: place.environment });
+      return;
+    }
     if (type === "option") return this.run(target, optionById(option));
     if (type === "goto") return typeof line === "number" ? void (await this.focusScript(target, new vscode.Position(Math.max(0, line - 1), 0))) : undefined;
     if (type === "review") return this.review(target, String(action));
@@ -273,6 +287,7 @@ class ScriptPanel implements vscode.Disposable {
 
   /** What was sent before the page listened is lost, and a page that VS Code loads again starts with its old content. */
   private pageLoaded(): void {
+    void this.sendUsers();
     if (!this.isPageFresh) {
       this.isMetadataDue = true;
       this.isTabMoved = true;
@@ -332,10 +347,33 @@ class ScriptPanel implements vscode.Disposable {
     await vscode.window.showTextDocument(uri, { viewColumn, preview: false, ...(position !== undefined && { selection: new vscode.Range(position, position) }) });
   }
 
+  private async sendUsers(): Promise<void> {
+    const { panel, target } = this;
+    if (panel === undefined || target === undefined || "uri" in target || "isLoose" in target) return;
+    this.isUsersDue = false;
+    try {
+      const { usedBy } = await this.deps.libraryUse({ path: target.codePath, code: "" });
+      if (this.panel !== panel || this.target?.codePath !== target.codePath || usedBy === null) return;
+      this.users = { codePath: target.codePath, list: usedBy.users };
+      await panel.webview.postMessage({ type: "users", script: target.codePath, html: usedByHtml(usedBy) });
+    } catch (error) {
+      log(this.output, `Could not list the scripts that call ${target.codePath}`, error);
+    }
+  }
+
+  private async openUser(target: PanelTarget, at: unknown): Promise<void> {
+    const user = this.users?.codePath === target.codePath && typeof at === "number" ? this.users.list[at] : undefined;
+    if (user === undefined) return;
+    const position = new vscode.Position(Math.max(0, user.lines[0] - 1), 0);
+    const viewColumn = this.panel?.viewColumn === vscode.ViewColumn.One ? vscode.ViewColumn.Two : vscode.ViewColumn.One;
+    await vscode.window.showTextDocument(vscode.Uri.file(user.path), { viewColumn, selection: new vscode.Range(position, position) });
+  }
+
   private async openDocument(target: PanelTarget, action: string): Promise<void> {
     const path = documentPathOf(uriOf(target).fsPath);
     if (path === null) return;
     if (action === "preview") await showDocumentPreview(path);
+    else if (action === "pdf") await vscode.commands.executeCommand("argano.bml.saveDocumentAsPdf", uriOf(target));
     else if (action === "open") await vscode.commands.executeCommand("vscode.openWith", vscode.Uri.file(path), "default");
   }
 
@@ -446,6 +484,8 @@ class ScriptPanel implements vscode.Disposable {
       if (render !== this.renders || this.panel !== panel) return dropped();
       this.readyTabs.get(target.codePath)?.delete(tab);
       await this.present(panel, target, { state, tab, metadata, shown });
+      // A new page asks for them itself, when it can show them.
+      if (this.isUsersDue && !this.isPageFresh) await this.sendUsers();
     } catch (error) {
       dropped();
       log(this.output, `Could not show the Script panel of ${target.codePath}`, error);

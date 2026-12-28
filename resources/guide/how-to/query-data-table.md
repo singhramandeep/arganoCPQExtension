@@ -19,3 +19,5 @@ Inside `for record in result`, type `get(record, "`. The list shows the columns 
 - Filter on indexed columns. A key column does not count as an index.
 - Do not put a `bmql()` inside a loop. Read all rows once, before the loop.
 - Select only the columns you use. The extension marks the others.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

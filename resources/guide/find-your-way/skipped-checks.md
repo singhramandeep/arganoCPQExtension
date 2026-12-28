@@ -17,3 +17,5 @@ Open it with **BML: Show Skipped Checks**, or right-click an environment in the 
 - Select **Refresh** after your changes.
 
 [Leaving out checks](../user-guide/leaving-out-checks.md) explains how these are made.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

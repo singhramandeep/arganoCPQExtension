@@ -47,3 +47,5 @@ These work while a `.bml` file is open.
 ## Change a shortcut
 
 Run **Preferences: Open Keyboard Shortcuts** and search for `BML`. Double-click a command and press the new keys.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

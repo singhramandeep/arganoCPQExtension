@@ -20,3 +20,5 @@ When you remove a tick later, the next download asks whether to delete the folde
 - **Add commerce process** lets you type the variable name of a process.
 
 **Next:** [Run the setup steps](run-setup-steps.md)
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

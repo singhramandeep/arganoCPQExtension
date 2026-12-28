@@ -24,3 +24,5 @@ Right-click a folder with several scripts of one type and choose **Compare Scrip
 ## The download with All Code
 
 Right-click **All Code [WIP]** and choose **Compare Libraries**. The page lists the libraries that only one side has, and the ones with different code.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

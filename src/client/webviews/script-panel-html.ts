@@ -88,7 +88,7 @@ export function documentTabHtml(facts: ScriptFacts, document: PanelDocument | nu
   if (document === null) return part("Developer document", `<p>This script has no developer document yet.</p>${optionRows(optionsAt("document"), facts)}`);
   const reason = whyNot("createDeveloperDocument", facts);
   const again = escapeHtml(reason ?? "Makes a new document. You are asked before the old one is replaced.");
-  const buttons = `<button type="button" data-document="open" data-key="document-open">Open in VS Code Tab</button><button type="button" data-document="preview" data-key="document-preview">Open Preview</button><button type="button" data-option="createDeveloperDocument" data-key="document-again" title="${again}"${reason === null ? "" : " disabled"}>Create Again</button>`;
+  const buttons = `<button type="button" data-document="open" data-key="document-open">Open in VS Code Tab</button><button type="button" data-document="preview" data-key="document-preview">Open Preview</button><button type="button" data-document="pdf" data-key="document-pdf">Save as PDF</button><button type="button" data-option="createDeveloperDocument" data-key="document-again" title="${again}"${reason === null ? "" : " disabled"}>Create Again</button>`;
   const off = reason === null ? "" : `<p class="soft">${escapeHtml(reason)}</p>`;
   const outdated = document.isOutdated ? note("<p><strong>The script changed since this document was made.</strong></p>", "warning") : "";
   return `<div class="head"><p>Saved <strong>${escapeHtml(formatTimestamp(document.at))}</strong></p><div class="bar">${buttons}</div></div>${off}${outdated}<article class="doc">${guideMarkdown(document.markdown, "", "", new Map())}</article>`;
@@ -184,10 +184,12 @@ document.querySelector('.tabs').addEventListener('keydown', (e) => {
 // The form has its own handler for its buttons.
 const hasForm = document.getElementById('lists') !== null;
 document.addEventListener('click', (e) => {
-  const target = e.target.closest('button, a[data-line]');
+  const target = e.target.closest('button, a[data-line], a[data-used]');
   if (!target || target.disabled) return;
   const { tab, option, line, version, id, document: ofDocument, details, action, url } = target.dataset;
   if (tab) return choose(target);
+  if (target.dataset.used) { e.preventDefault(); return send({ type: 'used', at: Number(target.dataset.used) }); }
+  if (target.dataset.run) return send({ type: 'run', command: target.dataset.run });
   if (option) return send({ type: 'option', option });
   if (line) { e.preventDefault(); return send({ type: 'goto', line: Number(line) }); }
   if (version) return send({ type: 'version', action: version, id });
@@ -212,6 +214,7 @@ const fillPart = (id, html) => {
   if (key) byKey(key)?.focus();
 };
 window.addEventListener('message', ({ data }) => {
+  if (data?.type === 'users' && data.script === panel.dataset.script && document.getElementById('used-by')) fillPart('used-by', data.html);
   if (data?.type !== 'parts') return;
   for (const [id, html] of Object.entries(data.parts)) fillPart(id, html);
   if (data.tab) showTab(data.tab);
@@ -243,7 +246,7 @@ export const partId = (tab: PanelTab): string => `panel-${tab}`;
 export function scriptPanelHtml(input: ScriptPanelInput): string {
   const { area, tab, ready, metadata, shown, codePath, name } = input;
   const tabButton = (t: PanelTab): string => `<button type="button" role="tab" id="tab-${t}" data-tab="${t}" aria-controls="${partId(t)}" aria-selected="${t === tab}" tabindex="${t === tab ? 0 : -1}"${ready.includes(t) ? ` class="ready"` : ""}>${tabTitle(t, area)}<span class="new" title="New">&nbsp;&#9679;<span class="hidden-text"> new</span></span></button>`;
-  const content = (t: PanelTab): string => (t === "metadata" ? metadata : t === tab ? shown : "");
+  const content = (t: PanelTab): string => (t === "metadata" ? `${metadata}${input.hasForm ? `<div id="used-by">${part("Used by", `<p class="soft">Looking for the scripts that call this library...</p>`)}</div>` : ""}` : t === tab ? shown : "");
   const panels = tabsOf(area).map((t) => `<div role="tabpanel" id="${partId(t)}" aria-labelledby="tab-${t}"${t === tab ? "" : " hidden"}>${content(t)}</div>`).join("");
   return page({
     help: canBeSent(area) ? HELP.metadata : HELP.scriptDetails,

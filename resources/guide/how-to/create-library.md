@@ -18,3 +18,5 @@ Tick **Update the description with AI before the first save or deploy**. When yo
 ## Turn a loose file into a library
 
 Right-click a `.bml` file that is outside a library folder and choose **BML > Move to CPQ Library**. The extension sees from the attributes whether it is a Commerce or a Util library, moves it and makes the metadata.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

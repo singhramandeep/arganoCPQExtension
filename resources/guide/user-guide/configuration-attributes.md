@@ -26,3 +26,5 @@ It shows label, variable name, type, required, status and number of uses, by lev
 The extension recognises the attributes of All Products when you got at least three product families, and one of them has no attributes of its own.
 
 Scripts of configuration are copies in the [Open Workspace](open-workspace.md).
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

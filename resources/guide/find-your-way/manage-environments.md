@@ -31,3 +31,5 @@ Changing the address or the processes starts the steps again from Step 1. The fi
 The last section deletes an environment. [Delete an environment](../user-guide/environments.md#delete-an-environment) says what is lost.
 
 New here? Start with [Add a customer and an environment](../getting-started/add-environment.md).
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

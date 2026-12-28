@@ -15,3 +15,5 @@ A table with all attributes of a commerce process, or the system attributes. To 
 Every change is saved at once, in `attribute-notes.json` of the process.
 
 The attributes come from steps 3 to 5 of the [setup steps](../user-guide/setup-steps.md). [Commerce attributes](../user-guide/commerce-attributes.md) has the details.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

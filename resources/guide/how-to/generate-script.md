@@ -24,3 +24,5 @@ You need an AI assistant in VS Code, such as GitHub Copilot, or [Claude Code](cl
 ## Debug prints
 
 New scripts get prints behind a switch that is off. For an existing script, ask: "add debug print statements to this script". See [Remove debug prints](remove-prints.md).
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

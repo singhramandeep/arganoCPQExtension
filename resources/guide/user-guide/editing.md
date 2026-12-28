@@ -68,3 +68,5 @@ Click the arrow beside a block, a long comment, or `// region Name` to `// endre
 ## Snippets and examples
 
 Type `for`, `if` or `bmql` and choose the snippet. **BML: Insert Example** has longer examples.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

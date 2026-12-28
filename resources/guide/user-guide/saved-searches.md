@@ -62,3 +62,5 @@ Good to know:
 - A PDF cannot show every character. You are told before it is made, and Markdown shows them all.
 
 **The document holds customer code.** Save it outside your workspace and be careful where you share it: the protection against reading by AI assistants does not cover it.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

@@ -30,6 +30,8 @@ import { COUNT_SERVER_SCRIPTS_SETTING } from "../shared/server-scripts.ts";
 import { isJudgedText } from "../shared/duplicate-declaration-fix.ts";
 import { RENAME_SECOND_COMMAND, RENAME_SECOND_REQUEST } from "../shared/duplicate-declaration-rename.ts";
 import type { RenameSecondArg, RenameSecondParams } from "../shared/duplicate-declaration-rename.ts";
+import { LIBRARY_USE_REQUEST } from "../shared/library-users.ts";
+import type { LibraryUseParams } from "../shared/library-users.ts";
 import { SKIPPED_CHECKS_REQUEST } from "../shared/skipped-checks.ts";
 import type { SkippedChecksParams } from "../shared/skipped-checks.ts";
 import { quickFixesFor } from "../shared/quick-fixes.ts";
@@ -369,6 +371,11 @@ function toSymbolInformation(item: WorkspaceSymbolItem): SymbolInformation {
     location: { uri: pathToFileURL(item.path).toString(), range: { start: position, end: position } },
   };
 }
+
+connection.onRequest(LIBRARY_USE_REQUEST, async (params: LibraryUseParams) => {
+  await settingsRead;
+  return service.libraryUse(params);
+});
 
 connection.onRequest(SKIPPED_CHECKS_REQUEST, async ({ folder }: SkippedChecksParams) => {
   await settingsRead;

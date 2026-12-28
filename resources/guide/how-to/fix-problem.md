@@ -25,3 +25,5 @@ A problem without a light bulb needs a decision by you. [Checks](../user-guide/c
 ## When the message is wrong
 
 First check that the names are up to date: run the [setup steps](../getting-started/run-setup-steps.md) again. If it is still wrong, [hide it](hide-problem.md).
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

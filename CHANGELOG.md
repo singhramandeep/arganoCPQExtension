@@ -5,6 +5,15 @@ All notable changes to the **Oracle CPQ BML Workbench** (until 0.1.119: Argano O
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
 
+## 0.1.124 (2026-12-29)
+
+- **Used by**: the Metadata tab of a Util or Commerce library lists every script that calls it, also rules and actions of All Code. Click one to open it at the call. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/metadata-panel.md#used-by)
+- **Libraries in a developer document**: it can explain each library that the script calls. You choose each time whether their code goes to the AI model. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/how-to/developer-document.md#libraries-that-the-script-calls)
+- **How to use it**: the developer document of a library shows up to five real calls from your scripts. They do not go to the model. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/how-to/developer-document.md#the-document-of-a-library)
+- **Save as PDF**: save a developer document as a PDF, from the Document tab or the right-click menu. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/how-to/developer-document.md#save-it-as-a-pdf)
+- **Fewer libraries go to AI after a download**: only those whose code, name or description changed. Libraries without an AI summary are offered again. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/ai-features.md#library-summaries)
+- **Guides** is always in the bottom bar, and every guide page ends with links to all guides. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/bottom-bar.md)
+
 ## 0.1.123 (2026-12-28)
 
 - **Saved searches.** Save a BML search with its filters, a name and a description, and open it later from the BML Search page or from **Saved Searches** in the CPQ Explorer. It runs again, so the results are always new. If you want, it also remembers which results you ticked. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/saved-searches.md)

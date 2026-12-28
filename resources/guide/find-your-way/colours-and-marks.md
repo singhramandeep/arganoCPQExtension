@@ -33,3 +33,5 @@ A table with more than 5,000 records has a database icon.
 ## Pages
 
 A blue band is a test site. A red band is production.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

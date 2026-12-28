@@ -30,6 +30,13 @@ The metadata tells CPQ the parameters of a library, its return type, and which a
 - **Header, line and system attributes, and libraries.** Choose one from the list or type a name. One marked **Used in code** cannot be removed.
 - **Generate / Update Metadata** adds what the code uses. **Open as JSON** shows the file itself.
 
+### Used by
+
+Below the form of a Util or Commerce library is the list of scripts that call it: libraries, and the rules and actions of [All Code](../user-guide/all-code.md). Click a name to open the script at its first call. The list is only shown here; it is not saved in the metadata or sent to CPQ.
+
+- Without All Code, rules and actions are missing. **Get All Code** downloads them.
+- Scripts of processes that you did not select are not shown. The list says how many.
+
 A script without metadata shows **Generate metadata file** instead. [Metadata files](../user-guide/metadata-files.md) has the details.
 
 ## CPQ
@@ -60,7 +67,7 @@ The [last review with AI](script-review.md), or a button to start one.
 
 ## Document
 
-The [developer document](../how-to/developer-document.md) of the script with its date, or a button to make one. The tab says when the script changed since the document was made.
+The [developer document](../how-to/developer-document.md) of the script with its date and **Save as PDF**, or a button to make one. The tab says when the script changed since the document was made.
 
 ## Versions
 
@@ -97,3 +104,5 @@ They have three tabs: **Details**, **Code** and **Review**. Details shows the pr
 
 - Scripts of [All Code](../user-guide/all-code.md) are read-only, so the options that change code are grey.
 - For a copy in the Open Workspace, **More** also has **Delete This Copy**.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

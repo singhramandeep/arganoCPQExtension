@@ -28,3 +28,5 @@ It works for that folder and everything below it.
 ## See everything that is hidden
 
 Run **BML: Show Skipped Checks** before a release. [Leaving out checks](../user-guide/leaving-out-checks.md) has all the details.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

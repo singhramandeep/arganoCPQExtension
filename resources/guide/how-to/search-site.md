@@ -29,3 +29,5 @@ Tick **Also search this computer** for text that is not on CPQ yet, or press `Ct
 
 - A library that you downloaded: select **Open** in the preview of the version on this computer.
 - Any other script: select **Edit in Open Workspace**. See [Edit a rule](edit-rule.md).
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

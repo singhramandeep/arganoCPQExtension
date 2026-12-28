@@ -19,3 +19,5 @@ Click a table under **Data Tables** in the CPQ Explorer.
 Opening the page does not call CPQ. The dates say how old the information is.
 
 To find all tables with a problem, see [Find missing indexes](../how-to/find-missing-indexes.md).
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

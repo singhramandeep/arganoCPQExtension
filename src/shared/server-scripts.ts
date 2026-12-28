@@ -25,21 +25,30 @@ export function isExcludedProcess(name: string | null, processes: ReadonlyMap<st
   return process !== null && !isProcessSelected(process, selected);
 }
 
-/**
- * The copy in the Open Workspace counts in place of its All Code file. Libraries never count, because the download has
- * them. A rule counts only when its process is known and selected.
- */
-export function countedServerScripts(paths: readonly string[], processes: ReadonlyMap<string, string>, selected: SelectedProcesses): CountedScript[] {
-  const byScript = new Map<string, { path: string; segments: string[] }>();
+export interface ServerRule {
+  path: string;
+  segments: string[];
+}
+
+/** Each rule or action once: the copy in the Open Workspace in place of its All Code file. No libraries. */
+export function serverRules(paths: readonly string[]): ServerRule[] {
+  const byScript = new Map<string, ServerRule>();
   for (const path of paths) {
     const script = workspaceScriptOf(path);
     if (script === null) continue;
     const key = [script.root, ...script.segments].join("/").toLowerCase();
     if (script.area === "openWorkspace" || !byScript.has(key)) byScript.set(key, { path, segments: script.segments });
   }
-  return [...byScript.values()].flatMap(({ path, segments }): CountedScript[] => {
-    const { category, process: name, isLibrary } = categoryOfFile(segments);
-    if (isLibrary) return [];
+  return [...byScript.values()].filter(({ segments }) => !categoryOfFile(segments).isLibrary);
+}
+
+/**
+ * The copy in the Open Workspace counts in place of its All Code file. Libraries never count, because the download has
+ * them. A rule counts only when its process is known and selected.
+ */
+export function countedServerScripts(paths: readonly string[], processes: ReadonlyMap<string, string>, selected: SelectedProcesses): CountedScript[] {
+  return serverRules(paths).flatMap(({ path, segments }): CountedScript[] => {
+    const { category, process: name } = categoryOfFile(segments);
     if (category !== "Commerce") return [{ path, process: null }];
     const process = processVarNameOf(name, processes);
     return process !== null && isProcessSelected(process, selected) ? [{ path, process }] : [];

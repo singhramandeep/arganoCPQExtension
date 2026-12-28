@@ -29,3 +29,5 @@ Your notes also go in `common-variables.md`, which AI assistants read to choose 
 - **Menu options** shows 10 at most. **and N more** opens the full list.
 - **Show in Attributes panel** opens the panel with this attribute.
 - **Used by** lists the scripts. With [All Code](all-code.md), rules count too.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

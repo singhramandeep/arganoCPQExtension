@@ -31,7 +31,7 @@ export interface ExistingDirectoryEntry {
 
 const MAX_SUMMARY_WORDS = 50;
 const MAX_INLINE_LINKS = 5;
-const HASH_VERSION = "v2";
+const [AI_HASH, STATIC_HASH, OLD_HASH] = ["v3a", "v3s", "v2"];
 const HASH_TAG_RE = /\s*<!--\s*h:([a-z0-9:]+)\s*-->\s*$/i;
 
 export function directoryKey(kind: ScriptKind, variableName: string, process?: string): string {
@@ -89,9 +89,29 @@ export function staticSummaryForScript(meta: Pick<ScriptMeta, "description" | "n
   return normalizeSummary(meta?.name?.trim() || meta?.variableName || "BML library script");
 }
 
-export function hashScriptInputs(bmlText: string, metaText: string): string {
-  const digest = createHash("sha256").update(bmlText).update("\0").update(metaText).digest("hex").slice(0, 16);
-  return `${HASH_VERSION}:${digest}`;
+const digestOf = (...texts: string[]): string => createHash("sha256").update(texts.join("\0")).digest("hex").slice(0, 16);
+
+export interface SummaryInputs {
+  bmlText: string;
+  metaText: string;
+  meta: Pick<ScriptMeta, "description" | "name"> | null;
+}
+
+/** What a summary was made from. Only the code, name and description count: a model gets nothing else of the Meta file. */
+export function hashScriptInputs({ bmlText, meta }: Pick<SummaryInputs, "bmlText" | "meta">, isFromAi: boolean): string {
+  return `${isFromAi ? AI_HASH : STATIC_HASH}:${digestOf(bmlText.replace(/\r\n/g, "\n"), meta?.name.trim() ?? "", meta?.description.trim() ?? "")}`;
+}
+
+/** Why a library would go to a model: `changed` since its summary was made, or `missing` a summary by a model. */
+export type SummaryState = "current" | "changed" | "missing";
+
+export function summaryStateOf(previous: ExistingDirectoryEntry | undefined, script: SummaryInputs, fallback: string): SummaryState {
+  if (previous === undefined || previous.summary === "") return "missing";
+  if (previous.hash === hashScriptInputs(script, true)) return "current";
+  if (previous.hash === hashScriptInputs(script, false)) return "missing";
+  // Until 0.1.123 the whole Meta file counted, and nothing said whether a model wrote the summary.
+  if (previous.hash === `${OLD_HASH}:${digestOf(script.bmlText, script.metaText)}`) return previous.summary === fallback ? "missing" : "current";
+  return "changed";
 }
 
 export function formatLinkList(links: readonly LibraryLink[], maxLinks = MAX_INLINE_LINKS): string {
@@ -256,8 +276,14 @@ export function defaultSummaryModel<T extends SummaryModelInfo>(models: readonly
 /** Characters of each script sent to the model. */
 export const SUMMARY_CODE_CHARS = 6000;
 
+export type SummaryCounts = Record<SummaryState, number>;
+
+export function summaryCountsText({ changed, missing, current }: SummaryCounts): string {
+  return `${changed} changed, ${missing} without an AI summary, ${current} unchanged (not sent)`;
+}
+
 /** The consent text shown before any script leaves the machine. */
-export function summaryConsentText(scriptCount: number, label: string): string {
+export function summaryConsentText(scriptCount: number, label: string, counts?: SummaryCounts): string {
   const scripts = scriptCount === 1 ? "1 library script" : `${scriptCount} library scripts`;
-  return `Send ${scripts} from ${label} (up to ${SUMMARY_CODE_CHARS} characters each) to an AI model to write library summaries?`;
+  return `Send ${scripts} from ${label} (up to ${SUMMARY_CODE_CHARS} characters each) to an AI model to write library summaries?${counts === undefined ? "" : ` ${summaryCountsText(counts)}`}`;
 }

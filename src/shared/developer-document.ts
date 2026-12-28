@@ -6,6 +6,8 @@ import { assignedNames, directCalls, libraryCalls, readIdentifiers, variablesInT
 import { isSystemAttribute } from "./attribute-lists.ts";
 import type { KnownCommerceAttributes } from "./attribute-lists.ts";
 import { analyzeBmqlSql, extractBmqlQueries } from "./data-table-usage.ts";
+import { HOW_TO_USE, howToUseSection, LIBRARIES_USED, librariesUsedSection, NO_QUESTION, parseLibraryNotes, questionRules, questionSections, questionShape } from "./document-libraries.ts";
+import type { CalledLibrary, LibraryNotes, LibraryQuestion, UsageFacts } from "./document-libraries.ts";
 import { attributeReads } from "./meta-actions.ts";
 import { NON_PARAMETER_NAMES } from "./meta.ts";
 import type { ScriptMeta } from "./meta.ts";
@@ -46,6 +48,8 @@ export interface DeveloperDocument {
   returnFormat: string;
   segments: DocumentSegment[];
   watchOuts: string[];
+  /** What the model wrote about the libraries. */
+  notes?: LibraryNotes;
 }
 
 export type DocumentParse = { ok: true; value: DeveloperDocument } | { ok: false; error: string };
@@ -95,7 +99,7 @@ function wholeStatements(segments: readonly DocumentSegment[], code: string): Do
 }
 
 /** Reads the model's reply. On failure the error says what to fix, so it can go back to the model. */
-export function parseDocumentReply(reply: string, code: string): DocumentParse {
+export function parseDocumentReply(reply: string, code: string, question: LibraryQuestion = NO_QUESTION): DocumentParse {
   try {
     const raw = extractJson(reply);
     if (!isObject(raw)) throw new Error("The reply is not a JSON object.");
@@ -114,7 +118,7 @@ export function parseDocumentReply(reply: string, code: string): DocumentParse {
     segments.forEach((_segment, i) => {
       if (lines.slice(i === 0 ? 0 : segments[i].startLine - 1, (segments[i + 1]?.startLine ?? lines.length + 1) - 1).every((line) => line.trim() === "")) throw new Error(`Segment ${i + 1} holds only blank lines.`);
     });
-    return { ok: true, value: { overview: raw.overview, returnFormat: raw.returnFormat, segments, watchOuts: textList(raw.watchOuts ?? [], "watchOuts") } };
+    return { ok: true, value: { overview: raw.overview, returnFormat: raw.returnFormat, segments, watchOuts: textList(raw.watchOuts ?? [], "watchOuts"), notes: parseLibraryNotes(reply, question) } };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
@@ -193,9 +197,12 @@ export interface DocumentPromptInput {
   meta: string | null;
   /** What the editor's own rules report, for the watch-outs. */
   diagnostics: readonly { line: number; message: string }[];
+  /** The libraries to explain, and whether an example is wanted. */
+  question?: LibraryQuestion;
 }
 
 export function buildDocumentPrompt(input: DocumentPromptInput): string {
+  const { question = NO_QUESTION } = input;
   return [
     `You are a senior Oracle CPQ architect. Explain the BML script \`${input.scriptName}\` to a new developer who has to take it over, segment by segment.`,
     [
@@ -207,6 +214,7 @@ export function buildDocumentPrompt(input: DocumentPromptInput): string {
       "- Link segments by data flow: dependsOn lists the segments that fill its inputs, feedsInto the ones that use its results.",
       "- Do not invent business context that the code does not show. When the meaning of a custom field is not clear, say so plainly.",
       "- watchOuts: concrete bugs, dead or commented code, hardcoded credentials, unindexed or inefficient BMQL and CPQ behaviour that is not obvious, each with its line. Use [] when there are none. For a credential name only its line and kind; never write its value.",
+      ...questionRules(question),
       "- Write plain English in short sentences.",
     ].join("\n"),
     [
@@ -217,19 +225,25 @@ export function buildDocumentPrompt(input: DocumentPromptInput): string {
       '  "returnFormat": "what it returns and how that text is built",',
       `  "segments": [{ "startLine": 1, "category": "${DOCUMENT_CATEGORIES.join(" | ")}", "title": "short name",`,
       '                 "whatItDoes": ["..."], "intent": ["..."], "edgeCases": ["..."], "dependsOn": [1], "feedsInto": [3] }],',
+      ...questionShape(question),
       '  "watchOuts": ["..."]',
       "}",
       '"startLine" is the 1-based line in the numbered code below. "dependsOn" and "feedsInto" hold segment numbers, counted from 1.',
     ].join("\n"),
     `## Reported by the editor\n${diagnosticsSection(input.diagnostics)}`,
     `## Meta file\n${input.meta ?? "No meta file."}`,
+    ...questionSections(question),
     `## Script (line numbers added for reference)\n${numbered(input.code)}`,
   ].join("\n\n");
 }
 
 /** The question at the top of the model picker: what goes to the model, and how much. */
-export function documentConsentText(scriptName: string, lines: number, tokens: number): string {
-  return `Send ${scriptName} (${lines} ${lines === 1 ? "line" : "lines"}, about ${tokens.toLocaleString("en-US")} tokens with the instructions) and its -meta.json to an AI model to write a developer document?`;
+export function documentConsentText(scriptName: string, lines: number, tokens: number, libraries: readonly CalledLibrary[] = []): string {
+  const names = (list: readonly CalledLibrary[]): string => list.map(({ name }) => name).join(", ");
+  const sent = libraries.filter(({ code }) => code !== null);
+  const described = libraries.filter(({ code, isHere }) => isHere && code === null);
+  const also = [sent.length === 0 ? "" : ` and the code of ${names(sent)}`, described.length === 0 ? "" : ` and the description, parameters and summary of ${names(described)}`].join("");
+  return `Send ${scriptName} (${lines} ${lines === 1 ? "line" : "lines"}, about ${tokens.toLocaleString("en-US")} tokens with the instructions) and its -meta.json${also} to an AI model to write a developer document?`;
 }
 
 /** The anchor that GitHub and the VS Code Markdown preview give a heading. */
@@ -280,11 +294,21 @@ export interface RenderInput {
   model: string;
   /** `2026-12-24` */
   date: string;
+  /** The libraries to explain; empty when the user leaves them out. */
+  libraries?: readonly CalledLibrary[];
+  /** Null for a script that is no library. */
+  usage?: UsageFacts | null;
 }
 
 const [OVERVIEW, DEPENDENCIES, SEGMENTS, WATCH_OUTS] = ["Executive overview", "Dependencies and touchpoints", "Segments", "Watch-outs and gotchas"];
 
-export function renderDeveloperDocument({ scriptName, document, code, facts, model, date }: RenderInput): string {
+export function renderDeveloperDocument({ scriptName, document, code, facts, model, date, libraries = [], usage = null }: RenderInput): string {
+  const { notes = { libraries: new Map(), example: null } } = document;
+  const extra: [string, string | null][] = [
+    [HOW_TO_USE, usage === null ? null : howToUseSection(usage, notes.example)],
+    [LIBRARIES_USED, librariesUsedSection(libraries, notes)],
+  ];
+  const shown = extra.filter((part): part is [string, string] => part[1] !== null);
   const { segments } = document;
   const headings = segments.map((s, i) => `${i + 1}. ${s.category}: ${oneLine(s.title)}`);
   const blocks = codeOfSegments(document, code);
@@ -304,13 +328,14 @@ export function renderDeveloperDocument({ scriptName, document, code, facts, mod
     `# Developer document: ${scriptName}`,
     `_Written by ${model} on ${date} from the script as it was then. The code and the dependencies table come from the script itself; check the explanations before you rely on them. This file holds customer code._`,
     "## Contents",
-    [`- ${link(OVERVIEW)}`, `- ${link(DEPENDENCIES)}`, `- ${link(SEGMENTS)}`, ...headings.map((h) => `  - ${link(h)}`), `- ${link(WATCH_OUTS)}`].join("\n"),
+    [`- ${link(OVERVIEW)}`, `- ${link(DEPENDENCIES)}`, `- ${link(SEGMENTS)}`, ...headings.map((h) => `  - ${link(h)}`), ...shown.map(([title]) => `- ${link(title)}`), `- ${link(WATCH_OUTS)}`].join("\n"),
     `## ${OVERVIEW}`,
     oneLine(document.overview).replace(/^(?=[#>]|[-+*] )/, "\\"),
     `## ${DEPENDENCIES}`,
     dependenciesTable(facts, document.returnFormat),
     `## ${SEGMENTS}`,
     ...sections,
+    ...shown.flatMap(([title, text]) => [`## ${title}`, text]),
     `## ${WATCH_OUTS}`,
     document.watchOuts.length === 0 ? "None identified." : document.watchOuts.map((w) => `- ${oneLine(w)}`).join("\n"),
   ].join("\n\n")}\n`;

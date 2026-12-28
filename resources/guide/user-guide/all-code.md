@@ -43,3 +43,5 @@ All Code has your downloaded libraries a second time. Right-click **All Code [WI
 | **Not certain** | Several libraries have the same name |
 
 When all is well, the setting [`argano.bml.globalWorkspace.hideLibraries`](settings.md#global-bml-workspace) hides the second copy.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

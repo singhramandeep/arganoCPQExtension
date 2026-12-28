@@ -31,3 +31,5 @@ The extension makes a folder for each customer and environment inside it. Always
 Passwords go to the secure storage of your computer, never to a settings file. The band at the top of the page is blue for a test site and red for production.
 
 **Next:** [Choose the commerce processes](choose-processes.md)
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

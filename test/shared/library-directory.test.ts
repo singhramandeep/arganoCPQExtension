@@ -83,9 +83,9 @@ test("staticSummaryForScript prefers meta description and falls back to doc comm
   );
 });
 
-test("renderLibraryDirectory sorts most-used first and round-trips summaries, v2 hashes, and user notes", () => {
-  const hash = hashScriptInputs("return 1;", "{}");
-  assert.ok(hash.startsWith("v2:"));
+test("renderLibraryDirectory sorts most-used first and round-trips summaries, hashes, and user notes", () => {
+  const hash = hashScriptInputs({ bmlText: "return 1;", meta: null }, true);
+  assert.ok(hash.startsWith("v3a:"));
 
   const md = renderLibraryDirectory([
     {

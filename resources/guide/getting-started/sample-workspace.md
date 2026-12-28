@@ -70,3 +70,5 @@ In **BML: Manage Customer Environments**, add the customer `Acme` with the envir
 ## Clean up
 
 Right-click **Acme** in the CPQ Explorer and choose **Delete Customer**, then delete the `bml-test` folder.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

@@ -25,3 +25,5 @@ An orange, red or blue mark with `N` is a new script; `M` is one that you change
 ## Counts
 
 The rows above the scripts count the ones that are **not deployed**. A deploy of a [whole process](tasks-and-operations.md) does not change the status, because the extension cannot know which scripts went live.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

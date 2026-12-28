@@ -46,3 +46,5 @@ AI assistants end a line with `//VERIFY_VARIABLE` when they are not certain of a
 ## See everything that is left out
 
 **BML: Show Skipped Checks** opens the [Skipped checks page](../find-your-way/skipped-checks.md). It marks an ignore as **No longer needed** when the rule would report nothing. It does not do that for a rule that is off, or a script that is left out or has a syntax error.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

@@ -56,3 +56,5 @@ Install the older `.vsix` with `--force`. If VS Code refuses, remove the extensi
 ```powershell
 code --uninstall-extension argano.argano-oracle-cpq-bml
 ```
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

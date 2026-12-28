@@ -1,7 +1,7 @@
 // The guide page: the contents of all guides on the left, one page or the start page on the right.
 
 import { Marked } from "marked";
-import { guideLink, headingsOf, neighbours, slug } from "../../shared/guides.ts";
+import { guideFooter, guideLink, headingsOf, neighbours, slug } from "../../shared/guides.ts";
 import type { GuideHit, GuideInfo, GuidePage } from "../../shared/guides.ts";
 import { escapeHtml, lead, page, part } from "./html.ts";
 
@@ -96,7 +96,7 @@ function pageBody(input: GuideHtmlInput, shown: GuidePage): string {
   const buttons = runButtons(shown.text, input.commands);
   const text = guideMarkdown(shown.text.replace(/^#\s+.+$/m, ""), shown.ref, input.images, input.commands);
   const turn = (label: string, to: GuidePage | undefined): string => (to === undefined ? "<span></span>" : `<span>${label}: ${link(to.ref, to.title)}</span>`);
-  return `${buttons === "" ? "" : lead(`<span class="soft">Start from here</span>`, buttons)}${text}<nav class="head part" aria-label="Pages">${turn("Previous", previous)}${turn("Next", next)}</nav>`;
+  return `${buttons === "" ? "" : lead(`<span class="soft">Start from here</span>`, buttons)}${text}${guideMarkdown(guideFooter(input.guides), shown.ref, input.images, input.commands)}<nav class="head part" aria-label="Pages">${turn("Previous", previous)}${turn("Next", next)}</nav>`;
 }
 
 const SCRIPT = `

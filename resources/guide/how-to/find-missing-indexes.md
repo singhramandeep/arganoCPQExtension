@@ -16,3 +16,5 @@ Click the table. The [data table page](../find-your-way/data-table.md) shows the
 - A table can have at most 5 indexes. The report says how many places are free.
 - An index helps only a table with many records; the report counts from 5,000.
 - "Unused" means that no script on your computer uses it. Get [All Code](../user-guide/all-code.md) to include rules.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

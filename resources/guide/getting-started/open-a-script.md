@@ -21,3 +21,5 @@ The script opens in the editor, and the [Script panel](../find-your-way/metadata
 Work in the CPQ Explorer rather than in the File Explorer. Script status, Save, Deploy, conflicts and search are all there.
 
 **Next:** [Change and validate the script](change-and-validate.md)
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

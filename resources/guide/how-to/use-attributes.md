@@ -31,3 +31,5 @@ The link in the hover box does the same.
 ## In a Util library
 
 A Util library cannot read attributes of the quote. Give it the value as a parameter.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

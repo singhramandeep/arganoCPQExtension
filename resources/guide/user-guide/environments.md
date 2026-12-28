@@ -38,3 +38,5 @@ Right-click it in the CPQ Explorer, or use the last section of the page.
 | **Delete Customer** | Deleted for all its environments | The same |
 
 Each one first says how many scripts are not deployed. Nothing changes on the CPQ server.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

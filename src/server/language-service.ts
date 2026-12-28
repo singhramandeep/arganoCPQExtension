@@ -20,6 +20,8 @@ import { renameSecondEdits } from "../shared/duplicate-declaration-rename.ts";
 import type { RenameSecondParams } from "../shared/duplicate-declaration-rename.ts";
 import { ignoreEditFor } from "../shared/ignore-fix.ts";
 import type { IgnoreEdit } from "../shared/ignore-fix.ts";
+import { libraryUse } from "../shared/library-users.ts";
+import type { LibraryUse, LibraryUseParams } from "../shared/library-users.ts";
 import { skippedChecks } from "../shared/skipped-checks.ts";
 import type { SkippedChecks } from "../shared/skipped-checks.ts";
 import { inlayHintsIn } from "../shared/features/inlay-hints.ts";
@@ -56,6 +58,10 @@ export class LanguageService {
   }
 
   /** The Ignored warnings and Unverified variables of the environment in `folder`. */
+  libraryUse(params: LibraryUseParams): LibraryUse {
+    return libraryUse(this.index, params);
+  }
+
   skippedChecks(folder: string): SkippedChecks {
     return skippedChecks({ folder, index: this.index, catalog: this.catalog, options: this.options });
   }

@@ -27,3 +27,5 @@ With `false`, the extension does not report them. Set it to `true` to see them i
 The files open with the change but are not saved, so you can check them.
 
 **Comment Out Unused Variables** in the same menu does this for variables that are never used.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

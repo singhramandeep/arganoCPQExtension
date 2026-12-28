@@ -28,3 +28,5 @@ return sbtostring(resultSb);
 ```
 
 Validate and test the script afterwards. Counters such as `count = count + 1` are not touched.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

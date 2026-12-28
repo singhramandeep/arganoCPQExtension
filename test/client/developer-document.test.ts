@@ -1,6 +1,7 @@
 // Drives "Create Developer Document" with a stand-in for the VS Code API and a stand-in AI model.
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import type { LibraryUse } from "../../src/shared/library-users.ts";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
@@ -36,6 +37,8 @@ let previews: string[] = [];
 let shown: string[] = [];
 let unsaved: string[] = [];
 let pick = true;
+/** The answer to "What should the document say about them?" */
+let choice: string | undefined;
 class StubUri {
   scheme = "file";
   fsPath: string;
@@ -74,7 +77,7 @@ const say = async (text: string): Promise<string | undefined> => {
     showErrorMessage: say,
     showInformationMessage: say,
     showWarningMessage: say,
-    showQuickPick: async (items: { model: { id: string } | null }[]) => (pick ? items.find((i) => i.model?.id === "test") : undefined),
+    showQuickPick: async (items: { id?: string; model?: { id: string } | null }[]) => (items[0].id !== undefined ? items.find((i) => i.id === choice) : pick ? items.find((i) => i.model?.id === "test") : undefined),
     showTextDocument: async () => undefined,
   },
   workspace: {
@@ -124,7 +127,8 @@ const { connectPanel } = await import("../../src/client/panel-link.ts");
 
 const output = { appendLine: () => undefined } as never;
 let unselected = false;
-const deps = { service: { isUnselected: () => unselected }, output, state: { get: () => undefined, update: async () => undefined } } as never;
+let use: LibraryUse = { usedBy: null, uses: [] };
+const deps = { service: { isUnselected: () => unselected }, output, state: { get: () => undefined, update: async () => undefined }, libraryUse: async () => use } as never;
 const script = join(env, "commerceAndDocuments", "processDefinition", "quote", "transaction", "libraries", "sum_c", "sum_c.bml");
 const documentPath = join(env, "bml-developer-docs", "quote", "sum_c.md");
 const run = (path = script): Promise<void> => createDeveloperDocumentCommand(deps, { path });
@@ -142,6 +146,8 @@ beforeEach(() => {
   answer = undefined;
   pick = true;
   unselected = false;
+  use = { usedBy: null, uses: [] };
+  choice = undefined;
 });
 
 test("the document is saved in the environment's document folder and shown", async () => {
@@ -153,6 +159,30 @@ test("the document is saved in the environment's document folder and shown", asy
   assert.match(text, /Test Model/);
   assert.deepEqual([shown, previews], [["ready document"], []], "the Document tab, not a preview");
   assert.deepEqual(messages, []);
+});
+
+test("the code of a called library goes to the model only when the user chooses it, and real calls never go", async () => {
+  const round = join(env, "developerTools", "bmlLibrary", "round2", "round2.bml");
+  const caller = join(env, "developerTools", "bmlLibrary", "caller", "caller.bml");
+  write(round, "return secretRounding;");
+  write(caller, "\nresult = commerce.sum_c(realCallMarker);");
+  use = { usedBy: { users: [{ path: caller, name: "caller", location: "Util", lines: [2] }], hidden: 0, rules: "counted" }, uses: [{ kind: "util", name: "round2", path: round }] };
+  await run();
+  assert.equal(sent.length, 0, "no answer sends nothing");
+  const note = { name: "util.round2", whatItDoes: "Rounds.", howItIsUsed: "At the end." };
+  choice = "code";
+  replies = [JSON.stringify({ ...JSON.parse(REPLY), libraries: [note] })];
+  await run();
+  assert.match(sent[0], /secretRounding/);
+  assert.doesNotMatch(sent[0], /realCallMarker/);
+  const markdown = readFileSync(documentPath, "utf8");
+  assert.match(markdown, /## How to use it[\s\S]*realCallMarker[\s\S]*## Libraries used[\s\S]*Rounds\./);
+  assert.match(markdown, /\(\.\.\/\.\.\/developerTools\/bmlLibrary\/caller\/caller\.bml\)/);
+  rmSync(documentPath);
+  [choice, sent] = ["leaveOut", []];
+  await run();
+  assert.doesNotMatch(sent[0], /secretRounding|Libraries the script calls/);
+  assert.doesNotMatch(readFileSync(documentPath, "utf8"), /## Libraries used/);
 });
 
 test("an existing document is replaced only after a yes, and nothing is sent before that", async () => {

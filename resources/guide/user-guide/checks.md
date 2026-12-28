@@ -93,3 +93,5 @@ You can also start it with **Terminal > Run Task > BML**, or from `tasks.json`:
 ```
 
 `"action": "validate"` validates the open file on CPQ.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

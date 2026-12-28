@@ -1,6 +1,7 @@
 // The Script panel on real files: its tabs, what it sends to the page, and what its buttons run. All names are made up.
 import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import type { LibraryUse } from "../../src/shared/library-users.ts";
 import { env, output, read, reset, seen, write } from "../helpers/vscode-stub.ts";
 import type { OpenPage } from "../helpers/vscode-stub.ts";
 import { applyDeps } from "../helpers/versions.ts";
@@ -45,6 +46,8 @@ let deps: ReturnType<typeof applyDeps>;
 let reviews: InstanceType<typeof ScriptReviewTab>;
 let reviewAgain: () => Promise<void>;
 let answer: string | undefined;
+let use: LibraryUse;
+let asked: number;
 
 const uriOf = (path: string) => ({ fsPath: path, scheme: "file", path: path.replaceAll("\\", "/"), toString: () => path }) as never;
 const settle = (ms = 60): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -72,13 +75,15 @@ beforeEach(async () => {
   subscriptions = [];
   reset();
   answer = undefined;
+  asked = 0;
+  use = { usedBy: null, uses: [] };
   stub.window.showWarningMessage = async (text: string, ...rest: unknown[]) => (seen.messages.push(text), rest.includes(answer) ? answer : undefined);
   const service = new EnvironmentService({ get: async () => "secret" } as never, output);
   deps = applyDeps(service);
   reviewAgain = async () => undefined;
   reviews = new ScriptReviewTab(output, { reviewAgain: () => reviewAgain(), retryRewrite: async () => undefined, cancelRewrite: () => undefined, saved: async () => null });
   registerConflicts({ subscriptions } as never, { ...deps, service, output });
-  registerScriptPanel({ subscriptions } as never, output, { ...deps, service, output, reviews } as never);
+  registerScriptPanel({ subscriptions } as never, output, { ...deps, service, output, reviews, libraryUse: async () => (asked++, use) } as never);
 });
 afterEach(() => assert.deepEqual(seen.logs, [], "nothing failed quietly"));
 after(() => subscriptions.forEach((s) => s.dispose()));
@@ -229,6 +234,26 @@ test("the Document tab shows the document as a page, and says when the script ch
   assert.doesNotMatch(parts()["panel-document"], /<script>/);
   await say({ type: "document", action: "open" }, path);
   assert.equal(seen.commands.at(-1)?.[0], "vscode.openWith");
+});
+
+test("the Metadata tab lists the scripts that call the library, and a click opens one at its first call", async () => {
+  const rule = write("rules/check.bml", "\nreturn util.tax();\n");
+  use = { usedBy: { users: [{ path: rule, name: "<Check>", location: "Commerce > Quotes", lines: [2, 5] }], hidden: 3, rules: "noAllCode" }, uses: [] };
+  const path = await openTax();
+  const lists = (): Any[] => page().posted.filter((m) => (m as Any).type === "users") as Any[];
+  assert.match(page().html(), /id="used-by"/);
+  await say({ type: "loaded" }, path);
+  const html = String(lists().at(-1)?.html);
+  assert.match(html, /Used by \(1\)[\s\S]*&lt;Check&gt;[\s\S]*Commerce &gt; Quotes[\s\S]*2 calls/);
+  assert.match(html, /3 scripts of processes that are not selected are not shown/);
+  assert.match(html, /data-run="getAllCode"/);
+  await say({ type: "used", at: 0 }, path);
+  assert.equal(seen.opened.at(-1), rule);
+  const { length } = seen.opened;
+  await page().send({ type: "used", at: 1, script: path });
+  await page().send({ type: "run", command: "workbench.action.quit", script: path });
+  assert.equal(seen.opened.length, length, "only what is in the list opens");
+  assert.equal(seen.commands.some((c) => JSON.stringify(c).includes("quit")), false);
 });
 
 test("a file outside a library keeps to the tabs that work for it", async () => {

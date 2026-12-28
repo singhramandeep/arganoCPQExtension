@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Oracle CPQ BML Workbench",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.123",
+  "version": "0.1.124",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -698,6 +698,11 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.saveDocumentAsPdf",
+        "title": "Save Developer Document as PDF",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.regenerateCode",
         "title": "Regenerate Code",
         "category": "BML"
@@ -1122,6 +1127,11 @@
           "group": "navigation"
         },
         {
+          "command": "argano.bml.saveDocumentAsPdf",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?Script/ && !listMultiSelection",
+          "group": "navigation"
+        },
+        {
           "command": "argano.bml.manageEnvironments",
           "when": "view == argano.bml.explorer && viewItem == bmlEnvironment && !listMultiSelection",
           "group": "navigation"
@@ -1246,6 +1256,11 @@
           "command": "argano.bml.createDeveloperDocument",
           "when": "resourceExtname == .bml || editorLangId == bml",
           "group": "2_files@3"
+        },
+        {
+          "command": "argano.bml.saveDocumentAsPdf",
+          "when": "resourceExtname == .bml || editorLangId == bml",
+          "group": "2_files@4"
         },
         {
           "command": "argano.bml.leaveOutOfChecks",

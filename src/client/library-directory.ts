@@ -16,9 +16,12 @@ import {
   renderLibraryDirectory,
   staticSummaryForScript,
   summaryConsentText,
+  summaryCountsText,
+  summaryStateOf,
 } from "../shared/library-directory.ts";
 import { breather } from "../shared/breathe.ts";
-import type { LibraryDirectoryEntry, LibraryLink } from "../shared/library-directory.ts";
+import { counted } from "../shared/counted.ts";
+import type { LibraryDirectoryEntry, LibraryLink, SummaryCounts, SummaryState } from "../shared/library-directory.ts";
 import { parseMeta } from "../shared/meta.ts";
 import { escapeMarkdown } from "../shared/features/markdown.ts";
 import { classifyScriptFile, environmentRoot } from "../shared/pathing.ts";
@@ -128,12 +131,12 @@ function summaryMode(): ReturnType<typeof librarySummaryMode> {
 }
 
 /** Picks the model for AI summaries, or null to send nothing (the rules are in chooseModel). */
-async function chooseSummaryModel(pendingCount: number, label: string, output: vscode.OutputChannel): Promise<LmChatModel | null> {
+async function chooseSummaryModel(pendingCount: number, counts: SummaryCounts, label: string, output: vscode.OutputChannel): Promise<LmChatModel | null> {
   const choice = await chooseModel({
     mode: summaryMode(),
     subject: `AI library summaries for ${label}`,
     fallback: "using static summaries",
-    consentTitle: summaryConsentText(pendingCount, label),
+    consentTitle: summaryConsentText(pendingCount, label, counts),
     settingName: SUMMARY_MODE_SETTING,
     declineLabel: "Use static summaries",
     declineDetail: "Summaries come from -meta.json descriptions and the code, on this machine.",
@@ -142,6 +145,24 @@ async function chooseSummaryModel(pendingCount: number, label: string, output: v
     output,
   });
   return choice.model;
+}
+
+/** Which libraries may go to a model. Asks only when there are both changed ones and ones without a summary, and a question is allowed. */
+async function chooseSummaryScope(counts: SummaryCounts, label: string): Promise<readonly SummaryState[]> {
+  const both: readonly SummaryState[] = ["changed", "missing"];
+  if (counts.changed === 0 || counts.missing === 0 || summaryMode() !== "ask") return both;
+  type Item = vscode.QuickPickItem & { states: readonly SummaryState[] };
+  const items: Item[] = [
+    { label: "Changed only", description: counted(counts.changed, "library", "libraries"), states: ["changed"] },
+    { label: "Changed and missing", description: counted(counts.changed + counts.missing, "library", "libraries"), states: both },
+    { label: "None", description: "Send nothing", states: [] },
+  ];
+  const picked = await vscode.window.showQuickPick(items, {
+    title: `AI summaries for ${label}: ${summaryCountsText(counts)}`,
+    placeHolder: "Which libraries may an AI model summarize? You choose the model next.",
+    ignoreFocusOut: true,
+  });
+  return picked?.states ?? [];
 }
 
 async function summarizeWithLm(
@@ -188,12 +209,17 @@ export async function generateLibraryDirectory(
   const existing = existsSync(dirPath) ? parseExistingDirectory(readFileSync(dirPath, "utf8")) : new Map();
   const { callsMap, calledByMap } = buildCallGraph(libraries);
   // Ask (or check the setting) only when some script has no up-to-date summary, so unchanged environments never prompt.
-  const pendingCount = libraries.filter((lib) => {
-    if (onlyKey !== undefined && lib.key !== onlyKey) return false;
-    const prev = existing.get(lib.key);
-    return !(prev && prev.hash === hashScriptInputs(lib.bmlText, lib.metaText) && prev.summary);
-  }).length;
-  const model = pendingCount > 0 ? await chooseSummaryModel(pendingCount, label, output) : null;
+  const scripts = libraries.map((lib) => {
+    const meta = lib.metaText ? parseMeta(lib.metaText).meta : null;
+    const fallback = staticSummaryForScript(meta, lib.bmlText);
+    return { ...lib, meta, fallback, state: summaryStateOf(existing.get(lib.key), { ...lib, meta }, fallback) };
+  });
+  const inScope = scripts.filter((lib) => onlyKey === undefined || lib.key === onlyKey);
+  const countOf = (state: SummaryState): number => inScope.filter((lib) => lib.state === state).length;
+  const counts: SummaryCounts = { changed: countOf("changed"), missing: countOf("missing"), current: countOf("current") };
+  const states = counts.changed + counts.missing === 0 ? [] : await chooseSummaryScope(counts, label);
+  const pendingCount = states.reduce((sum, state) => sum + counts[state], 0);
+  const model = pendingCount > 0 ? await chooseSummaryModel(pendingCount, counts, label, output) : null;
 
   const entries: (LibraryDirectoryEntry | null)[] = new Array(libraries.length).fill(null);
   let nextIndex = 0;
@@ -206,25 +232,29 @@ export async function generateLibraryDirectory(
     async (progress, token) => {
       const pause = breather();
       const worker = async (): Promise<void> => {
-        while (!token.isCancellationRequested) {
+        // After Cancel nothing more is sent, but every library keeps its row, or its summary would be lost.
+        for (;;) {
           await pause();
           const i = nextIndex++;
           if (i >= libraries.length) return;
-          const lib = libraries[i];
-          const parsed = lib.metaText ? parseMeta(lib.metaText).meta : null;
+          const lib = scripts[i];
           const prev = existing.get(lib.key);
           const isLeftForLater = onlyKey !== undefined && lib.key !== onlyKey;
           // Keeping the old hash (or none) is what makes the next full update write the summary.
-          const hash = isLeftForLater ? (prev?.hash ?? "") : hashScriptInputs(lib.bmlText, lib.metaText);
 
           let summary: string;
-          if (prev && prev.hash === hash && prev.summary) {
+          let hash: string;
+          if (lib.state === "current" && prev !== undefined) {
             summary = prev.summary;
+            hash = hashScriptInputs(lib, true);
             reusedCount++;
           } else {
-            const ai = model && !isLeftForLater ? await summarizeWithLm(model, lib.variableName, parsed?.description ?? "", lib.bmlText, token, output) : null;
+            const isSent = model !== null && !isLeftForLater && states.includes(lib.state) && !token.isCancellationRequested;
+            const ai = isSent ? await summarizeWithLm(model, lib.variableName, lib.meta?.description ?? "", lib.bmlText, token, output) : null;
             if (ai) aiCount++;
-            summary = ai ?? staticSummaryForScript(parsed, lib.bmlText);
+            summary = ai ?? (isLeftForLater ? prev?.summary : undefined) ?? lib.fallback;
+            // A library that was not sent is offered again: as changed while its old hash stays, else as missing.
+            hash = isLeftForLater ? (prev?.hash ?? "") : hashScriptInputs(lib, ai !== null);
           }
 
           entries[i] = {

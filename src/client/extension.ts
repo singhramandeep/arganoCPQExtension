@@ -16,6 +16,7 @@ import { steadyState } from "./steady-state.ts";
 import { asStep, stepLock } from "./step-lock.ts";
 import type { BmlTreeNode } from "./bml-tree-view.ts";
 import { registerMetadataEditor } from "./metadata-editor.ts";
+import { saveDocumentAsPdfCommand } from "./commands/document-pdf.ts";
 import { createDeveloperDocumentCommand } from "./commands/developer-document.ts";
 import { openOnServerCommand } from "./server-link.ts";
 import { registerConflicts } from "./commands/conflicts.ts";
@@ -25,6 +26,8 @@ import { registerCommerceOperations } from "./commands/commerce-operations.ts";
 import { registerTasks } from "./commands/tasks.ts";
 import { CpqTaskStore } from "./cpq-tasks.ts";
 import { TaskCache } from "./task-cache.ts";
+import { LIBRARY_USE_REQUEST } from "../shared/library-users.ts";
+import type { LibraryUse, LibraryUseParams } from "../shared/library-users.ts";
 import { registerScriptPanel } from "./script-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
@@ -68,6 +71,7 @@ import { deleteFromSettings } from "./commands/delete-customer.ts";
 import type { DeleteDeps } from "./commands/delete-customer.ts";
 import { registerExplorerGuide } from "./explorer-guide.ts";
 import { registerInternalFiles } from "./internal-files.ts";
+import { registerGuidesButton } from "./guides-button.ts";
 import { registerMetadataButton } from "./metadata-button.ts";
 import { registerLegend } from "./commands/legend.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
@@ -136,7 +140,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const aiDescriptions = new AiDescriptions(context.workspaceState, context.globalState, output);
   const publishDeps = { ...serverDeps, aiDescriptions };
   const resources = context.asAbsolutePath("resources");
-  client = startLanguageClient(context, output);
+  const languageClient = startLanguageClient(context, output);
+  client = languageClient;
+  const libraryUse = (params: LibraryUseParams): Promise<LibraryUse> => languageClient.sendRequest<LibraryUse>(LIBRARY_USE_REQUEST, params);
   registerActiveEditorSync(context, client, output);
   registerMetaCommands(context, output, environments);
   registerCodeActionCommands(context, output);
@@ -157,7 +163,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const taskWatcher = registerTasks(context, { service: environments, output, tasks });
   registerCommerceOperations(context, { service: environments, output, tasks });
   registerMetadataEditor(context, output, linkDeps);
-  registerScriptPanel(context, output, { ...conflictDeps, reviews: registerScriptReview(context, environments, output) });
+  registerScriptPanel(context, output, { ...conflictDeps, libraryUse, reviews: registerScriptReview(context, environments, output) });
   registerOnboarding(context, environments, output);
   registerLibrarySummaryHover(context, output);
   registerBmlTasks(context, output);
@@ -201,6 +207,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const explorer = vscode.window.createTreeView("argano.bml.explorer", { treeDataProvider: treeProvider, canSelectMany: true });
   registerExplorerGuide(context, { service: environments, state: steadyState(context.globalState), explorer });
   registerInternalFiles(context, output);
+  registerGuidesButton(context);
   registerMetadataButton(context);
   context.subscriptions.push(
     searches,
@@ -429,7 +436,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),
     vscode.commands.registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", publishDeps, uri)),
     vscode.commands.registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", publishDeps, uri)),
-    vscode.commands.registerCommand("argano.bml.createDeveloperDocument", (source?: vscode.Uri | { path?: string }) => createDeveloperDocumentCommand({ service: environments, output, state: context.globalState }, source)),
+    vscode.commands.registerCommand("argano.bml.createDeveloperDocument", (source?: vscode.Uri | { path?: string }) => createDeveloperDocumentCommand({ service: environments, output, state: context.globalState, libraryUse }, source)),
+    vscode.commands.registerCommand("argano.bml.saveDocumentAsPdf", (source?: vscode.Uri | { path?: string }) => saveDocumentAsPdfCommand({ service: environments, output }, source)),
     vscode.commands.registerCommand("argano.bml.openOnServer", (source?: vscode.Uri | { path?: string }) => openOnServerCommand(linkDeps, source)),
     vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
     vscode.commands.registerCommand("argano.bml.prePublishCheck", (uri?: vscode.Uri) => prePublishCheckCommand(environments, output, validationTracker, uri)),

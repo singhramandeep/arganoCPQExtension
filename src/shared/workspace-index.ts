@@ -30,7 +30,7 @@ import type { ChosenTypes, FoundScriptType } from "./script-types.ts";
 import { processTitle } from "./cpq-names.ts";
 import type { Environment } from "./environments.ts";
 import { categoryOfFile, codePathOfOrigin, isOriginPath, parseOrigin, processVarNameOf, workspaceScriptOf } from "./open-workspace.ts";
-import { countedServerScripts } from "./server-scripts.ts";
+import { countedServerScripts, isExcludedScript, serverRules } from "./server-scripts.ts";
 import { parseConfigAttributesFile, parseConfigAttributeUses, productPathOf, usableAttributes } from "./config-attributes.ts";
 import type { ConfigAttributesFile, ConfigAttributeUses, UsableAttributes } from "./config-attributes.ts";
 import type { CountedScript } from "./server-scripts.ts";
@@ -548,6 +548,23 @@ export class WorkspaceIndex {
     if (!this.countServerScripts) return [];
     const paths = [...this.documents.keys()].filter((path) => workspaceScriptOf(path)?.root === root);
     return countedServerScripts(paths, this.processNamesOf(root), this.selections.get(root.toLowerCase()) ?? null);
+  }
+
+  /** Every script that can call a library of the environment, each once, with whether its process is not selected. */
+  possibleCallers(root: string): { path: string; segments: string[] | null; isHidden: boolean }[] {
+    const paths = [...this.documents.keys()].filter((path) => this.rootOf(path) === root);
+    const downloaded = paths.filter((path) => workspaceScriptOf(path) === null).map((path) => ({ path, segments: null, isHidden: this.isUnselected(path) }));
+    if (!this.countServerScripts) return downloaded;
+    const isHidden = (segments: readonly string[]): boolean => isExcludedScript(segments, this.processNamesOf(root), this.selections.get(root.toLowerCase()) ?? null);
+    return [...downloaded, ...serverRules(paths).map((rule) => ({ ...rule, isHidden: isHidden(rule.segments) }))];
+  }
+
+  /** False until Get All Code ran, so no rule is known. */
+  hasAllCode(root: string): boolean {
+    return [...this.documents.keys()].some((path) => {
+      const script = workspaceScriptOf(path);
+      return script?.area === "allCode" && script.root === root;
+    });
   }
 
   /**

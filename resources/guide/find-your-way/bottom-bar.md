@@ -1,6 +1,6 @@
 # Bottom bar
 
-While a script is open, the left of the bottom bar shows:
+**Guides** is always at the left of the bottom bar. It opens these guides. While a script is open, the bar also shows:
 
 ![Bottom bar with the environment, Review and Script](../images/bottom-bar.webp)
 
@@ -23,3 +23,5 @@ A script of a production environment turns the first item red. Look at it before
 ![Red badge for a production environment](../images/status-bar-prod.webp)
 
 Without an open script the item says **CPQ Workbench**.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

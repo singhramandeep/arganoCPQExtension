@@ -10,3 +10,5 @@ This list below the CPQ Explorer shows only the problems of the script you have 
 The **Problems** panel of VS Code (`Ctrl+Shift+M`) lists the problems of every file.
 
 [Checks](../user-guide/checks.md) explains each problem that the extension reports.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

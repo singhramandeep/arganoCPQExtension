@@ -48,3 +48,5 @@ The File Explorer hides what you do not edit by hand: `-meta.json` files, All Co
 Think about whether customer code may be in your repository. These hold code beside the libraries themselves: `all-code/`, `open-workspace/`, `bml-developer-docs/` and `metadata/script-reviews.json`. Add them to `.gitignore` when they should not be there.
 
 Earlier versions of your scripts are not in the folder but in the storage of VS Code.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

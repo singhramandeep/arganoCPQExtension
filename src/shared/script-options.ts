@@ -89,6 +89,7 @@ export const NOT_IN_PANEL: Readonly<Record<string, string>> = {
   deleteWorkspaceScript: "Delete This Copy does the same.",
   openDownloadedLibrary: "The Details tab has Open Downloaded Library.",
   openLocalVersion: "The Details tab opens the version on this computer.",
+  saveDocumentAsPdf: "The Document tab has Save as PDF.",
   restoreCpqVersion: "It opens the Versions tab, where each version has Restore.",
 };
 

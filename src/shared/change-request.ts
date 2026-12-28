@@ -3,8 +3,9 @@
 
 import type { BmlSearchQuery, BmlSearchResult } from "./bml-search.ts";
 import { counted } from "./counted.ts";
+import { codeBoxes, forPdf, NOT_PRINTED_NOTE, PDF_COLORS, unprintableIn } from "./pdf-text.ts";
 import { buildStyledPdfDocument } from "./pdf-writer.ts";
-import type { PdfBlock, Rgb } from "./pdf-writer.ts";
+import type { PdfBlock } from "./pdf-writer.ts";
 import type { ReplacePair } from "./saved-searches.ts";
 import { categoryText, FILTER_WORDS, LEVEL_NOT_GIVEN, LIST_FILTERS } from "./search-table.ts";
 import type { ResultFilters, ResultRow } from "./search-table.ts";
@@ -200,34 +201,10 @@ export function changeRequestMarkdown(request: ChangeRequest): string {
   return `${parts.join("\n\n")}\n`;
 }
 
-/** What the fonts of the PDF have; the writer turns these typographic characters into plain ones. */
-const CAN_PRINT = /[\x20-\x7E\t\r\n\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u00D7]/;
-const forPdf = (text: string): string => [...text.replace(/\t/g, "  ")].map((char) => (CAN_PRINT.test(char) ? char : "?")).join("");
-
 /** The characters that the PDF would show as "?", each once. */
-export const unprintable = (request: ChangeRequest): string[] => [...new Set(changeRequestMarkdown(request))].filter((char) => !CAN_PRINT.test(char));
+export const unprintable = (request: ChangeRequest): string[] => unprintableIn(changeRequestMarkdown(request));
 
-const NAVY: Rgb = [0.039, 0.133, 0.251];
-const BLUE: Rgb = [0, 0.467, 0.784];
-const ICE: Rgb = [0.941, 0.961, 0.98];
-const BORDER: Rgb = [0.81, 0.85, 0.9];
-const TEXT: Rgb = [0.118, 0.161, 0.231];
-const MUTED: Rgb = [0.392, 0.455, 0.545];
-const AMBER: Rgb = [0.706, 0.325, 0.035];
-const GREEN: Rgb = [0.082, 0.502, 0.239];
-/** A box of code cannot go over the end of a page. */
-const BOX_LINES = 25;
-/** The writer breaks a line of code after about this many characters. */
-const BOX_WIDTH = 100;
-
-/** Pieces that fit on a page, also when one line is very long. */
-function boxes(lines: readonly string[]): string[][] {
-  const pieces = lines.flatMap((line) => {
-    const text = forPdf(line);
-    return text.length <= BOX_WIDTH ? [text] : Array.from({ length: Math.ceil(text.length / BOX_WIDTH) }, (_, i) => text.slice(i * BOX_WIDTH, (i + 1) * BOX_WIDTH));
-  });
-  return Array.from({ length: Math.ceil(pieces.length / BOX_LINES) }, (_, i) => pieces.slice(i * BOX_LINES, (i + 1) * BOX_LINES));
-}
+const { navy: NAVY, blue: BLUE, ice: ICE, border: BORDER, text: TEXT, muted: MUTED, amber: AMBER, green: GREEN } = PDF_COLORS;
 
 export function changeRequestPdf(request: ChangeRequest): Uint8Array {
   const { customer, environment, createdAt, searchedAt, description, callToAction, pairs, conditions, scripts } = request;
@@ -235,10 +212,8 @@ export function changeRequestPdf(request: ChangeRequest): Uint8Array {
   const author = forPdf(request.author);
   const section = (text: string): PdfBlock => ({ kind: "section", title: forPdf(text), color: NAVY, accent: BLUE });
   const text = (words: string, more: Partial<Extract<PdfBlock, { kind: "paragraph" }>> = {}): PdfBlock[] => forPdf(words).split(/\r?\n/).map((line) => ({ kind: "paragraph", text: line, color: TEXT, ...more }));
-  const box = (label: string, lines: readonly string[], accent: Rgb): PdfBlock[] =>
-    boxes(lines).map((part, at) => ({ kind: "codeBox", label: at === 0 ? label : `${label} (continued)`, lines: part, bg: ICE, accent, labelColor: MUTED, codeColor: TEXT }));
   const blocks: PdfBlock[] = [{ kind: "banner", title, subtitle: forPdf(`${customer} / ${environment}`), meta: [...(author === "" ? [] : [`Author: ${author}`]), `Created: ${createdAt}. Searched on CPQ: ${searchedAt}.`], bg: NAVY, accent: BLUE }];
-  if (unprintable(request).length > 0) blocks.push(...text('Some characters cannot be printed in this PDF and are shown as "?". The Markdown version has them.', { color: AMBER }));
+  if (unprintable(request).length > 0) blocks.push(...text(NOT_PRINTED_NOTE, { color: AMBER }));
   if (description.trim() !== "") blocks.push(...text(description.trim()));
   if (callToAction.trim() !== "") blocks.push(section("Call to action"), ...text(callToAction.trim()));
   if (pairs.length > 0) blocks.push(section("Text to replace"), ...pairs.flatMap((pair, at) => text(`${at + 1}. ${pairText(pair)}`)), ...text("The suggested lines come from a plain replacement of text. Check each one before you use it.", { color: MUTED }));
@@ -260,10 +235,10 @@ export function changeRequestPdf(request: ChangeRequest): Uint8Array {
       ...(script.place === "" ? [] : text(`Process or product: ${script.place}`)),
       ...text(`Added: ${script.added || "not known"}, modified: ${script.modified || "not known"}`),
       ...script.notes.flatMap((note) => text(note, { color: AMBER })),
-      ...script.groups.flatMap((group) => box(`Lines ${group[0].number} to ${group[group.length - 1].number}`, codeLines(group), BLUE)),
+      ...script.groups.flatMap((group) => codeBoxes(`Lines ${group[0].number} to ${group[group.length - 1].number}`, codeLines(group), BLUE)),
     );
     for (const { number, text: now, suggested } of changesOf(script)) {
-      blocks.push(...box(`Line ${number}, now`, [now.trim()], AMBER), ...(suggested === undefined ? text(CHECK, { color: AMBER, font: "F2" }) : box("Suggested", [suggested.trim()], GREEN)));
+      blocks.push(...codeBoxes(`Line ${number}, now`, [now.trim()], AMBER), ...(suggested === undefined ? text(CHECK, { color: AMBER, font: "F2" }) : codeBoxes("Suggested", [suggested.trim()], GREEN)));
     }
   });
   return buildStyledPdfDocument(blocks, { title, author: author || undefined, headerText: title, footerLeft: "Oracle CPQ BML Workbench" });

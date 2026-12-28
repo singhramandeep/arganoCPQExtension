@@ -8,6 +8,7 @@ import * as vscode from "vscode";
 import { changeRequestMarkdown, changeRequestPdf, unprintable } from "../../shared/change-request.ts";
 import type { ChangeRequest } from "../../shared/change-request.ts";
 import { safeFileName } from "../../shared/cpq-tasks.ts";
+import { unprintableText } from "../../shared/pdf-text.ts";
 
 type Kind = "md" | "pdf";
 
@@ -24,7 +25,7 @@ async function kindsFor(request: ChangeRequest): Promise<Kind[] | null> {
   if (missing.length === 0) return picked.kinds;
   const answer = await vscode.window.showWarningMessage(
     "A PDF cannot show some characters of this document.",
-    { modal: true, detail: `They would be "?" in the PDF: ${missing.slice(0, 20).join(" ")}${missing.length > 20 ? " ..." : ""}\n\nMarkdown shows them all.` },
+    { modal: true, detail: unprintableText(missing) },
     "Create Markdown",
     "Create Anyway",
   );

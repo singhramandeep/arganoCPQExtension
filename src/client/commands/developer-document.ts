@@ -10,6 +10,9 @@ import { countLines, librarySummaryMode } from "../../shared/library-directory.t
 import { parseMeta } from "../../shared/meta.ts";
 import { scriptTargetOf } from "../../shared/pathing.ts";
 import { estimateTokens } from "../../shared/script-review-prompt.ts";
+import type { CalledLibrary, LibraryQuestion } from "../../shared/document-libraries.ts";
+import type { LibraryUse, LibraryUseParams } from "../../shared/library-users.ts";
+import { askForLibraries, calledLibraries, usageOf } from "../document-libraries.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
 import { serverScriptDocumentPath, workspaceScriptOf } from "../../shared/open-workspace.ts";
 import { processOfScript, workspaceTargetOf } from "../workspace-target.ts";
@@ -29,6 +32,7 @@ export interface DocumentDeps {
   service: EnvironmentService;
   output: vscode.OutputChannel;
   state: vscode.Memento;
+  libraryUse: (params: LibraryUseParams) => Promise<LibraryUse>;
 }
 
 /** Where the document goes; null for a loose script outside an environment, whose document opens unsaved. */
@@ -53,13 +57,15 @@ async function mayWrite(path: string | null, uri: vscode.Uri): Promise<boolean> 
   return answer === "Replace";
 }
 
-async function pickModel(name: string, code: string, prompt: string, { state, output }: DocumentDeps): Promise<LmChatModel | null> {
+const modelMode = (): ReturnType<typeof librarySummaryMode> => librarySummaryMode(vscode.workspace.getConfiguration("argano.bml").inspect<string>(SCRIPT_REVIEW_SETTING)?.globalValue);
+
+async function pickModel(name: string, code: string, prompt: string, libraries: readonly CalledLibrary[], { state, output }: DocumentDeps): Promise<LmChatModel | null> {
   const tokens = estimateTokens(prompt);
   const choice = await chooseModel({
-    mode: librarySummaryMode(vscode.workspace.getConfiguration("argano.bml").inspect<string>(SCRIPT_REVIEW_SETTING)?.globalValue),
+    mode: modelMode(),
     subject: `Developer document of ${name}`,
     fallback: "nothing was sent",
-    consentTitle: documentConsentText(name, countLines(code), tokens),
+    consentTitle: documentConsentText(name, countLines(code), tokens, libraries),
     settingName: SCRIPT_REVIEW_SETTING,
     declineLabel: "Do not create",
     declineDetail: "Nothing is sent.",
@@ -73,13 +79,13 @@ async function pickModel(name: string, code: string, prompt: string, { state, ou
   }
   const limit = choice.model.maxInputTokens;
   if (limit === undefined || tokens <= limit) return choice.model;
-  void vscode.window.showErrorMessage(`This script needs about ${tokens.toLocaleString("en-US")} tokens, more than ${choice.model.name} accepts (${limit.toLocaleString("en-US")}). Pick a model with a larger context; nothing was sent.`);
+  void vscode.window.showErrorMessage(`This script needs about ${tokens.toLocaleString("en-US")} tokens, more than ${choice.model.name} accepts (${limit.toLocaleString("en-US")}). Pick a model with a larger context${libraries.some((library) => library.code !== null) ? ", or leave out the code of the libraries" : ""}; nothing was sent.`);
   return null;
 }
 
-async function askModel(model: LmChatModel, name: string, code: string, prompt: string, output: vscode.OutputChannel): Promise<DeveloperDocument | null> {
+async function askModel(model: LmChatModel, name: string, code: string, prompt: string, question: LibraryQuestion, output: vscode.OutputChannel): Promise<DeveloperDocument | null> {
   return withElapsed({ location: vscode.ProgressLocation.Notification, title: `Writing the developer document of ${name}...`, cancellable: true }, async (_progress, token) => {
-    const reply = await requestWithRepair(model, prompt, (text) => parseDocumentReply(text, code), "Developer document", token, output);
+    const reply = await requestWithRepair(model, prompt, (text) => parseDocumentReply(text, code, question), "Developer document", token, output);
     if (token.isCancellationRequested) return null;
     if (reply.ok) return reply.value;
     log(output, `Developer document: the model's reply could not be used (${reply.error}). Raw reply:\n${reply.raw}`);
@@ -117,16 +123,24 @@ async function createDocument(uri: vscode.Uri, deps: DocumentDeps): Promise<void
   if (!(await mayWrite(path, uri))) return;
   const name = basename(codePath).replace(/\.bml$/i, "");
   const metaText = await readLiveOrDiskText(metaPathOf(codePath));
-  const prompt = buildDocumentPrompt({ scriptName: name, code, meta: metaText, diagnostics: localDiagnostics(vscode.Uri.file(codePath)) });
-  const model = await pickModel(name, code, prompt, deps);
+  const { usedBy, uses } = await deps.libraryUse({ path: codePath, code });
+  // With AI turned off nothing is made, so there is nothing to choose.
+  const libraries = modelMode() === "never" ? [] : await askForLibraries(await calledLibraries(uses, { own: path, of: documentPathOf }), deps.state);
+  if (libraries === null) return;
+  const question = { libraries, wantsExample: usedBy?.users.length === 0 };
+  const prompt = buildDocumentPrompt({ scriptName: name, code, meta: metaText, diagnostics: localDiagnostics(vscode.Uri.file(codePath)), question });
+  const model = await pickModel(name, code, prompt, libraries, deps);
   if (model === null) return;
-  const document = await askModel(model, name, code, prompt, deps.output);
+  const document = await askModel(model, name, code, prompt, question, deps.output);
   if (document === null) return;
   const known = await knownAttributes(codePath, deps.output);
   const facts = scriptFacts({ code, meta: metaText === null ? null : parseMeta(metaText).meta, known });
   // The Swedish locale writes a local date as 2026-12-24.
   const date = new Date().toLocaleDateString("sv-SE");
-  await saveAndShow(uri, path, renderDeveloperDocument({ scriptName: name, document, code, facts, model: model.name, date }), deps.output);
+  const target = scriptTargetOf(codePath);
+  // The real calls are read only now: the model never gets them.
+  const usage = usedBy === null || target === null ? null : await usageOf(`${target.kind}.${target.varName}`, metaText === null ? null : parseMeta(metaText).meta, usedBy, path);
+  await saveAndShow(uri, path, renderDeveloperDocument({ scriptName: name, document, code, facts, model: model.name, date, libraries, usage }), deps.output);
 }
 
 /** `source` is a file from an editor or File Explorer menu, or a script row of the CPQ Explorer; else the active editor counts. */

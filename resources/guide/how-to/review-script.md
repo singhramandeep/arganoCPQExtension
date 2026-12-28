@@ -20,3 +20,5 @@
 Right-click the script and choose **BML > Regenerate Code**. It shows the difference and asks before it changes the editor.
 
 Your code goes to the model that you choose. [AI and your code](../user-guide/ai-and-your-code.md) says what is sent, and how to turn it off.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

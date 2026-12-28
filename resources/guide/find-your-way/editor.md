@@ -39,3 +39,5 @@ Right-click in a script and point at **BML**. The menu has everything you can do
 ![BML menu on a right-click](../images/context-menu.webp)
 
 [Editing](../user-guide/editing.md) describes all of it in detail.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

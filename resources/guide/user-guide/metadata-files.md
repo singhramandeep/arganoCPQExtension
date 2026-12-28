@@ -34,3 +34,5 @@ The form refuses a name that belongs in another list. A Util library has only sy
 A `-meta.json` file opens as a form. Choose **Open as JSON** to see its text, and **BML: Open Metadata UI** at the top right to go back.
 
 Older shortcuts for **BML: Generate Metadata File** and **BML: Regenerate Metadata File** still work and do the same as **Generate / Update Metadata**.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

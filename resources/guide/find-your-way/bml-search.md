@@ -30,3 +30,5 @@ One row for each script. Click a column title to sort, and use the lists above t
 Tick the rows you want and select **Show Selected Results**. The code is below the table with the keywords in colour. The same results are rows under **BML Search** in the CPQ Explorer.
 
 [Search the whole site](../how-to/search-site.md) shows it step by step.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

@@ -34,3 +34,5 @@ You can also run one step with its own button. [Setup steps](../user-guide/setup
 - When others changed code in CPQ: step 1. It never replaces your changes without asking.
 
 **Next:** [Open your first script](open-a-script.md)
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

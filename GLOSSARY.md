@@ -287,6 +287,10 @@ The last **Script review** of one **Script**, with its rewrite, kept in the **En
 A Markdown text that explains one **Script** part by part to a developer who takes it over. The code in it is exact, the explanations are written by an AI model. It is customer code, so AI assistants read it only when the user names that script.
 _Avoid_: KT document, script documentation
 
+**Used by**:
+The scripts on this computer that call a **Util library** or **Commerce library**, each with the lines of its calls. Rules and actions are in it only after Get All Code.
+_Avoid_: references, callers, where-used
+
 **Library directory**:
 A per-**Environment** index of its **Util libraries** and **Commerce libraries**, with signatures and concise summaries so AI assistants and developers can discover reusable functions without scanning every `.bml` file.
 _Avoid_: function list, util index

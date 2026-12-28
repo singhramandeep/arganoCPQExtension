@@ -33,3 +33,5 @@ See [Data table page](../find-your-way/data-table.md). It calls CPQ only when yo
 ## How old is it?
 
 A hover box says when the data was fetched, and marks it **Stale** after 7 days. The counts of queries come from Step 8: Analyze Code. The setting [`argano.bml.globalWorkspace.countInAnalysis`](settings.md#global-bml-workspace) decides whether rules and configuration count too.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

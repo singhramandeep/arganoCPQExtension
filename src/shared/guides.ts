@@ -55,12 +55,25 @@ export const guideRefs = (guides: readonly GuideInfo[]): string[] => guides.flat
 
 export const titleOf = (markdown: string): string => /^#\s+(.+)$/m.exec(markdown)?.[1].trim() ?? "";
 
+const FOOTER = "**All guides:** ";
+
+/** The last line of every page: a link to the first page of each guide. */
+export function guideFooter(guides: readonly GuideInfo[]): string {
+  return `${FOOTER}${guides.map(({ id, title, sections }) => `[${title}](../${id}/${sections[0].pages[0]}.md)`).join(" · ")}`;
+}
+
+const withoutFooter = (text: string): string => text.replace(/\n+\*\*All guides:\*\* [^\n]*\n*$/, "\n");
+
+/** The page with the links at its end, once, also when it already had them. */
+export const withFooter = (text: string, guides: readonly GuideInfo[]): string => `${withoutFooter(text).trimEnd()}\n\n${guideFooter(guides)}\n`;
+
+/** The texts come without the links at the end, or a search would find the names of the guides on every page. */
 export function readGuidePages(guides: readonly GuideInfo[], read: (ref: string) => string): GuidePage[] {
   return guides.flatMap((guide) =>
     guide.sections.flatMap((section) =>
       section.pages.map((name) => {
         const ref = `${guide.id}/${name}`;
-        const text = read(ref).replace(/\r\n/g, "\n");
+        const text = withoutFooter(read(ref).replace(/\r\n/g, "\n"));
         return { ref, guide: guide.title, section: section.title, title: titleOf(text), text };
       }),
     ),

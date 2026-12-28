@@ -19,3 +19,5 @@ Only this library changes. It takes about as long as the full download, because 
 - Commerce attributes: steps 4 and 5.
 - Data tables: step 7, or **Reanalyze table** on the page of one table.
 - Then step 8, so that the counts are right.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

@@ -35,3 +35,5 @@ A save or deploy from this computer stores what it replaced on CPQ, for 90 days.
 1. Right-click the script and choose **Restore CPQ's Earlier Version**. The **Versions** tab opens.
 2. Select **Preview** on a row **CPQ before your Save**, then **Restore**. The earlier code is now in your file.
 3. Check it, and [save it to CPQ](send-to-cpq.md). CPQ changes only then.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

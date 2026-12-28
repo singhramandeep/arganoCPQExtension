@@ -66,3 +66,5 @@ Right-click a commerce process of a test site and point at **Commerce Operations
 - They are never available for production, and no setting changes that.
 - Only you can start them: there is no shortcut, and AI assistants cannot.
 - The row of the process shows when it was last deployed from this computer. Deployments by others are not shown.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

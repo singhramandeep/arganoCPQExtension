@@ -47,3 +47,5 @@ Runs the steps you tick in order. The questions come first, with your last answe
 ## Progress and errors
 
 The page and a notification count the seconds. Every request to CPQ is in **View > Output > Oracle CPQ BML Workbench**, with its answer and duration. A step without an answer stops after 60 seconds for lists and 10 minutes for downloads.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

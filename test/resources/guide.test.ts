@@ -77,7 +77,7 @@ test("every setting has a text", () => {
   assert.deepEqual(described.sort(), Object.keys(manifest.contributes.configuration.properties).sort());
 });
 
-test("the pages made from package.json are up to date", () => {
+test("the pages made from package.json are up to date, and every page ends with links to the guides", () => {
   for (const [path, text] of referencePages()) assert.equal(read(path), text, `${path}: run node scripts/guide/build-reference.ts`);
 });
 

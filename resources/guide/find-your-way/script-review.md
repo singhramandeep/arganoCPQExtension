@@ -20,3 +20,5 @@ Each script keeps its own review. When you go to another script, the tab shows t
 A model can be wrong. **Apply rewrite** changes only the text in the editor and saves nothing, so read the difference and validate it. It is off for a script that you can only read, and when the script changed since the review.
 
 See [Review a script with AI](../how-to/review-script.md).
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

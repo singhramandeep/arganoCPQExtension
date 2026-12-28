@@ -40,3 +40,5 @@ Point at the **Open Workspace** row and select **+** (**New Script in Open Works
 ## Delete
 
 **Delete Modifications**, or **More > Delete This Copy** in the Script panel, moves your copy to the Recycle Bin. All Code does not change. For a script that you made here, the command is **Delete**.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

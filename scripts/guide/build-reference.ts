@@ -4,7 +4,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { readGuidePages, titleOf } from "../../src/shared/guides.ts";
+import { readGuidePages, titleOf, withFooter } from "../../src/shared/guides.ts";
 import type { GuideInfo } from "../../src/shared/guides.ts";
 import { COMMAND_GROUPS, COMMAND_TEXTS } from "./commands.ts";
 import { SETTING_GROUPS } from "./settings.ts";
@@ -106,7 +106,7 @@ function contentsPage(guides: readonly GuideInfo[], pages: ReadonlyMap<string, s
   return `# Oracle CPQ BML Workbench guides\n\nIn the extension, run **BML: Open User Guide**.\n\n${texts.join("\n\n")}\n`;
 }
 
-/** Every generated page, by its path below the root of the repository. */
+/** Every page, by its path below the root of the repository: the generated ones, and the others with the links at their end. */
 export function referencePages(): Map<string, string> {
   const manifest = JSON.parse(read("package.json")) as Manifest;
   const { guides } = JSON.parse(read("resources/guide/contents.json")) as { guides: GuideInfo[] };
@@ -116,11 +116,12 @@ export function referencePages(): Map<string, string> {
   ]);
   const pages = readGuidePages(guides, (ref) => generated.get(ref) ?? read(`resources/guide/${ref}.md`));
   const titles = new Map(pages.map(({ ref, text }) => [ref, titleOf(text)]));
-  return new Map([...[...generated].map(([ref, text]) => [`resources/guide/${ref}.md`, text] as const), ["resources/guide/README.md", contentsPage(guides, titles)] as const]);
+  return new Map([...pages.map(({ ref, text }) => [`resources/guide/${ref}.md`, withFooter(text, guides)] as const), ["resources/guide/README.md", contentsPage(guides, titles)] as const]);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const [path, text] of referencePages()) {
+    if (read(path) === text) continue;
     writeFileSync(`${root}${path}`, text);
     console.log(`wrote ${path}`);
   }

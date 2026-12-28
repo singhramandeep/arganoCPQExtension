@@ -39,3 +39,5 @@ It does not run for production, for a file that did not change, or after a downl
 ## Time limits
 
 A save, deploy or download without an answer stops after 10 minutes. When a save got no answer, look at the script on CPQ before you try again.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

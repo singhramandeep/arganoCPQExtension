@@ -1,11 +1,14 @@
 // The metadata form (Metadata tab of the Script panel, and `-meta.json` editor). Every change posts a message; the extension saves it at once.
 
+import { counted } from "../../shared/counted.ts";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
+import type { LibraryUser, LibraryUsers } from "../../shared/library-users.ts";
 import { META_TYPES } from "../../shared/meta.ts";
 import type { ScriptMeta } from "../../shared/meta.ts";
 import type { EditableList, EditableSection, MetaPanelModel } from "../../shared/meta-panel-model.ts";
 import type { ScriptKind } from "../../shared/pathing.ts";
+import { COUNT_SERVER_SCRIPTS_SETTING } from "../../shared/server-scripts.ts";
 import type { ServerLink } from "../../shared/server-link.ts";
 import { HELP } from "../../shared/guides.ts";
 import { bullets, escapeHtml, lead, note, page, part } from "./html.ts";
@@ -209,6 +212,24 @@ ${fieldsHtml(meta, aiSummary)}
 }
 
 /** The form in the Metadata tab. The other options of the script are in the other tabs. */
+const FIRST_USERS = 20;
+
+/** Which scripts call the library. `data-used` is the place in the list that the extension keeps. */
+export function usedByHtml({ users, hidden, rules }: LibraryUsers): string {
+  const row = ({ name, location, lines }: LibraryUser, at: number): string =>
+    `<li><span><a href="#" data-used="${at}" data-key="used-${at}" title="Open at line ${lines[0]}">${escapeHtml(name)}</a> <span class="soft">${escapeHtml(location)}</span></span><span class="soft">${counted(lines.length, "call")}</span></li>`;
+  const rows = users.map(row);
+  const more = rows.length <= FIRST_USERS ? "" : `<details data-key="used-more"><summary>Show ${rows.length - FIRST_USERS} more</summary><ul class="rows">${rows.slice(FIRST_USERS).join("")}</ul></details>`;
+  const list = rows.length === 0 ? `<p class="soft">No other script on this computer calls this library.</p>` : `<ul class="rows">${rows.slice(0, FIRST_USERS).join("")}</ul>${more}`;
+  const missing = {
+    counted: "",
+    noAllCode: `<p class="soft">Rules and actions are missing here, because All Code is not on this computer.</p><p><button type="button" data-run="getAllCode" data-key="used-all-code">Get All Code</button></p>`,
+    off: `<p class="soft">Rules and actions are not counted, because the setting <code>${COUNT_SERVER_SCRIPTS_SETTING}</code> is off.</p>`,
+  }[rules];
+  const notShown = hidden === 0 ? "" : `<p class="soft">${counted(hidden, "script")} of processes that are not selected ${hidden === 1 ? "is" : "are"} not shown.</p>`;
+  return part(`Used by (${users.length})`, `${list}${notShown}${missing}`);
+}
+
 export function metadataTabHtml(input: FormFieldsInput & { details: string }): string {
   return `<div id="details">${input.details}</div>${lead(`<p class="soft">Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button>`)}
 ${formFields(input)}`;

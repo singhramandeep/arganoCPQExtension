@@ -18,3 +18,5 @@ A notification follows the work to its end. **Cancel** there only stops watching
 ## See other work on the server
 
 Click **Tasks** below the environment and select **Search**. [Tasks and operations](../user-guide/tasks-and-operations.md) has the details.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

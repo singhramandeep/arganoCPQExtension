@@ -172,7 +172,7 @@ Allows Save and Deploy on production.
 
 ### `argano.bml.globalWorkspace.countInAnalysis`
 
-Counts the scripts of All Code and the Open Workspace in **Used by** and in Analyze Code.
+Counts the scripts of All Code and the Open Workspace in each list of **Used by** and in Analyze Code.
 
 - Default: on.
 - **Why change it:** Turn it off when you want to see only the libraries that you deploy.
@@ -194,7 +194,7 @@ Whether Review Script, Regenerate Code and Developer Document may send a script 
 
 - Default: `ask`. Values: `ask`, `always`, `never`. Only in your user settings.
 - **Why change it:** Choose `always` to skip the question, or `never` when a customer does not allow AI.
-- **Effect:** With `always`, the script goes to the model you chose last. With `never`, these commands send nothing.
+- **Effect:** With `always`, the script goes to the model you chose last. A developer document still asks about the libraries that the script calls. With `never`, these commands send nothing.
 
 ### `argano.bml.ai.callToAction`
 
@@ -269,3 +269,5 @@ For `.bml` files the extension uses tabs and does not format when you save. To c
 ```json
 "[bml]": { "editor.formatOnSave": true, "editor.insertSpaces": true }
 ```
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

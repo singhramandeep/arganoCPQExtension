@@ -28,3 +28,5 @@ You reach the same page from the editor: hover a function and select **Open full
 - **BML: Insert Example** puts a working example at the cursor of your script.
 
 ![Insert Example](../images/insert-example.webp)
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

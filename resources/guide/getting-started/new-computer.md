@@ -12,3 +12,5 @@
 | Other settings | Yes, with Settings Sync. | Nothing. |
 
 Without Settings Sync, [add the customers again](add-environment.md).
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

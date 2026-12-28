@@ -23,3 +23,5 @@ Open them with the book button in the title of the CPQ Explorer, or with **BML: 
 - **What is wrong with this script?** The squiggles in the editor, or Problems in Current File.
 - **What went wrong just now?** **View > Output**, then choose **Oracle CPQ BML Workbench** in the list. It has every call to CPQ with its answer.
 - **How does this page work?** Select **Help** at the top right of any page of the extension.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

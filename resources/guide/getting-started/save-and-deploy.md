@@ -19,3 +19,5 @@ There are two steps to get your code live, as in CPQ itself.
 - The version that you replaced on CPQ [can be restored](../how-to/undo-changes.md) for 90 days.
 
 You now know the daily work: open, change, validate, save, deploy. [Find Your Way Around](../find-your-way/window.md) shows the rest of the window, and the [How-to](../how-to/create-library.md) pages cover one task each.
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

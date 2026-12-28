@@ -138,7 +138,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
     title: "Global BML Workspace",
     settings: {
       "argano.bml.globalWorkspace.countInAnalysis": {
-        what: "Counts the scripts of All Code and the Open Workspace in **Used by** and in Analyze Code.",
+        what: "Counts the scripts of All Code and the Open Workspace in each list of **Used by** and in Analyze Code.",
         why: "Turn it off when you want to see only the libraries that you deploy.",
         effect: "An attribute or index that only a rule uses shows as not used. Run Step 8: Analyze Code after a change.",
       },
@@ -155,7 +155,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
       "argano.bml.ai.scriptReview": {
         what: "Whether Review Script, Regenerate Code and Developer Document may send a script to a model.",
         why: "Choose `always` to skip the question, or `never` when a customer does not allow AI.",
-        effect: "With `always`, the script goes to the model you chose last. With `never`, these commands send nothing.",
+        effect: "With `always`, the script goes to the model you chose last. A developer document still asks about the libraries that the script calls. With `never`, these commands send nothing.",
       },
       "argano.bml.ai.callToAction": {
         what: "Whether **Improve with AI** and **Generate with AI** on the BML Search page may send your texts and keywords to a model.",

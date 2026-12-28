@@ -38,3 +38,5 @@ From left to right: **Show Legend** with the colours and marks, **Open User Guid
 - A right-click shows what you can do with that row. Almost every feature is there. **Reveal in File Explorer** shows the file of a script on your computer.
 - Hold `Ctrl` or `Shift` and click to select several scripts, to [compare](../how-to/compare-scripts.md) or [export](../how-to/export-zip.md) them.
 - `Ctrl+N` in the list makes a [new library](../how-to/create-library.md).
+
+**All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)
