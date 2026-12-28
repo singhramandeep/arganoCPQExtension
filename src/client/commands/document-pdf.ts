@@ -1,25 +1,27 @@
-// "BML: Save Developer Document as PDF": makes a PDF of the saved document of a script, without an AI model.
+// "BML: Save Developer Document as PDF": makes a PDF of the document of a script, without an AI model. Started from the script or from the document.
 // It holds customer code, so it goes only where the user chooses, and nothing of it is logged.
 
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import * as vscode from "vscode";
 import { safeFileName } from "../../shared/cpq-tasks.ts";
+import { isDocumentPath } from "../../shared/developer-document.ts";
 import { markdownPdf } from "../../shared/markdown-pdf.ts";
 import { unprintableIn, unprintableText } from "../../shared/pdf-text.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { log, readTextFile } from "../files.ts";
+import { log } from "../files.ts";
 import { sayWhereSaved } from "./change-request.ts";
 import { documentPathOf } from "./developer-document.ts";
-import { resolveTargetUri } from "./validate.ts";
+import { readLiveOrDiskText, resolveTargetUri } from "./validate.ts";
 
 export async function saveDocumentAsPdfCommand({ service, output }: { service: EnvironmentService; output: vscode.OutputChannel }, source?: vscode.Uri | { path?: string }): Promise<void> {
   const given = source === undefined ? undefined : "fsPath" in source ? source : source.path === undefined ? undefined : vscode.Uri.file(source.path);
-  const uri = resolveTargetUri(given);
+  const isDocument = given !== undefined && isDocumentPath(given.fsPath);
+  const uri = isDocument ? given : resolveTargetUri(given);
   if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to save its developer document as a PDF.");
   try {
-    const path = documentPathOf(uri.fsPath);
-    const markdown = path === null ? null : await readTextFile(path);
+    const path = isDocument ? uri.fsPath : documentPathOf(uri.fsPath);
+    const markdown = path === null ? null : await readLiveOrDiskText(vscode.Uri.file(path));
     if (path === null || markdown === null) {
       const answer = await vscode.window.showInformationMessage(`${basename(uri.fsPath)} has no saved developer document yet.`, "Create Developer Document");
       if (answer !== undefined) await vscode.commands.executeCommand("argano.bml.createDeveloperDocument", uri);

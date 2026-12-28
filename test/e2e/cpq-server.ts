@@ -642,6 +642,9 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
         await clickInPage('[data-document="pdf"]');
         await until("the PDF", () => (existsSync(pdf) && /%%EOF\s*$/.test(readFileSync(pdf).toString("latin1"))) || undefined);
         await clickInPage("#tab-metadata");
+        rmSync(pdf);
+        await run("argano.bml.saveDocumentAsPdf", vscode.Uri.file(document));
+        assert.ok(existsSync(pdf), "also from the document itself");
       } finally {
         Object.assign(vscode.window, { showSaveDialog, showInformationMessage });
         for (const file of [document, pdf]) rmSync(file, { force: true });

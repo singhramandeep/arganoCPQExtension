@@ -104,7 +104,13 @@ async function saveAndShow(uri: vscode.Uri, path: string | null, markdown: strin
   else await writeTextFile(path, markdown);
   log(output, `Developer document saved to ${path}`);
   if (hasTab(uri.fsPath)) await panelTabReady(uri, "document", `The developer document of ${basename(uri.fsPath)} is ready.`);
-  else await showDocumentPreview(path);
+  else {
+    await showDocumentPreview(path);
+    // A preview has no button of ours. Not awaited, because the message stays until the user answers.
+    void vscode.window.showInformationMessage("The developer document is ready.", "Save as PDF").then((answer) => {
+      if (answer !== undefined) void vscode.commands.executeCommand("argano.bml.saveDocumentAsPdf", vscode.Uri.file(path));
+    });
+  }
 }
 
 /** A Util library has no process, but it can read the environment's system attributes. */

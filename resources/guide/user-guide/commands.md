@@ -130,7 +130,7 @@ Press `Ctrl+Shift+P` and type `BML:` to start a command from the **Command Palet
 | **BML: Clear Saved Script Reviews** | Deletes the saved reviews of the environment. [Read more](../how-to/review-script.md) | Command Palette |
 | **BML: Regenerate Code** | Lets a model rewrite the script in a cleaner way. [Read more](../user-guide/ai-features.md) | Command Palette; Right-click > BML |
 | **BML: Create Developer Document** | Lets a model explain the script for a colleague. [Read more](../how-to/developer-document.md) | Command Palette; Right-click > BML; CPQ Explorer, on a row |
-| **BML: Save Developer Document as PDF** | Makes a PDF of the saved developer document of the script. [Read more](../how-to/developer-document.md) | Command Palette; Right-click > BML; CPQ Explorer, on a row |
+| **BML: Save Developer Document as PDF** | Makes a PDF of the saved developer document of the script. [Read more](../how-to/developer-document.md) | Command Palette; Editor, top right; Right-click > BML; CPQ Explorer, on a row |
 | **BML: Set Up Claude Code** | Gives Claude Code the BML tools and rules. [Read more](../how-to/claude-code.md) | Command Palette |
 | **BML: Sync AI Rules** | Writes the rules for Cursor and Antigravity again. [Read more](../how-to/claude-code.md) | Command Palette |
 

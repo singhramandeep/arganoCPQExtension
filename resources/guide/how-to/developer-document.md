@@ -39,7 +39,7 @@ For a script of All Code or the Open Workspace, the document opens as a preview.
 
 ## Save it as a PDF
 
-Select **Save as PDF** in the **Document** tab, or right-click the script and choose **Save Developer Document as PDF**. You choose where the file goes. It is made from the saved document, without a model, so it also has the changes you made in it.
+Select **Save as PDF** in the **Document** tab, or right-click the script or the `.md` file of the document and choose **Save Developer Document as PDF**. When the `.md` file is open, the same option is a button at the top right of the editor. You choose where the file goes. It is made from the document as it is now, without a model, so it also has the changes you made in it.
 
 A PDF cannot show every character. You are asked first when some would become a question mark.
 

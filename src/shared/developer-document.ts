@@ -341,6 +341,9 @@ export function renderDeveloperDocument({ scriptName, document, code, facts, mod
   ].join("\n\n")}\n`;
 }
 
+/** True for the file of a document itself. The menus in package.json use the same pattern. */
+export const isDocumentPath = (path: string): boolean => /[\\/]bml-developer-docs[\\/].+\.md$/i.test(path);
+
 export function developerDocumentPath(envRoot: string, script: { process: string | null; varName: string }): string {
   return [envRoot, DOCUMENT_FOLDER, ...(script.process === null ? [] : [script.process]), `${script.varName}.md`].join("/");
 }

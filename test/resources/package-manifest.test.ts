@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { INTERNAL_FILES } from "../../src/shared/internal-files.ts";
+import { isDocumentPath } from "../../src/shared/developer-document.ts";
 import { DEFAULT_OPTIONS, readDiagnosticOptions } from "../../src/shared/options.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -289,8 +290,19 @@ test("right-click BML operations are grouped under one BML submenu in the explor
   assert.equal(newLibBinding?.mac, "cmd+n");
   assert.match(newLibBinding?.when ?? "", /editorLangId == bml/);
   for (const context of ["explorer/context", "editor/context"]) {
-    const entries = menus[context];
+    const entries = menus[context].filter((m: { command?: string }) => m.command !== "argano.bml.saveDocumentAsPdf");
     assert.deepEqual(entries.map((m: { submenu?: string }) => m.submenu), ["argano.bml.contextMenu"], `${context} must hold only the BML submenu`);
+  }
+});
+
+test("the file of a developer document offers Save as PDF in the File Explorer, the editor and its title", () => {
+  for (const context of ["explorer/context", "editor/context", "editor/title"]) {
+    const { when } = manifest.contributes.menus[context].find((m: { command?: string }) => m.command === "argano.bml.saveDocumentAsPdf");
+    const pattern = new RegExp(/^resourcePath =~ \/(.+)\/i$/.exec(when)?.[1] ?? "missing", "i");
+    for (const path of ["c:\\ws\\acme\\dev\\bml-developer-docs\\tax.md", "/ws/acme/dev/bml-developer-docs/quotes/sum.md", "/ws/acme/dev/metadata/attributes.md", "/ws/bml-developer-docs/a.bml"]) {
+      assert.equal(pattern.test(path), isDocumentPath(path), path);
+      assert.equal(isDocumentPath(path), /(tax|sum)\.md$/.test(path), path);
+    }
   }
 });
 

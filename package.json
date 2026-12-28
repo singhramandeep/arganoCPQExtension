@@ -700,6 +700,7 @@
       {
         "command": "argano.bml.saveDocumentAsPdf",
         "title": "Save Developer Document as PDF",
+        "icon": "$(file-pdf)",
         "category": "BML"
       },
       {
@@ -1202,12 +1203,22 @@
           "submenu": "argano.bml.contextMenu",
           "when": "resourceExtname == .bml || explorerResourceIsFolder",
           "group": "navigation"
+        },
+        {
+          "command": "argano.bml.saveDocumentAsPdf",
+          "when": "resourcePath =~ /[\\\\\\/]bml-developer-docs[\\\\\\/].+\\.md$/i",
+          "group": "navigation"
         }
       ],
       "editor/context": [
         {
           "submenu": "argano.bml.contextMenu",
           "when": "editorLangId == bml",
+          "group": "navigation"
+        },
+        {
+          "command": "argano.bml.saveDocumentAsPdf",
+          "when": "resourcePath =~ /[\\\\\\/]bml-developer-docs[\\\\\\/].+\\.md$/i",
           "group": "navigation"
         }
       ],
@@ -1309,6 +1320,11 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "argano.bml.saveDocumentAsPdf",
+          "when": "resourcePath =~ /[\\\\\\/]bml-developer-docs[\\\\\\/].+\\.md$/i",
+          "group": "navigation"
+        },
         {
           "command": "argano.bml.validateOnServer",
           "when": "editorLangId == bml && !(resourcePath =~ /[\\\\\\/](all-code|open-workspace)[\\\\\\/]/)",
