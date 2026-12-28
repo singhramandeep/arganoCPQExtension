@@ -179,7 +179,7 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Summaries by AI (0.1.124): `summaryStateOf` in `src/shared/library-directory.ts` alone decides whether a library is changed, missing or current. Only what the model gets counts: code, name and description. The hash says whether a model wrote the summary.
 
-- PDFs (0.1.124): colours, printable characters and code boxes are in `src/shared/pdf-text.ts`. `src/shared/markdown-pdf.ts` makes a PDF of a saved developer document, without a model.
+- PDFs (0.1.124): colours, printable characters and code boxes are in `src/shared/pdf-text.ts`. `src/shared/markdown-pdf.ts` makes a PDF of a saved developer document, without a model. `src/client/document-rows.ts` alone lists the documents for the CPQ Explorer, without those of unselected processes, and finds the script of a document.
 
 - Selected rows (0.1.119): the Explorer allows several selected rows, and VS Code gives a command only the clicked row first. Every entry of `view/item/context` that works on one row must end with `&& !listMultiSelection` (a test checks). `src/shared/selected-scripts.ts` decides titles, comparisons and the paths in a zip. A zip goes only where the user chooses.
 

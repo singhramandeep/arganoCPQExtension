@@ -98,7 +98,7 @@ A dot on **Review** or **Document** means that a new one is ready. When you are 
 
 ## Scripts of All Code and the Open Workspace
 
-They have three tabs: **Details**, **Code** and **Review**. Details shows the process or product, the type and the path in CPQ, with buttons to copy or edit the script. See [Open Workspace](../user-guide/open-workspace.md).
+They have four tabs: **Details**, **Code**, **Review** and **Document**. A search result has no **Document** tab. Details shows the process or product, the type and the path in CPQ, with buttons to copy or edit the script. See [Open Workspace](../user-guide/open-workspace.md).
 
 ![Details of a script of All Code](../images/script-details.webp)
 

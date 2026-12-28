@@ -22,8 +22,8 @@ export type ScriptArea = "library" | "loose" | "copy" | "readOnly" | "result";
 const TABS_OF: Record<ScriptArea, readonly PanelTab[]> = {
   library: PANEL_TABS,
   loose: ["metadata", "cpq", "code", "review", "document"],
-  copy: ["metadata", "code", "review"],
-  readOnly: ["metadata", "code", "review"],
+  copy: ["metadata", "code", "review", "document"],
+  readOnly: ["metadata", "code", "review", "document"],
   result: ["metadata", "code", "review"],
 };
 

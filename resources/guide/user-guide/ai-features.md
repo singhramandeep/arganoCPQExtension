@@ -21,7 +21,7 @@ Without a model you can copy the request and use it in any chat. The last review
 
 ## Developer Document
 
-**BML: Create Developer Document** [explains a script](../how-to/developer-document.md) part by part, with the libraries it calls. For a library, it opens in the **Document** tab of the Script panel. You can save it as a PDF.
+**BML: Create Developer Document** [explains a script](../how-to/developer-document.md) part by part, with the libraries it calls. It opens in the **Document** tab of the Script panel. You can save it as a PDF.
 
 ## Library summaries
 

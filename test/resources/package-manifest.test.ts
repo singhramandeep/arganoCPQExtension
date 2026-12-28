@@ -100,6 +100,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.moveToLibrary",
     "argano.bml.newWorkspaceScript",
     "argano.bml.openDataTable",
+    "argano.bml.openDeveloperDocument",
     "argano.bml.openDownloadedLibrary",
     "argano.bml.openExplorerScript",
     "argano.bml.openFunctionDoc",

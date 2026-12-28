@@ -17,6 +17,8 @@ import { asStep, stepLock } from "./step-lock.ts";
 import type { BmlTreeNode } from "./bml-tree-view.ts";
 import { registerMetadataEditor } from "./metadata-editor.ts";
 import { saveDocumentAsPdfCommand } from "./commands/document-pdf.ts";
+import { openDeveloperDocument } from "./document-rows.ts";
+import { DOCUMENT_FOLDER } from "../shared/pathing.ts";
 import { createDeveloperDocumentCommand } from "./commands/developer-document.ts";
 import { openOnServerCommand } from "./server-link.ts";
 import { registerConflicts } from "./commands/conflicts.ts";
@@ -233,6 +235,7 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   // Only repaints the Script status after changes made outside the editor, such as by an AI assistant or git. It never validates (REVIEW.md B1).
   const scriptWatcher = vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json}");
+  const documentWatcher = vscode.workspace.createFileSystemWatcher(`**/${DOCUMENT_FOLDER}/**/*.md`, false, true);
   const repaint = (uri: vscode.Uri): void => {
     validationTracker.notifyFileChanged(uri.fsPath);
     recountTreeSoon();
@@ -243,6 +246,9 @@ export function activate(context: vscode.ExtensionContext): void {
     validationStatus,
     validationTracker,
     explorer,
+    documentWatcher,
+    documentWatcher.onDidCreate(refreshTreeSoon),
+    documentWatcher.onDidDelete(refreshTreeSoon),
     vscode.commands.registerCommand("argano.bml.refreshExplorer", () => {
       searches.forgetVersions();
       treeProvider.refresh();
@@ -437,6 +443,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", publishDeps, uri)),
     vscode.commands.registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", publishDeps, uri)),
     vscode.commands.registerCommand("argano.bml.createDeveloperDocument", (source?: vscode.Uri | { path?: string }) => createDeveloperDocumentCommand({ service: environments, output, state: context.globalState, libraryUse }, source)),
+    vscode.commands.registerCommand("argano.bml.openDeveloperDocument", openDeveloperDocument),
     vscode.commands.registerCommand("argano.bml.saveDocumentAsPdf", (source?: vscode.Uri | { path?: string }) => saveDocumentAsPdfCommand({ service: environments, output }, source)),
     vscode.commands.registerCommand("argano.bml.openOnServer", (source?: vscode.Uri | { path?: string }) => openOnServerCommand(linkDeps, source)),
     vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),

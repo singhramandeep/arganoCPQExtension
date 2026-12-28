@@ -46,14 +46,11 @@ export function documentPathOf(codePath: string): string | null {
 
 export const showDocumentPreview = (path: string): Thenable<unknown> => vscode.commands.executeCommand("markdown.showPreview", vscode.Uri.file(path));
 
-/** Only a downloaded library has a Document tab; for the others the document opens in a preview. */
-const hasTab = (codePath: string): boolean => workspaceScriptOf(codePath) === null;
-
 /** An existing document can hold edits, so it is replaced only after a question, asked before anything is sent. */
 async function mayWrite(path: string | null, uri: vscode.Uri): Promise<boolean> {
   if (path === null || !(await fileExists(vscode.Uri.file(path)))) return true;
   const answer = await vscode.window.showWarningMessage(`${basename(path)} already exists. Replace it with a new one?`, { modal: true, detail: "Changes you made in it are lost." }, "Open Existing", "Replace");
-  if (answer === "Open Existing") await (hasTab(uri.fsPath) ? openPanelTab(uri, "document") : showDocumentPreview(path));
+  if (answer === "Open Existing") await openPanelTab(uri, "document");
   return answer === "Replace";
 }
 
@@ -103,14 +100,7 @@ async function saveAndShow(uri: vscode.Uri, path: string | null, markdown: strin
   if (await fileExists(vscode.Uri.file(path))) await replaceTextFile(path, markdown);
   else await writeTextFile(path, markdown);
   log(output, `Developer document saved to ${path}`);
-  if (hasTab(uri.fsPath)) await panelTabReady(uri, "document", `The developer document of ${basename(uri.fsPath)} is ready.`);
-  else {
-    await showDocumentPreview(path);
-    // A preview has no button of ours. Not awaited, because the message stays until the user answers.
-    void vscode.window.showInformationMessage("The developer document is ready.", "Save as PDF").then((answer) => {
-      if (answer !== undefined) void vscode.commands.executeCommand("argano.bml.saveDocumentAsPdf", vscode.Uri.file(path));
-    });
-  }
+  await panelTabReady(uri, "document", `The developer document of ${basename(uri.fsPath)} is ready.`);
 }
 
 /** A Util library has no process, but it can read the environment's system attributes. */

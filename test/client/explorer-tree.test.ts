@@ -172,6 +172,22 @@ describe("Metadata Files", () => {
   });
 });
 
+describe("Developer Documents", () => {
+  it("lists the documents of the selected processes and of Util libraries, and is there only with a document", async () => {
+    assert.ok(!labels().includes("Developer Documents"));
+    write("bml-developer-docs/beta/hidden.md", "x");
+    assert.ok(!labels().includes("Developer Documents"), "beta is not selected");
+    write("bml-developer-docs/tax.md", "x");
+    write("bml-developer-docs/alpha/Check (Validation Rule).md", "x");
+    write("bml-developer-docs/notes.txt", "x");
+    const rows = await Promise.all(tree.getChildren(open("Acme", "DEV", "Developer Documents")).map((n) => tree.getTreeItem(n)));
+    assert.deepEqual(rows.map((r) => [String(r.label), r.description, r.contextValue, r.command?.command]), [
+      ["Check (Validation Rule)", "alpha", "bmlDocument", "argano.bml.openDeveloperDocument"],
+      ["tax", "Util", "bmlDocument", "argano.bml.openDeveloperDocument"],
+    ]);
+  });
+});
+
 describe("copy and reveal", () => {
   const copied = async (...path: string[]): Promise<[string, string | undefined]> => {
     const node = open("Acme", "DEV", ...path);

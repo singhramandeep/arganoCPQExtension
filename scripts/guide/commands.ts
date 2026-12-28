@@ -100,6 +100,7 @@ export const COMMAND_TEXTS: Record<string, readonly [page: string, does: string]
   clearSavedReviews: ["how-to/review-script", "Deletes the saved reviews of the environment."],
   regenerateCode: ["user-guide/ai-features", "Lets a model rewrite the script in a cleaner way."],
   createDeveloperDocument: ["how-to/developer-document", "Lets a model explain the script for a colleague."],
+  openDeveloperDocument: ["how-to/developer-document", "Shows the document in the Script panel, beside its script."],
   saveDocumentAsPdf: ["how-to/developer-document", "Makes a PDF of the saved developer document of the script."],
   setupClaudeCode: ["how-to/claude-code", "Gives Claude Code the BML tools and rules."],
   syncAiRules: ["how-to/claude-code", "Writes the rules for Cursor and Antigravity again."],

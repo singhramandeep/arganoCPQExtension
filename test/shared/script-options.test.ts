@@ -25,9 +25,10 @@ test("every option is a command that exists, once", () => {
   assert.equal(new Set(SCRIPT_OPTIONS.map((o) => o.id)).size, SCRIPT_OPTIONS.length);
 });
 
-test("a script of the download has all tabs; one from All Code or the Open Workspace has three", () => {
+test("a script of the download has all tabs; one from All Code or the Open Workspace has four, a search result three", () => {
   assert.equal(tabsOf("library").length, 6);
-  for (const area of ["copy", "readOnly", "result"] as const) assert.deepEqual(tabsOf(area).map((t) => tabTitle(t, area)), ["Details", "Code", "Review"]);
+  for (const area of ["copy", "readOnly"] as const) assert.deepEqual(tabsOf(area).map((t) => tabTitle(t, area)), ["Details", "Code", "Review", "Document"]);
+  assert.deepEqual(tabsOf("result").map((t) => tabTitle(t, "result")), ["Details", "Code", "Review"]);
   assert.equal(shownTab("versions", "library"), "versions");
   assert.equal(shownTab("versions", "copy"), "metadata");
 });

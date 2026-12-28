@@ -30,16 +30,14 @@ When no script calls the library, the model writes one example instead, marked *
 
 ## Read it again
 
-For a library, the document is in the **Document** tab, with its date. When you are looking at something else, a message with **Show** tells you that it is ready.
+The document is in the **Document** tab of the Script panel, with its date. All documents of an environment are also in **Developer Documents** in the CPQ Explorer: click one, or right-click it and choose **Open Developer Document**, to read it beside its script. When you are looking at something else, a message with **Show** tells you that it is ready.
 
 - **Open in VS Code Tab** opens the file, to change it. **Open Preview** shows it as a page.
 - **Create Again** makes a new one, for example after the script changed. You are asked before the old one is replaced.
 
-For a script of All Code or the Open Workspace, the document opens as a preview.
-
 ## Save it as a PDF
 
-Select **Save as PDF** in the **Document** tab, or right-click the script or the `.md` file of the document and choose **Save Developer Document as PDF**. When the `.md` file is open, the same option is a button at the top right of the editor. You choose where the file goes. It is made from the document as it is now, without a model, so it also has the changes you made in it.
+Select **Save as PDF** in the **Document** tab, or the PDF button of the document under **Developer Documents** in the CPQ Explorer. You can also right-click the script or the `.md` file and choose **Save Developer Document as PDF**, or use the button at the top right when the `.md` file is open. You choose where the file goes. It is made from the document as it is now, without a model, so it also has the changes you made in it.
 
 A PDF cannot show every character. You are asked first when some would become a question mark.
 

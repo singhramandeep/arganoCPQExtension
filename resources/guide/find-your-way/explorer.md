@@ -16,6 +16,7 @@ The CPQ Explorer shows your customers, their environments and everything in them
 | **Commerce Attributes** | System, header and line attributes |
 | **Configuration Attributes** | Attributes by product family, line and model |
 | **Metadata Files** | The library directory, system attributes and common variables as text |
+| **Developer Documents** | The [documents made with AI](../how-to/developer-document.md), once there is one. Click one to read it beside its script, or select its PDF button. |
 | **Tasks** | Exports, imports and migrations on the CPQ server |
 
 A name is shown as in CPQ, with the variable name behind it, such as `Oracle Quote to Order (oraclecpqo)`.

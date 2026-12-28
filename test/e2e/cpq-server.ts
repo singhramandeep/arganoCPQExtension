@@ -645,6 +645,9 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
         rmSync(pdf);
         await run("argano.bml.saveDocumentAsPdf", vscode.Uri.file(document));
         assert.ok(existsSync(pdf), "also from the document itself");
+        await run("workbench.action.closeAllEditors");
+        await run("argano.bml.openDeveloperDocument", { path: document });
+        await until("the document beside its script", () => isInPage('#panel-document [data-document="pdf"]', "true"));
       } finally {
         Object.assign(vscode.window, { showSaveDialog, showInformationMessage });
         for (const file of [document, pdf]) rmSync(file, { force: true });

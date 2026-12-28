@@ -38,6 +38,8 @@ import {
   TABLE_LOOKS,
 } from "../shared/data-tables-explorer.ts";
 import type { DataTableIndexNode, DataTableNode } from "../shared/data-tables-explorer.ts";
+import { documentsIn } from "./document-rows.ts";
+import type { DocumentFile } from "./document-rows.ts";
 import { metadataFileDescription, metadataFiles } from "../shared/metadata-files.ts";
 import { INDEX_STATES } from "../shared/index-states.ts";
 import { canRunCommerceOperation, lastDeploymentText, lastDeploymentTooltip } from "../shared/commerce-operations.ts";
@@ -129,6 +131,7 @@ export interface BmlTreeNode {
     | "attribute"
     | "menuItem"
     | "metadataFile"
+    | "document"
     | "inbuiltFunctions"
     | "functionFolder"
     | "inbuiltFunction"
@@ -160,7 +163,7 @@ export interface BmlTreeNode {
   configPath?: string[];
   /** The rows of an array set or a type of configuration attributes. */
   configAttributes?: ConfigAttribute[];
-  groupKind?: "configAttributes" | "bml" | "util" | "commerce" | "commerceProcess" | "dataTables" | "commerceAttributes" | "metadataFiles" | "tasks";
+  groupKind?: "configAttributes" | "bml" | "util" | "commerce" | "commerceProcess" | "dataTables" | "commerceAttributes" | "metadataFiles" | "documents" | "tasks";
   tableName?: string;
   /** The tables of a Data table folder. */
   tables?: DataTableNode[];
@@ -347,6 +350,7 @@ const GROUP_DECORATION: Readonly<Record<NonNullable<BmlTreeNode["groupKind"]>, {
   commerceAttributes: { icon: "symbol-property", contextValue: "commerceAttributesGroup" },
   configAttributes: { icon: "symbol-property", contextValue: "configAttributesGroup" },
   metadataFiles: { icon: "book", contextValue: "metadataFilesGroup" },
+  documents: { icon: "notebook", contextValue: "documentsGroup" },
   tasks: { icon: "checklist", contextValue: "tasksGroup" },
 };
 
@@ -799,6 +803,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       node.kind === "notFetchedSystemAttributes" ||
       node.kind === "menuItem" ||
       node.kind === "metadataFile" ||
+      node.kind === "document" ||
       node.kind === "inbuiltFunction" ||
       node.kind === "taskProblem" ||
       node.kind === "cpqTask" ||
@@ -922,6 +927,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         : node.readOnly
           ? { title: "Open Metadata File", command: "argano.bml.openGeneratedFile", arguments: [node.path] }
           : { title: "Open Metadata File", command: "vscode.openWith", arguments: [vscode.Uri.file(node.path), "default"] };
+    } else if (node.kind === "document") {
+      item.iconPath = themeIcon("file-text");
+      item.contextValue = "bmlDocument";
+      item.command = { title: "Open Developer Document", command: "argano.bml.openDeveloperDocument", arguments: [node] };
     } else if (node.kind === "taskProblem") {
       item.iconPath = themeIcon("warning");
     } else if (node.kind === "cpqTask" && node.task !== undefined) {
@@ -1039,6 +1048,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
           environmentName: element.environmentName,
           groupKind: "metadataFiles",
         },
+        ...this.documentsGroup(element),
         {
           kind: "group",
           label: "Tasks",
@@ -1134,6 +1144,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         const step = setupStepTitle("fetchConfigAttributes");
         return [{ ...row, kind: "configMissing", label: "Not fetched yet", description: `run step ${setupStepNumber("fetchConfigAttributes")}`, tooltip: `Open Manage Customer Environments and run ${step}.` }];
       }
+      if (element.groupKind === "documents") {
+        return this.documentsOf(element).map(({ path, title, process }) => ({ kind: "document", label: title, description: process === null ? "Util" : this.titleOf(element, process), tooltip: path, path, envPath, customerName, environmentName }));
+      }
       if (element.groupKind === "metadataFiles") {
         return metadataFiles(this.libraryProcesses(element).map((p) => p.name)).map((file) => {
           const path = join(envPath, ...file.segments);
@@ -1190,6 +1203,21 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       }));
     }
     return [];
+  }
+
+  /** Only with a document in it. */
+  private documentsGroup(element: BmlTreeNode): BmlTreeNode[] {
+    const { length } = this.documentsOf(element);
+    if (length === 0) return [];
+    return [{ kind: "group", label: "Developer Documents", description: counted(length, "document"), envPath: element.envPath, customerName: element.customerName, environmentName: element.environmentName, groupKind: "documents" }];
+  }
+
+  private documentsOf(element: BmlTreeNode): DocumentFile[] {
+    if (element.envPath === undefined || element.customerName === undefined || element.environmentName === undefined) return [];
+    const environment = this.service.findEnvironment(element.customerName, element.environmentName)?.environment;
+    const isEvery = selectedProcessesOf(environment) === null;
+    const saved = environment === undefined ? [] : commerceProcessesOf(environment);
+    return documentsIn(element.envPath, (process) => isEvery || saved.some((p) => isSameProcess(p.processVarName, process)));
   }
 
   /** The selected processes. Until a selection is saved: the default process and every process folder on disk. */

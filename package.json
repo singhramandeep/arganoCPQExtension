@@ -698,6 +698,11 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.openDeveloperDocument",
+        "title": "Open Developer Document",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.saveDocumentAsPdf",
         "title": "Save Developer Document as PDF",
         "icon": "$(file-pdf)",
@@ -1128,6 +1133,21 @@
           "group": "navigation"
         },
         {
+          "command": "argano.bml.openDeveloperDocument",
+          "when": "view == argano.bml.explorer && viewItem == bmlDocument && !listMultiSelection",
+          "group": "navigation@1"
+        },
+        {
+          "command": "argano.bml.saveDocumentAsPdf",
+          "when": "view == argano.bml.explorer && viewItem == bmlDocument && !listMultiSelection",
+          "group": "navigation@2"
+        },
+        {
+          "command": "argano.bml.saveDocumentAsPdf",
+          "when": "view == argano.bml.explorer && viewItem == bmlDocument && !listMultiSelection",
+          "group": "inline"
+        },
+        {
           "command": "argano.bml.saveDocumentAsPdf",
           "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?Script/ && !listMultiSelection",
           "group": "navigation"
@@ -1357,6 +1377,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "argano.bml.openDeveloperDocument",
+          "when": "false"
+        },
         {
           "command": "argano.bml.compareSelected",
           "when": "false"
