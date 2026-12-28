@@ -221,13 +221,13 @@ _Avoid_: global symbol, workspace search
 ## AI knowledge
 
 **Bundled AI knowledge**:
-The offline topic guides, function catalog and AI rules shipped inside the extension, so AI assistants can answer BML questions without a web search.
+The BML Topics, function catalog and AI rules shipped inside the extension, so AI assistants can answer BML questions without a web search.
 
 **Topic browser**:
-The `BML Topics` sidebar view that lists the bundled offline topic guides and opens each one as a read-only Markdown preview.
+The `BML Topics` sidebar view that lists the bundled offline pages about the BML language and opens each one as a read-only Markdown preview.
 
 **Guide**:
-One of the four parts of the documentation for people who use the extension: **Getting Started**, **Find Your Way Around**, **How-to** and **User Guide**. Each fact is explained in one Guide only, and the others link to it. The topic guides about the BML language in the **Topic browser** are not Guides.
+One of the four parts of the documentation for people who use the extension: **Getting Started**, **Find Your Way Around**, **How-to** and **User Guide**. Each fact is explained in one Guide only, and the others link to it. The pages about the BML language in the **Topic browser** are not Guides.
 _Avoid_: manual, documentation, help
 
 **Guide page**:
@@ -251,7 +251,7 @@ The local variable `DEBUG_PRINT` at the top of a **Script** that turns its debug
 _Avoid_: debug flag, debug mode
 
 **Script review**:
-An AI assessment of one **Script**, read from the editor, against the bundled topic guides. It looks at best practices, readability, ambiguity, needless checks and maintainability, and offers a rewrite that keeps the same logic. It assumes the code already compiles; **Validate** is what checks that on the **CPQ server**.
+An AI assessment of one **Script**, read from the editor, against the bundled BML Topics. It looks at best practices, readability, ambiguity, needless checks and maintainability, and offers a rewrite that keeps the same logic. It assumes the code already compiles; **Validate** is what checks that on the **CPQ server**.
 _Avoid_: code review, lint
 
 **Review criteria**:

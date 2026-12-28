@@ -10,7 +10,7 @@ Scripts you changed are [never replaced without your decision](conflicts-and-ver
 
 ## Step 2: Get All Code (optional)
 
-Gets every script of the site through CPQ's global search: also rules, actions and configuration, and processes that you did not tick. No other step waits for it. When you run it again, it asks first and then replaces the whole folder. See [All Code](all-code.md).
+Gets every script of the site through CPQ's global search: also rules, actions and configuration, and processes that you did not tick. No other step waits for it. When you run it again, it replaces the whole folder. It asks first, but not in **Run All Steps**, where you ticked it yourself. See [All Code](all-code.md).
 
 ## Step 3: Fetch System Attributes
 
@@ -42,7 +42,7 @@ Reads the scripts on your computer. It does not call CPQ. It counts how often ea
 
 ## Run All Steps
 
-Runs the steps you tick in order. All questions come first, with your last answers filled in. It always asks again when changes would be replaced or folders deleted. When a required step fails, the steps after it do not run.
+Runs the steps you tick in order. The questions come first, with your last answers filled in. Only the question about AI summaries comes during Steps 1 and 8, when `argano.bml.ai.librarySummaries` is `ask`. It always asks again before it deletes folders, and it never replaces changes that are not on CPQ. When a required step fails, the steps after it do not run.
 
 ## Progress and errors
 

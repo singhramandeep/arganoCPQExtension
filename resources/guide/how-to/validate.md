@@ -4,7 +4,7 @@ Validate asks CPQ whether it accepts the code. Nothing changes on the site.
 
 ## One script
 
-Press `Ctrl+Alt+V`, or run **BML: Validate on CPQ Server**. The result is a message, the mark of the script and, after an error, a line in the **Problems** panel. Text that you did not save in the editor is included.
+Press `Ctrl+Alt+V`, or right-click in the script and choose **BML > Validate on CPQ Server**. The result is a message, the mark of the script and, after an error, a line in the **Problems** panel. Text that you did not save in the editor is included.
 
 ## Every changed script
 

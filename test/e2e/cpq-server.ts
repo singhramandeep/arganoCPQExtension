@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { createZip, extractZip } from "../../src/shared/zip.ts";
-import { clickInPage, clickRow, inWebview, isInPage, menuOfRow, scrollExplorer, webviewPages, workbenchText, selectedRow, closeOtherLists } from "./webview-text.ts";
+import { clickInPage, clickRow, inWebview, isInPage, menuOfRow, mouseClickInPage, scrollExplorer, webviewPages, workbenchText, selectedRow, closeOtherLists } from "./webview-text.ts";
 
 type Check = (name: string, run: () => Promise<void>) => Promise<void>;
 type Until = <T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs?: number) => Promise<T>;
@@ -566,7 +566,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       assert.deepEqual([names(), existsSync(old)], [["acme"], false]);
     });
 
-    await check("the guides open, follow a link, find a page and run a command; Help opens the page about a page", async () => {
+    await check("the guides open, follow links and find a page; Help opens the page about a page", async () => {
       const shows = (title: string): Promise<true> => until(`the guide page ${title}`, () => isInPage("h1", `doc.querySelector("h1").textContent === ${JSON.stringify(title)}`));
       await run("argano.bml.openUserGuide");
       await until("the link", () => inWebview('[data-ref="getting-started/requirements"]', `doc.querySelector('[data-ref="getting-started/requirements"]').click()`));
@@ -579,8 +579,9 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await inWebview("input[type=search]", 'const box = doc.querySelector("input[type=search]"); box.value = "conflict"; box.dispatchEvent(new Event("input", { bubbles: true }))');
       await until("the page in the results", () => isInPage('[data-ref="how-to/resolve-conflict"] , h1', `[...doc.querySelectorAll('[data-ref="how-to/resolve-conflict"]')].length > 0`));
       await run("argano.bml.showLegend");
-      // VS Code reads the window of the click, which click() does not give.
-      await until("Help on the legend", () => inWebview(".band a", 'if (doc.querySelector("h1").textContent !== "Legend") return ""; doc.querySelector(".band a").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: doc.defaultView }))'));
+      await until("the legend", () => isInPage(".band a", 'doc.querySelector("h1").textContent === "Legend"'));
+      await run("workbench.action.closeOtherEditors");
+      await until("Help on the legend", () => mouseClickInPage(".band a"));
       await shows("Colours and marks");
       await run("workbench.action.closeAllEditors");
     });

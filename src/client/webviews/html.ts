@@ -31,8 +31,8 @@ export interface PageInput {
   wide?: boolean;
   /** Draws the page blocked: it takes no clicks or typing. */
   inert?: boolean;
-  /** The guide page about this page, for the Help link in the band. */
-  help?: string;
+  /** The guide page about this page, for the Help link in the band. Null only for the guides and the Welcome page, which link to every guide. */
+  help: string | null;
   /** The page shows pictures that ship with the extension. */
   hasImages?: boolean;
 }
@@ -45,8 +45,8 @@ function placeNote(place: EnvironmentPlace | null | undefined): string {
   return `${place.customer} / ${place.environment}, ${PLACE_KIND[place.type].toLowerCase()}`;
 }
 
-function bandHtml({ title, place, note = placeNote(place), controls: ownControls = "" }: Band, help: string | undefined): string {
-  const controls = `${ownControls}${help === undefined ? "" : `<a href="${escapeHtml(guidePageCommand(help))}">Help</a>`}`;
+function bandHtml({ title, place, note = placeNote(place), controls: ownControls = "" }: Band, help: string | null): string {
+  const controls = `${ownControls}${help === null ? "" : `<a href="${escapeHtml(guidePageCommand(help))}">Help</a>`}`;
   return `<header class="band${place?.type === "prod" ? " prod" : ""}"><div><div><h1>${escapeHtml(title)}</h1>${note === "" ? "" : `<p>${escapeHtml(note)}</p>`}</div>${controls === "" ? "" : `<div class="bar">${controls}</div>`}</div></header>`;
 }
 

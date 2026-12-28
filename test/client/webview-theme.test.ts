@@ -47,7 +47,7 @@ test("the band is blue, red for production, and follows the theme in high contra
   assert.match(THEME, /--band: #0467bd; --band-prod: #a1260d;/);
   assert.equal([...THEME.matchAll(/#[0-9a-f]{3,8}\b/gi)].length, 3, "the band is the only fixed colour");
   assert.match(THEME, /\.vscode-high-contrast \.band[^{]*\{ color: var\(--text\); background: var\(--back\)/);
-  const at = (type: "prod" | "non-prod"): string => page({ band: { title: "x<y>", place: { customer: "Acme", environment: "E", type } }, body: "", script: "", nonce: "n", cspSource: "c" });
+  const at = (type: "prod" | "non-prod"): string => page({ help: null, band: { title: "x<y>", place: { customer: "Acme", environment: "E", type } }, body: "", script: "", nonce: "n", cspSource: "c" });
   assert.match(at("prod"), /<header class="band prod">.*<h1>x&lt;y&gt;<\/h1><p>Acme \/ E, production, the live site</);
   assert.match(at("non-prod"), /<header class="band">.*Acme \/ E, test environment</);
 });

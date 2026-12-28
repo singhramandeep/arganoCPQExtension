@@ -23,7 +23,8 @@ export interface GuideHtmlInput {
 
 const HOME_TITLE = "Oracle CPQ BML Workbench guides";
 
-const link = (ref: string, label: string, anchor = ""): string => `<a href="#" data-ref="${escapeHtml(ref)}" data-anchor="${escapeHtml(anchor)}">${escapeHtml(label)}</a>`;
+const linkTo = (ref: string, html: string, anchor = ""): string => `<a href="#" data-ref="${escapeHtml(ref)}" data-anchor="${escapeHtml(anchor)}">${html}</a>`;
+const link = (ref: string, label: string, anchor = ""): string => linkTo(ref, escapeHtml(label), anchor);
 
 /** Markdown of our own files as HTML. HTML in a page is left out, and a link that leads nowhere becomes text. */
 export function guideMarkdown(markdown: string, from: string, images: string, commands: ReadonlyMap<string, string>): string {
@@ -37,7 +38,7 @@ export function guideMarkdown(markdown: string, from: string, images: string, co
         const label = this.parser.parseInline(tokens);
         if (href.startsWith("https://")) return `<a href="${escapeHtml(href)}">${label}</a>`;
         const target = guideLink(href, from);
-        return target === null ? label : `<a href="#" data-ref="${escapeHtml(target.ref)}" data-anchor="${escapeHtml(target.anchor)}">${label}</a>`;
+        return target === null ? label : linkTo(target.ref, label, target.anchor);
       },
       image: ({ href, text }) => `<img src="${escapeHtml(`${images}/${href.split("/").at(-1) ?? ""}`)}" alt="${escapeHtml(text)}">`,
       strong({ tokens, text }) {
@@ -136,5 +137,5 @@ export function guideHtml(input: GuideHtmlInput): { title: string; html: string 
 <div id="found" aria-live="polite" hidden></div><div id="contents">${contentsHtml(input, shown)}</div></details></nav>
 <article data-scroll-to="${escapeHtml(input.anchor)}">${shown === undefined ? homeBody(input) : pageBody(input, shown)}</article></div>`;
   const note = shown === undefined ? "How to install, find, use and look up everything in the extension." : `${shown.guide} / ${shown.section}`;
-  return { title, html: page({ band: { title, note, controls }, body, wide: true, hasImages: true, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource }) };
+  return { title, html: page({ help: null, band: { title, note, controls }, body, wide: true, hasImages: true, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource }) };
 }

@@ -5,7 +5,7 @@
 | Feature | What is sent | Setting |
 | --- | --- | --- |
 | Review Script, Regenerate Code, Developer Document, description of a library | This script, its metadata and BML guidance | `argano.bml.ai.scriptReview` |
-| Library summaries in Step 1 | Up to 6,000 characters of each changed library | `argano.bml.ai.librarySummaries` |
+| Library summaries, in Step 1, Step 8 and **Get Latest from CPQ** | Up to 6,000 characters of each changed library | `argano.bml.ai.librarySummaries` |
 | Chat with an assistant | What the assistant reads. That is up to the assistant. | The settings of the assistant |
 
 Nothing else sends code to a model.

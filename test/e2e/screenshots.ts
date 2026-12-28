@@ -279,8 +279,10 @@ const STATES: [names: string[], show: () => Promise<void>][] = [
 /** As after the first setup steps: the scripts have a status, and the pages know where names are used. */
 async function setUp(): Promise<void> {
   await savePassword();
-  await Promise.race([cmd("argano.bml.downloadEnvironment", { customer: "Acme", environmentName: "DEV" }), sleep(20_000)]);
-  await Promise.race([cmd("argano.bml.analyzeCode", { customer: "Acme", environmentName: "DEV" }), sleep(20_000)]);
+  for (const step of ["downloadEnvironment", "analyzeCode"]) {
+    const isDone = await Promise.race([cmd(`argano.bml.${step}`, { customer: "Acme", environmentName: "DEV" }), sleep(30_000)]);
+    if (isDone !== true) throw new Error(`${step} did not finish, so the pictures would show the wrong state`);
+  }
   const changed = library("report").fsPath;
   writeFileSync(changed, readFileSync(changed, "utf8").replace("done", "ready"));
 }

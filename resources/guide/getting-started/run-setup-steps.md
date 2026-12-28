@@ -8,7 +8,7 @@ The setup steps bring the code and the names of your site to your computer. Unti
 
 1. In **BML: Manage Customer Environments**, select **Run All Steps**.
 2. Leave the steps ticked that you want. The optional ones can wait.
-3. Answer the questions. They all come before the first step, so you can leave after that.
+3. Answer the questions. They come before the first step. Only the question about [AI summaries](../user-guide/ai-and-your-code.md) can come later, and the run waits for your answer.
 
 The steps run one after the other. The page and a notification show which step is running and for how long. A step that finishes gets a tick.
 

@@ -8,7 +8,7 @@ The ones of its own product and of every level above it: model, product line, pr
 
 ## The page of a product
 
-Click a product under **Configuration Attributes** in the CPQ Explorer, or right-click it and choose **Open Configuration Attributes**.
+Click a product under **Configuration Attributes** in the CPQ Explorer.
 
 ![Configuration attributes of a product](../images/config-attributes.webp)
 

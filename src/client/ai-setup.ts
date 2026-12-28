@@ -29,12 +29,16 @@ function syncUserFile(targetPath: string, content: string, output: vscode.Output
   }
 }
 
+let topics: TopicFile[] | null = null;
+
+/** Read once: the files change only with a new version of the extension. */
 function loadTopics(resourcesPath: string): TopicFile[] {
   const dir = join(resourcesPath, "topics");
-  return readdirSync(dir)
+  topics ??= readdirSync(dir)
     .filter((f) => f.endsWith(".md"))
     .sort()
     .map((name) => ({ name, content: readFileSync(join(dir, name), "utf8") }));
+  return topics;
 }
 
 /** Search Docs reads the BML topics, or the guides of the extension when the assistant asks how to use it. */

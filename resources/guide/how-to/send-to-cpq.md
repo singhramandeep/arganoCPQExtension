@@ -1,8 +1,8 @@
 # Save and deploy a script
 
 1. [Validate](validate.md) the script.
-2. Press `Ctrl+Alt+S`, or run **BML: Save to CPQ Server**. Test the script there.
-3. Press `Ctrl+Alt+D`, or run **BML: Deploy to CPQ Server**, and confirm.
+2. Press `Ctrl+Alt+S`, or right-click in the script and choose **BML > Save to CPQ Server**. Test the script there.
+3. Press `Ctrl+Alt+D`, or choose **BML > Deploy to CPQ Server**, and confirm.
 
 ## Before it is sent
 

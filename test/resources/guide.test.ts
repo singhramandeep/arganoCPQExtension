@@ -60,12 +60,15 @@ test("every picture in a guide exists, has a description, and no picture is unus
   assert.deepEqual(readdirSync(`${root}resources/guide/images`).filter((name) => !names.has(name) && !readme.includes(`images/${name}`)), [], "pictures that no page shows");
 });
 
+/** Commands that only a click on a row or a link starts. Nobody sees their title, so a page tells where to click. */
+const CLICK_ONLY = ["openConfigAttributes", "openDataTable", "openTopic", "openFunctionDoc"].map((name) => `argano.bml.${name}`);
+
 test("every command has a text and a page that names it", () => {
   const commands: { command: string; title: string }[] = manifest.contributes.commands;
   const texts = COMMAND_TEXTS as Record<string, readonly [string, string]>;
   assert.deepEqual(Object.keys(texts).sort(), commands.map(({ command }) => command.replace("argano.bml.", "")).sort());
   for (const [title, first] of COMMAND_GROUPS) assert.ok(first in texts, `${title} starts with ${first}`);
-  const silent = commands.filter(({ command, title }) => !byRef.get(texts[command.replace("argano.bml.", "")][0])?.text.includes(title.replace(/ \(WIP\)$/, "")));
+  const silent = commands.filter(({ command, title }) => !CLICK_ONLY.includes(command) && !byRef.get(texts[command.replace("argano.bml.", "")][0])?.text.includes(title.replace(/ \(WIP\)$/, "")));
   assert.deepEqual(silent.map(({ command, title }) => `${title}: ${texts[command.replace("argano.bml.", "")][0]}`), [], "the page of a command must name it");
 });
 
@@ -103,6 +106,14 @@ test("each new release note links to its guide page, or says that no page is nee
   const notes = sections.slice(0, since).flatMap((section) => section.split("\n").filter((line) => line.startsWith("- ")));
   assert.deepEqual(notes.filter((note) => !note.includes(GUIDE_URL) && !note.includes("<!-- no guide -->")), []);
   assert.deepEqual(notes.flatMap((note) => brokenLinks(note, "")), []);
+});
+
+test('a page says "run" only for a command that the Command Palette offers', () => {
+  const isHidden = new Set(manifest.contributes.menus.commandPalette.filter(({ when }: { when?: string }) => when === "false").map(({ command }: { command: string }) => command));
+  const hidden = manifest.contributes.commands.filter(({ command }: { command: string }) => isHidden.has(command)).map(({ category, title }: { category?: string; title: string }) => `${category}: ${title}`);
+  assert.ok(hidden.includes("BML: Validate on CPQ Server"));
+  const wrong = pages.flatMap(({ ref, text }) => [...text.matchAll(/\brun \*\*([^*]+)\*\*/gi)].filter(([, title]) => hidden.includes(title)).map(([, title]) => `${ref}: ${title}`));
+  assert.deepEqual(wrong, []);
 });
 
 test("the guides say where to get the extension and cover passwords, Settings Sync and upgrades", () => {

@@ -17,7 +17,7 @@ test("escapeHtml neutralizes markup and quotes", () => {
 });
 
 test("page sets a strict content security policy with the nonce", () => {
-  const html = page({ band: { title: "T" }, body: "<p>x</p>", script: "1+1", nonce: "abc123", cspSource: "vscode-webview:" });
+  const html = page({ help: null, band: { title: "T" }, body: "<p>x</p>", script: "1+1", nonce: "abc123", cspSource: "vscode-webview:" });
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /default-src 'none'/);
   assert.match(html, /script-src 'nonce-abc123'/);

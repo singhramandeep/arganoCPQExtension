@@ -1,6 +1,6 @@
 # Data table page
 
-Click a table under **Data Tables** in the CPQ Explorer, or right-click it and choose **Open Data Table**.
+Click a table under **Data Tables** in the CPQ Explorer.
 
 ![Page of a data table](../images/data-table.webp)
 

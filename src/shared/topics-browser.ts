@@ -13,7 +13,7 @@ export interface TopicEntry {
   text: string;
 }
 
-/** Loads bundled markdown topic guides from `topicsDir` in natural numbered order. */
+/** Loads the bundled BML Topics from `topicsDir` in natural numbered order. */
 export function listBundledTopics(topicsDir: string): TopicEntry[] {
   if (!existsSync(topicsDir)) return [];
   const files = readdirSync(topicsDir)

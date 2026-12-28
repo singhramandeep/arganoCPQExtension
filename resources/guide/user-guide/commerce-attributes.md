@@ -6,7 +6,7 @@ Steps 3 to 5 of the [setup steps](setup-steps.md) get them. They are under **Com
 
 - The button **Toggle Commerce Attributes Sort** on the row sorts by name or by date modified.
 - Right-click an attribute and choose **Copy Variable Name** to copy the name that works in BML, with its prefix where it needs one.
-- A click on a group opens the [Attributes panel](../find-your-way/attributes-panel.md).
+- A click on the group of a process opens the [Attributes panel](../find-your-way/attributes-panel.md).
 
 ## Names in BML
 

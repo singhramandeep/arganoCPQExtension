@@ -108,5 +108,5 @@ export function welcomePageHtml(input: WelcomePageInput): string {
   const title = isInstall ? "Welcome to Oracle CPQ BML Workbench" : `What's New in Oracle CPQ BML Workbench v${input.currentVersion}`;
   const body = `${isInstall ? installBody(input.guides) : updateBody(input.sections, input.guides)}
 <p class="soft">Documentation and source: <code>${escapeHtml(input.repoUrl)}</code></p>`;
-  return page({ band: { title }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
+  return page({ help: null, band: { title }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
 }

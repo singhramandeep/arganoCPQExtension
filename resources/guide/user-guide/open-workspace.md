@@ -29,7 +29,7 @@ A copy that you have is never replaced by a new one.
 
 ## New script
 
-Select **+** on the **Open Workspace** row, or right-click it and choose **New Script in Open Workspace**. Choose the type, the process or product, and a name. The script starts with the return statement that its type needs. For a library, use [New Library](../how-to/create-library.md).
+Point at the **Open Workspace** row and select **+** (**New Script in Open Workspace**). Choose the type, the process or product, and a name. The script starts with the return statement that its type needs. For a library, use [New Library](../how-to/create-library.md).
 
 ## Checks
 

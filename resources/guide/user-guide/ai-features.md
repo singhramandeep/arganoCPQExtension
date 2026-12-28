@@ -13,7 +13,7 @@ On a test site with a stored password, CPQ compiles the rewrite without saving i
 
 **Apply rewrite** is off when the script changed since the review, or when the rewrite has errors. It never saves.
 
-Without a model you can copy the request and use it in any chat. The last review of each script is in `metadata/script-reviews.json`.
+Without a model you can copy the request and use it in any chat. The last review of each script, for the newest 100 scripts, is in `metadata/script-reviews.json`.
 
 ## Regenerate Code
 

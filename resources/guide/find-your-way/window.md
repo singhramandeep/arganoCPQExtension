@@ -8,7 +8,7 @@
 | **Side bar, left** | The [CPQ Explorer](explorer.md) with your customers, environments and scripts. Below it: [Problems in Current File](problems-in-current-file.md) and [BML Topics](bml-topics.md). |
 | **Middle** | The [editor](editor.md), with one tab for each open script. Its buttons are at the top right. |
 | **Right** | The [Metadata panel](metadata-panel.md) of the open script. |
-| **Bottom bar** | The [environment you work in](bottom-bar.md), the last check by CPQ, and buttons for Review and Metadata. |
+| **Bottom bar** | The [environment you work in](bottom-bar.md), the last check by CPQ, and buttons for Validate, Save, Deploy, Review and Metadata. |
 | **Panel above the bottom bar** | **Problems** (`Ctrl+Shift+M`) and **Output**. It opens when you need it. |
 
 ## These guides

@@ -198,7 +198,7 @@ Whether Review Script, Regenerate Code and Developer Document may send a script 
 
 ### `argano.bml.ai.librarySummaries`
 
-Whether Step 1 may send libraries to a model for a short summary.
+Whether Step 1, Step 8 and **Get Latest from CPQ** may send libraries to a model for a short summary.
 
 - Default: `ask`. Values: `ask`, `always`, `never`. Only in your user settings.
 - **Why change it:** Choose `always` to skip the question, or `never` when a customer does not allow AI.

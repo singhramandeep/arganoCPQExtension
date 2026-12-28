@@ -168,7 +168,7 @@ Useful, but nothing depends on them.
 - **Timeline of Validate, Save and Deploy (C2):** the VS Code API is not available to an extension installed from a `.vsix`.
 - **BML debugger, notebooks, source-control provider:** BML does not run on the PC.
 - **Cloud language-model provider:** customer scripts must stay on the machine.
-- **Moving the Timeline tab:** an extension cannot move a VS Code view. You can: right-click the **Timeline** title and choose **Move To**, or drag it to the Argano CPQ sidebar.
+- **Moving the Timeline tab:** an extension cannot move a VS Code view. You can: right-click the **Timeline** title and choose **Move To**, or drag it to the CPQ Workbench side bar.
 
 
 ====

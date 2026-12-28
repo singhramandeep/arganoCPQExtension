@@ -158,7 +158,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
         effect: "With `always`, the script goes to the model you chose last. With `never`, these commands send nothing.",
       },
       "argano.bml.ai.librarySummaries": {
-        what: "Whether Step 1 may send libraries to a model for a short summary.",
+        what: "Whether Step 1, Step 8 and **Get Latest from CPQ** may send libraries to a model for a short summary.",
         why: "Choose `always` to skip the question, or `never` when a customer does not allow AI.",
         effect: "With `never`, the library directory has only the descriptions from the metadata.",
       },

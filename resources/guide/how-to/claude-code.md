@@ -15,7 +15,7 @@ Claude Code may read only scripts that you name, open or ask it to change. It ca
 
 ## What the setup writes
 
-Only files in your home folder, none in the workspace: `~/.claude.json`, `~/.claude/skills/argano-bml/SKILL.md`, `~/.claude/agents/bml-developer.md`, and a hook in `~/.claude/settings.json`.
+Only files in your home folder, none in the workspace: `~/.claude.json`, `~/.claude/skills/argano-bml/SKILL.md`, `~/.claude/agents/bml-developer.md`, a hook in `~/.claude/settings.json`, and the small program that the hook runs, in `~/.argano-bml/`.
 
 ## Cursor and Antigravity
 

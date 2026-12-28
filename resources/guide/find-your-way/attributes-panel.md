@@ -10,7 +10,7 @@ A table with all attributes of a commerce process, or the system attributes. To 
 - Write a **User Description**: what the attribute means for this customer. It shows in hover boxes and helps AI assistants to choose the right attribute.
 - Change the order with **To top**, **Up** and **Down**. Suggestions use the same order.
 - Tick **WRONG** for an attribute that nobody should use. It is no longer suggested, and a script that uses it gets a warning.
-- **Copy from another environment** fills in the descriptions that are still empty here.
+- **Copy from another environment** fills in what you have not decided here: empty descriptions, **WRONG** marks, and the order when you did not change it. It never replaces your own notes.
 
 Every change is saved at once, in `attribute-notes.json` of the process.
 

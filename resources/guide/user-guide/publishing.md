@@ -9,7 +9,7 @@
 | The code goes live | | | Yes, when the tests pass |
 | Saves the file on your computer first | No, it sends what is in the editor | Yes | Yes |
 
-Only the script and its metadata are sent. All three are at the top right of the editor and in the **BML** menu on a right-click.
+Only the script and its metadata are sent. All three are at the top right of the editor, in the bottom bar and in the **BML** menu on a right-click.
 
 ## The check before Save and Deploy
 

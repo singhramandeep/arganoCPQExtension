@@ -33,7 +33,7 @@ Each library has its metadata beside it, in `<name>-meta.json`.
 | `<process>/common-variables.md` | The attributes that your scripts use, most used first |
 | `configuration-attributes.json` | Configuration attributes |
 | `dataTables.json` | Data tables, columns and indexes |
-| `script-reviews.json` | The last review of each script. Holds customer code. |
+| `script-reviews.json` | The last review of each script, the newest 100. Holds customer code. |
 
 Do not edit the `.md` files: the extension writes them again.
 

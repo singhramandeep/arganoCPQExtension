@@ -109,8 +109,8 @@
         "displayName": "Search BML Docs",
         "toolReferenceName": "bmlDocs",
         "canBeReferencedInPrompt": true,
-        "userDescription": "Search the bundled offline Oracle CPQ BML topic guides, or the guides on how to use this extension.",
-        "modelDescription": "Search the bundled offline Oracle CPQ BML topic guides (standard header/line attributes, error handling, BMQL, HTTP, JSON, coding standards). Use this instead of searching the web for BML. For a question about how to use this extension (its commands, pages, settings, setup steps, conflicts), set about to 'extension' and tell the user which guide page the answer comes from.",
+        "userDescription": "Search the bundled offline BML Topics about Oracle CPQ BML, or the guides on how to use this extension.",
+        "modelDescription": "Search the bundled offline BML Topics about Oracle CPQ BML (standard header/line attributes, error handling, BMQL, HTTP, JSON, coding standards). Use this instead of searching the web for BML. For a question about how to use this extension (its commands, pages, settings, setup steps, conflicts), set about to 'extension' and tell the user which guide page the answer comes from.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -811,7 +811,7 @@
       "argano-cpq": [
         {
           "id": "argano.bml.explorer",
-          "name": "Explorer"
+          "name": "CPQ Explorer"
         },
         {
           "id": "argano.bml.currentFileProblems",
