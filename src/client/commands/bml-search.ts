@@ -13,7 +13,7 @@ import { countLines } from "../../shared/script-size.ts";
 import { newView, parseFilters, rowsOf, SORT_COLUMNS, withAll, withPreview, withSort, withTick } from "../../shared/search-table.ts";
 import type { ResultRow, TableView } from "../../shared/search-table.ts";
 import { mergeAnswers, problemWith, requestsFor, searchTitle, termsFrom } from "../../shared/search-request.ts";
-import { matcherOf } from "../../shared/search-terms.ts";
+import { isNameMatch, matcherOf } from "../../shared/search-terms.ts";
 import { isExcludedScript } from "../../shared/server-scripts.ts";
 import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import { searchScripts } from "../cpq-api.ts";
@@ -153,9 +153,9 @@ export class BmlSearches implements vscode.Disposable {
     const onServer: BmlSearchResult[] = [];
     for (const result of searchResults(items)) {
       await pause();
-      if (matcher.isMatch(result.code, true)) onServer.push(result);
+      if (isNameMatch(result.name, query.names) && matcher.isMatch(result.code, true)) onServer.push(result);
     }
-    const onlyLocal = query.alsoLocal === true && root !== null ? await new ResultVersions(root).searchLocal((code) => matcher.isMatch(code, false), onServer, selected, controller.signal) : [];
+    const onlyLocal = query.alsoLocal === true && root !== null ? await new ResultVersions(root).searchLocal((code, name) => isNameMatch(name, query.names) && matcher.isMatch(code, false), onServer, selected, controller.signal) : [];
     controller.signal.throwIfAborted();
     const products = root === null ? new Map<string, string>() : productNamesOf(root);
     const all: BmlSearchResult[] = [];
@@ -167,11 +167,18 @@ export class BmlSearches implements vscode.Disposable {
     return this.of(place.customer, place.environment) ?? null;
   }
 
-  /** Opens the server's version of a result as a read-only script, or the one on this computer, with its details beside it. */
-  async openResult(customer: string, environment: string, index: number, side: "server" | "local" = "server"): Promise<void> {
+  /** A result with the folder of its environment, or null when it is gone. */
+  scriptOf(customer: string, environment: string, index: number): { root: string; result: BmlSearchResult } | null {
     const result = this.of(customer, environment)?.results[index];
     const root = this.rootOf(customer, environment);
-    if (result === undefined || root === null) return;
+    return result === undefined || root === null ? null : { root, result };
+  }
+
+  /** Opens the server's version of a result as a read-only script, or the one on this computer, with its details beside it. */
+  async openResult(customer: string, environment: string, index: number, side: "server" | "local" = "server"): Promise<void> {
+    const found = this.scriptOf(customer, environment, index);
+    if (found === null) return;
+    const { root, result } = found;
     const local = side === "local" || result.onlyLocal !== undefined ? this.versionOf(customer, environment, result) : null;
     if (local !== null) await vscode.commands.executeCommand("argano.bml.openInExplorer", vscode.Uri.file(local.path));
     else if (result.onlyLocal === undefined) await openSearchResult(root, result);

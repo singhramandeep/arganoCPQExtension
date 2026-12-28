@@ -35,7 +35,7 @@ The rules that belong together because they do the same job, for example "Constr
 _Avoid_: category, type folder
 
 **Rule name**:
-The name that a person gave a configuration rule, for example "Set Voltage". The **CPQ server** writes it behind the **Rule group**, as in "Recommendation Rule (Set Voltage)", which is the full name.
+The name that a person gave a rule, for example "Set Voltage". Scripts with the same Rule name, **Rule group** and process or product belong to one rule, because the **CPQ server** sends no other sign of it. For a configuration rule CPQ writes the name behind the group, as in "Recommendation Rule (Set Voltage)", which is the full name.
 _Avoid_: short name, label
 
 **Product level**:

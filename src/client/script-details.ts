@@ -51,11 +51,15 @@ function serverVersion(root: string, result: BmlSearchResult): vscode.Uri {
   return uri;
 }
 
-/** Opens the server's version: the file of All Code when that is the same, else a read-only document. */
-export async function openSearchResult(root: string, found: BmlSearchResult): Promise<void> {
+/** The server's version: the file of All Code when that is the same, else a read-only document. */
+export function searchResultUri(root: string, found: BmlSearchResult): vscode.Uri {
   const result = new ResultVersions(root).located(found);
   const file = vscode.Uri.file(pathIn("allCode", { root, segments: result.segments }));
-  await openScript(textAt(file.fsPath) === result.code ? file : serverVersion(root, result));
+  return textAt(file.fsPath) === result.code ? file : serverVersion(root, result);
+}
+
+export async function openSearchResult(root: string, found: BmlSearchResult): Promise<void> {
+  await openScript(searchResultUri(root, found));
 }
 
 /** The server's version on the left, the one on this computer on the right. */

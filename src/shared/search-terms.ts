@@ -12,7 +12,16 @@ export interface SearchOptions {
   ignoreComments?: boolean;
 }
 
+/** Conditions for the name CPQ gives a script, with the Rule group before it. Capital letters never count. */
+export interface NameTerms {
+  all: readonly string[];
+  any: readonly string[];
+  none: readonly string[];
+}
+
 export interface SearchTerms extends SearchOptions {
+  /** Left out when no name was asked for. */
+  names?: NameTerms;
   /** The script has every one of these. */
   all: readonly string[];
   /** The script has at least one of these. */
@@ -33,6 +42,13 @@ export interface SearchMatcher {
   counts(code: string): TermCount[];
   /** Where the wanted keywords are, in order and without overlap. */
   ranges(code: string): [start: number, end: number][];
+}
+
+export function isNameMatch(name: string, names: NameTerms | undefined): boolean {
+  if (names === undefined) return true;
+  const lower = name.toLowerCase();
+  const has = (text: string): boolean => lower.includes(text.toLowerCase());
+  return names.all.every(has) && (names.any.length === 0 || names.any.some(has)) && !names.none.some(has);
 }
 
 function patternOf(term: string, { matchCase, wholeWord }: SearchOptions): RegExp {

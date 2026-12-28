@@ -37,6 +37,7 @@ import { generateDataTablesReportCommand } from "./commands/data-tables-report.t
 import { commentAllPrintsCommand, commentUnusedVariablesCommand, registerCodeActionCommands } from "./commands/code-actions.ts";
 import { registerRegenerateCode } from "./commands/regenerate-code.ts";
 import { BmlSearches } from "./commands/bml-search.ts";
+import { SelectedScripts } from "./commands/selected-scripts.ts";
 import { getAllCodeCommand } from "./commands/get-all-code.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
@@ -188,7 +189,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const searches = new BmlSearches(environments, output, steadyState(context.globalState));
   const configPages = new ConfigAttributesPages(environments, output);
   const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks, searches, versions);
-  const explorer = vscode.window.createTreeView("argano.bml.explorer", { treeDataProvider: treeProvider });
+  const selectedScripts = new SelectedScripts(environments, searches, (node) => treeProvider.getChildren(node), output);
+  const explorer = vscode.window.createTreeView("argano.bml.explorer", { treeDataProvider: treeProvider, canSelectMany: true });
   registerExplorerGuide(context, { service: environments, state: steadyState(context.globalState), explorer });
   registerInternalFiles(context, output);
   registerMetadataButton(context);
@@ -323,6 +325,9 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     // The row of a copy says whether it was changed.
     vscode.workspace.onDidSaveTextDocument(({ uri }) => isOpenWorkspacePath(uri.fsPath) && treeProvider.refresh({ keepCounts: true })),
+    vscode.commands.registerCommand("argano.bml.compareSelected", (row?: BmlTreeNode, rows?: BmlTreeNode[]) => selectedScripts.compare(row, rows)),
+    vscode.commands.registerCommand("argano.bml.compareScripts", (row?: BmlTreeNode) => selectedScripts.compareFolder(row)),
+    vscode.commands.registerCommand("argano.bml.exportZip", (row?: BmlTreeNode, rows?: BmlTreeNode[]) => selectedScripts.exportZip(row, rows)),
     vscode.commands.registerCommand("argano.bml.searchCode", (source?: unknown) => searches.run(source)),
     vscode.commands.registerCommand("argano.bml.newWorkspaceScript", (node?: BmlTreeNode) => {
       if (node?.path === undefined) return false;

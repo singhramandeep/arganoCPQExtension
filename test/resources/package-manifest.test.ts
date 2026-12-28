@@ -69,6 +69,8 @@ test("the command palette hides exactly the agreed commands and keeps them regis
   assert.deepEqual(hidden, [
     "argano.bml.analyzeCode",
     "argano.bml.compareLibraries",
+    "argano.bml.compareScripts",
+    "argano.bml.compareSelected",
     "argano.bml.convertSelectionToStringBuilder",
     "argano.bml.copyName",
     "argano.bml.copyVariableName",
@@ -80,6 +82,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.deployProcess",
     "argano.bml.deployToServer",
     "argano.bml.downloadEnvironment",
+    "argano.bml.exportZip",
     "argano.bml.fetchAttributeDetails",
     "argano.bml.fetchCommerceAttributes",
     "argano.bml.fetchConfigAttributes",
@@ -163,6 +166,7 @@ const ROW_KINDS = [
   "bmlScript", "bmlUtilScript", "bmlScriptChanged", "bmlUtilScriptChanged", "bmlScriptConflict", "bmlUtilScriptConflict",
   "bmlAllCodeScript", "bmlAllCodeDownloaded", "bmlCustomer",
   "bmlAttribute", "bmlDataTable", "bmlDataTableIndex", "bmlEnvironment", "bmlWorkspaceCopy", "bmlWorkspaceNew",
+  "bmlSearchResult", "bmlSearchResultLocal", "bmlSearch", "bmlAllCode", "bmlOpenWorkspace", "bmlCodeFolder", "bmlCodeFolderSeveral",
   "utilLibrariesGroup", "commerceLibrariesGroup", "commerceProcessGroup", "commerceProcessGroupProd", "tasksGroup",
 ];
 const ALL_SCRIPT_ROWS = ROW_KINDS.slice(0, 6);
@@ -187,6 +191,18 @@ test("the copy, reveal and environment entries show only on the right rows of th
   assert.deepEqual(rowsWith("editMetadata"), [...ALL_SCRIPT_ROWS, "bmlAllCodeScript", "bmlAllCodeDownloaded", "bmlWorkspaceCopy", "bmlWorkspaceNew"]);
   assert.deepEqual(rowsWith("deleteCustomer"), ["bmlCustomer"]);
   assert.deepEqual(rowsWith("deleteEnvironment"), ["bmlEnvironment"]);
+});
+
+test("with several rows selected the menu has only the commands that use all of them", () => {
+  const SELECTABLE = [...ALL_SCRIPT_ROWS, "bmlAllCodeScript", "bmlAllCodeDownloaded", "bmlWorkspaceCopy", "bmlWorkspaceNew", "bmlSearchResult", "bmlSearchResultLocal"];
+  assert.deepEqual(rowsWith("compareSelected"), SELECTABLE);
+  assert.deepEqual(rowsWith("compareScripts"), ["bmlCodeFolderSeveral"]);
+  assert.deepEqual(rowsWith("exportZip"), [...SELECTABLE, "bmlSearch", "bmlAllCode", "bmlOpenWorkspace", "bmlCodeFolder", "bmlCodeFolderSeveral", "utilLibrariesGroup", "commerceLibrariesGroup", "commerceProcessGroup", "commerceProcessGroupProd"]);
+  const entries = manifest.contributes.menus["view/item/context"] as { command?: string; when: string; group?: string }[];
+  for (const { command, when, group } of entries) {
+    if (group?.startsWith("inline") || command === "argano.bml.exportZip") continue;
+    assert.match(when, command === "argano.bml.compareSelected" ? /&& listMultiSelection/ : /&& !listMultiSelection$/, `${command} works on one row`);
+  }
 });
 
 test("the File Explorer hides exactly the internal files, and none that the AI rules tell AI to open", () => {
@@ -363,7 +379,7 @@ test("Commerce Operations is only on a process row of a test environment, and no
   const { commands, menus, keybindings, configuration, languageModelTools } = manifest.contributes;
   assert.deepEqual(menus["argano.bml.commerceOperations"].map((m: { command: string }) => m.command), ["argano.bml.deployProcess", "argano.bml.repopulateColumnData"]);
   const places = Object.entries(menus as Record<string, { submenu?: string; when?: string }[]>).flatMap(([menu, entries]) => entries.filter((e) => e.submenu === "argano.bml.commerceOperations").map((e) => [menu, e.when]));
-  assert.deepEqual(places, [["view/item/context", "view == argano.bml.explorer && viewItem == commerceProcessGroup"]]);
+  assert.deepEqual(places, [["view/item/context", "view == argano.bml.explorer && viewItem == commerceProcessGroup && !listMultiSelection"]]);
   for (const id of ["deployProcess", "repopulateColumnData"]) {
     assert.ok(commands.some((c: { command: string }) => c.command === `argano.bml.${id}`));
     assert.equal(menus.commandPalette.find((m: { command: string }) => m.command === `argano.bml.${id}`)?.when, "false");

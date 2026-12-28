@@ -149,7 +149,7 @@ test("the workspace is always there, and shows All Code and the last search", ()
   write("all-code/Function with id 12 not found.bml", "x");
   write("all-code/Configuration Rule Action/allEquipment/Recommendation Rule (Set Voltage).bml", "return 1;");
   last = search(2);
-  const [script] = open(...workspace, "All Code [WIP]", "Commerce", "Quote A", "Validation Rule", "Validations");
+  const [script] = open(...workspace, "All Code [WIP]", "Commerce", "Quote A", "Validation Rule", "Check");
   assert.match(script.path ?? "", /all-code[\\/]Commerce Process[\\/]Quote A[\\/]Validations[\\/]Check\.bml$/);
   assert.deepEqual(open(...workspace, "All Code [WIP]").map((n) => n.label), ["Commerce", "Configuration"]);
   const leaves = (nodes: Node[]): Node[] => nodes.flatMap((n) => (n.kind === "allCodeScript" ? [n] : leaves(tree.getChildren(n))));

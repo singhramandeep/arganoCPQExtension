@@ -14,11 +14,12 @@ const types = (area: ScriptTypeArea, group: string, ...names: string[]): ScriptT
 const commerce = (group: string, ...names: string[]): ScriptType[] => types("Commerce", group, ...names);
 const configuration = (group: string, ...names: string[]): ScriptType[] => types("Configuration", group, ...names);
 
+/** The types of a group are in the order the Explorer shows them: the condition first (user decision, 2026-12-28). */
 export const SCRIPT_TYPES: readonly ScriptType[] = [
   // Oracle's new name for a Hiding Rule.
-  ...commerce("Access Rule", "Access Rule Action", "Access Rule Condition"),
-  ...commerce("Constraint Rule", "Constraint Rule Action", "Constraint Rule Condition"),
-  ...commerce("Validation Rule", "Validation Rule Action", "Validation Rule Condition", "Validations"),
+  ...commerce("Access Rule", "Access Rule Condition", "Access Rule Action"),
+  ...commerce("Constraint Rule", "Constraint Rule Condition", "Constraint Rule Action"),
+  ...commerce("Validation Rule", "Validation Rule Condition", "Validation Rule Action", "Validations"),
   ...commerce("Filter Rule", "Filter Rule Condition"),
   ...commerce("Transition Rule", "Transition Rule Condition"),
   ...commerce("Forwarding Rule", "Forwarded Group(s)"),
@@ -28,9 +29,9 @@ export const SCRIPT_TYPES: readonly ScriptType[] = [
   ...commerce("Action", "Destination of Action"),
   ...commerce("Email", "Sender of Email", "Recipient(s) of Email", "Bcc Recipient(s) of Email", "Subject of Email", "Body of Email", "Sender of Notification Email", "Recipient(s) of Notification Email"),
   ...commerce("Integration", "Integration"),
-  ...configuration("Constraint Rule", "Configuration Rule Action", "Configuration Rule Condition", "Configuration Rule Action Comment"),
-  ...configuration("Recommendation Rule", "Configuration Rule Action", "Configuration Rule Condition"),
-  ...configuration("Pricing Rule", "Configuration Price Amount", "Configuration Price Include", "Configuration Rule Condition", "Configuration Rule Comment - Price Comment"),
+  ...configuration("Constraint Rule", "Configuration Rule Condition", "Configuration Rule Action", "Configuration Rule Action Comment"),
+  ...configuration("Recommendation Rule", "Configuration Rule Condition", "Configuration Rule Action"),
+  ...configuration("Pricing Rule", "Configuration Rule Condition", "Configuration Price Include", "Configuration Price Amount", "Configuration Rule Comment - Price Comment"),
   ...configuration("Hiding Attribute Rule", "Configuration Rule Condition"),
   ...configuration("Configuration Flow Rule", "Configuration Rule Condition"),
   ...configuration("Recommended Items Rule", "Configuration Recommended Item"),
@@ -70,6 +71,23 @@ export function configurationTypeOf(type: string, ruleName: string): FoundScript
 
 /** What `freeNames` in `all-code.ts` adds when two files would have the same name. */
 const COPY_MARK = String.raw` \((?:duplicate(?: \d+)?|\d+)\)`;
+
+const DUPLICATE_MARK = / \(duplicate(?: (\d+))?\)$/;
+
+/**
+ * A name without the mark of a script whose location CPQ sent before, and which script of that location it is, from 1.
+ * `Name (2)` stays: that is another location with the same name on disk.
+ */
+export function copyOf(name: string): { name: string; number: number } {
+  const mark = DUPLICATE_MARK.exec(name);
+  return mark === null ? { name, number: 1 } : { name: name.slice(0, mark.index), number: Number(mark[1] ?? 1) + 1 };
+}
+
+/** The place of a type in its group; one that is not in the list comes last. */
+export function typeOrder(area: string, group: string, type: string): number {
+  const at = SCRIPT_TYPES.findIndex((t) => t.area === area && t.group === group && t.type === type);
+  return at === -1 ? SCRIPT_TYPES.length : at;
+}
 
 /**
  * The rule's own name: "Set Voltage" for "Recommendation Rule (Set Voltage)", because the folder already says the group. A name

@@ -89,3 +89,30 @@ Agreed with the user on 2026-12-28. Terms: `GLOSSARY.md`. Branch: `batch/explore
 - A download next to a watch.
 - One search with all three boxes, compared with CPQ's own search for the first keyword.
 - Copilot still finds `common-variables.md` with internal files hidden.
+
+## Added on 2026-12-28 (second and third round with the user)
+
+### 10. A folder for each rule
+- In All Code and the Open Workspace, below the Rule group: a folder for each rule, also for a rule with one script. Display only.
+- Scripts of one rule: the same name, in the same Rule group and the same process or product. CPQ sends no ID, so two rules with one name share a folder. Groups that are not rules (Email, Modify and so on) work the same way.
+- Below the rule: a folder for each Script type, only when the rule has scripts of more than one type. Otherwise the type is in grey on the rule's folder. No empty folders.
+- Order of the types: that of `SCRIPT_TYPES`, the condition first; unknown types last, by name.
+- Several scripts of one type (`(duplicate)` on disk) are `Script 1`, `Script 2` and so on, with lines and the modified date in grey. The tooltip has the full file name and the first lines of code.
+- BML Search stays a flat list.
+- Proof: unit tests of the arrangement; e2e finds the row of a script below its rule.
+
+### 11. Compare scripts
+- Select rows of scripts, right-click, **Compare Selected Scripts**: libraries, All Code, Open Workspace and search results, also of different environments. While several rows are selected, only this and **Export as Zip** are in the menu.
+- Two: side by side. Three to ten: the one that was right-clicked is the base, the others are compared with it in one tab. A message names the scripts with the same code as the base.
+- A folder with `Script 1`, `Script 2` and so on has **Compare Scripts**, with Script 1 as the base. More than ten: the user picks.
+- Proof: unit tests of the plan; e2e of two and of three scripts.
+
+### 12. Export as Zip
+- For selected scripts, one script, or a folder of scripts. The user chooses the place each time.
+- Folders follow the Explorer, files keep their full names, only `.bml`. A note says that the zip holds customer code and that the protection against AI does not cover it.
+- Proof: unit tests of the names in the zip; client test of the export.
+
+### 13. Search by name
+- **Name contains all of**, **Name contains any of**, **Name does not contain**: one text per line, without looking at capital letters, on the full name of CPQ with the Rule group.
+- Without a code keyword, all scripts come from CPQ as in Get All Code and the names are filtered here. With one, CPQ searches as before and the names are filtered after it.
+- Proof: unit tests; e2e of a search by name only.

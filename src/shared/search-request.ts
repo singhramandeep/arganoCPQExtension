@@ -1,6 +1,6 @@
 // What a BML Search asks CPQ for: the keywords as the user typed them, the requests, and their answers as one list. Pure.
 
-import type { SearchTerms } from "./search-terms.ts";
+import type { NameTerms, SearchTerms } from "./search-terms.ts";
 
 /** One request for each "any of" keyword. */
 export const MAX_ANY = 10;
@@ -11,8 +11,23 @@ export function keywordsOf(text: unknown): string[] {
   return [...new Set(text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== ""))];
 }
 
+/** Nearly every script has a space, so this finds them all. */
+export const EVERY_SCRIPT = " ";
+
+function namesFrom(raw: Readonly<Record<string, unknown>>): NameTerms | undefined {
+  const names = { all: keywordsOf(raw.nameAll), any: keywordsOf(raw.nameAny), none: keywordsOf(raw.nameNone) };
+  return names.all.length + names.any.length + names.none.length === 0 ? undefined : names;
+}
+
+const wantsName = ({ names }: SearchTerms): boolean => names !== undefined && names.all.length + names.any.length > 0;
+
 /** The conditions from the page, which can send anything. */
-export const termsFrom = (raw: Readonly<Record<string, unknown>>): SearchTerms => ({
+export const termsFrom = (raw: Readonly<Record<string, unknown>>): SearchTerms => {
+  const names = namesFrom(raw);
+  return { ...codeTermsFrom(raw), ...(names === undefined ? {} : { names }) };
+};
+
+const codeTermsFrom = (raw: Readonly<Record<string, unknown>>): SearchTerms => ({
   all: keywordsOf(raw.all),
   any: keywordsOf(raw.any),
   none: keywordsOf(raw.none),
@@ -22,18 +37,24 @@ export const termsFrom = (raw: Readonly<Record<string, unknown>>): SearchTerms =
 });
 
 /** Why the search cannot start, or null. */
-export function problemWith({ all, any }: SearchTerms): string | null {
-  if (all.length === 0 && any.length === 0) return "Enter a keyword in Contains all of or Contains any of. CPQ needs a text to look for.";
+export function problemWith(terms: SearchTerms): string | null {
+  const { all, any } = terms;
+  if (all.length === 0 && any.length === 0) return wantsName(terms) ? null : "Enter a keyword in Contains all of or Contains any of, for the code or for the name.";
   return all.length === 0 && any.length > MAX_ANY ? `Enter at most ${MAX_ANY} keywords in Contains any of. Each one is a search on the CPQ server.` : null;
 }
 
-/** The texts to ask CPQ for. With "all of" one is enough, and the longest finds the fewest scripts. */
+/** The texts to ask CPQ for, which looks only in the code. With "all of" one is enough, and the longest finds the fewest scripts. */
 export function requestsFor({ all, any }: SearchTerms): string[] {
+  if (all.length === 0 && any.length === 0) return [EVERY_SCRIPT];
   return all.length === 0 ? [...any] : [all.reduce((longest, term) => (term.length > longest.length ? term : longest))];
 }
 
-/** The search in one line, for example `tax + rate, not print`. */
-export function searchTitle({ all, any, none }: SearchTerms): string {
+/** The search in one line, for example `tax + rate, not print, name: config, not recommend`. */
+export function searchTitle({ names, ...code }: SearchTerms): string {
+  return [conditionsText(code), names === undefined ? "" : `name: ${conditionsText(names)}`].filter((text) => text !== "").join(", ");
+}
+
+function conditionsText({ all, any, none }: NameTerms): string {
   const wanted = [...(all.length === 0 ? [] : [all.join(" + ")]), ...(any.length === 0 ? [] : [any.join(" or ")])];
   return [...wanted, ...(none.length === 0 ? [] : [`not ${none.join(", not ")}`])].join(", ");
 }

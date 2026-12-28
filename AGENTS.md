@@ -153,6 +153,12 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Names of configuration rules (0.1.119): show them with `shownNameOf` (`src/shared/all-code-tree.ts`), only where the Rule group is beside the name, with the full name in the tooltip. Never use the shown name for a path, a match with CPQ or a file (user decision, 2026-12-28).
 
+- Rule folders (0.1.119): `arrangeAllCode` in `src/shared/all-code-tree.ts` alone puts scripts in the folder of their rule, by name, because CPQ sends no ID. The order of the Script types is that of `SCRIPT_TYPES` (user decision, 2026-12-28). "Script 2" is only a label: `copyOf` in `src/shared/script-types.ts` gives the number, which stays the same in the Open Workspace.
+
+- Selected rows (0.1.119): the Explorer allows several selected rows, and VS Code gives a command only the clicked row first. Every entry of `view/item/context` that works on one row must end with `&& !listMultiSelection` (a test checks). `src/shared/selected-scripts.ts` decides titles, comparisons and the paths in a zip. A zip goes only where the user chooses.
+
+- Search by name (0.1.119): `isNameMatch` in `src/shared/search-terms.ts` looks at the full name of CPQ, with the Rule group. CPQ is never asked for a name: without a text for the code, every script is fetched (`EVERY_SCRIPT`).
+
 - Ticks in Run All Steps (0.1.119): `stepMarkOf` in `src/shared/pending-steps.ts` alone decides whether a step has a tick. A step loses it when the run starts and gets it back only when it has succeeded.
 
 - Long work in a step (0.1.119): a loop over many files must pause with `breather` or `withPauses` (`src/shared/breathe.ts`), or the seconds in the notification stop. Do all the work inside `withElapsed`.

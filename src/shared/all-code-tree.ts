@@ -1,7 +1,7 @@
 // How the Explorer arranges All Code. The files keep the folders CPQ gives them; only the rows are arranged here. Pure.
 
 import { counted } from "./counted.ts";
-import { commerceTypeOf, configurationTypeOf, productLevelOf, ruleNameOf, typeKey, typeLabel } from "./script-types.ts";
+import { commerceTypeOf, configurationTypeOf, copyOf, productLevelOf, ruleNameOf, typeKey, typeLabel, typeOrder } from "./script-types.ts";
 import type { ChosenTypes, FoundScriptType, ProductLevel } from "./script-types.ts";
 
 export const LIBRARY_FOLDER = "Commerce Library Function";
@@ -26,6 +26,8 @@ export interface AllCodeFolder {
   products?: string[];
   /** The label is the CPQ name of a commerce process. */
   isProcess?: true;
+  /** The folder of one rule. `type` is the Script type of all its scripts, or undefined when it has a folder for each type. */
+  rule?: { type?: string };
   folders: AllCodeFolder[];
   /** The scripts here, each with its folders and file name below `all-code`. */
   files: string[][];
@@ -96,6 +98,17 @@ export function shownNameOf(name: string, segments: readonly string[]): string {
   return `${ruleNameOf(name.slice(0, name.length - extension.length), scriptType.group)}${extension}`;
 }
 
+/** The rule of a script by its own name, and which script of the same type and name it is, from 1. */
+export function ruleOf(segments: readonly string[]): { name: string; number: number } {
+  return copyOf(shownNameOf(segments[segments.length - 1] ?? "", segments).replace(/\.bml$/i, ""));
+}
+
+/** The name of a row in the folder of its rule: "Script 2" where the rule has more than one script of this type. */
+export function ruleRowName(segments: readonly string[], siblings: number): string {
+  const { number } = ruleOf(segments);
+  return siblings > 1 || number > 1 ? `Script ${number}` : shownNameOf(segments[segments.length - 1] ?? "", segments);
+}
+
 /** Where a script belongs, for the Script details panel. `segments` are its folders and its name. */
 export function categoryOf(segments: readonly string[], chosen: FoundScriptType | null = null): ScriptCategory {
   const { folders, productsStart, productsEnd, found: scriptType } = placeOf(segments, chosen);
@@ -142,8 +155,15 @@ const newFolder = (label: string, isProduct = false, isUnknownType = false): All
 /** The libraries first, then folders of rules before the products below them, by name. */
 function sortFolder(folder: AllCodeFolder): void {
   folder.folders.sort((a, b) => Number(b.label === LIBRARY_FOLDER) - Number(a.label === LIBRARY_FOLDER) || Number(a.isProduct) - Number(b.isProduct) || a.label.localeCompare(b.label));
-  folder.files.sort((a, b) => a[a.length - 1].localeCompare(b[b.length - 1]));
+  const nameOf = (file: readonly string[]): { name: string; number: number } => copyOf(file[file.length - 1].replace(/\.bml$/i, ""));
+  folder.files.sort((a, b) => nameOf(a).name.localeCompare(nameOf(b).name) || nameOf(a).number - nameOf(b).number);
   folder.folders.forEach(sortFolder);
+}
+
+/** The Script types of each rule in the order of the master list, after they are in order of name. `group` is the folder above. */
+function sortTypes(folder: AllCodeFolder, area: string, group = ""): void {
+  if (folder.rule !== undefined) folder.folders.sort((a, b) => typeOrder(area, group, a.label) - typeOrder(area, group, b.label));
+  for (const next of folder.folders) sortTypes(next, area, folder.label);
 }
 
 /** CPQ puts the libraries of a process below its main document. One such folder says nothing, so its libraries move up. */
@@ -152,6 +172,16 @@ function liftOnlyDocument(library: AllCodeFolder): void {
   const [only] = library.folders;
   library.folders = only.folders;
   library.files = only.files;
+}
+
+/** Below a rule only when it has more than one Script type. Otherwise its folder says the type and holds the scripts itself. */
+function liftOnlyType(rule: AllCodeFolder): void {
+  if (rule.folders.length !== 1) return;
+  const [only] = rule.folders;
+  rule.rule = { type: only.label };
+  rule.isUnknownType = only.isUnknownType;
+  rule.files = only.files;
+  rule.folders = [];
 }
 
 export interface ShownScripts {
@@ -197,19 +227,40 @@ export function allCodeCount(files: readonly string[][], shown: ShownScripts, to
   return { text: visible === found ? counted(found, "script") : `${visible.toLocaleString("en-US")} of ${counted(found, "script")}`, reasons };
 }
 
+/** The folders of a script and the kind of each: `rule` is the position of the folder of its rule, or -1. */
+function treePlaceOf(file: readonly string[], chosen: FoundScriptType | null): Place & { rule: number; unknown: number } {
+  const at = placeOf(file, chosen);
+  const { folders, found } = at;
+  const unknown = found?.isKnown === false ? folders.length - 1 : -1;
+  if (found === null || (folders[0] !== COMMERCE && folders[0] !== CONFIGURATION)) return { ...at, rule: -1, unknown };
+  // An unknown Commerce type has no Rule group, so its own folder takes that place.
+  if (found.group === "") return { ...at, folders: [...folders, ruleOf(file).name], rule: folders.length, unknown };
+  const rule = folders.length - 1;
+  return { ...at, folders: [...folders.slice(0, rule), ruleOf(file).name, found.type], rule, unknown: unknown === -1 ? -1 : rule + 1 };
+}
+
+/** The folders of a script for a zip: those of the Explorer, always with the Script type, so that a condition and an action stay apart. */
+export const exportFoldersOf = (segments: readonly string[], chosen: FoundScriptType | null = null): string[] => treePlaceOf(segments, chosen).folders;
+
 export function arrangeAllCode(files: readonly string[][], shown: ShownScripts): AllCodeFolder {
   const root = newFolder("");
+  const rules = new Set<AllCodeFolder>();
   for (const file of files) {
     if (hiddenReason(file, shown) !== null) continue;
-    const { folders, productsStart, productsEnd, found } = placeOf(file, shown.chosenTypes?.get(typeKey(file)));
+    const { folders, productsStart, productsEnd, found, rule, unknown } = treePlaceOf(file, shown.chosenTypes?.get(typeKey(file)) ?? null);
     let at = root;
     folders.forEach((label, i) => {
       const isProduct = i >= productsStart && i < productsEnd;
-      let next = at.folders.find((f) => f.label === label && f.isProduct === isProduct);
+      const isRule = i === rule;
+      let next = at.folders.find((f) => f.label === label && f.isProduct === isProduct && (f.rule !== undefined) === isRule);
       if (next === undefined) {
-        next = newFolder(label, isProduct, found?.isKnown === false && i > 0 && i === folders.length - 1);
+        next = newFolder(label, isProduct, i > 0 && i === unknown);
         if (isProduct) next.products = folders.slice(productsStart, i + 1);
         if (i === 1 && folders[0] === COMMERCE) next.isProcess = true;
+        if (isRule) {
+          next.rule = found?.group === "" ? { type: found.type } : {};
+          rules.add(next);
+        }
         at.folders.push(next);
       }
       at = next;
@@ -219,7 +270,9 @@ export function arrangeAllCode(files: readonly string[][], shown: ShownScripts):
   for (const process of root.folders.find((f) => f.label === COMMERCE)?.folders ?? []) {
     process.folders.filter((f) => f.label === LIBRARY_FOLDER).forEach(liftOnlyDocument);
   }
+  rules.forEach(liftOnlyType);
   sortFolder(root);
+  for (const area of root.folders) sortTypes(area, area.label);
   root.folders.sort((a, b) => TOP_FOLDERS.indexOf(a.label) - TOP_FOLDERS.indexOf(b.label));
   return root;
 }

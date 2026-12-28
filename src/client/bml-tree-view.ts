@@ -14,13 +14,13 @@ import {
 } from "../shared/attributes-explorer.ts";
 import { ALL_CODE_STEP, setupStepNumber, setupStepTitle } from "../shared/environment-setup.ts";
 import { ALL_CODE_INDEX_FILE } from "../shared/all-code.ts";
-import { allCodeCount, arrangeAllCode, categoryOf, scriptCount, shownNameOf } from "../shared/all-code-tree.ts";
+import { allCodeCount, arrangeAllCode, categoryOf, ruleRowName, scriptCount, shownNameOf } from "../shared/all-code-tree.ts";
 import { counted } from "../shared/counted.ts";
 import { previewText } from "../shared/search-preview.ts";
 import { matcherOf } from "../shared/search-terms.ts";
 import { isExcludedScript } from "../shared/server-scripts.ts";
 import { UNKNOWN_TYPE_NOTE } from "../shared/script-types.ts";
-import { readAllCodeIndex } from "./workspace-target.ts";
+import { readAllCodeIndex, readOrigin, textAt } from "./workspace-target.ts";
 import type { AllCodeFolder, ShownScripts } from "../shared/all-code-tree.ts";
 import { linesAbout, LOCAL_VERSION_WORDS, NOT_CERTAIN } from "../shared/bml-search.ts";
 import type { BmlSearch, LocalVersion } from "../shared/bml-search.ts";
@@ -141,6 +141,10 @@ export interface BmlTreeNode {
   envPath?: string;
   /** The rows below All Code or one of its folders; `path` is then the `all-code` folder. */
   allCode?: AllCodeFolder;
+  /** The folder of a rule, or that of a Script type below it. */
+  inRule?: true;
+  /** The label is "Script 2", which says nothing about the script. */
+  isNumbered?: true;
   /** The position of a result in the last BML Search. */
   resultIndex?: number;
   /** The version of the result on this computer, when there is one. */
@@ -204,22 +208,41 @@ function allCodeFolderTitle(envRoot: string, { label, products, isProcess }: All
 }
 
 /** Folders first, then scripts. */
-function allCodeRows(root: string, { folders, files }: AllCodeFolder): BmlTreeNode[] {
+function allCodeRows(root: string, { folders, files, rule }: AllCodeFolder, inRule = rule !== undefined): BmlTreeNode[] {
   return [
-    ...folders.map((folder): BmlTreeNode => ({ kind: "allCodeFolder", label: allCodeFolderTitle(dirname(root), folder), description: counted(scriptCount(folder), "script"), path: root, allCode: folder, ...(folder.isUnknownType && { tooltip: `${folder.label}\n${UNKNOWN_TYPE_NOTE}` }) })),
-    ...files.map((file): BmlTreeNode => scriptRow(join(root, ...file), file)),
+    ...folders.map((folder): BmlTreeNode => ({
+      kind: "allCodeFolder",
+      label: allCodeFolderTitle(dirname(root), folder),
+      // A rule with one Script type has no folder for it.
+      description: [folder.rule?.type, counted(scriptCount(folder), "script")].filter((part) => part !== undefined).join(" · "),
+      path: root,
+      allCode: folder,
+      ...((folder.rule !== undefined || inRule) && { inRule: true }),
+      ...(folder.isUnknownType && { tooltip: `${folder.label}\n${UNKNOWN_TYPE_NOTE}` }),
+    })),
+    ...files.map((file): BmlTreeNode => scriptRow(join(root, ...file), file, inRule ? files.length : 0)),
   ];
 }
 
-function scriptRow(path: string, segments: readonly string[]): BmlTreeNode {
+/** The day CPQ changed the script, or empty. */
+function modifiedOf(path: string): string {
+  const script = workspaceScriptOf(path);
+  if (script === null) return "";
+  const { modified = "" } = (script.area === "openWorkspace" ? readOrigin(path) : readAllCodeIndex(script.root).files.get(script.segments.join("/"))) ?? {};
+  return modified.replace(/^(\d{4}-\d{2}-\d{2})T.*$/, "$1");
+}
+
+/** `siblings`: how many scripts the rule has of this Script type, or 0 for a script that is not in the folder of a rule. */
+function scriptRow(path: string, segments: readonly string[], siblings: number): BmlTreeNode {
   const file = segments[segments.length - 1];
-  const label = shownNameOf(file, segments);
-  if (!isOpenWorkspacePath(path)) return { kind: "allCodeScript", label, tooltip: `${file}\nRead-only copy from CPQ`, path };
+  const label = siblings === 0 ? shownNameOf(file, segments) : ruleRowName(segments, siblings);
+  const numbered = label !== shownNameOf(file, segments) && { isNumbered: true as const };
+  if (!isOpenWorkspacePath(path)) return { kind: "allCodeScript", label, tooltip: `${file}\nRead-only copy from CPQ`, path, ...numbered };
   const state = readCopy(path)?.state;
   const script = workspaceScriptOf(path);
   const isNew = script !== null && !existsSync(originPathOf(path)) && !existsSync(pathIn("allCode", script));
   const marks = [isNew ? NOT_IN_CPQ : "", state?.edited === true ? "changed" : "", state?.changedInCpq === true ? "changed in CPQ" : ""].filter((mark) => mark !== "");
-  return { kind: "openWorkspaceScript", label, description: marks.join(", "), tooltip: file, path };
+  return { kind: "openWorkspaceScript", label, description: marks.join(", "), tooltip: file, path, ...numbered };
 }
 
 /** The library scripts of one commerce process. */
@@ -442,6 +465,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   /** Counts per environment and process, kept until the next full refresh, so typing never reads the scripts again. */
   private readonly summaries = new Map<string, Promise<ScriptsSummary>>();
   private readonly allCode = new Map<string, string[][]>();
+  /** What the tooltip of a script row says above the code. */
+  private readonly tooltips = new WeakMap<BmlTreeNode, string>();
   private attributesSortMode: AttributeSortMode = "name";
   readonly onDidChangeTreeData = this.emitter.event;
 
@@ -522,6 +547,11 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         item.description = [counted(size.total, "line"), node.description, mark?.text].filter((part) => part !== undefined && part !== "").join(" · ");
         item.tooltip = `${item.tooltip}\n${sizeTooltip(size)}`;
       }
+      const modified = node.isNumbered === true ? modifiedOf(node.path) : "";
+      if (modified !== "") item.description = [item.description, `modified ${modified}`].filter((part) => part !== undefined && part !== "").join(" · ");
+      // VS Code asks for the tooltip when the mouse is on the row: `resolveTreeItem` adds the code to it.
+      this.tooltips.set(node, String(item.tooltip ?? ""));
+      item.tooltip = undefined;
       return item;
     }
     const summary = await this.summaryOf(node);
@@ -705,6 +735,14 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
 
   /** VS Code asks for this when the mouse is on a row without a tooltip: a preview, so the user need not open the script. */
   resolveTreeItem(item: vscode.TreeItem, node: BmlTreeNode): vscode.TreeItem {
+    const about = this.tooltips.get(node);
+    if (about !== undefined && node.path !== undefined) {
+      const tooltip = new vscode.MarkdownString();
+      tooltip.appendText(about);
+      tooltip.appendCodeblock(previewText(textAt(node.path) ?? "", []), "bml");
+      item.tooltip = tooltip;
+      return item;
+    }
     const search = node.kind === "bmlSearchResult" ? this.searchOf(node) : undefined;
     const result = search?.results[node.resultIndex ?? -1];
     if (search === undefined || result === undefined) return item;
@@ -757,7 +795,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.iconPath = new vscode.ThemeIcon("files");
       item.contextValue = "bmlAllCode";
     }
-    else if (node.kind === "allCodeFolder") item.iconPath = node.allCode?.isUnknownType === true ? themeIcon("warning", "list.warningForeground") : new vscode.ThemeIcon(node.allCode?.isProduct === true ? "package" : "folder");
+    else if (node.kind === "allCodeFolder") {
+      item.contextValue = node.inRule === true && (node.allCode?.files.length ?? 0) > 1 ? "bmlCodeFolderSeveral" : "bmlCodeFolder";
+      item.iconPath = node.allCode?.isUnknownType === true ? themeIcon("warning", "list.warningForeground") : new vscode.ThemeIcon(node.allCode?.isProduct === true ? "package" : "folder");
+    }
     else if (node.kind === "configProduct") {
       item.iconPath = new vscode.ThemeIcon("package");
       item.command = { title: "Open Configuration Attributes", command: "argano.bml.openConfigAttributes", arguments: [node] };
@@ -766,11 +807,12 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.command = { title: "Manage Customer Environments", command: "argano.bml.manageEnvironments" };
     } else if (node.kind === "bmlSearch") {
       item.iconPath = new vscode.ThemeIcon("search");
+      item.contextValue = "bmlSearch";
       item.command = { title: "BML Search", command: "argano.bml.searchCode", arguments: [node] };
       if (item.collapsibleState !== vscode.TreeItemCollapsibleState.None) item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
     } else if (node.kind === "bmlSearchResult" || node.kind === "bmlSearchVersion") {
       item.iconPath = new vscode.ThemeIcon(node.kind === "bmlSearchResult" ? "file-code" : node.side === "local" ? "device-desktop" : "cloud");
-      if (node.kind === "bmlSearchResult" && node.localVersion !== undefined) item.contextValue = "bmlSearchResultLocal";
+      if (node.kind === "bmlSearchResult") item.contextValue = node.localVersion === undefined ? "bmlSearchResult" : "bmlSearchResultLocal";
       item.command = { title: "Show Search Result", command: "argano.bml.openSearchResult", arguments: [node] };
     }
     else if (node.kind === "openWorkspace") {
@@ -985,7 +1027,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     }
     if (element.kind === "globalWorkspace" && element.envPath !== undefined) return this.workspaceRows(element, element.envPath);
     if ((element.kind === "allCode" || element.kind === "openWorkspace") && element.path !== undefined) return existsSync(element.path) ? allCodeRows(element.path, element.kind === "allCode" ? arrangeAllCode(this.allCodeFiles(element.path), this.shownInAllCode(element.path)) : arrangeAllCode(scriptFilesIn(element.path), { hideLibraries: false, chosenTypes: readChosenTypes(dirname(element.path)) })) : [];
-    if (element.kind === "allCodeFolder" && element.path !== undefined && element.allCode !== undefined) return allCodeRows(element.path, element.allCode);
+    if (element.kind === "allCodeFolder" && element.path !== undefined && element.allCode !== undefined) return allCodeRows(element.path, element.allCode, element.inRule === true);
     if (element.kind === "configProduct" || (element.kind === "attributeLevel" && element.configPath !== undefined)) return configChildren(element);
     if (element.kind === "attributeUsageType" && element.configAttributes !== undefined) return configTypeRows(element.configAttributes);
     if (element.kind === "attributeType" && element.configAttributes !== undefined) return element.configAttributes.map(configAttributeRow);

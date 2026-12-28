@@ -7,6 +7,7 @@ import type { RestSite } from "../shared/environments.ts";
 import { formatDurationMs } from "../shared/step-run.ts";
 import { parseMigrationTask, parseTask, parseTaskPage, TASK_CATEGORIES, taskIdOf } from "../shared/cpq-tasks.ts";
 import type { CpqTask } from "../shared/cpq-tasks.ts";
+import { EVERY_SCRIPT } from "../shared/search-request.ts";
 import { systemAttributesPage } from "../shared/system-attributes.ts";
 import { extractZip } from "../shared/zip.ts";
 
@@ -300,7 +301,7 @@ const SCRIPTS_PER_PAGE = 200;
 
 /** A search for a space finds every normal script: the API needs a text to search for. */
 export const fetchAllScripts = (env: CpqEnvRef, password: string, signal?: AbortSignal, onProgress?: (count: number) => void): Promise<unknown[]> =>
-  searchScripts(env, password, { text: " " }, signal, onProgress);
+  searchScripts(env, password, { text: EVERY_SCRIPT }, signal, onProgress);
 
 export async function searchScripts(env: CpqEnvRef, password: string, search: ScriptSearch, signal?: AbortSignal, onProgress?: (count: number) => void): Promise<unknown[]> {
   return fetchAllPages(async (offset, limit) => {

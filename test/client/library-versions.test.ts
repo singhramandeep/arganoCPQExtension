@@ -91,7 +91,8 @@ test("the Explorer names downloaded libraries as All Code does, and marks in All
   assert.deepEqual([row.label, row.description, row.variableName], ["Quote Total.bml", "quoteTotal_c", "quoteTotal_c"]);
   const same = await itemAt(`${env}/all-code/Util Library Function/Get Rate.bml`);
   assert.deepEqual([same.item.description, same.item.contextValue], ["1 line · in Util Libraries", "bmlAllCodeDownloaded"]);
-  assert.match(String(same.item.tooltip), /Also in Util Libraries as getRate/);
+  assert.equal(same.item.tooltip, undefined, "VS Code asks for it when the mouse is on the row");
+  assert.match((tree.resolveTreeItem(same.item, same.row).tooltip as { value: string }).value, /Also in Util Libraries as getRate[\s\S]*return /, "with the first lines of code");
   const different = await itemAt(`${env}/all-code/Commerce Library Function/Quote Flow/Transaction/Quote Total.bml`);
   assert.equal(different.item.description, "1 line · in Commerce, different code");
   const onlyThere = await itemAt(`${env}/all-code/Util Library Function/Send Mail.bml`);
@@ -179,6 +180,6 @@ test("the row of a script is found with its parents, and names show the CPQ name
   const file = library(COMMERCE, "quoteTotal_c", "Quote Total", "return 2;");
   assert.deepEqual(pathOf(file), ["Acme", "DEV", "BML", "Commerce", "Quote Flow (alpha)", "Quote Total.bml"]);
   const rule = write("all-code/Commerce Process/Quote Flow/Validations/Check.bml", "return 4;");
-  assert.deepEqual(pathOf(rule), ["Acme", "DEV", "BML", "Global BML Workspace", "All Code [WIP]", "Commerce", "Quote Flow (alpha)", "Validation Rule", "Validations", "Check.bml"]);
+  assert.deepEqual(pathOf(rule), ["Acme", "DEV", "BML", "Global BML Workspace", "All Code [WIP]", "Commerce", "Quote Flow (alpha)", "Validation Rule", "Check", "Check.bml"]);
   assert.equal(tree.rowOf(`${env}/none/none.bml`), null);
 });

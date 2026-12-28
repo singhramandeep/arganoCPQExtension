@@ -127,7 +127,7 @@ export class ResultVersions {
   }
 
   /** The scripts on this computer with the text, without those that the server returned. */
-  async searchLocal(isMatch: (code: string) => boolean, onServer: readonly BmlSearchResult[], selected: SelectedProcesses, signal: AbortSignal): Promise<BmlSearchResult[]> {
+  async searchLocal(isMatch: (code: string, name: string) => boolean, onServer: readonly BmlSearchResult[], selected: SelectedProcesses, signal: AbortSignal): Promise<BmlSearchResult[]> {
     const returned = new Set(onServer.map((result) => this.localOf(result)?.path.toLowerCase()));
     const results: BmlSearchResult[] = [];
     let count = 0;
@@ -138,7 +138,7 @@ export class ResultVersions {
       }
       if (returned.has(local.path.toLowerCase())) continue;
       const code = textAt(local.path);
-      if (code !== null && isMatch(code)) results.push({ ...script, code, onlyLocal: local });
+      if (code !== null && isMatch(code, script.name)) results.push({ ...script, code, onlyLocal: local });
     }
     return results;
   }

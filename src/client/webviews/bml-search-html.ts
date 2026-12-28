@@ -37,8 +37,9 @@ const field = (id) => document.getElementById(id);
 const BOXES = ['matchCase', 'wholeWord', 'ignoreComments', 'newestFirst', 'alsoLocal'];
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (field('all').value.trim() === '' && field('any').value.trim() === '') { field('all').setAttribute('aria-invalid', 'true'); field('all').focus(); return; }
-  const message = { type: 'search', all: field('all').value, any: field('any').value, none: field('none').value };
+  if (['all', 'any', 'nameAll', 'nameAny'].every((id) => field(id).value.trim() === '')) { field('all').setAttribute('aria-invalid', 'true'); field('all').focus(); return; }
+  const message = { type: 'search' };
+  for (const id of ['all', 'any', 'none', 'nameAll', 'nameAny', 'nameNone']) message[id] = field(id).value;
   for (const box of BOXES) message[box] = field(box).checked;
   vscode.postMessage(message);
 });
@@ -95,11 +96,13 @@ window.addEventListener('message', ({ data }) => {
 `;
 
 function formHtml(query: BmlSearchQuery, isSearching: boolean): string {
-  const keywords = (id: "all" | "any" | "none", label: string, help: string): string =>
-    `<label class="field">${label}<textarea id="${id}" class="short" rows="2" autocomplete="off" spellcheck="false">${escapeHtml(query[id].join("\n"))}</textarea><span class="soft">${help}</span></label>`;
+  const keywords = (id: string, label: string, help: string, values: readonly string[] = []): string =>
+    `<label class="field">${label}<textarea id="${id}" class="short" rows="2" autocomplete="off" spellcheck="false">${escapeHtml(values.join("\n"))}</textarea><span class="soft">${help}</span></label>`;
   const box = (id: "matchCase" | "wholeWord" | "ignoreComments" | "newestFirst" | "alsoLocal", label: string): string => `<label class="choice"><input type="checkbox" id="${id}"${query[id] === true ? " checked" : ""}> ${label}</label>`;
   return `<form><p class="soft">One keyword per line. Enter starts the search, Shift+Enter adds a line. The CPQ server is searched; your own files only when you tick that option.</p>
-<div class="fields">${keywords("all", "Contains all of", "Every keyword is in the script")}${keywords("any", "Contains any of", "At least one keyword is in the script")}${keywords("none", "Does not contain", "None of these is in the script")}</div>
+<div class="fields">${keywords("all", "Contains all of", "Every keyword is in the script", query.all)}${keywords("any", "Contains any of", "At least one keyword is in the script", query.any)}${keywords("none", "Does not contain", "None of these is in the script", query.none)}</div>
+<p class="soft">The boxes below look at the name of the script, for a configuration rule with its type before it. Capital letters do not count. Without a keyword above, every script is fetched from CPQ first, which takes longer.</p>
+<div class="fields">${keywords("nameAll", "Name contains all of", "Every text is in the name", query.names?.all)}${keywords("nameAny", "Name contains any of", "At least one text is in the name", query.names?.any)}${keywords("nameNone", "Name does not contain", "None of these is in the name", query.names?.none)}</div>
 <div class="bar"><button type="submit" class="primary"${isSearching ? " disabled" : ""}>${isSearching ? "Searching..." : "Search"}</button>${box("matchCase", "Match case")}${box("wholeWord", "Whole word")}${box("ignoreComments", "Ignore comments")}${box("newestFirst", "Newest first")}${box("alsoLocal", "Also search this computer")}</div></form>`;
 }
 
@@ -129,7 +132,7 @@ export function tableHtml(search: BmlSearch, rows: readonly ResultRow[], view: T
     const isOpen = view.preview === row.index;
     const counts = row.counts.map(({ term, count }) => `${term}: ${count}`).join("\n");
     const cells = [categoryText(row), row.place, row.level].map((text) => `<td>${escapeHtml(text)}</td>`);
-    return `<tr><td><input type="checkbox" data-tick="${row.index}" aria-label="Select ${escapeHtml(row.name)}"${view.selected.has(row.index) ? " checked" : ""}></td><td title="${escapeHtml(row.fullName)}">${escapeHtml(row.name)}</td>${cells.join("")}<td title="${escapeHtml(row.linesAbout)}">${row.lines.toLocaleString("en-US")}</td><td title="${escapeHtml(counts)}">${row.occurrences.toLocaleString("en-US")}</td><td>${escapeHtml(row.modified)}</td><td><button type="button" data-preview="${row.index}" aria-expanded="${isOpen}" aria-label="${isOpen ? "Close the preview" : "Preview"} of ${escapeHtml(row.name)}">${isOpen ? "Close" : "Preview"}</button></td></tr>${isOpen ? previewHtml(search, row.index, versionOf) : ""}`;
+    return `<tr><td><input type="checkbox" data-tick="${row.index}" aria-label="Select ${escapeHtml(row.name)}"${view.selected.has(row.index) ? " checked" : ""}></td><td title="${escapeHtml(row.fullName)}">${escapeHtml(row.name)}</td>${cells.join("")}<td title="${escapeHtml(row.linesAbout)}">${row.lines.toLocaleString("en-US")}</td><td title="${escapeHtml(counts)}">${row.counts.length === 0 ? "" : row.occurrences.toLocaleString("en-US")}</td><td>${escapeHtml(row.modified)}</td><td><button type="button" data-preview="${row.index}" aria-expanded="${isOpen}" aria-label="${isOpen ? "Close the preview" : "Preview"} of ${escapeHtml(row.name)}">${isOpen ? "Close" : "Preview"}</button></td></tr>${isOpen ? previewHtml(search, row.index, versionOf) : ""}`;
   });
   const filtered = visible.length === rows.length ? "" : ` The filters hide ${counted(rows.length - visible.length, "script")}.`;
   return `<div class="bar"><button type="button" class="primary" data-show="1"${ticked === 0 ? " disabled" : ""}>Show Selected Results</button><button type="button" data-all="on">Select All</button><button type="button" data-all="off">Deselect All</button><span class="soft" id="ticked" role="status">${ticked} of ${visible.length} selected</span></div>

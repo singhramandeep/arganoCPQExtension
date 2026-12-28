@@ -137,9 +137,13 @@ function crc32(data: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+const UTF8_NAMES = 0x0800;
+
 export interface CreateZipOptions {
   /** Use DEFLATE (method 8) when it shrinks an entry; defaults to false (STORE) for maximum server compatibility. */
   compress?: boolean;
+  /** Say that the names are UTF-8, for a program that would read them as another alphabet. */
+  utf8Names?: boolean;
 }
 
 /** Creates a valid ZIP archive with IEEE CRC-32 checksums (STORE by default, or DEFLATE when `options.compress` is true). */
@@ -160,6 +164,7 @@ export function createZip(entries: readonly ZipFileEntry[], options: CreateZipOp
     const local = Buffer.alloc(30 + nameBuf.length + payload.length);
     local.writeUInt32LE(LOCAL_SIG, 0);
     local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(options.utf8Names === true ? UTF8_NAMES : 0, 6);
     local.writeUInt16LE(method, 8);
     local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(payload.length, 18);
@@ -173,6 +178,7 @@ export function createZip(entries: readonly ZipFileEntry[], options: CreateZipOp
     central.writeUInt32LE(CENTRAL_SIG, 0);
     central.writeUInt16LE(20, 4);
     central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(options.utf8Names === true ? UTF8_NAMES : 0, 8);
     central.writeUInt16LE(method, 10);
     central.writeUInt32LE(crc, 16);
     central.writeUInt32LE(payload.length, 20);

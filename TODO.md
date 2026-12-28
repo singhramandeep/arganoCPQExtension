@@ -128,8 +128,6 @@ Not in a batch for now. The numbers stay, so an item can be picked up again at a
 
 **#53 All Code and BML Search for AI assistants.** Size M. Blocked for now by the user's decision. Decide what an assistant may read or search.
 
-**#54 All Code: group the scripts of one rule.** Size M. The condition, action and comment of one rule are in different folders now. Show them together under the rule.
-
 **#55 All Code: warnings about variables.** Size M. They are off, because attributes of configuration are not known. Needs #17.
 
 **#52 All Code in Analyze Code.** Size S. Count which data tables the scripts of rules and configuration use. Left out for now, because libraries would be counted twice.

@@ -1,7 +1,7 @@
 // How the Explorer arranges All Code, and which warnings its files show. All names here are made up.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allCodeCount, arrangeAllCode, isDeletedScript, scriptCount } from "../../src/shared/all-code-tree.ts";
+import { allCodeCount, arrangeAllCode, exportFoldersOf, isDeletedScript, ruleRowName, scriptCount } from "../../src/shared/all-code-tree.ts";
 import { isExcludedScript } from "../../src/shared/server-scripts.ts";
 import type { AllCodeFolder } from "../../src/shared/all-code-tree.ts";
 import { planAllCode } from "../../src/shared/all-code.ts";
@@ -34,14 +34,14 @@ const filesOf = (locations: string[]): string[][] => planAllCode(locations.map((
 test("scripts are grouped by process, by product level and by kind", () => {
   assert.deepEqual(lines(arrangeAllCode(filesOf(LOCATIONS), { hideLibraries: false })), [
     "Commerce/Quote A/Commerce Library Function/Totals.bml",
-    "Commerce/Quote A/Access Rule/Access Rule Action/Hide field when address not found.bml",
-    "Commerce/Quote A/Validation Rule/Validations/Check.bml",
+    "Commerce/Quote A/Access Rule/Hide field when address not found/Hide field when address not found.bml",
+    "Commerce/Quote A/Validation Rule/Check/Check.bml",
     "Commerce/Quote B/Commerce Library Function/Totals.bml",
-    "Configuration/allEquipment/Pricing Rule/Configuration Price Amount/Pricing Rule (Base).bml",
-    "Configuration/allEquipment/Pricing Rule/Configuration Rule Comment - Price Comment/Pricing Rule (Base).bml",
-    "Configuration/allEquipment/lamps/Constraint Rule/Configuration Rule Action/Constraint Rule (Size).bml",
-    "Configuration/allEquipment/lamps/desk/Constraint Rule/Configuration Rule Action/Constraint Rule (Line).bml",
-    "Configuration/allEquipment/lamps/desk/small/Constraint Rule/Configuration Rule Condition/Constraint Rule (Model).bml",
+    "Configuration/allEquipment/Pricing Rule/Base/Configuration Price Amount/Pricing Rule (Base).bml",
+    "Configuration/allEquipment/Pricing Rule/Base/Configuration Rule Comment - Price Comment/Pricing Rule (Base).bml",
+    "Configuration/allEquipment/lamps/Constraint Rule/Size/Constraint Rule (Size).bml",
+    "Configuration/allEquipment/lamps/desk/Constraint Rule/Line/Constraint Rule (Line).bml",
+    "Configuration/allEquipment/lamps/desk/small/Constraint Rule/Model/Constraint Rule (Model).bml",
     "BML Utility/Get Rate.bml",
     "Other/Something New/here/Script.bml",
   ]);
@@ -50,8 +50,8 @@ test("scripts are grouped by process, by product level and by kind", () => {
 test("a name keeps its own separators and never becomes a folder", () => {
   const files = filesOf(["Configuration Rule Action : allEquipment:lamps : Discount : EMEA", "Commerce Process : Q : Validations : A : B", "Util Library Function : C : D"]);
   assert.deepEqual(lines(arrangeAllCode(files, { hideLibraries: false })), [
-    "Commerce/Q/Validation Rule/Validations/A - B.bml",
-    "Configuration/allEquipment/lamps/Other Rules/Configuration Rule Action/Discount - EMEA.bml",
+    "Commerce/Q/Validation Rule/A - B/A - B.bml",
+    "Configuration/allEquipment/lamps/Other Rules/Discount - EMEA/Discount - EMEA.bml",
     "BML Utility/C - D.bml",
   ]);
 });
@@ -110,4 +110,59 @@ test("All Code shows no problems; a loose script does", () => {
   assert.ok(codes("/ws/scratch/a.bml", "return lampSize;").includes("undefined-variable"));
   assert.deepEqual(codes(inside, "x = ;"), [], "the code runs on the server, and the user cannot change it here");
   assert.ok(codes("/ws/scratch/a.bml", "x = ;").includes("syntax"));
+});
+
+test("the scripts of one rule are in its folder, the condition before the action", () => {
+  const rule = (type: string, name = "Hide Address"): string => `Commerce Process : Q : ${type} : ${name}`;
+  const files = filesOf([rule("Access Rule Action"), rule("Access Rule Action"), rule("Access Rule Action"), rule("Access Rule Condition"), rule("Access Rule Action", "Other")]);
+  const all = arrangeAllCode(files, { hideLibraries: false });
+  assert.deepEqual(lines(all), [
+    "Commerce/Q/Access Rule/Hide Address/Access Rule Condition/Hide Address.bml",
+    "Commerce/Q/Access Rule/Hide Address/Access Rule Action/Hide Address.bml",
+    "Commerce/Q/Access Rule/Hide Address/Access Rule Action/Hide Address (duplicate).bml",
+    "Commerce/Q/Access Rule/Hide Address/Access Rule Action/Hide Address (duplicate 2).bml",
+    "Commerce/Q/Access Rule/Other/Other.bml",
+  ]);
+  const [hide, other] = all.folders[0].folders[0].folders[0].folders;
+  assert.deepEqual([hide.rule, other.rule], [{}, { type: "Access Rule Action" }], "one type has no folder, so the rule says it");
+  const [condition, action] = hide.folders;
+  assert.deepEqual(condition.files.map((file) => ruleRowName(file, 1)), ["Hide Address.bml"]);
+  assert.deepEqual(action.files.map((file) => ruleRowName(file, 3)), ["Script 1", "Script 2", "Script 3"]);
+  // A copy in the Open Workspace keeps the number that it has in All Code.
+  assert.equal(ruleRowName(action.files[2], 1), "Script 3");
+});
+
+test("each type of rule has its types in the agreed order, and an unknown one last", () => {
+  const types = ["Configuration Zebra", "Configuration Rule Comment :  Price Comment", "Configuration Price Amount", "Configuration Price Include", "Configuration Rule Condition"];
+  const files = filesOf(types.map((type) => `${type} : allEquipment : Pricing Rule (Base)`));
+  const [rule] = arrangeAllCode(files, { hideLibraries: false }).folders[0].folders[0].folders[0].folders;
+  assert.deepEqual(rule.folders.map((f) => [f.label, f.isUnknownType]), [
+    ["Configuration Rule Condition", false],
+    ["Configuration Price Include", false],
+    ["Configuration Price Amount", false],
+    ["Configuration Rule Comment - Price Comment", false],
+    ["Configuration Zebra", true],
+  ]);
+});
+
+test("rules with one name stay apart in another type of rule, product or process", () => {
+  const files = filesOf([
+    "Commerce Process : Q : Access Rule Action : Same",
+    "Commerce Process : Q : Constraint Rule Action : Same",
+    "Commerce Process : R : Access Rule Action : Same",
+    "Configuration Rule Condition : allEquipment:lamps : Constraint Rule (Same)",
+    "Configuration Rule Condition : allEquipment:desks : Constraint Rule (Same)",
+  ]);
+  const all = lines(arrangeAllCode(files, { hideLibraries: false }));
+  assert.equal(new Set(all.map((line) => line.slice(0, line.lastIndexOf("/")))).size, 5);
+});
+
+test("two long names that are the same on disk are two rules", () => {
+  const long = "x".repeat(90);
+  const files = filesOf([`Commerce Process : Q : Validations : ${long}a`, `Commerce Process : Q : Validations : ${long}b`]);
+  assert.equal(arrangeAllCode(files, { hideLibraries: false }).folders[0].folders[0].folders[0].folders.length, 2);
+});
+
+test("the folders of a zip always have the type, and libraries have none of a rule", () => {
+  assert.deepEqual(filesOf(["Commerce Process : Q : Validations : Check", "Util Library Function : Rate"]).map((file) => exportFoldersOf(file)), [["Commerce", "Q", "Validation Rule", "Check", "Validations"], ["BML Utility"]]);
 });

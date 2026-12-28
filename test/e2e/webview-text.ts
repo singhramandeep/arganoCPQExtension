@@ -76,8 +76,11 @@ export async function menuOfRow(name: string): Promise<string[] | undefined> {
   return labels === "" ? undefined : labels.split("\n");
 }
 
+/** The number of the Ctrl key in the protocol of the browser. */
+const CTRL = 2;
+
 /** Finds the row of a tree by its name and uses the mouse on it. Undefined when the row is not on the screen, or not open, yet. */
-export async function clickRow(name: string, action: "expand" | "click" | "menu" | "find"): Promise<true | undefined> {
+export async function clickRow(name: string, action: "expand" | "click" | "ctrlClick" | "menu" | "find"): Promise<true | undefined> {
   const target = await workbench();
   const find = `(() => {
     const row = [...document.querySelectorAll(".pane-body .monaco-list-row")].find((r) => r.querySelector(".label-name")?.textContent === ${JSON.stringify(name)});
@@ -90,7 +93,7 @@ export async function clickRow(name: string, action: "expand" | "click" | "menu"
   const { x, y, open } = JSON.parse(found) as { x: number; y: number; open: boolean };
   if (action === "find" || (action === "expand" && open)) return true;
   const button = action === "menu" ? "right" : "left";
-  for (const type of ["mousePressed", "mouseReleased"]) await send(target, "Input.dispatchMouseEvent", { type, x, y, button, clickCount: 1 });
+  for (const type of ["mousePressed", "mouseReleased"]) await send(target, "Input.dispatchMouseEvent", { type, x, y, button, clickCount: 1, modifiers: action === "ctrlClick" ? CTRL : 0 });
   return action === "expand" ? undefined : true;
 }
 

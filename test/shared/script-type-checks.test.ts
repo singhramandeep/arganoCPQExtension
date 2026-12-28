@@ -64,7 +64,7 @@ test("the chosen type decides the checks and the folder, also for an unknown one
   const chosen = serializeChosenTypes(new Map([[UNKNOWN.toLowerCase(), { group: "Filter Rule", type: "Filter Rule Condition", isKnown: true }]]));
   assert.match(messages(UNKNOWN, 'return "";\n', "open-workspace", chosen)[0], /Filter Rule Condition must return a Boolean/);
   const process = arrangeAllCode([UNKNOWN.split("/")], { hideLibraries: false, chosenTypes: parseChosenTypes(chosen) }).folders[0].folders[0];
-  assert.deepEqual([process.folders[0].label, process.folders[0].folders[0].label], ["Filter Rule", "Filter Rule Condition"]);
+  assert.deepEqual([process.folders[0].label, process.folders[0].folders[0].label], ["Filter Rule", "Check"]);
   assert.deepEqual(process.folders[0].folders[0].files, [UNKNOWN.split("/")], "the file does not move");
 });
 

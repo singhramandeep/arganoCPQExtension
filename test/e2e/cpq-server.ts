@@ -398,6 +398,55 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await run("workbench.action.closeAllEditors");
     });
 
+    await check("BML Search finds scripts by their name, also without a text in the code", async () => {
+      await run("argano.bml.searchCode", { customerName: "acme", environmentName: "site" });
+      const fill = Object.entries({ all: "", any: "", none: "", nameAny: "RECOMMENDED\ntax", nameNone: "sla" }).map(([id, text]) => `doc.querySelector("#${id}").value = ${JSON.stringify(text)}`).join(", ");
+      await until("the search form", () => inWebview('button[type="submit"]:enabled', `(${fill}, doc.querySelector('button[type="submit"]').click(), true)`));
+      await until("only the script with that name", () => isInPage("#table", `[...doc.querySelectorAll("#table tbody tr td:nth-child(2)")].map((cell) => cell.textContent).join() === "tax"`));
+      assert.ok(cpq.requests.some((r) => /\$contains:' '/.test(r)), "every script is asked for");
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("selected scripts are compared, and exported as a zip", async () => {
+      const row = (path: string): object => ({ kind: path.startsWith("all-code") ? "allCodeScript" : "script", label: path, path: join(site, path) });
+      const rule = "all-code/Configuration Recommended Item/allEquipment/vision/servers/Recommended Items Rule (SLA Parts)";
+      const [first, second, third] = [row(`${rule}.bml`), row(`${rule} (duplicate).bml`), row("all-code/Commerce Process/Quote/Access Rule Action/Check.bml")];
+      const activeTab = (): string => vscode.window.tabGroups.activeTabGroup.activeTab?.label ?? "";
+      await run("argano.bml.compareSelected", second, [first, second]);
+      await until("two scripts side by side", () => (activeTab() === "Recommended Items Rule (SLA Parts) (duplicate) ↔ Recommended Items Rule (SLA Parts)" ? true : undefined));
+      assert.ok(vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff);
+      await run("argano.bml.compareSelected", first, [first, second, third]);
+      await until("three scripts in one tab", () => (/^Recommended Items Rule \(SLA Parts\).* ↔ 2 scripts/.test(activeTab()) ? true : undefined));
+      const comparisons = (vscode.window.tabGroups.activeTabGroup.activeTab?.input as { textDiffs?: { original: vscode.Uri; modified: vscode.Uri }[] }).textDiffs ?? [];
+      assert.deepEqual(comparisons.map(({ original, modified }) => [original.fsPath.split(/[\\/]/).pop(), modified.fsPath.split(/[\\/]/).pop()]), [["Recommended Items Rule (SLA Parts).bml", "Recommended Items Rule (SLA Parts) (duplicate).bml"], ["Recommended Items Rule (SLA Parts).bml", "Check.bml"]]);
+
+      const zip = join(site, "..", "export.zip");
+      const { showSaveDialog } = vscode.window;
+      Object.assign(vscode.window, { showSaveDialog: async () => vscode.Uri.file(zip) });
+      try {
+        await run("argano.bml.exportZip", { kind: "allCode", label: "All Code", path: join(site, "all-code") });
+        const names = extractZip(readFileSync(zip)).map(({ path }) => path).sort();
+        const servers = "All Code/Configuration/allEquipment/vision/servers/Recommended Items Rule/SLA Parts/Configuration Recommended Item/Recommended Items Rule (SLA Parts)";
+        assert.deepEqual(names, ["All Code/BML Utility/tax.bml", "All Code/Commerce/Quote/Access Rule/Check/Access Rule Action/Check.bml", `${servers} (duplicate).bml`, `${servers}.bml`]);
+        assert.ok(said.messages.some((m) => /^Exported 4 scripts to .*customer code/.test(m)), said.messages.at(-1));
+      } finally {
+        Object.assign(vscode.window, { showSaveDialog });
+        rmSync(zip, { force: true });
+      }
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("the menu of several selected rows has only what works on all of them", async () => {
+      await run("argano.bml.openInExplorer", vscode.Uri.file(join(site, `${LIBRARIES}/other/other.bml`)));
+      await until("the selected library", async () => ((await selectedRow()) === "other.bml" ? true : undefined));
+      await until("the second row", () => clickRow("tax.bml", "ctrlClick"));
+      const menu = await until("the menu", () => menuOfRow("tax.bml"));
+      assert.deepEqual(menu, ["Compare Selected Scripts", "Export as Zip..."]);
+      await until("one row again", () => clickRow("other.bml", "click"));
+      assert.ok(!(await until("the menu of one row", () => menuOfRow("other.bml"))).includes("Compare Selected Scripts"));
+      await run("workbench.action.closeAllEditors");
+    });
+
     await check("opening the version on this computer selects its row, in the libraries and in All Code", async () => {
       await run("argano.bml.openInExplorer", vscode.Uri.file(join(site, "commerceAndDocuments/processDefinition/oraclecpqo/transaction/libraries/total/total.bml")));
       await until("the selected library", async () => ((await selectedRow()) === "total.bml" ? true : undefined));
@@ -512,7 +561,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
     await check("Deploy Process asks once, follows the task through the queue and shows the date on the process row", async () => {
       await until("the BML row", async () => (await clickRow("BML", "expand")) ?? scrollExplorer(-2000));
       await until("the Commerce row", () => clickRow("Commerce", "expand"));
-      assert.deepEqual(await until("the menu of the process", () => menuOfRow("Quote (oraclecpqo)")), ["New Library", "Commerce Operations", "Revert All Changes..."]);
+      assert.deepEqual(await until("the menu of the process", () => menuOfRow("Quote (oraclecpqo)")), ["New Library", "Commerce Operations", "Revert All Changes...", "Export as Zip..."]);
       said.questions.length = 0;
       await run("argano.bml.deployProcess", row);
       assert.equal(cpq.posts.length, 0, "nothing is sent without an answer");
@@ -532,7 +581,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       const sent = cpq.requests.length;
       await setEnvironment({ type: "prod", restVersion: 18 });
       await until("the row of the production environment", async () => ((await workbenchText()).includes("sitePROD") ? true : undefined));
-      assert.deepEqual(await until("the menu of the process", () => menuOfRow("Quote (oraclecpqo)")), ["New Library", "Revert All Changes..."]);
+      assert.deepEqual(await until("the menu of the process", () => menuOfRow("Quote (oraclecpqo)")), ["New Library", "Revert All Changes...", "Export as Zip..."]);
       for (const command of ["deployProcess", "repopulateColumnData"]) {
         await run(`argano.bml.${command}`, row);
         assert.match(said.messages.at(-1) ?? "", /not available for production/);

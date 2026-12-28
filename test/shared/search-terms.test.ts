@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { keywordsOf, mergeAnswers, problemWith, requestsFor, searchTitle, termsFrom } from "../../src/shared/search-request.ts";
-import { matcherOf } from "../../src/shared/search-terms.ts";
+import { isNameMatch, matcherOf } from "../../src/shared/search-terms.ts";
 import type { SearchTerms } from "../../src/shared/search-terms.ts";
 
 const terms = (given: Partial<SearchTerms>): SearchTerms => ({ all: [], any: [], none: [], ...given });
@@ -65,4 +65,26 @@ test("the answers of several requests are one list, in the order that was asked"
   assert.deepEqual(mergeAnswers([[a, c], [b, c]], true), [c, b, a]);
   assert.deepEqual(mergeAnswers([[a, a], [a]], false), [a, a], "two scripts that look the same stay two");
   assert.deepEqual(mergeAnswers([[item("z")], [a]], false), [item("z"), a], "without a date the order stays");
+});
+
+test("a search can ask for the name, also without a text in the code", () => {
+  const names = termsFrom({ nameAll: "CONFIG", nameNone: "recommend" });
+  assert.deepEqual(names.names, { all: ["CONFIG"], any: [], none: ["recommend"] });
+  assert.equal(problemWith(names), null);
+  assert.deepEqual(requestsFor(names), [" "], "every script");
+  assert.equal(searchTitle(names), "name: CONFIG, not recommend");
+  assert.equal(searchTitle({ ...names, all: ["tax"] }), "tax, name: CONFIG, not recommend");
+  assert.deepEqual(requestsFor({ ...names, all: ["tax"] }), ["tax"]);
+  assert.equal(termsFrom({ all: "tax" }).names, undefined);
+  assert.match(problemWith(termsFrom({ nameNone: "recommend" })) ?? "", /Enter a keyword/);
+  assert.ok(isMatch({}, "anything", true));
+});
+
+test("the name is that of CPQ, with the type of rule, without looking at capital letters", () => {
+  const names = { all: ["config"], any: [], none: ["RECOMMEND"] };
+  assert.ok(isNameMatch("Constraint Rule (Config Size)", names));
+  assert.ok(!isNameMatch("Recommendation Rule (Config Size)", names));
+  assert.ok(!isNameMatch("Constraint Rule (Size)", names));
+  assert.ok(isNameMatch("Size", { all: [], any: ["x", "size"], none: [] }));
+  assert.ok(isNameMatch("Size", undefined));
 });
