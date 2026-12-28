@@ -95,7 +95,7 @@ test("the Explorer names downloaded libraries as All Code does, and marks in All
   const different = await itemAt(`${env}/all-code/Commerce Library Function/Quote Flow/Transaction/Quote Total.bml`);
   assert.equal(different.item.description, "1 line · in Commerce, different code");
   const onlyThere = await itemAt(`${env}/all-code/Util Library Function/Send Mail.bml`);
-  assert.deepEqual([onlyThere.item.description, onlyThere.item.contextValue], ["1 line", undefined]);
+  assert.deepEqual([onlyThere.item.description, onlyThere.item.contextValue], ["1 line", "bmlAllCodeScript"]);
 });
 
 test("Compare Libraries needs All Code", async () => {

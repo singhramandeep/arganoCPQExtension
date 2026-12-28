@@ -468,7 +468,7 @@ connection.onCodeLens((params) =>
       {
         range: zeroRange,
         command: {
-          title: "Edit metadata",
+          title: "Open Metadata panel",
           command: "argano.bml.editMetadata",
         },
       },

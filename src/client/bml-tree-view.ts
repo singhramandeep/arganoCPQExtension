@@ -759,8 +759,11 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     else if ((node.kind === "allCodeScript" || node.kind === "openWorkspaceScript") && node.path !== undefined) {
       item.iconPath = new vscode.ThemeIcon(node.kind === "allCodeScript" ? "lock" : "file-code");
       item.command = { title: "Open BML Script", command: "argano.bml.openExplorerScript", arguments: [vscode.Uri.file(node.path)] };
-    } else if (node.kind === "customer") item.iconPath = new vscode.ThemeIcon("organization");
-    else if (node.kind === "environment") {
+      if (node.kind === "allCodeScript") item.contextValue = "bmlAllCodeScript";
+    } else if (node.kind === "customer") {
+      item.iconPath = new vscode.ThemeIcon("organization");
+      item.contextValue = "bmlCustomer";
+    } else if (node.kind === "environment") {
       item.iconPath = new vscode.ThemeIcon("server-environment");
       item.contextValue = "bmlEnvironment";
     } else if (node.kind === "group") {

@@ -10,6 +10,7 @@ import { parseSetupRecords, SETUP_RECORD_STATE_KEY, visibleSetupSteps, withoutSt
 import type { EnvironmentSetupProgress, SetupRecord, SetupRecordMap, SetupStepAction, VisibleSetupStep } from "../../shared/environment-setup.ts";
 import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, environmentPlatform, markerFor, restVersionOf, validateEnvironment, withRestVersion } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
+import { GUIDE_CLOSED_KEY, isGuideDue } from "../../shared/explorer-guide.ts";
 import { parseStepRunMap, recordStepRun, STEP_RUN_STATE_KEY, stepRunKey } from "../../shared/step-run.ts";
 import type { StepRunMap } from "../../shared/step-run.ts";
 import { fetchCommerceProcesses, fetchProcessDocuments } from "../cpq-api.ts";
@@ -45,6 +46,8 @@ interface Message {
     | "saveProcesses"
     | "deleteEnvironment"
     | "createFolder"
+    | "openExplorer"
+    | "closeGuide"
     | "runAllSteps"
     | EnvironmentAction;
   customer?: string;
@@ -59,7 +62,7 @@ interface Message {
 }
 
 /** What still works while a step runs: nothing that starts something or changes the settings. */
-const ALLOWED_WHILE_RUNNING: ReadonlySet<Message["type"]> = new Set<Message["type"]>(["selectEnvironment", "tickProcesses", "cancelEdit", "saveAuthor"]);
+const ALLOWED_WHILE_RUNNING: ReadonlySet<Message["type"]> = new Set<Message["type"]>(["selectEnvironment", "tickProcesses", "cancelEdit", "saveAuthor", "openExplorer", "closeGuide"]);
 
 const SELECTED_STATE_KEY = "argano.bml.selectedEnvironment";
 const NO_EDITS: Omit<EnvironmentsView, "selected"> = { addingTo: null, editingConnection: false, draft: null, ticked: undefined, notice: undefined };
@@ -82,10 +85,6 @@ function upsertEnvironment(customers: Customer[], customer: string, env: Environ
   else target.environments[index] = env;
 }
 
-async function confirmDelete(what: string, prod: boolean): Promise<boolean> {
-  const detail = prod ? "This is a PROD environment." : undefined;
-  return (await vscode.window.showWarningMessage(`Delete ${what}?`, { modal: true, detail }, "Delete")) === "Delete";
-}
 
 async function createFolder(customer: string, env: Environment, output: vscode.OutputChannel): Promise<void> {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -116,6 +115,7 @@ class EnvironmentsPanel {
   private readonly service: EnvironmentService;
   private readonly output: vscode.OutputChannel;
   private readonly state: State;
+  private readonly version: string;
   private isOpen = true;
   /** This page started the step that runs, so it draws itself again when the step is recorded. */
   private hasStarted = false;
@@ -127,11 +127,12 @@ class EnvironmentsPanel {
   /** Environments whose last request for the list found a REST version that works. */
   private readonly confirmedVersions = new Set<string>();
 
-  constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel, state: State) {
+  constructor(panel: vscode.WebviewPanel, service: EnvironmentService, output: vscode.OutputChannel, state: State, version: string) {
     this.panel = panel;
     this.service = service;
     this.output = output;
     this.state = state;
+    this.version = version;
     this.view = { ...NO_EDITS, selected: state.get<EnvironmentsView["selected"]>(SELECTED_STATE_KEY) ?? null };
     // Also for steps that were started from the Explorer or the Command Palette.
     const listener = stepLock.onDidChange((running) => {
@@ -169,15 +170,6 @@ class EnvironmentsPanel {
     await this.state.update(STEP_RUN_STATE_KEY, recordStepRun(this.stepRuns(), stepRunKey(customer, environment, step), run));
   }
 
-  /** Removes the password and everything remembered about an environment. */
-  private async forget(customer: string, environment: string): Promise<void> {
-    await this.service.deletePassword(customer, environment);
-    await this.state.update(STEP_RUN_STATE_KEY, withoutStepRuns(this.stepRuns(), customer, environment));
-    const key = environmentKey(customer, environment);
-    this.listErrors.delete(key);
-    this.confirmedVersions.delete(key);
-    await this.state.update(SETUP_RECORD_STATE_KEY, Object.fromEntries(Object.entries(this.setupRecords()).filter(([k]) => k !== key)));
-  }
 
   async select(customer: string, environment: string): Promise<void> {
     this.view = { ...NO_EDITS, selected: { customer, environment } };
@@ -248,6 +240,7 @@ class EnvironmentsPanel {
       isVersionConfirmed: current !== null && this.confirmedVersions.has(environmentKey(current.customer, current.env.name)),
       busy: this.busy,
       running: stepLock.running,
+      isGuideShown: isGuideDue(this.state.get(GUIDE_CLOSED_KEY), this.version),
       stepRuns,
       setupRecords,
       authorName: vscode.workspace.getConfiguration("argano.bml").get<string>("authorName", ""),
@@ -304,10 +297,15 @@ class EnvironmentsPanel {
       }
       case "addCustomer":
         return this.addCustomer(customers, (message.name ?? "").trim());
+      case "openExplorer":
+        await vscode.commands.executeCommand("argano.bml.openExplorer");
+        return false;
+      case "closeGuide":
+        // The page hides the message itself: drawing it again could lose what the user is typing.
+        await this.state.update(GUIDE_CLOSED_KEY, this.version);
+        return false;
       case "deleteCustomer":
-        if (customer === undefined || !(await confirmDelete(`customer ${customer.name} and all its environments`, customer.environments.some((e) => e.type === "prod")))) return false;
-        for (const e of customer.environments) await this.forget(customer.name, e.name);
-        await this.service.saveCustomers(customers.filter((c) => c !== customer));
+        if (customer === undefined || (await vscode.commands.executeCommand("argano.bml.deleteCustomer", { customerName: customer.name })) !== true) return false;
         this.view = { ...NO_EDITS, selected: this.view.selected };
         return true;
       case "startAdd":
@@ -349,11 +347,7 @@ class EnvironmentsPanel {
       case "saveProcesses":
         return this.saveProcesses(customers, customer.name, env, message.processes);
       case "deleteEnvironment":
-        if (!(await confirmDelete(`${customer.name} / ${env.name}`, env.type === "prod"))) return false;
-        await this.forget(customer.name, env.name);
-        customer.environments = customer.environments.filter((e) => e !== env);
-        await this.service.saveCustomers(customers);
-        return true;
+        return (await vscode.commands.executeCommand("argano.bml.deleteEnvironment", { customerName: customer.name, environmentName: env.name })) === true;
       case "createFolder":
         await createFolder(customer.name, env, this.output);
         return !this.isEditing();
@@ -514,7 +508,8 @@ class EnvironmentsPanel {
 /** `row`: the environment row of the Explorer to open; without it the page opens on the last one used. */
 export async function manageEnvironments(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel, row?: { customerName?: string; environmentName?: string }): Promise<void> {
   const panel = vscode.window.createWebviewPanel("argano.bml.environments", "Customer environments", vscode.ViewColumn.Active, { enableScripts: true });
-  const page = new EnvironmentsPanel(panel, service, output, steadyState(context.globalState));
+  const version = String((context.extension?.packageJSON as { version?: string } | undefined)?.version ?? "");
+  const page = new EnvironmentsPanel(panel, service, output, steadyState(context.globalState), version);
   panel.webview.onDidReceiveMessage((message: Message) => page.handle(message), undefined, context.subscriptions);
   if (row?.customerName !== undefined && row.environmentName !== undefined) await page.select(row.customerName, row.environmentName);
   await page.render();

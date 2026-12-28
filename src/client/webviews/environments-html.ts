@@ -7,6 +7,7 @@ import { DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform, restVers
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
 import { ALL_SETUP_ACTIONS, isOptionalStep, lastUpdatedAt, SETUP_GROUPS, SETUP_STEP_ACTIONS, setupStepGroup, setupStepInput, setupStepNumber, setupStepPurpose, setupStepTitle } from "../../shared/environment-setup.ts";
 import type { AnySetupStep, SetupRecordMap, VisibleSetupStep } from "../../shared/environment-setup.ts";
+import { EXPLORER_GUIDE, OPEN_EXPLORER } from "../../shared/explorer-guide.ts";
 import { formatLastRunHint, formatRelativeAgo, stepRunKey } from "../../shared/step-run.ts";
 import type { StepRun, StepRunMap } from "../../shared/step-run.ts";
 import { escapeHtml, facts, note, page, part, PLACE_KIND, table } from "./html.ts";
@@ -43,6 +44,8 @@ export interface EnvironmentsPageInput {
   busy?: boolean;
   /** The step that runs now, of whichever environment; then no other one can start. */
   running?: { action: AnySetupStep | null; title: string; place: string; startedAt: number } | null;
+  /** The message about the Argano Explorer, until the user closes it for this version. */
+  isGuideShown?: boolean;
   stepRuns: StepRunMap;
   setupRecords: SetupRecordMap;
   authorName?: string;
@@ -258,6 +261,19 @@ function customerSection(input: EnvironmentsPageInput): string {
   );
 }
 
+/** The picker lists environments, so a customer without one is only here. */
+function emptyCustomersSection(input: EnvironmentsPageInput): string {
+  const lock = lockOf(input.view);
+  const rows = input.customers
+    .filter((customer) => customer.environments.length === 0)
+    .map(({ name }) => `<tr><td>${escapeHtml(name)}</td><td><button type="button" class="danger" data-action="deleteCustomer" data-customer="${escapeHtml(name)}" aria-label="Delete customer ${escapeHtml(name)}"${lock}>Delete customer</button></td></tr>`);
+  return rows.length === 0 ? "" : part("Customers without environments", table(["Customer", ""], rows));
+}
+
+function guideNote(): string {
+  return `<div data-guide>${note(`<strong>${escapeHtml(EXPLORER_GUIDE)}</strong> <button type="button" data-action="openExplorer">${OPEN_EXPLORER}</button> <button type="button" data-action="closeGuide">Close</button>`)}</div>`;
+}
+
 function authorSection(name: string): string {
   const field = `<div class="add"><input id="author-name" aria-label="Author name" placeholder="Your name" value="${escapeHtml(name)}"><button type="button" data-action="saveAuthor">Save author</button></div>`;
   const saved = `<p>${escapeHtml(name)}</p><details><summary>Change</summary>${field}</details>`;
@@ -269,7 +285,7 @@ function authorSection(name: string): string {
 
 function removeSection(hasEnvironment: boolean): string {
   const environment = hasEnvironment ? `<button type="button" class="danger" data-action="deleteEnvironment">Delete environment</button>` : "";
-  return part("Remove", `<p class="soft">Deletes the saved settings and password. Downloaded files stay. To delete them, right-click the environment in the Argano CPQ Explorer and choose <strong>Delete Environment Folder</strong>.</p>`, `${environment}<button type="button" class="danger" data-action="deleteCustomer">Delete customer</button>`);
+  return part("Remove", `<p class="soft">Deletes the saved settings, the password and the downloaded files. You are asked first, and can keep the files. Nothing changes on the CPQ server.</p>`, `${environment}<button type="button" class="danger" data-action="deleteCustomer">Delete customer</button>`);
 }
 
 const SCRIPT = `
@@ -314,7 +330,7 @@ function showSelection() {
 showSelection();
 const elapsed = ${elapsedText.toString()};
 const note = document.getElementById('running');
-const free = ['cancelEdit', 'saveAuthor'];
+const free = ['cancelEdit', 'saveAuthor', 'openExplorer', 'closeGuide'];
 const locked = Array.from(document.querySelectorAll('button[data-action]')).filter((b) => !free.includes(b.dataset.action));
 const texts = new Map(locked.map((b) => [b, b.textContent]));
 let ticking;
@@ -355,7 +371,8 @@ document.addEventListener('change', (e) => {
 document.addEventListener('click', (e) => {
   const action = e.target.dataset && e.target.dataset.action;
   if (!action) return;
-  const message = { type: action, customer: block ? (block.dataset.customer || value('customer')) : '', name: block ? block.dataset.environment : undefined };
+  if (action === 'closeGuide') document.querySelector('[data-guide]').hidden = true;
+  const message = { type: action, customer: e.target.dataset.customer ? e.target.dataset.customer : block ? (block.dataset.customer || value('customer')) : '', name: block ? block.dataset.environment : undefined };
   if (action === 'saveAuthor') message.name = textOf('author-name');
   else if (action === 'addCustomer') message.name = textOf('new-customer');
   else if (action === 'saveEnvironment') {
@@ -390,8 +407,9 @@ export function environmentsHtml(input: EnvironmentsPageInput): string {
   else if (selected !== null && env !== undefined) settings = environmentSection(input, selected.customer, env);
   // The time is not read aloud, because it changes every second.
   const running = `<div id="running" class="note" role="status" data-running="${escapeHtml(JSON.stringify(input.running ?? null))}" data-place="${selected === null ? "" : escapeHtml(environmentKey(selected.customer, selected.environment))}" hidden><strong></strong> is running. <span aria-hidden="true" data-time></span></div>`;
-  const body = `${running}${settings}
+  const body = `${input.isGuideShown === true ? guideNote() : ""}${running}${settings}
 ${customerSection(input)}
+${emptyCustomersSection(input)}
 ${authorSection(input.authorName ?? "")}
 ${settings === "" ? "" : removeSection(addingTo === null)}
 <p class="soft">URLs, user names and commerce processes are saved in your user settings (<code>argano.bml.customers</code>). Passwords are kept in the operating system's secure storage and are never written to settings or files.</p>`;

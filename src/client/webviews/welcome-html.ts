@@ -1,5 +1,6 @@
 // Welcome (fresh install) and What's New (update) webview page.
 
+import { EXPLORER_GUIDE, OPEN_EXPLORER } from "../../shared/explorer-guide.ts";
 import { ALL_SETUP_ACTIONS, isOptionalStep, setupStepPurpose, setupStepTitle, upgradeInstruction } from "../../shared/environment-setup.ts";
 import type { ReleaseSection } from "../../shared/onboarding-release.ts";
 import { escapeHtml, lead, note, page, part, table } from "./html.ts";
@@ -60,10 +61,13 @@ function releaseHtml(release: ReleaseSection, index: number): string {
   return `<details class="part"${index === 0 ? " open" : ""}><summary><strong>${escapeHtml(release.version)}</strong>${date}</summary>${renderBulletBody(release.body)}</details>`;
 }
 
+const explorerNote = (): string => note(`<strong>${escapeHtml(EXPLORER_GUIDE)}</strong> <button type="button" data-action="openExplorer">${OPEN_EXPLORER}</button>`);
+
 function updateBody(sections: readonly ReleaseSection[]): string {
   const releases = sections.length > 0 ? sections.map(releaseHtml).join("") : "<p>See the release notes on GitHub.</p>";
   return `${lead("<p>What changed since the version you had.</p>", ACTIONS)}
 ${note(`<strong>Do this first.</strong> ${escapeHtml(upgradeInstruction())}`, "warning")}
+${explorerNote()}
 ${releases}`;
 }
 

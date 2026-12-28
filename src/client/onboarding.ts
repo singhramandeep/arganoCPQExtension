@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import * as vscode from "vscode";
 import { classifyLaunch, extractChangelogSince } from "../shared/onboarding-release.ts";
 import type { EnvironmentService } from "./environment-service.ts";
+import { hasEnvironmentFolder } from "./explorer-guide.ts";
 import { log } from "./files.ts";
 import { nextOnboardingStep } from "./onboarding-steps.ts";
 import type { OnboardingState } from "./onboarding-steps.ts";
@@ -23,7 +24,7 @@ async function workspaceHas(glob: string): Promise<boolean> {
 async function onboardingState(environments: EnvironmentService): Promise<OnboardingState> {
   return {
     hasEnvironment: environments.customers().some((c) => c.environments.length > 0),
-    hasDownload: await workspaceHas("**/.bmlenv.json"),
+    hasDownload: hasEnvironmentFolder(environments),
     hasSystemAttributes: await workspaceHas("**/metadata/system-attributes.json"),
     hasAttributes: (await vscode.workspace.findFiles("**/metadata/*/attributes.json", "**/node_modules/**", 200)).some((uri) => !environments.isUnselected(uri.fsPath)),
   };
@@ -54,6 +55,7 @@ function showWelcomePanel(
     });
     panel.webview.onDidReceiveMessage((msg: { type?: string }) => {
       if (msg?.type === "manageEnvironments") void vscode.commands.executeCommand("argano.bml.manageEnvironments");
+      if (msg?.type === "openExplorer") void vscode.commands.executeCommand("argano.bml.openExplorer");
       if (msg?.type === "openRepo") void vscode.env.openExternal(vscode.Uri.parse(REPO_URL));
     });
   } catch (error) {

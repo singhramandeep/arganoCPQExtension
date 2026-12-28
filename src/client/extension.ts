@@ -58,6 +58,11 @@ import { log } from "./files.ts";
 import { selectRow } from "./select-row.ts";
 import { compareLibrariesCommand } from "./commands/compare-libraries.ts";
 import { deleteEnvironmentFolder } from "./commands/delete-environment-folder.ts";
+import { deleteFromSettings } from "./commands/delete-customer.ts";
+import type { DeleteDeps } from "./commands/delete-customer.ts";
+import { registerExplorerGuide } from "./explorer-guide.ts";
+import { registerInternalFiles } from "./internal-files.ts";
+import { registerMetadataButton } from "./metadata-button.ts";
 import { registerLegend } from "./commands/legend.ts";
 import { registerMetaCommands } from "./commands/meta-commands.ts";
 import { registerRenameSecondDeclaration } from "./commands/rename-second-declaration.ts";
@@ -183,6 +188,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const configPages = new ConfigAttributesPages(environments, output);
   const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks, searches, versions);
   const explorer = vscode.window.createTreeView("argano.bml.explorer", { treeDataProvider: treeProvider });
+  registerExplorerGuide(context, { service: environments, state: steadyState(context.globalState), explorer });
+  registerInternalFiles(context, output);
+  registerMetadataButton(context);
   context.subscriptions.push(
     searches,
     vscode.workspace.onDidChangeConfiguration((event) => {
@@ -286,13 +294,19 @@ export function activate(context: vscode.ExtensionContext): void {
       return ok;
     })),
     stepLock,
-    vscode.commands.registerCommand("argano.bml.deleteEnvironmentFolder", async (row?: BmlTreeNode) => {
-      const ok = await deleteEnvironmentFolder({ service: environments, tracker: validationTracker, versions, state: steadyState(context.globalState), lock: stepLock, output }, row);
-      if (!ok) return false;
-      searches.forgetVersions();
-      treeProvider.refresh();
-      return true;
-    }),
+    ...([
+      ["argano.bml.deleteEnvironmentFolder", deleteEnvironmentFolder],
+      ["argano.bml.deleteEnvironment", (deps, row) => deleteFromSettings(deps, { customerName: row?.customerName, environmentName: row?.environmentName ?? "" })],
+      ["argano.bml.deleteCustomer", (deps, row) => deleteFromSettings(deps, { customerName: row?.customerName })],
+    ] satisfies [string, (deps: DeleteDeps, row?: BmlTreeNode) => Promise<boolean>][]).map(([id, run]) =>
+      vscode.commands.registerCommand(id, async (row?: BmlTreeNode) => {
+        const ok = await run({ service: environments, tracker: validationTracker, versions, state: steadyState(context.globalState), lock: stepLock, output }, row);
+        if (!ok) return false;
+        searches.forgetVersions();
+        treeProvider.refresh();
+        return true;
+      }),
+    ),
     vscode.commands.registerCommand("argano.bml.openDownloadedLibrary", (row?: BmlTreeNode) => {
       const library = row?.path === undefined ? undefined : treeProvider.downloadedMark(row.path)?.library;
       if (library) return vscode.commands.executeCommand("argano.bml.openInExplorer", vscode.Uri.file(library.path));

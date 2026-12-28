@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { INTERNAL_FILES } from "../../src/shared/internal-files.ts";
 import { DEFAULT_OPTIONS, readDiagnosticOptions } from "../../src/shared/options.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -51,7 +53,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/tasks.ts", "client/commands/conflicts.ts", "client/commands/commerce-operations.ts", "client/commands/regenerate-code.ts", "client/commands/skipped-checks.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/hover-commands.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/tasks.ts", "client/commands/conflicts.ts", "client/commands/commerce-operations.ts", "client/commands/regenerate-code.ts", "client/commands/skipped-checks.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/internal-files.ts", "client/explorer-guide.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/hover-commands.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");
@@ -70,6 +72,8 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.convertSelectionToStringBuilder",
     "argano.bml.copyName",
     "argano.bml.copyVariableName",
+    "argano.bml.deleteCustomer",
+    "argano.bml.deleteEnvironment",
     "argano.bml.deleteEnvironmentFolder",
     "argano.bml.deleteModifications",
     "argano.bml.deleteWorkspaceScript",
@@ -157,6 +161,7 @@ test("every command hidden from the palette still has another entry point", () =
 /** Rows of the Explorer that can have a menu. A script row has more names: with local changes, and with an open conflict. */
 const ROW_KINDS = [
   "bmlScript", "bmlUtilScript", "bmlScriptChanged", "bmlUtilScriptChanged", "bmlScriptConflict", "bmlUtilScriptConflict",
+  "bmlAllCodeScript", "bmlAllCodeDownloaded", "bmlCustomer",
   "bmlAttribute", "bmlDataTable", "bmlDataTableIndex", "bmlEnvironment", "bmlWorkspaceCopy", "bmlWorkspaceNew",
   "utilLibrariesGroup", "commerceLibrariesGroup", "commerceProcessGroup", "commerceProcessGroupProd", "tasksGroup",
 ];
@@ -179,6 +184,19 @@ test("the copy, reveal and environment entries show only on the right rows of th
   assert.deepEqual(rowsWith("getLatestFromServer"), ["bmlUtilScript", "bmlUtilScriptChanged", "bmlUtilScriptConflict"]);
   assert.deepEqual(rowsWith("revealScript"), ALL_SCRIPT_ROWS);
   assert.deepEqual(rowsWith("manageEnvironments"), ["bmlEnvironment"]);
+  assert.deepEqual(rowsWith("editMetadata"), [...ALL_SCRIPT_ROWS, "bmlAllCodeScript", "bmlAllCodeDownloaded", "bmlWorkspaceCopy", "bmlWorkspaceNew"]);
+  assert.deepEqual(rowsWith("deleteCustomer"), ["bmlCustomer"]);
+  assert.deepEqual(rowsWith("deleteEnvironment"), ["bmlEnvironment"]);
+});
+
+test("the File Explorer hides exactly the internal files, and none that the AI rules tell AI to open", () => {
+  assert.deepEqual(manifest.contributes.configurationDefaults["files.exclude"], Object.fromEntries(INTERNAL_FILES.map((pattern) => [pattern, true])));
+  // A hidden folder hides everything below it.
+  const isHidden = (path: string): boolean => path.split("/").some((_, at, parts) => INTERNAL_FILES.some((pattern) => posix.matchesGlob(parts.slice(0, at + 1).join("/"), pattern)));
+  const forAi = ["library-directory.md", "dataTables.json", "system-attributes.md", "oraclecpqo/common-variables.md", "oraclecpqo/attributes.json", "oraclecpqo/attribute-notes.json"];
+  for (const file of forAi) assert.ok(!isHidden(`acme/dev/metadata/${file}`), file);
+  for (const path of ["acme/dev/developerTools/bmlLibrary/a/a.bml", "acme/dev/open-workspace/Kind/a.bml", "acme/dev/.bmlrules.json", "acme/dev/bml-developer-docs/a.md", "other/project-meta.json"]) assert.ok(!isHidden(path), path);
+  for (const path of ["acme/dev/developerTools/bmlLibrary/a/a-meta.json", "acme/dev/commerceAndDocuments/processDefinition/q/transaction/libraries/a/a-meta.json", "acme/dev/all-code/Kind/a.bml", "acme/dev/open-workspace/Kind/a-cpq.json", "acme/dev/.bmlenv.json"]) assert.ok(isHidden(path), path);
 });
 
 test("a script row offers to undo changes only when it has changes, and to resolve only when it has a conflict", () => {

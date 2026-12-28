@@ -383,7 +383,7 @@
       },
       {
         "command": "argano.bml.editMetadata",
-        "title": "Edit Metadata",
+        "title": "Open Metadata Panel",
         "category": "BML",
         "icon": "$(symbol-property)"
       },
@@ -693,6 +693,31 @@
         "command": "argano.bml.setupClaudeCode",
         "title": "Set Up Claude Code",
         "category": "BML"
+      },
+      {
+        "command": "argano.bml.deleteCustomer",
+        "title": "Delete Customer",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.deleteEnvironment",
+        "title": "Delete Environment",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.openExplorer",
+        "title": "Open Argano Explorer",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.showAllFiles",
+        "title": "Show All Files",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.hideInternalFiles",
+        "title": "Hide Internal Files",
+        "category": "BML"
       }
     ],
     "customEditors": [
@@ -829,6 +854,16 @@
           "command": "argano.bml.refreshExplorer",
           "when": "view == argano.bml.explorer",
           "group": "navigation@3"
+        },
+        {
+          "command": "argano.bml.showAllFiles",
+          "when": "view == argano.bml.explorer && argano.bml.internalFilesHidden",
+          "group": "2_files@1"
+        },
+        {
+          "command": "argano.bml.hideInternalFiles",
+          "when": "view == argano.bml.explorer && !argano.bml.internalFilesHidden",
+          "group": "2_files@1"
         }
       ],
       "argano.bml.commerceOperations": [
@@ -885,6 +920,16 @@
         {
           "command": "argano.bml.deleteEnvironmentFolder",
           "when": "view == argano.bml.explorer && viewItem == bmlEnvironment",
+          "group": "9_delete@1"
+        },
+        {
+          "command": "argano.bml.deleteEnvironment",
+          "when": "view == argano.bml.explorer && viewItem == bmlEnvironment",
+          "group": "9_delete@2"
+        },
+        {
+          "command": "argano.bml.deleteCustomer",
+          "when": "view == argano.bml.explorer && viewItem == bmlCustomer",
           "group": "9_delete@1"
         },
         {
@@ -991,6 +1036,11 @@
           "command": "argano.bml.generateOrUpdateMetadata",
           "when": "view == argano.bml.explorer && viewItem =~ /^bml(Util)?Script/",
           "group": "navigation"
+        },
+        {
+          "command": "argano.bml.editMetadata",
+          "when": "view == argano.bml.explorer && viewItem =~ /^bml((Util)?Script|Workspace(Copy|New)$|AllCode(Script|Downloaded)$)/",
+          "group": "1_open@2"
         }
       ],
       "explorer/context": [
@@ -1315,6 +1365,22 @@
         {
           "command": "argano.bml.revealScript",
           "when": "false"
+        },
+        {
+          "command": "argano.bml.deleteCustomer",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.deleteEnvironment",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.showAllFiles",
+          "when": "argano.bml.internalFilesHidden"
+        },
+        {
+          "command": "argano.bml.hideInternalFiles",
+          "when": "!argano.bml.internalFilesHidden"
         }
       ]
     },
@@ -1364,6 +1430,16 @@
           "comments": "off",
           "strings": "on"
         }
+      },
+      "files.exclude": {
+        "**/developerTools/bmlLibrary/**/*-meta.json": true,
+        "**/commerceAndDocuments/**/*-meta.json": true,
+        "**/open-workspace/**/*-cpq.json": true,
+        "**/all-code": true,
+        "**/all-code-index.json": true,
+        "**/all-code-paths.txt": true,
+        "**/.bmlenv.json": true,
+        "**/metadata/script-reviews.json": true
       }
     },
     "configuration": {
@@ -1642,6 +1718,11 @@
           "scope": "application",
           "default": "",
           "description": "Author name copied into header comments of generated BML scripts and printed on Data Tables reports."
+        },
+        "argano.bml.guideToExplorer": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Open the Argano CPQ Explorer when a workspace with a CPQ environment opens, and say once that it exists when you open a script while it is not visible."
         }
       }
     }

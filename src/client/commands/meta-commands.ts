@@ -12,7 +12,7 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf, readTextFile, replaceTextFile, writeTextFile } from "../files.ts";
 import { loadKnownCommerceAttributes } from "../meta-context.ts";
 import { loadMetaSync, syncEnabled, trackMetadataSync } from "../metadata-sync.ts";
-import { showMetadataPanel } from "../metadata-panel.ts";
+import { openExplorerScript, showMetadataPanel } from "../metadata-panel.ts";
 import { detailsTargetOf } from "../script-details.ts";
 import { editableTargetOf } from "../workspace-target.ts";
 import { isBmlPath, isMetaPath } from "../../shared/file-kinds.ts";
@@ -94,12 +94,18 @@ async function generateOrUpdateMetadata(codePath: string | undefined, output: vs
     if (existing === null) await writeTextFile(metaPath, updated);
     else if (updated !== existing) await replaceTextFile(metaPath, updated);
     log(output, `${existing === null ? "Generated" : "Updated"} metadata for ${codePath}`);
-    void vscode.window.showInformationMessage(existing === null ? "Metadata generated. Check the parameters and return type with 'BML: Edit Metadata'." : "Metadata updated from the script and the attributes.");
+    void vscode.window.showInformationMessage(existing === null ? "Metadata generated. Check the parameters and return type with 'BML: Open Metadata Panel'." : "Metadata updated from the script and the attributes.");
   } catch (error) {
     log(output, `Could not generate or update ${metaPath}`, error);
     void vscode.window.showErrorMessage(`Could not generate or update the metadata file: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
+
+/** From a row of the Explorer; the buttons and keys pass something else, and then the active script counts. */
+const pathOfRow = (row: unknown): string | undefined => {
+  const path = (row as { path?: unknown; scheme?: unknown } | undefined)?.scheme === undefined ? (row as { path?: unknown } | undefined)?.path : undefined;
+  return typeof path === "string" && isBmlPath(path) ? path : undefined;
+};
 
 /** Opens the Metadata panel for the active script; it shows a Generate button when the script has no metadata file. */
 function openMetadataForm(): void {
@@ -139,6 +145,9 @@ export function registerMetaCommands(context: vscode.ExtensionContext, output: v
   register(COMMANDS.addAttributeToMeta, (path: string, name: string, list: AttributeList, oldName?: string, oldList?: AttributeList) =>
     editMeta(path, (t) => addAttributeToMetaText(t, name, list, oldName !== undefined && oldList !== undefined ? { name: oldName, list: oldList } : undefined), output));
   register(COMMANDS.addParameterToMeta, (path: string, name: string) => editMeta(path, (t) => addParameterToMetaText(t, name), output));
-  register("argano.bml.editMetadata", () => openMetadataForm());
+  register("argano.bml.editMetadata", (row?: unknown) => {
+    const path = pathOfRow(row);
+    return path === undefined ? openMetadataForm() : openExplorerScript(vscode.Uri.file(path));
+  });
   context.subscriptions.push(vscode.workspace.onDidSaveTextDocument((document) => void syncOnSave(document, output, service)));
 }
