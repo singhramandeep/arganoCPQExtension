@@ -56,7 +56,7 @@ function applyStatus(item: vscode.LanguageStatusItem, editor: vscode.TextEditor,
 
 export function registerLanguageStatus(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel): void {
   const item = vscode.languages.createLanguageStatusItem("argano.bml.place", { language: "bml" });
-  item.name = "Argano BML";
+  item.name = "Oracle CPQ BML Workbench";
   const prompted = new Set<string>();
   const refresh = (): void => {
     const editor = vscode.window.activeTextEditor;

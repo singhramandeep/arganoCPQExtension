@@ -33,7 +33,7 @@ test("buildStyledPdfDocument emits RGB colors, rectangles, repeating table heade
         textColor: [0.12, 0.16, 0.23],
       },
     ],
-    { title: "Styled", headerText: "Data Tables Report - Acme / DEV", footerLeft: "Argano Oracle CPQ BML" },
+    { title: "Styled", headerText: "Data Tables Report - Acme / DEV", footerLeft: "Oracle CPQ BML Workbench" },
   );
   const text = new TextDecoder().decode(bytes);
   assert.ok(text.startsWith("%PDF-1.4"));
@@ -42,6 +42,6 @@ test("buildStyledPdfDocument emits RGB colors, rectangles, repeating table heade
   assert.ok(text.includes("Page 1 of 2") && text.includes("Page 2 of 2"), "paginates across 2 pages");
   const headerMatches = text.match(/\(Table Name\) Tj/g) ?? [];
   assert.ok(headerMatches.length >= 2, "repeats table header on page break");
-  assert.ok(text.includes("Argano Oracle CPQ BML"), "includes left footer");
+  assert.ok(text.includes("Oracle CPQ BML Workbench"), "includes left footer");
   assert.ok(text.includes("%%EOF"));
 });

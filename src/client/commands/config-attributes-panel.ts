@@ -12,6 +12,7 @@ import { log } from "../files.ts";
 import { configAttributesHtml, menuOptionsHtml } from "../webviews/config-attributes-html.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 import { environmentArgument } from "./get-all-code.ts";
+import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 interface Row {
   customerName?: string;
@@ -71,7 +72,7 @@ export class ConfigAttributesPages implements vscode.Disposable {
   }
 
   private create(key: string, place: EnvironmentPlace): { panel: vscode.WebviewPanel; show: (path?: string[]) => void } {
-    const panel = vscode.window.createWebviewPanel("argano.bml.configAttributes", `Configuration Attributes: ${place.environment}`, vscode.ViewColumn.Active, { enableScripts: true });
+    const panel = vscode.window.createWebviewPanel("argano.bml.configAttributes", `Configuration Attributes: ${place.environment}`, vscode.ViewColumn.Active, PAGE_OPTIONS);
     let current: string[] = [];
     const show = (path?: string[]): void => {
       const known = this.read(place);

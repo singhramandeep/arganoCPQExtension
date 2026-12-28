@@ -1,4 +1,4 @@
-// Leads users to the Argano CPQ Explorer: opens it with a workspace that has an environment, and says once that it exists.
+// Leads users to the CPQ Explorer: opens it with a workspace that has an environment, and says once that it exists.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -41,8 +41,8 @@ export function registerExplorerGuide(context: vscode.ExtensionContext, { servic
     const wasShown = state.get<boolean>(HINT_SHOWN_KEY, false);
     if (!isHintDue({ isOn: isOn(), wasShown, isInEnvironment: service.detect(uri.fsPath) !== null, isExplorerVisible: explorer.visible })) return;
     await state.update(HINT_SHOWN_KEY, true);
-    const show = "Show in Argano Explorer";
-    const answer = await vscode.window.showInformationMessage("This script is also in the Argano Explorer, with its status, Save, Deploy, Conflicts and Search.", show);
+    const show = "Show in CPQ Explorer";
+    const answer = await vscode.window.showInformationMessage("This script is also in the CPQ Explorer, with its status, Save, Deploy, Conflicts and Search.", show);
     if (answer === show) await vscode.commands.executeCommand("argano.bml.openInExplorer", uri);
   };
   context.subscriptions.push(

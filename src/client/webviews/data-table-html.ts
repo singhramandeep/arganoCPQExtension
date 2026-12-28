@@ -5,6 +5,7 @@ import { analyzedText, recordCountText } from "../../shared/data-tables-explorer
 import type { DataTableDetailViewModel } from "../../shared/data-tables-explorer.ts";
 import type { DataTableScriptUsage } from "../../shared/data-table-usage.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
+import { HELP } from "../../shared/guides.ts";
 import { bullets, escapeHtml, facts, lead, note, page, part, table } from "./html.ts";
 
 export interface DataTableHtmlInput {
@@ -106,5 +107,5 @@ ${facts([
   ])}
 ${part(counted(model.columnCount, "column"), table(["Name", "Type", "Key", "Indexed", "Description"], model.columns.map(columnRow)))}
 ${usagePart(model)}`;
-  return page({ title: `Data table: ${model.name}`, band: { title: model.name, place: input.place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
+  return page({ help: HELP.dataTable, title: `Data table: ${model.name}`, band: { title: model.name, place: input.place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
 }

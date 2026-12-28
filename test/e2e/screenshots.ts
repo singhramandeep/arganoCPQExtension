@@ -1,29 +1,65 @@
-// Runs inside the VS Code extension host (see scripts/screenshots.mjs). Puts VS Code into each state the guide shows
-// and asks the outer script to capture the window.
+// Runs inside the VS Code extension host (see scripts/screenshots.mjs). Puts VS Code into each state the guides show
+// and asks the outer script to take the picture.
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import * as vscode from "vscode";
+import { answerForAcme } from "./acme-site.ts";
+import { clickInPage, clickRow, closeOtherLists, inWebview, pointAt, pressEscape } from "./webview-text.ts";
 
 const signalDir = process.env.BML_SHOT_DIR ?? "";
 const workspaceRoot = process.env.BML_SHOT_WORKSPACE ?? "";
-const library = (env: string, name: string): vscode.Uri => vscode.Uri.file(join(workspaceRoot, "Acme", env, "developerTools", "bmlLibrary", name, `${name}.bml`));
+const only = process.env.BML_SHOT_ONLY ?? "";
+const PLACE = { customerName: "Acme", environmentName: "DEV" };
+const site = join(workspaceRoot, "Acme", "DEV");
 
+const library = (name: string, env = "DEV"): vscode.Uri => vscode.Uri.file(join(workspaceRoot, "Acme", env, "developerTools", "bmlLibrary", name, `${name}.bml`));
+const commerce = (name: string): vscode.Uri => vscode.Uri.file(join(site, "commerceAndDocuments", "processDefinition", "oraclecpqo", "transaction", "libraries", name, `${name}.bml`));
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const cmd = (command: string, ...args: unknown[]): Thenable<unknown> => vscode.commands.executeCommand(command, ...args);
 
-async function shot(name: string, settleMs = 1200): Promise<void> {
-  await sleep(settleMs);
-  writeFileSync(join(signalDir, `${name}.req`), "");
-  const deadline = Date.now() + 30000;
-  while (!existsSync(join(signalDir, `${name}.done`))) {
-    if (Date.now() > deadline) throw new Error(`Screenshot ${name} was not taken`);
-    await sleep(100);
+/** Parts of the VS Code window, to cut a picture to. */
+const EDITOR = ".part.editor";
+const TABS = ".part.editor .tabs-and-actions-container";
+const SIDE_BAR = ".part.sidebar";
+const PANEL = ".part.panel";
+const BOTTOM_BAR = ".part.statusbar";
+const QUICK_INPUT = ".quick-input-widget";
+const MENU = ".context-view .monaco-submenu";
+
+interface Cut {
+  /** The picture holds all of these; without them it is the whole window. */
+  crop?: string[];
+  margin?: number;
+  width?: number;
+  height?: number;
+  /** Time for VS Code to finish drawing. */
+  settle?: number;
+}
+
+async function until<T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs = 20_000): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const found = await probe();
+    if (found !== undefined) return found;
+    if (Date.now() > deadline) throw new Error(`Waited too long for ${description}`);
+    await sleep(200);
   }
 }
 
-async function open(uri: vscode.Uri): Promise<vscode.TextEditor> {
-  return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+async function shot(name: string, { settle = 1200, ...cut }: Cut = {}): Promise<void> {
+  if (!name.includes(only)) return;
+  await sleep(settle);
+  const request = join(signalDir, `${name}.req`);
+  writeFileSync(`${request}.tmp`, JSON.stringify(cut));
+  renameSync(`${request}.tmp`, request);
+  await until(`the picture ${name}`, () => existsSync(join(signalDir, `${name}.done`)) || undefined);
+}
+
+async function open(uri: vscode.Uri, line = 0, character = 0): Promise<vscode.TextEditor> {
+  const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+  editor.selection = new vscode.Selection(line, character, line, character);
+  return editor;
 }
 
 async function type(editor: vscode.TextEditor, text: string): Promise<void> {
@@ -33,244 +69,237 @@ async function type(editor: vscode.TextEditor, text: string): Promise<void> {
 }
 
 async function cleanUp(): Promise<void> {
+  await pressEscape();
   await cmd("workbench.action.closeQuickOpen");
   await cmd("notifications.clearAll");
   await cmd("hideSuggestWidget");
   await cmd("closeParameterHints");
   await cmd("workbench.action.files.revert");
   await cmd("workbench.action.closeAllEditors");
+  await cmd("workbench.action.closePanel");
+  await cmd("workbench.action.closeSidebar");
   await sleep(300);
 }
 
-async function waitForDiagnostics(uri: vscode.Uri, code: string): Promise<void> {
-  const deadline = Date.now() + 20000;
-  while (!vscode.languages.getDiagnostics(uri).some((d) => d.code === code)) {
-    if (Date.now() > deadline) throw new Error(`No ${code} diagnostic for ${uri.fsPath}`);
-    await sleep(200);
-  }
+const problemIn = (uri: vscode.Uri, code: string): Promise<true> => until(`${code} in ${uri.fsPath}`, () => vscode.languages.getDiagnostics(uri).some((d) => d.code === code) || undefined);
+
+async function quickFixShot(name: string, uri: vscode.Uri, code: string, at: [number, number]): Promise<void> {
+  await open(uri, ...at);
+  await problemIn(uri, code);
+  await cmd("editor.action.quickFix");
+  await shot(name, { crop: [TABS, ".action-widget"], margin: 6, width: 760, settle: 1500 });
 }
 
-async function quickPickShot(name: string, query: string): Promise<void> {
-  await cmd("workbench.action.quickOpen", query);
-  await shot(name, 800);
-  await cleanUp();
-}
-
-async function prompt(name: string, command: string): Promise<void> {
-  void cmd(command);
-  await shot(name, 1500);
-  await cleanUp();
-}
-
-async function attributesPanelShot(): Promise<void> {
-  await cmd("argano.bml.openAttributesPanel", { kind: "group", groupKind: "commerceAttributes", customerName: "Acme", environmentName: "DEV" });
-  await shot("attributes-panel", 2500);
-  await cleanUp();
-}
-
-async function diagnosticsShot(): Promise<void> {
-  const caller = library("DEV", "caller");
-  await open(caller);
-  await waitForDiagnostics(caller, "unresolved-library");
-  await cmd("workbench.actions.view.problems");
-  await shot("diagnostics");
-  await cmd("workbench.action.closePanel");
-  await cleanUp();
-}
-
-async function editingShots(): Promise<void> {
-  const editor = await open(library("DEV", "calc"));
-  await type(editor, "return util.");
+async function suggestShot(name: string, uri: vscode.Uri, text: string): Promise<void> {
+  await type(await open(uri), text);
   await cmd("editor.action.triggerSuggest");
-  await shot("completion", 2000);
-  await cleanUp();
-
-  const signature = await open(library("DEV", "calc"));
-  await type(signature, "return replace(");
-  await cmd("editor.action.triggerParameterHints");
-  await shot("signature-help", 2000);
-  await cleanUp();
-
-  const fix = await open(library("DEV", "calc"));
-  await waitForDiagnostics(fix.document.uri, "undefined-variable");
-  fix.selection = new vscode.Selection(0, 8, 0, 8);
-  await cmd("editor.action.quickFix");
-  await shot("quick-fix", 1500);
-  await cleanUp();
+  await shot(name, { crop: [TABS, ".suggest-widget.visible"], margin: 6, width: 860, settle: 2000 });
 }
 
-async function hoverShot(): Promise<void> {
-  const editor = await open(library("DEV", "caller"));
-  editor.selection = new vscode.Selection(0, 11, 0, 11);
+async function hoverShot(name: string, uri: vscode.Uri, at: [number, number]): Promise<void> {
+  await open(uri, ...at);
+  await sleep(1500);
   await cmd("editor.action.showHover");
-  await shot("hover", 2000);
-  await cleanUp();
+  await shot(name, { crop: [TABS, ".monaco-hover:not(.hidden)"], margin: 6, width: 1000, settle: 2000 });
 }
 
-async function webviewShots(): Promise<void> {
-  await open(library("DEV", "caller"));
-  await cmd("argano.bml.editMetadata");
-  await shot("metadata-editor", 2000);
-  await cleanUp();
-  await open(vscode.Uri.file(join(workspaceRoot, "Acme", "DEV", "commerceAndDocuments", "processDefinition", "oraclecpqo", "transaction", "libraries", "pricing", "pricing.bml")));
-  await cmd("argano.bml.editMetadata");
-  await shot("metadata-panel", 2500);
-  await cleanUp();
-  await cmd("argano.bml.manageEnvironments");
-  await shot("environments", 2000);
-  await cleanUp();
+/** Most pages do not use the whole width of a wide window. */
+const PAGE_WIDTH = 920;
+
+/** Opens a page of the extension, and takes it. */
+async function pageShot(name: string, command: string, args: unknown[] = [], cut: Cut = {}): Promise<void> {
+  void cmd(command, ...args);
+  await shot(name, { crop: [EDITOR], settle: 3000, ...cut });
 }
 
-async function environmentShot(): Promise<void> {
-  const prod = library("PROD", "helper");
-  await open(prod);
-  await shot("status-bar-prod", 1500);
-  await cleanUp();
-}
-
-const commerceCalc = (): vscode.Uri =>
-  vscode.Uri.file(join(workspaceRoot, "Acme", "DEV", "commerceAndDocuments", "processDefinition", "oraclecpqo", "transaction", "libraries", "calc", "calc.bml"));
-
-async function attributeShots(): Promise<void> {
-  const completion = await open(commerceCalc());
-  await type(completion, "total = netP");
-  await cmd("editor.action.triggerSuggest");
-  await shot("attribute-completion", 2000);
-  await cleanUp();
-
-  const hover = await open(commerceCalc());
-  hover.selection = new vscode.Selection(0, 10, 0, 10);
-  await cmd("editor.action.showHover");
-  await shot("attribute-hover", 2000);
-  await cleanUp();
-
-  const undeclared = await open(commerceCalc());
-  await waitForDiagnostics(undeclared.document.uri, "undefined-attribute");
-  await cmd("workbench.actions.view.problems");
-  await shot("undeclared-attribute", 1500);
-  await cmd("workbench.action.closePanel");
-  await cleanUp();
-
-  const fix = await open(commerceCalc());
-  await waitForDiagnostics(fix.document.uri, "undefined-attribute");
-  fix.selection = new vscode.Selection(0, 8, 0, 8);
-  await cmd("editor.action.quickFix");
-  await shot("attribute-quick-fix", 1500);
-  await cleanUp();
-}
-
-async function inlayShot(): Promise<void> {
-  await open(library("DEV", "caller"));
-  await shot("inlay-hints", 2000);
-  await cleanUp();
-}
-
-async function concatShots(): Promise<void> {
-  const loop = await open(library("DEV", "report"));
-  await waitForDiagnostics(loop.document.uri, "string-concat-in-loop");
-  loop.selection = new vscode.Selection(2, 4, 2, 4);
-  await cmd("editor.action.quickFix");
-  await shot("string-concat-fix", 1500);
-  await cleanUp();
-
-  const printed = await open(library("DEV", "report"));
-  await waitForDiagnostics(printed.document.uri, "print-statement");
-  printed.selection = new vscode.Selection(4, 2, 4, 2);
-  await cmd("editor.action.quickFix");
-  await shot("print-quick-fix", 1500);
-  await cleanUp();
-}
-
-async function prePublishShot(): Promise<void> {
-  await open(library("DEV", "report"));
-  void cmd("argano.bml.prePublishCheck");
-  await shot("pre-publish-check", 2500);
-  await cmd("workbench.action.closePanel");
-  await cleanUp();
-}
-
-async function editorTitleShot(): Promise<void> {
-  await open(library("DEV", "caller"));
-  await shot("editor-title-buttons", 1000);
-  await cleanUp();
-}
-
-async function dataTableHoverShot(): Promise<void> {
-  const editor = await open(library("DEV", "rates"));
-  editor.selection = new vscode.Selection(0, 38, 0, 38);
-  await cmd("editor.action.showHover");
-  await shot("data-table-hover", 2500);
-  await cleanUp();
-}
-
-async function ignoreShot(): Promise<void> {
-  const editor = await open(library("DEV", "legacy"));
-  await waitForDiagnostics(editor.document.uri, "undefined-variable");
-  editor.selection = new vscode.Selection(2, 0, 2, 0);
-  await shot("bml-ignore", 1500);
-  await cleanUp();
-}
-
-async function explorerShot(): Promise<void> {
-  await open(library("DEV", "caller"));
-  await cmd("workbench.view.extension.argano-cpq");
+/** Opens the rows of the CPQ Explorer one below the other. */
+async function expand(...rows: string[]): Promise<void> {
   await cmd("argano.bml.explorer.focus");
-  await sleep(1000);
-  await cmd("list.focusFirst");
-  for (let step = 0; step < 4; step++) {
-    await cmd("list.expand");
-    await sleep(500);
-    await cmd("list.focusDown");
-  }
-  await cmd("list.focusFirst");
-  await shot("explorer", 2500);
+  await until("the other lists to close", closeOtherLists);
+  for (const row of rows) await until(`row ${row}`, () => clickRow(row, "expand"));
+}
+
+const scrollTo = (selector: string): Promise<true | undefined> => inWebview(selector, `doc.querySelector(${JSON.stringify(selector)}).closest("section, .part, details, div").scrollIntoView()`);
+
+async function savePassword(): Promise<void> {
+  await cmd("argano.bml.manageEnvironments", PLACE);
+  await until("the connection form", async () => {
+    if (await inWebview('[data-field="password"]', `doc.querySelector('[data-field="password"]').value = "made-up"`)) return true;
+    await inWebview('[data-action="editConnection"]', `doc.querySelector('[data-action="editConnection"]').click()`);
+    return undefined;
+  });
+  await clickInPage('[data-action="saveEnvironment"]');
+  await until("the setup steps", () => inWebview('[data-action="runAllSteps"]', ""));
+}
+
+async function commandShots(): Promise<void> {
+  await cmd("workbench.action.quickOpen", ">Extensions: Install from VSIX");
+  await shot("install-from-vsix", { crop: [QUICK_INPUT], margin: 10 });
+  await cmd("workbench.action.closeQuickOpen");
+  await open(library("caller"));
+  await cmd("workbench.action.quickOpen", ">BML:");
+  await shot("command-palette", { crop: [QUICK_INPUT], margin: 10 });
+}
+
+async function editorShots(): Promise<void> {
+  await open(library("caller"));
+  await shot("inlay-hints", { crop: [EDITOR], width: 640, height: 130, settle: 2500 });
+  await shot("editor-title-buttons", { crop: [EDITOR], height: 130 });
+  await shot("bottom-bar", { crop: [BOTTOM_BAR] });
+  await open(library("helper"));
+  await shot("codelens", { crop: [EDITOR], width: 640, height: 130, settle: 2500 });
+}
+
+async function environmentShots(): Promise<void> {
+  await cmd("argano.bml.manageEnvironments", PLACE);
+  await shot("environments", { crop: [EDITOR], width: PAGE_WIDTH, settle: 2500 });
+  await scrollTo('[data-action="runAllSteps"]');
+  await shot("setup-steps", { crop: [EDITOR], width: PAGE_WIDTH });
+  await inWebview('[data-action="editProcesses"]', `doc.querySelector('[data-action="editProcesses"]').click()`);
+  await until("the list of processes", () => inWebview("#process-choices", `doc.querySelector("#process-choices").closest("section").scrollIntoView()`));
+  await shot("choose-processes", { crop: [EDITOR], width: PAGE_WIDTH, height: 460, settle: 1500 });
+  await cmd("workbench.action.closeAllEditors");
+  await cmd("argano.bml.manageEnvironments", PLACE);
+  await until("the add button", () => inWebview('[data-action="startAdd"]', `doc.querySelector('[data-action="startAdd"]').click()`));
+  await shot("add-environment", { crop: [EDITOR], width: PAGE_WIDTH, height: 580, settle: 1500 });
+}
+
+async function explorerShots(): Promise<void> {
+  await cmd("argano.bml.openExplorer");
+  await expand("Acme", "DEV", "BML", "Util Libraries");
+  await shot("explorer", { crop: [SIDE_BAR] });
+  await cmd("argano.bml.explorer.focus");
+  await shot("explorer-title", { crop: [SIDE_BAR], height: 110 });
+  await open(commerce("pricing"));
+  await cmd("argano.bml.editMetadata");
+  await shot("window", { settle: 2500 });
+  await clickRow("Util Libraries", "click");
+}
+
+async function operationsShot(): Promise<void> {
+  await cmd("argano.bml.openExplorer");
+  await expand("Acme", "DEV", "BML", "Commerce");
+  await until("the menu of the process", () => clickRow("Quote (oraclecpqo)", "menu"));
+  await until("Commerce Operations", () => pointAt(".monaco-menu .action-item", "Commerce Operations", true));
+  await shot("commerce-operations", { crop: [SIDE_BAR, MENU], width: 820 });
+  await pressEscape();
+  await pressEscape();
+  await clickRow("Commerce", "click");
+}
+
+async function tasksShot(): Promise<void> {
+  await cmd("argano.bml.openExplorer");
+  await expand("Acme", "DEV", "Tasks");
+  await until("Fetch Tasks", () => clickRow("Fetch Tasks", "click"));
+  await until("the tasks", () => clickRow("Data Table Export", "expand"));
+  await shot("tasks", { crop: [SIDE_BAR] });
+  await clickRow("Tasks", "click");
+}
+
+/** A list of the side bar; the CPQ Explorer is the first one. */
+const listAt = (position: number): string => `.part.sidebar .split-view-view:nth-child(${position}) .pane`;
+
+async function listShots(): Promise<void> {
+  await open(library("caller"));
+  await problemIn(library("caller"), "unresolved-library");
+  await cmd("argano.bml.currentFileProblems.focus");
+  await shot("current-file-problems", { crop: [listAt(2)], settle: 1500 });
+  await cmd("argano.bml.topics.focus");
+  await shot("bml-topics", { crop: [listAt(3)], settle: 1500 });
+}
+
+async function allCodeShots(): Promise<void> {
+  await cmd("argano.bml.getAllCode", { ...PLACE, processVarName: "oraclecpqo" });
+  await cmd("argano.bml.openExplorer");
+  await expand("Acme", "DEV", "BML", "Global BML Workspace", "All Code [WIP]");
+  await shot("all-code", { crop: [SIDE_BAR] });
   await cmd("workbench.action.closeSidebar");
-  await cleanUp();
+  await cmd("argano.bml.openExplorerScript", vscode.Uri.file(join(site, "all-code/Commerce Process/Quote/Access Rule Action/Hide Discount.bml")));
+  await shot("script-details", { crop: [EDITOR], settle: 3000 });
 }
 
-async function settingsShot(): Promise<void> {
-  await cmd("workbench.action.openSettings", "argano.bml");
-  await shot("settings", 2000);
-  await cleanUp();
+async function searchShot(): Promise<void> {
+  void cmd("argano.bml.searchCode", PLACE);
+  await until("the search form", () => inWebview("textarea", `const box = doc.querySelector("textarea"); box.value = "return"; box.dispatchEvent(new Event("input", { bubbles: true })); doc.querySelector("button.primary").click()`));
+  await shot("bml-search", { crop: [EDITOR], settle: 4000 });
+  await inWebview("textarea", `[...doc.querySelectorAll("h2")].find((h) => h.textContent === "Results").scrollIntoView()`);
+  await shot("bml-search-results", { crop: [EDITOR], settle: 1500 });
 }
 
-/** Adds its own script, and runs last, so that the script is not in the other pictures. */
-async function skippedChecksShot(): Promise<void> {
-  const margin = library("DEV", "margin").fsPath;
-  mkdirSync(dirname(margin), { recursive: true });
-  writeFileSync(margin.replace(/\.bml$/, "-meta.json"), JSON.stringify({ name: "margin", variableName: "margin", description: "Works out the margin.", libraryFunctions: [], returnType: "Float", parameters: [] }, null, 2));
-  writeFileSync(margin, "cost = 10.0; //bml-ignore undefined-variable\ntotal = cost * rebate; //VERIFY_VARIABLE\nreturn total;\n");
-  await sleep(3000);
-  await cmd("argano.bml.showSkippedChecks", { customerName: "Acme", environmentName: "DEV" });
-  await shot("skipped-checks", 2500);
-  await cleanUp();
+/** A colleague changed this script on CPQ, and it is changed here too. */
+async function conflictShot(): Promise<void> {
+  void cmd("argano.bml.resolveConflicts", { kind: "script", path: library("shipping").fsPath });
+  await shot("conflict", { crop: [EDITOR], height: 420, settle: 4000 });
+}
+
+const scriptRow = (name: string): object => ({ kind: "script", path: library(name).fsPath });
+
+/** Every state, in order, with the pictures it gives. Each one starts with an empty window. */
+const STATES: [names: string[], show: () => Promise<void>][] = [
+  [["install-from-vsix", "command-palette"], commandShots],
+  [["diagnostics"], async () => { await open(library("caller")); await problemIn(library("caller"), "unresolved-library"); await cmd("workbench.actions.view.problems"); await shot("diagnostics", { crop: [EDITOR, PANEL] }); }],
+  [["quick-fix"], () => quickFixShot("quick-fix", library("calc"), "undefined-variable", [0, 8])],
+  [["attribute-quick-fix"], () => quickFixShot("attribute-quick-fix", commerce("calc"), "undefined-attribute", [0, 8])],
+  [["string-concat-fix"], () => quickFixShot("string-concat-fix", library("report"), "string-concat-in-loop", [2, 4])],
+  [["print-quick-fix"], () => quickFixShot("print-quick-fix", library("report"), "print-statement", [4, 2])],
+  [["completion"], () => suggestShot("completion", library("calc"), "return util.")],
+  [["attribute-completion"], () => suggestShot("attribute-completion", commerce("calc"), "total = netP")],
+  [["signature-help"], async () => { await type(await open(library("calc")), "\n\n\n\n\n\nreturn replace("); await cmd("editor.action.triggerParameterHints"); await shot("signature-help", { crop: [TABS, ".parameter-hints-widget.visible", ".part.editor .cursors-layer .cursor"], margin: 6, width: 860, settle: 1500 }); }],
+  [["hover"], () => hoverShot("hover", library("caller"), [0, 11])],
+  [["attribute-hover"], () => hoverShot("attribute-hover", commerce("calc"), [0, 10])],
+  [["data-table-hover"], () => hoverShot("data-table-hover", library("rates"), [0, 38])],
+  [["codelens", "inlay-hints", "editor-title-buttons", "bottom-bar"], editorShots],
+  [["status-bar-prod"], async () => { await open(library("helper", "PROD")); await shot("status-bar-prod", { crop: [BOTTOM_BAR], settle: 1500 }); }],
+  [["bml-ignore"], async () => { await open(library("legacy"), 2, 0); await problemIn(library("legacy"), "undefined-variable"); await shot("bml-ignore", { crop: [EDITOR], width: 760, height: 160, settle: 1500 }); }],
+  [["context-menu"], async () => { await open(library("caller"), 0, 5); await cmd("editor.action.showContextMenu"); await until("the BML menu", () => pointAt(".monaco-menu .action-item", "BML")); await shot("context-menu", { crop: [EDITOR], width: 900 }); }],
+  [["pre-publish-check"], async () => { await open(library("report")); await cmd("workbench.panel.output.focus"); await cmd("workbench.output.action.clearOutput"); void cmd("argano.bml.prePublishCheck"); await shot("pre-publish-check", { crop: [EDITOR, PANEL], settle: 3000 }); }],
+  [["insert-example"], async () => { await open(library("caller")); void cmd("argano.bml.insertExample"); await shot("insert-example", { crop: [QUICK_INPUT], margin: 10, settle: 1500 }); }],
+  [["new-library"], () => pageShot("new-library", "argano.bml.newLibrary", [PLACE], { width: PAGE_WIDTH })],
+  [["metadata-panel"], async () => { await open(commerce("pricing")); await pageShot("metadata-panel", "argano.bml.editMetadata"); }],
+  [["attributes-panel"], () => pageShot("attributes-panel", "argano.bml.openAttributesPanel", [{ kind: "group", groupKind: "commerceAttributes", ...PLACE }])],
+  [["config-attributes"], () => pageShot("config-attributes", "argano.bml.openConfigAttributes", [{ ...PLACE, configPath: ["pumps", "industrial", "ip200"] }])],
+  [["data-table"], () => pageShot("data-table", "argano.bml.openDataTable", [{ customer: "Acme", environmentName: "DEV", envPath: site, tableName: "Pricing_Lookup" }], { width: PAGE_WIDTH })],
+  [["function-docs"], () => pageShot("function-docs", "argano.bml.openFunctionDoc", [{ fn: "replace" }], { width: PAGE_WIDTH })],
+  [["legend"], () => pageShot("legend", "argano.bml.showLegend", [], { width: PAGE_WIDTH })],
+  [["script-review"], async () => { await open(library("margin")); await pageShot("script-review", "argano.bml.showLastReview"); }],
+  [["compare"], () => pageShot("compare", "argano.bml.compareSelected", [scriptRow("rates"), [scriptRow("rates"), scriptRow("margin")]], { height: 420 })],
+  [["guides"], () => pageShot("guides", "argano.bml.openGuidePage", ["how-to/validate", ""])],
+  [["settings"], () => pageShot("settings", "workbench.action.openSettings", ["argano.bml"])],
+  [["environments", "setup-steps", "choose-processes", "add-environment"], environmentShots],
+  [["skipped-checks"], () => pageShot("skipped-checks", "argano.bml.showSkippedChecks", [PLACE], { settle: 4000, width: PAGE_WIDTH, height: 440 })],
+  [["tasks"], tasksShot],
+  [["commerce-operations"], operationsShot],
+  [["explorer", "explorer-title", "window"], explorerShots],
+  [["current-file-problems", "bml-topics"], listShots],
+  [["all-code", "script-details"], allCodeShots],
+  [["bml-search", "bml-search-results"], searchShot],
+  [["conflict"], conflictShot],
+];
+
+/** As after the first setup steps: the scripts have a status, and the pages know where names are used. */
+async function setUp(): Promise<void> {
+  await savePassword();
+  await Promise.race([cmd("argano.bml.downloadEnvironment", { customer: "Acme", environmentName: "DEV" }), sleep(20_000)]);
+  await Promise.race([cmd("argano.bml.analyzeCode", { customer: "Acme", environmentName: "DEV" }), sleep(20_000)]);
+  const changed = library("report").fsPath;
+  writeFileSync(changed, readFileSync(changed, "utf8").replace("done", "ready"));
 }
 
 export async function run(): Promise<void> {
+  answerForAcme(site);
   await vscode.extensions.getExtension("argano.argano-oracle-cpq-bml")?.activate();
   await cmd("workbench.action.closeAuxiliaryBar");
-  await cmd("workbench.action.closePanel");
-  await quickPickShot("install-from-vsix", ">Extensions: Install from VSIX");
-  await open(library("DEV", "caller"));
-  await quickPickShot("command-palette", ">BML:");
-  await diagnosticsShot();
-  await editingShots();
-  await hoverShot();
-  await webviewShots();
-  await environmentShot();
-  await attributeShots();
-  await inlayShot();
-  await concatShots();
-  await prePublishShot();
-  await editorTitleShot();
-  await prompt("new-library", "argano.bml.newLibrary");
-  await attributesPanelShot();
-  await open(library("DEV", "caller"));
-  await prompt("insert-example", "argano.bml.insertExample");
-  await dataTableHoverShot();
-  await ignoreShot();
-  await explorerShot();
-  await prompt("get-started", "argano.bml.getStarted");
-  await settingsShot();
-  await skippedChecksShot();
+  void cmd("argano.bml.getStarted");
+  await shot("get-started", { crop: [".notifications-toasts"], settle: 3000 });
+  await setUp();
+  const failed: string[] = [];
+  for (const [names, show] of STATES.filter(([all]) => all.some((name) => name.includes(only)))) {
+    await cleanUp();
+    try {
+      await show();
+    } catch (error) {
+      failed.push(`${names.join(", ")}: ${String(error)}`);
+    }
+  }
+  if (failed.length > 0) throw new Error(failed.join("\n"));
 }

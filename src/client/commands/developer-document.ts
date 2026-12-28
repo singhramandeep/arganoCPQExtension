@@ -79,7 +79,7 @@ async function askModel(model: LmChatModel, name: string, code: string, prompt: 
     if (token.isCancellationRequested) return null;
     if (reply.ok) return reply.value;
     log(output, `Developer document: the model's reply could not be used (${reply.error}). Raw reply:\n${reply.raw}`);
-    void vscode.window.showErrorMessage(`The model's reply could not be used: ${reply.error} The raw reply is in the Argano BML output.`);
+    void vscode.window.showErrorMessage(`The model's reply could not be used: ${reply.error} The raw reply is in the Oracle CPQ BML Workbench output.`);
     return null;
   });
 }
@@ -124,7 +124,7 @@ async function createDocument(uri: vscode.Uri, deps: DocumentDeps): Promise<void
   await saveAndShow(path, renderDeveloperDocument({ scriptName: name, document, code, facts, model: model.name, date }), deps.output);
 }
 
-/** `source` is a file from an editor or File Explorer menu, or a script row of the Argano CPQ Explorer; else the active editor counts. */
+/** `source` is a file from an editor or File Explorer menu, or a script row of the CPQ Explorer; else the active editor counts. */
 export async function createDeveloperDocumentCommand(deps: DocumentDeps, source?: vscode.Uri | { path?: string }): Promise<void> {
   const given = source === undefined ? undefined : "fsPath" in source ? source : source.path === undefined ? undefined : vscode.Uri.file(source.path);
   const uri = resolveTargetUri(given);

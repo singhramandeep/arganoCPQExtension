@@ -59,7 +59,7 @@ export function toClaudeWording(markdown: string, refs: Map<string, string>): st
   return markdown
     .replace(/#(bml[A-Za-z]+)/g, (whole, ref: string) => refs.get(ref) ?? whole)
     .replace(/In VS Code, call the /g, "Call the ")
-    .replace(/\*\*VS Code tools:\*\*/g, "**Argano BML tools (MCP):**")
+    .replace(/\*\*VS Code tools:\*\*/g, "**BML tools (MCP):**")
     .replace(/ \(`argano_bml_[a-z_]+`\)/g, "");
 }
 
@@ -73,10 +73,10 @@ export function buildClaudeSkill(extensionPath: string, rulesMarkdown: string, r
   return [
     "---",
     "name: argano-bml",
-    "description: Oracle CPQ BML rules from the Argano Oracle CPQ BML extension. Use for any .bml file, BML script, Commerce or Util library, or Oracle CPQ question.",
+    "description: Oracle CPQ BML rules from the Oracle CPQ BML Workbench extension. Use for any .bml file, BML script, Commerce or Util library, or Oracle CPQ question.",
     "---",
     "",
-    "<!-- Written by the Argano Oracle CPQ BML extension. It is rewritten on update: change the extension settings, not this file. -->",
+    "<!-- Written by the Oracle CPQ BML Workbench extension. It is rewritten on update: change the extension settings, not this file. -->",
     "",
     `Bundled BML knowledge index: \`${base}/resources/ai/INDEX.md\``,
     `Topics folder: \`${base}/resources/topics/\``,
@@ -112,7 +112,7 @@ export function buildClaudeAgent(agentMarkdown: string, refs: Map<string, string
     `tools: ${[...CLAUDE_BUILTIN_TOOLS, ...extensionTools].join(", ")}`,
     "---",
     "",
-    "<!-- Written by the Argano Oracle CPQ BML extension. It is rewritten on update. -->",
+    "<!-- Written by the Oracle CPQ BML Workbench extension. It is rewritten on update. -->",
     "",
     toClaudeWording(rulesMarkdown.trim() === "" ? body : useEmbeddedRules(body), refs).trim(),
     "",

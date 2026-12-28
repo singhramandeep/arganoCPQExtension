@@ -118,7 +118,7 @@ export class ScriptReviewer implements vscode.Disposable {
     const answer = await vscode.window.showWarningMessage(`Delete all saved Script reviews of ${location.envRoot}?`, { modal: true }, "Delete");
     if (answer !== "Delete") return;
     const cleared = await clearSavedReviews(location.envRoot, this.deps.output);
-    void (cleared ? vscode.window.showInformationMessage("Saved Script reviews deleted.") : vscode.window.showWarningMessage("The saved reviews file could not be changed. See the Argano BML output."));
+    void (cleared ? vscode.window.showInformationMessage("Saved Script reviews deleted.") : vscode.window.showWarningMessage("The saved reviews file could not be changed. See the Oracle CPQ BML Workbench output."));
     this.onChange();
   }
 
@@ -270,7 +270,7 @@ export class ScriptReviewer implements vscode.Disposable {
 
   private reportBadReply(reply: Extract<ReviewRequest, { ok: false }>): void {
     log(this.deps.output, `Script review: the model's reply could not be used (${reply.error}). Raw reply:\n${reply.raw}`);
-    void vscode.window.showErrorMessage(`The model's reply could not be used: ${reply.error} The raw reply is in the Argano BML output.`);
+    void vscode.window.showErrorMessage(`The model's reply could not be used: ${reply.error} The raw reply is in the Oracle CPQ BML Workbench output.`);
   }
 
   /** Adds the checks of the rewrite (CPQ server, then local rules) and the size comparison to a review. */

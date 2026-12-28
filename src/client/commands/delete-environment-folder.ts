@@ -72,7 +72,7 @@ export async function deleteEnvironmentFolder(deps: DeleteFolderDeps, row?: { cu
   const { service, tracker, lock } = deps;
   const { customerName: customer, environmentName: environment } = row ?? {};
   if (customer === undefined || environment === undefined) {
-    void vscode.window.showInformationMessage("Right-click an environment in the Argano CPQ Explorer to delete its folder.");
+    void vscode.window.showInformationMessage("Right-click an environment in the CPQ Explorer to delete its folder.");
     return false;
   }
   const label = `${customer} / ${environment}`;

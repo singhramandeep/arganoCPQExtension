@@ -23,7 +23,7 @@ export interface TaskDeps {
   tasks: CpqTaskStore;
 }
 
-/** A row of the Argano CPQ Explorer that a task command can start from. */
+/** A row of the CPQ Explorer that a task command can start from. */
 export interface TaskRow {
   customerName?: string;
   environmentName?: string;

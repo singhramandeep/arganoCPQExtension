@@ -1,6 +1,7 @@
 // Shared pieces for the extension's webview pages. Build pages from these; the look is in theme.ts (see docs/UI-GUIDE.md).
 
 import type { EnvironmentPlace } from "../../shared/environments.ts";
+import { guidePageCommand } from "../../shared/guides.ts";
 import { THEME } from "./theme.ts";
 
 export function escapeHtml(value: string): string {
@@ -30,6 +31,10 @@ export interface PageInput {
   wide?: boolean;
   /** Draws the page blocked: it takes no clicks or typing. */
   inert?: boolean;
+  /** The guide page about this page, for the Help link in the band. */
+  help?: string;
+  /** The page shows pictures that ship with the extension. */
+  hasImages?: boolean;
 }
 
 /** What kind of environment it is, as a sentence start. */
@@ -40,7 +45,8 @@ function placeNote(place: EnvironmentPlace | null | undefined): string {
   return `${place.customer} / ${place.environment}, ${PLACE_KIND[place.type].toLowerCase()}`;
 }
 
-function bandHtml({ title, place, note = placeNote(place), controls = "" }: Band): string {
+function bandHtml({ title, place, note = placeNote(place), controls: ownControls = "" }: Band, help: string | undefined): string {
+  const controls = `${ownControls}${help === undefined ? "" : `<a href="${escapeHtml(guidePageCommand(help))}">Help</a>`}`;
   return `<header class="band${place?.type === "prod" ? " prod" : ""}"><div><div><h1>${escapeHtml(title)}</h1>${note === "" ? "" : `<p>${escapeHtml(note)}</p>`}</div>${controls === "" ? "" : `<div class="bar">${controls}</div>`}</div></header>`;
 }
 
@@ -94,13 +100,13 @@ export function bullets(items: readonly string[]): string {
 }
 
 export function page(input: PageInput): string {
-  const csp = `default-src 'none'; style-src 'unsafe-inline' ${input.cspSource}; script-src 'nonce-${input.nonce}';`;
+  const csp = `default-src 'none'; style-src 'unsafe-inline' ${input.cspSource}; script-src 'nonce-${input.nonce}';${input.hasImages === true ? ` img-src ${input.cspSource};` : ""}`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${escapeHtml(input.title ?? input.band.title)}</title><style>${THEME}</style></head>
-<body${input.inert === true ? " inert" : ""}>${bandHtml(input.band)}
+<body${input.inert === true ? " inert" : ""}>${bandHtml(input.band, input.help)}
 <main${input.wide === true ? ` class="wide"` : ""}>${input.body}</main>
 <script nonce="${input.nonce}">${input.script}</script></body></html>`;
 }

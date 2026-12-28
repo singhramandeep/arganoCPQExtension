@@ -1,8 +1,8 @@
 {
   "name": "argano-oracle-cpq-bml",
-  "displayName": "Argano Oracle CPQ BML Extension",
+  "displayName": "Oracle CPQ BML Workbench",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.119",
+  "version": "0.1.120",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -85,8 +85,8 @@
         "displayName": "Get BML AI Settings",
         "toolReferenceName": "bmlSettings",
         "canBeReferencedInPrompt": true,
-        "userDescription": "Read the Argano BML AI settings (validate-and-fix retry limit, prompt history comment, author name, inline comment frequency, debug prints in new scripts).",
-        "modelDescription": "Returns the user's Argano BML AI settings as JSON: maxValidateRetries (the most validate-and-fix attempts allowed after generating or editing a .bml file), includePromptComment, authorName when set, inlineCommentEveryLines (write about one comment line per this many lines of code; 0 means no inline comments), and debugPrints (false means write no debug prints in a new script unless the user asks). Call it before retrying a failed validation and when you write or edit a .bml script.",
+        "userDescription": "Read the Oracle CPQ BML Workbench AI settings (validate-and-fix retry limit, prompt history comment, author name, inline comment frequency, debug prints in new scripts).",
+        "modelDescription": "Returns the user's Oracle CPQ BML Workbench AI settings as JSON: maxValidateRetries (the most validate-and-fix attempts allowed after generating or editing a .bml file), includePromptComment, authorName when set, inlineCommentEveryLines (write about one comment line per this many lines of code; 0 means no inline comments), and debugPrints (false means write no debug prints in a new script unless the user asks). Call it before retrying a failed validation and when you write or edit a .bml script.",
         "inputSchema": {
           "type": "object",
           "properties": {}
@@ -97,8 +97,8 @@
         "displayName": "Get BML Rules",
         "toolReferenceName": "bmlRules",
         "canBeReferencedInPrompt": true,
-        "userDescription": "Return the Argano Oracle CPQ BML rules that every generated or edited script must follow.",
-        "modelDescription": "Returns the Argano Oracle CPQ BML rules (Markdown) with the user's current settings applied. Call it once before writing or editing any .bml script and follow every rule. The rules ship inside the extension: never search the file system for them.",
+        "userDescription": "Return the Oracle CPQ BML Workbench rules that every generated or edited script must follow.",
+        "modelDescription": "Returns the Oracle CPQ BML Workbench rules (Markdown) with the user's current settings applied. Call it once before writing or editing any .bml script and follow every rule. The rules ship inside the extension: never search the file system for them.",
         "inputSchema": {
           "type": "object",
           "properties": {}
@@ -109,14 +109,22 @@
         "displayName": "Search BML Docs",
         "toolReferenceName": "bmlDocs",
         "canBeReferencedInPrompt": true,
-        "userDescription": "Search the bundled offline Oracle CPQ BML topic guides.",
-        "modelDescription": "Search the bundled offline Oracle CPQ BML topic guides (standard header/line attributes, error handling, BMQL, HTTP, JSON, coding standards). Use this instead of searching the web for BML.",
+        "userDescription": "Search the bundled offline Oracle CPQ BML topic guides, or the guides on how to use this extension.",
+        "modelDescription": "Search the bundled offline Oracle CPQ BML topic guides (standard header/line attributes, error handling, BMQL, HTTP, JSON, coding standards). Use this instead of searching the web for BML. For a question about how to use this extension (its commands, pages, settings, setup steps, conflicts), set about to 'extension' and tell the user which guide page the answer comes from.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "query": {
               "type": "string",
               "description": "Keywords to search for (for example 'transaction_customer_id' or 'urldata')."
+            },
+            "about": {
+              "type": "string",
+              "enum": [
+                "bml",
+                "extension"
+              ],
+              "description": "'bml' (default) searches the BML language topics. 'extension' searches the guides on how to use this extension."
             }
           },
           "required": [
@@ -377,7 +385,7 @@
       },
       {
         "command": "argano.bml.refreshExplorer",
-        "title": "Refresh Argano BML Explorer",
+        "title": "Refresh CPQ Explorer",
         "category": "BML",
         "icon": "$(refresh)"
       },
@@ -702,6 +710,12 @@
       {
         "command": "argano.bml.openUserGuide",
         "title": "Open User Guide",
+        "category": "BML",
+        "icon": "$(book)"
+      },
+      {
+        "command": "argano.bml.searchGuides",
+        "title": "Search Guides",
         "category": "BML"
       },
       {
@@ -726,7 +740,7 @@
       },
       {
         "command": "argano.bml.openExplorer",
-        "title": "Open Argano Explorer",
+        "title": "Open CPQ Explorer",
         "category": "BML"
       },
       {
@@ -788,7 +802,7 @@
       "activitybar": [
         {
           "id": "argano-cpq",
-          "title": "Argano CPQ",
+          "title": "CPQ Workbench",
           "icon": "resources/icons/activity-bar.svg"
         }
       ]
@@ -866,14 +880,19 @@
           "group": "navigation@1"
         },
         {
-          "command": "argano.bml.manageEnvironments",
+          "command": "argano.bml.openUserGuide",
           "when": "view == argano.bml.explorer",
           "group": "navigation@2"
         },
         {
-          "command": "argano.bml.refreshExplorer",
+          "command": "argano.bml.manageEnvironments",
           "when": "view == argano.bml.explorer",
           "group": "navigation@3"
+        },
+        {
+          "command": "argano.bml.refreshExplorer",
+          "when": "view == argano.bml.explorer",
+          "group": "navigation@4"
         },
         {
           "command": "argano.bml.showAllFiles",
@@ -1499,7 +1518,7 @@
       }
     },
     "configuration": {
-      "title": "Argano BML",
+      "title": "Oracle CPQ BML Workbench",
       "properties": {
         "argano.bml.customers": {
           "type": "array",
@@ -1633,7 +1652,7 @@
         "argano.bml.showMetadataBeside": {
           "type": "boolean",
           "default": true,
-          "description": "Show the Metadata panel beside a library script when it becomes the active editor outside the Argano CPQ Explorer (File Explorer, tabs, Go to Definition, New Library, and so on). Closing the panel stops this until you run BML: Edit Metadata. Opening a script from the Argano CPQ Explorer always shows the panel, even when this setting is off."
+          "description": "Show the Metadata panel beside a library script when it becomes the active editor outside the CPQ Explorer (File Explorer, tabs, Go to Definition, New Library, and so on). Closing the panel stops this until you run BML: Open Metadata Panel. Opening a script from the CPQ Explorer always shows the panel, even when this setting is off."
         },
         "argano.bml.diagnostics.commerceUndefinedAttributes": {
           "type": "boolean",
@@ -1778,7 +1797,7 @@
         "argano.bml.guideToExplorer": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Open the Argano CPQ Explorer when a workspace with a CPQ environment opens, and say once that it exists when you open a script while it is not visible."
+          "markdownDescription": "Open the CPQ Explorer when a workspace with a CPQ environment opens, and say once that it exists when you open a script while it is not visible."
         }
       }
     }
@@ -1788,6 +1807,7 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "build": "node scripts/build.mjs",
     "e2e": "node --use-system-ca scripts/e2e.mjs",
+    "screenshots": "node --use-system-ca scripts/screenshots.mjs",
     "package": "npm run build && vsce package --no-dependencies --allow-missing-repository && node scripts/check-vsix.ts"
   },
   "devDependencies": {
@@ -1796,6 +1816,7 @@
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
+    "marked": "^18.4.0",
     "typescript": "^7.0.2"
   },
   "dependencies": {

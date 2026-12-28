@@ -58,7 +58,7 @@ test("the link names the environment and production; without a link it says why"
   assert.match((serverLink(environment({ url: "http://dev.example.com" }), util, "present") as { reason: string }).reason, /https/);
 });
 
-test("the command is in the right-click menus of files and of scripts in the Argano CPQ Explorer", () => {
+test("the command is in the right-click menus of files and of scripts in the CPQ Explorer", () => {
   const { menus } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).contributes as { menus: Record<string, { command?: string; when?: string }[]> };
   const when = (menu: string): string => menus[menu].find((m) => m.command === "argano.bml.openOnServer")?.when ?? "";
   assert.match(when("argano.bml.contextMenu"), /resourceExtname == \.bml/);

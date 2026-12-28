@@ -454,6 +454,6 @@ export function renderDataTablesReportPdf(report: DataTablesReportModel): Uint8A
     title: `Data Tables Report - ${report.environment}`,
     author: report.authorName || undefined,
     headerText: `Data Tables Report - ${report.environment}`,
-    footerLeft: "Argano Oracle CPQ BML",
+    footerLeft: "Oracle CPQ BML Workbench",
   });
 }

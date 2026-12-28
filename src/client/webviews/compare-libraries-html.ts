@@ -3,6 +3,7 @@
 import { counted } from "../../shared/counted.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import type { LibraryState } from "../../shared/library-match.ts";
+import { HELP } from "../../shared/guides.ts";
 import { escapeHtml, lead, note, page, part, table } from "./html.ts";
 
 export interface ComparedLibrary {
@@ -94,5 +95,5 @@ export function compareLibrariesHtml({ place, places, unknownProcesses, download
   const result = isEqual ? note("<strong>Every library is in both, with the same code.</strong>", "ok") : "";
   const about = `<p>Compares the downloaded libraries with those of All Code, by CPQ name. It reads only files on this computer and changes nothing.</p>
 <p class="soft">Code downloaded: ${escapeHtml(downloaded)}. All Code: ${escapeHtml(gotAllCode)}. If one is older, get both again before you trust a difference.</p>`;
-  return page({ band: { title: "Compare Libraries", place }, body: `${lead(about)}${unknown}${result}${part("Counts", summary(places))}${groups.join("")}`, script: SCRIPT, nonce, cspSource });
+  return page({ help: HELP.compareLibraries, band: { title: "Compare Libraries", place }, body: `${lead(about)}${unknown}${result}${part("Counts", summary(places))}${groups.join("")}`, script: SCRIPT, nonce, cspSource });
 }

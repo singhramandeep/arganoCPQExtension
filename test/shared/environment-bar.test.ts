@@ -19,9 +19,9 @@ test("production is marked in words and is red", () => {
   assert.equal(item?.prod, true);
 });
 
-test("without an open script it says Argano CPQ, and is hidden only without BML and without customers", () => {
+test("without an open script it says CPQ Workbench, and is hidden only without BML and without customers", () => {
   for (const [hasBml, hasCustomers] of [[true, true], [true, false], [false, true]]) {
-    assert.equal(environmentBarItem({ open: null, hasBml, hasCustomers })?.text, "$(server-environment) Argano CPQ");
+    assert.equal(environmentBarItem({ open: null, hasBml, hasCustomers })?.text, "$(server-environment) CPQ Workbench");
   }
   assert.equal(environmentBarItem({ open: null, hasBml: false, hasCustomers: false }), null);
 });

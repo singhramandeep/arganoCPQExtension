@@ -1,6 +1,7 @@
 # Create or Validate a BML Script
 
-Create a new Util or Commerce library script with its `-meta.json`, or open any downloaded `.bml` file and validate it against your CPQ server.
+Open a downloaded script, or make a new library.
 
-- [New Library Script](command:argano.bml.newLibrary)
-- [Open BML User Guide](command:argano.bml.openUserGuide)
+[New Library](command:argano.bml.newLibrary)
+
+[Read how in Getting Started](command:argano.bml.openGuidePage?%5B%22getting-started%2Fchange-and-validate%22%2C%22%22%5D)

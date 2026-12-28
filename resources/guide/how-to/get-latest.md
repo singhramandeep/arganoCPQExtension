@@ -1,0 +1,21 @@
+# Get the latest code from CPQ
+
+## All libraries
+
+Run **Step 1: Download Code** in **BML: Manage Customer Environments**.
+
+- Scripts that you did not change are updated.
+- Scripts that you changed stay as they are when CPQ has nothing new.
+- For a script that changed in both places, you [decide what to keep](resolve-conflict.md).
+
+## One Util library
+
+Right-click it in the CPQ Explorer and choose **Get Latest from CPQ**. The [Metadata panel](../find-your-way/metadata-panel.md) has the same button.
+
+Only this library changes. It takes about as long as the full download, because CPQ sends the code of the site together. For a Commerce library, use Step 1.
+
+## New attributes and tables
+
+- Commerce attributes: steps 4 and 5.
+- Data tables: step 7, or **Reanalyze table** on the page of one table.
+- Then step 8, so that the counts are right.

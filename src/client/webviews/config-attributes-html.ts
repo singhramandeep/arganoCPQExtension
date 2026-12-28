@@ -8,6 +8,7 @@ import { productPathTitle, withVariableName } from "../../shared/cpq-names.ts";
 import { counted } from "../../shared/counted.ts";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
+import { HELP } from "../../shared/guides.ts";
 import { escapeHtml, lead, note, page, part, table } from "./html.ts";
 
 export interface ConfigAttributesPageInput {
@@ -106,5 +107,5 @@ export function configAttributesHtml(input: ConfigAttributesPageInput): string {
 <label for="product">Product</label><select id="product">${options}</select>
 <label for="search">Search</label><input id="search" type="text" placeholder="Label, name or type">
 <p id="shown" class="soft">${counted(usable.attributes.length, "attribute")}</p>${notes}${levels.map((l) => levelHtml(l.product, l.entries)).join("")}`;
-  return page({ title: "Configuration Attributes", band: { title: "Configuration attributes", place: input.place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource, wide: true });
+  return page({ help: HELP.configAttributes, title: "Configuration Attributes", band: { title: "Configuration attributes", place: input.place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource, wide: true });
 }

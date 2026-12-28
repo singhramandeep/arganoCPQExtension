@@ -16,6 +16,7 @@ import { log, onShownAgain } from "../files.ts";
 import { attributeRowsHtml, attributesHtml, SYSTEM_LIST } from "../webviews/attributes-html.ts";
 import type { AttributeSection } from "../webviews/attributes-html.ts";
 import { resolveSelectedEnvironment } from "./download.ts";
+import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 /** What an Explorer row, or the link in a hover, says about the list to open. */
 interface AttributesNode extends Partial<AttributeInPanelArg> {
@@ -201,7 +202,7 @@ export async function openAttributesPanel(service: EnvironmentService, output: v
   if (selected === null) return;
   const list = node?.kind === "attributeSystem" || node?.scope === "systemAttributes" ? SYSTEM_LIST : (node?.processVarName ?? defaultCommerceProcess(selected.environment).processVarName);
   if (open === undefined) {
-    const panel = vscode.window.createWebviewPanel("argano.bml.attributes", "Attributes", vscode.ViewColumn.Active, { enableScripts: true });
+    const panel = vscode.window.createWebviewPanel("argano.bml.attributes", "Attributes", vscode.ViewColumn.Active, PAGE_OPTIONS);
     panel.onDidDispose(() => {
       open = undefined;
     });

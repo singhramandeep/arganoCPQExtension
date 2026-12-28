@@ -20,6 +20,7 @@ import type { ValidationTracker } from "../validation-tracker.ts";
 import { compareLibrariesHtml } from "../webviews/compare-libraries-html.ts";
 import { readAllCodeIndex, textAt } from "../workspace-target.ts";
 import { processOptions } from "./pick-process.ts";
+import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 interface AllCodeLibrary extends NamedCode {
   path: string;
@@ -78,7 +79,7 @@ export async function compareLibrariesCommand({ service, statuses, state }: Comp
   const environment = customer === undefined || environmentName === undefined ? undefined : service.findEnvironment(customer, environmentName)?.environment;
   const root = customer === undefined || environmentName === undefined ? null : service.environmentFolder(customer, environmentName);
   if (customer === undefined || environment === undefined || root === null || !existsSync(join(root, ALL_CODE_FOLDER))) {
-    void vscode.window.showInformationMessage("Right-click All Code in the Argano CPQ Explorer to compare its libraries with the download.");
+    void vscode.window.showInformationMessage("Right-click All Code in the CPQ Explorer to compare its libraries with the download.");
     return false;
   }
   const titleOf = (name: string): string => service.processTitle(customer, environment.name, name);
@@ -103,7 +104,7 @@ export async function compareLibrariesCommand({ service, statuses, state }: Comp
     return endedAt === undefined ? "date not known" : new Date(endedAt).toLocaleString();
   };
   const place: EnvironmentPlace = { customer, environment: environment.name, type: environment.type };
-  const panel = vscode.window.createWebviewPanel("argano.bml.compareLibraries", `Compare Libraries: ${environment.name}`, vscode.ViewColumn.Active, { enableScripts: true });
+  const panel = vscode.window.createWebviewPanel("argano.bml.compareLibraries", `Compare Libraries: ${environment.name}`, vscode.ViewColumn.Active, PAGE_OPTIONS);
   panel.webview.onDidReceiveMessage(async ({ type, key }: { type?: unknown; key?: unknown }) => {
     const [folder, index] = String(key).split("/").map(Number);
     const pair = folders[folder]?.pairs[index];

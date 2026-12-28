@@ -53,7 +53,7 @@ import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { registerFunctionDocs } from "./commands/open-function-doc.ts";
 import { openSavedAttributeCommand } from "./commands/open-saved-attribute.ts";
 import { openScriptLineCommand } from "./commands/open-script-line.ts";
-import { openUserGuide } from "./commands/guide.ts";
+import { registerGuides } from "./commands/guide.ts";
 import { includeInChecksCommand, leaveOutOfChecksCommand } from "./commands/left-out.ts";
 import type { LeftOutSource } from "./commands/left-out.ts";
 import { log } from "./files.ts";
@@ -119,7 +119,7 @@ function startLanguageClient(context: vscode.ExtensionContext, output: vscode.Lo
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  const output = vscode.window.createOutputChannel("Argano BML", { log: true });
+  const output = vscode.window.createOutputChannel("Oracle CPQ BML Workbench", { log: true });
   const validateDiagnostics = vscode.languages.createDiagnosticCollection("argano-bml-cpq-validate");
   const validationStatus = new ValidationStatusBar();
   setCpqRequestLogger((line) => output.appendLine(line));
@@ -157,6 +157,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);
   registerFunctionDocs(context, resources, output);
+  registerGuides(context, resources, output);
   registerLegend(context);
   registerSkippedChecks(context, { service: environments, output, server: client });
   registerRenameSecondDeclaration(context, { output, server: client });
@@ -406,7 +407,6 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.commentUnusedVariables", (uri?: vscode.Uri) => commentUnusedVariablesCommand(output, uri)),
     vscode.commands.registerCommand("argano.bml.insertExample", () => insertExample(resources, output)),
     vscode.commands.registerCommand("argano.bml.searchDocs", () => searchDocs(resources, output)),
-    vscode.commands.registerCommand("argano.bml.openUserGuide", () => openUserGuide(context, output)),
   );
 }
 

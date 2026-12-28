@@ -1,4 +1,4 @@
-// Argano CPQ Explorer opens a library script through a dedicated command that always shows the Metadata panel.
+// CPQ Explorer opens a library script through a dedicated command that always shows the Metadata panel.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

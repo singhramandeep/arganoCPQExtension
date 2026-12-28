@@ -297,7 +297,7 @@ test("customers without environments are listed with their own delete button, an
   const html = markup(environmentsPage({ customers: [{ name: "Acme", environments: [] }, { name: 'A"<b>', environments: [] }], isGuideShown: true }));
   assert.match(html, /Customers without environments/);
   assert.match(html, /data-action="deleteCustomer" data-customer="A&quot;&lt;b&gt;"/);
-  assert.match(html, /Work in the Argano Explorer\..*data-action="openExplorer".*data-action="closeGuide"/);
+  assert.match(html, /Work in the CPQ Explorer\..*data-action="openExplorer".*data-action="closeGuide"/);
   const plain = markup(environmentsPage({}));
   assert.doesNotMatch(plain, /Customers without environments|data-action="closeGuide"/);
 });

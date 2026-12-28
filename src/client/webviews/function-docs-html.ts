@@ -3,6 +3,7 @@
 import type { RawCatalogEntry } from "../../shared/catalog.ts";
 import { functionKey, oneLiner } from "../../shared/function-library.ts";
 import type { FunctionGroup, FunctionPageRef } from "../../shared/function-library.ts";
+import { HELP } from "../../shared/guides.ts";
 import { bullets, escapeHtml, note, page, part, table } from "./html.ts";
 
 export interface FunctionDocsInput {
@@ -115,5 +116,5 @@ export function functionDocsHtml(input: FunctionDocsInput): { title: string; htm
     title = byFolder.folder;
     body = folderPage(byFolder);
   }
-  return { title, html: page({ band: { title, note: title === TOP_TITLE ? TOP_NOTE : `${TOP_TITLE}${byFunction === undefined ? "" : ` / ${byFunction.folder}`}` }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource }) };
+  return { title, html: page({ help: HELP.functionDocs, band: { title, note: title === TOP_TITLE ? TOP_NOTE : `${TOP_TITLE}${byFunction === undefined ? "" : ` / ${byFunction.folder}`}` }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource }) };
 }

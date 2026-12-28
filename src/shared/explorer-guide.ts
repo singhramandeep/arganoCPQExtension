@@ -1,7 +1,7 @@
-// What leads users from the File Explorer to the Argano CPQ Explorer: the words, and when each message is due. Pure.
+// What leads users from the File Explorer to the CPQ Explorer: the words, and when each message is due. Pure.
 
-export const EXPLORER_GUIDE = "Work in the Argano Explorer. Script status, Save, Deploy, Conflicts and Search are there.";
-export const OPEN_EXPLORER = "Open Argano Explorer";
+export const EXPLORER_GUIDE = "Work in the CPQ Explorer. Script status, Save, Deploy, Conflicts and Search are there.";
+export const OPEN_EXPLORER = "Open CPQ Explorer";
 /** The version for which the user closed the message in Manage Customer Environments. */
 export const GUIDE_CLOSED_KEY = "argano.bml.explorerGuideClosed";
 export const HINT_SHOWN_KEY = "argano.bml.explorerHintShown";
@@ -13,7 +13,7 @@ export interface OpenedScript {
   isOn: boolean;
   wasShown: boolean;
   isInEnvironment: boolean;
-  /** VS Code does not say where a file was opened from. Whoever sees the Argano Explorer already uses it. */
+  /** VS Code does not say where a file was opened from. Whoever sees the CPQ Explorer already uses it. */
   isExplorerVisible: boolean;
 }
 

@@ -28,6 +28,7 @@ import type { State } from "../steady-state.ts";
 import { environmentsHtml, stepsHtml } from "../webviews/environments-html.ts";
 import type { EnvironmentsPageInput, EnvironmentsView } from "../webviews/environments-html.ts";
 import { loadSystemAttributes } from "../attribute-notes-store.ts";
+import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 interface Message {
   type:
@@ -528,7 +529,7 @@ class EnvironmentsPanel {
 
 /** `row`: the environment row of the Explorer to open; without it the page opens on the last one used. */
 export async function manageEnvironments(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel, row?: { customerName?: string; environmentName?: string }): Promise<void> {
-  const panel = vscode.window.createWebviewPanel("argano.bml.environments", "Customer environments", vscode.ViewColumn.Active, { enableScripts: true });
+  const panel = vscode.window.createWebviewPanel("argano.bml.environments", "Customer environments", vscode.ViewColumn.Active, PAGE_OPTIONS);
   const version = String((context.extension?.packageJSON as { version?: string } | undefined)?.version ?? "");
   const page = new EnvironmentsPanel(panel, service, output, steadyState(context.globalState), version);
   panel.webview.onDidReceiveMessage((message: Message) => page.handle(message), undefined, context.subscriptions);

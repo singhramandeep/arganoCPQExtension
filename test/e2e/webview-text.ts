@@ -119,3 +119,19 @@ export async function scrollExplorer(deltaY: number): Promise<undefined> {
   if (box !== "") await send(target, "Input.dispatchMouseEvent", { type: "mouseWheel", ...(JSON.parse(box) as object), deltaX: 0, deltaY });
   return undefined;
 }
+
+/** Moves the mouse to the first element that matches and has this text, and clicks when asked. The menu of the editor is in a shadow root. Undefined when it is not there yet. */
+export async function pointAt(selector: string, text: string, isClick = false): Promise<true | undefined> {
+  const target = await workbench();
+  const box = await evaluate(target, `(() => { const roots = [document, ...[...document.querySelectorAll(".shadow-root-host")].map((h) => h.shadowRoot)]; const e = roots.flatMap((r) => [...r.querySelectorAll(${JSON.stringify(selector)})]).find((x) => x.textContent.trim().startsWith(${JSON.stringify(text)})); const b = e?.getBoundingClientRect(); return b ? JSON.stringify({ x: b.left + b.width / 2, y: b.top + b.height / 2 }) : ""; })()`);
+  if (box === "") return undefined;
+  for (const type of isClick ? ["mouseMoved", "mousePressed", "mouseReleased"] : ["mouseMoved"]) {
+    await send(target, "Input.dispatchMouseEvent", { type, ...(JSON.parse(box) as object), button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
+  }
+  return true;
+}
+
+export async function pressEscape(): Promise<void> {
+  const target = await workbench();
+  for (const type of ["keyDown", "keyUp"]) await send(target, "Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+}

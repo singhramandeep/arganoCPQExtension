@@ -14,7 +14,7 @@ Chosen on 2026-12-26: 6 items in three batches, built in this order. Batches D1 
 | --- | --- | --- | --- |
 | **F1. What AI knows about a customer** | #30, #46, #17 | All three add customer information for AI, and are set up in Manage Customer Environments | A site with configuration attributes, for #17 only |
 | **G1. Selected customer** | #13 | Alone: it changes the Explorer and the search, and nothing else needs it | Nothing |
-| **H1. Quality score and Workbench** | #20, #19 | The Workbench can show the scores, so the score goes first. Both are large: build H1 last | Nothing |
+| **H1. Quality score and Environment Statistics** | #20, #19 | Environment Statistics can show the scores, so the score goes first. Both are large: build H1 last | Nothing |
 
 **Do first:** `docs/spec-safe-updates.md` (user decision, 2026-12-27): three versions that keep the user's and a colleague's changes safe. Its three tests on a non-production site come before its version 2.
 
@@ -83,11 +83,11 @@ Both need a non-production site. Without them the extension works as described i
 
 **#13 Selected customer and global search.** Size M–L. Choose a customer, and optionally a commerce process, in the Explorer. A BML search then looks there first.
 
-## H1. Quality score and Workbench
+## H1. Quality score and Environment Statistics
 
-**#20 BML quality score.** Size L. A score from 0 to 100 per file, with the three best fixes. Could be an AI skill first and part of the Workbench later. Details: [TODO/BMLScorer.md](TODO/BMLScorer.md).
+**#20 BML quality score.** Size L. A score from 0 to 100 per file, with the three best fixes. Could be an AI skill first and part of Environment Statistics later. Details: [TODO/BMLScorer.md](TODO/BMLScorer.md).
 
-**#19 BML Workbench.** Size L. One page per environment with:
+**#19 Environment Statistics.** Size L. One page per environment with:
 
 - the biggest and smallest files, and total lines of code
 - which function is used where, and the most used libraries
@@ -112,7 +112,7 @@ Not in a batch for now. The numbers stay, so an item can be picked up again at a
 
 **#33 BML rules as a Copilot skill (A3).** Size S. Loaded only when needed, so requests get smaller.
 
-**#34 Update notice (S14).** Size S. "A newer version is available" inside VS Code, read from the latest GitHub release. The user guide still says to get the file from the extension owner: point it to the releases page.
+**#34 Update notice (S14).** Size S. "A newer version is available" inside VS Code, read from the latest GitHub release.
 
 **#8 Rename a library everywhere (S12).** Size M. Rename a script's `variableName` and every `util.` or `commerce.` call to it in the environment.
 
@@ -187,12 +187,9 @@ In the metadata panel also show creation date, last modified
 
 show live table logo. let user mark tables as im,portant by right clicking. option to see flat view of tables and folder view. sort the table based on data, only show important tables.
 
-create a detailed guide on settings and what ech setting implies and why to change it and its impact. 
 add a link to the bottom panel where we added customer environmet link an option for the setting of this extension
 
 using playwright, fetch all the log
-
-in the getting started guide, also show top 20 shortcuts to use in vscode
 
 on the data table netadata, the dates are in different format. make sure they use the same format
 add a right click option. when a user right clicks on an editor where a bml file is open, it should open the metadata if its not open. if open it should bring that to front

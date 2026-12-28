@@ -85,7 +85,7 @@ export async function fetchDataTablesCommand(
 
         const totalColumns = parsed.tables.reduce((sum, t) => sum + t.columns.length, 0);
         const notes = [
-          ...(failed > 0 ? [`${counted(failed, "table")} could not be counted, see Output > Argano BML`] : []),
+          ...(failed > 0 ? [`${counted(failed, "table")} could not be counted, see Output > Oracle CPQ BML Workbench`] : []),
           ...(controller.signal.aborted ? ["Counting records was cancelled"] : []),
         ];
         return [`${parsed.tables.length} tables, ${totalColumns} columns`, ...notes].join(". ");

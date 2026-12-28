@@ -14,7 +14,7 @@ import { resolvePassword } from "./download.ts";
 import type { SelectedEnvironment } from "./download.ts";
 import type { TaskDeps } from "./tasks.ts";
 
-/** A row of the Argano CPQ Explorer. Only names are taken from it; the environment comes from the settings. */
+/** A row of the CPQ Explorer. Only names are taken from it; the environment comes from the settings. */
 export interface ProcessRow {
   customerName?: string;
   environmentName?: string;
@@ -113,7 +113,7 @@ export async function commerceOperationCommand(operation: CommerceOperation, dep
   const { customerName: customer, environmentName, processVarName: process } = row ?? {};
   const selected = customer === undefined || environmentName === undefined ? null : service.findEnvironment(customer, environmentName);
   if (selected === null || process === undefined || customer === undefined) {
-    void vscode.window.showInformationMessage("Right-click a commerce process in the Argano CPQ Explorer to use Commerce Operations.");
+    void vscode.window.showInformationMessage("Right-click a commerce process in the CPQ Explorer to use Commerce Operations.");
     return;
   }
   const { environment } = selected;

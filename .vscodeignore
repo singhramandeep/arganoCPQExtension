@@ -8,8 +8,12 @@
 !dist/claude-hook.cjs
 !resources/*.json
 !resources/ai/*.md
-!resources/guide/*.md
-!resources/guide/images/*.png
+!resources/guide/contents.json
+!resources/guide/getting-started/*.md
+!resources/guide/find-your-way/*.md
+!resources/guide/how-to/*.md
+!resources/guide/user-guide/*.md
+!resources/guide/images/*.webp
 !resources/icons/*.svg
 !resources/schemas/*.json
 !resources/topics/*.md

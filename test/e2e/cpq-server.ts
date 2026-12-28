@@ -120,7 +120,7 @@ function answerDialogs() {
   const say = async (text: string, ...rest: unknown[]): Promise<unknown> => {
     said.messages.push(text);
     // The tip at the start comes at any moment, and must not take the answer to another question.
-    if (text.startsWith("Argano BML: download an environment")) return undefined;
+    if (text.startsWith("Oracle CPQ BML Workbench: download an environment")) return undefined;
     const buttons = rest.flat().filter((r) => titleOf(r) !== "");
     if (buttons.length === 0) return undefined;
     said.questions.push(text);
@@ -564,6 +564,25 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       said.answers.push("Delete Everything");
       assert.equal(await run("argano.bml.deleteCustomer", { customerName: "leaving" }), true);
       assert.deepEqual([names(), existsSync(old)], [["acme"], false]);
+    });
+
+    await check("the guides open, follow a link, find a page and run a command; Help opens the page about a page", async () => {
+      const shows = (title: string): Promise<true> => until(`the guide page ${title}`, () => isInPage("h1", `doc.querySelector("h1").textContent === ${JSON.stringify(title)}`));
+      await run("argano.bml.openUserGuide");
+      await until("the link", () => inWebview('[data-ref="getting-started/requirements"]', `doc.querySelector('[data-ref="getting-started/requirements"]').click()`));
+      await shows("What you need");
+      await run("argano.bml.openGuidePage", "how-to/validate", "when-it-fails");
+      await shows("Validate scripts");
+      await until("pictures and headings", () => isInPage("#when-it-fails", "true"));
+      await until("the link", () => inWebview('[data-ref="how-to/send-to-cpq"]', `doc.querySelector('[data-ref="how-to/send-to-cpq"]').click()`));
+      await shows("Save and deploy a script");
+      await inWebview("input[type=search]", 'const box = doc.querySelector("input[type=search]"); box.value = "conflict"; box.dispatchEvent(new Event("input", { bubbles: true }))');
+      await until("the page in the results", () => isInPage('[data-ref="how-to/resolve-conflict"] , h1', `[...doc.querySelectorAll('[data-ref="how-to/resolve-conflict"]')].length > 0`));
+      await run("argano.bml.showLegend");
+      // VS Code reads the window of the click, which click() does not give.
+      await until("Help on the legend", () => inWebview(".band a", 'if (doc.querySelector("h1").textContent !== "Legend") return ""; doc.querySelector(".band a").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: doc.defaultView }))'));
+      await shows("Colours and marks");
+      await run("workbench.action.closeAllEditors");
     });
 
     await check("Compare Libraries counts the libraries of both sides", async () => {

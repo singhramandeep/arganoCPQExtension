@@ -10,9 +10,10 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const readJson = (relative: string): any => JSON.parse(readFileSync(new URL(`../../${relative}`, import.meta.url), "utf8"));
 const manifest = readJson("package.json");
 
+/** VS Code knows an extension by publisher and name. With another ID people would have two copies, and lose their passwords. */
 test("the manifest has the confirmed identity", () => {
   assert.equal(manifest.name, "argano-oracle-cpq-bml");
-  assert.equal(manifest.displayName, "Argano Oracle CPQ BML Extension");
+  assert.equal(manifest.displayName, "Oracle CPQ BML Workbench");
   assert.equal(manifest.publisher, "argano");
   assert.equal(manifest.license, "UNLICENSED");
   assert.equal(manifest.author.name, "Ramandeep Singh");
@@ -53,7 +54,7 @@ test("settings in the manifest match the options the server reads", () => {
 });
 
 test("every contributed command has the BML category and is implemented", () => {
-  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/legend.ts", "client/commands/tasks.ts", "client/commands/conflicts.ts", "client/commands/commerce-operations.ts", "client/commands/regenerate-code.ts", "client/commands/skipped-checks.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/internal-files.ts", "client/explorer-guide.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/hover-commands.ts"];
+  const files = ["client/extension.ts", "client/commands/meta-commands.ts", "client/commands/guide.ts", "client/commands/legend.ts", "client/commands/tasks.ts", "client/commands/conflicts.ts", "client/commands/commerce-operations.ts", "client/commands/regenerate-code.ts", "client/commands/skipped-checks.ts", "client/metadata-editor.ts", "client/metadata-panel.ts", "client/internal-files.ts", "client/explorer-guide.ts", "client/onboarding.ts", "client/topics-tree-view.ts", "client/script-review.ts", "shared/quick-fixes.ts", "shared/features/hover-commands.ts"];
   const source = files.map((f) => readFileSync(`${root}src/${f}`, "utf8")).join("\n");
   for (const command of manifest.contributes.commands) {
     assert.equal(command.category, "BML");
@@ -161,7 +162,7 @@ test("every command hidden from the palette still has another entry point", () =
   }
 });
 
-/** The kinds of row in the Argano CPQ Explorer that show a command on a right-click. */
+/** The kinds of row in the CPQ Explorer that show a command on a right-click. */
 /** Rows of the Explorer that can have a menu. A script row has more names: with local changes, and with an open conflict. */
 const ROW_KINDS = [
   "bmlScript", "bmlUtilScript", "bmlScriptChanged", "bmlUtilScriptChanged", "bmlScriptConflict", "bmlUtilScriptConflict",
@@ -227,9 +228,9 @@ test("a script row offers to undo changes only when it has changes, and to resol
   assert.deepEqual(rowsWith("deleteWorkspaceScript"), ["bmlWorkspaceNew"]);
 });
 
-test("the title bar of the Explorer has the legend, environments and refresh buttons, in that order", () => {
+test("the title bar of the Explorer has the legend, guide, environments and refresh buttons, in that order", () => {
   const buttons = manifest.contributes.menus["view/title"].filter((m: { when: string }) => m.when === "view == argano.bml.explorer");
-  assert.deepEqual(buttons.map((m: { command: string; group: string }) => [m.command, m.group]), [["argano.bml.showLegend", "navigation@1"], ["argano.bml.manageEnvironments", "navigation@2"], ["argano.bml.refreshExplorer", "navigation@3"]]);
+  assert.deepEqual(buttons.map((m: { command: string; group: string }) => [m.command, m.group]), [["argano.bml.showLegend", "navigation@1"], ["argano.bml.openUserGuide", "navigation@2"], ["argano.bml.manageEnvironments", "navigation@3"], ["argano.bml.refreshExplorer", "navigation@4"]]);
   assert.equal(manifest.contributes.commands.find((c: { command: string }) => c.command === "argano.bml.showLegend").icon, "$(info)");
 });
 
@@ -241,7 +242,7 @@ test("the gear button is in the title bar of the Explorer only", () => {
   assert.equal(commands.find((c: { command: string }) => c.command === "argano.bml.manageEnvironments").icon, "$(gear)");
 });
 
-test("the Problems in Current File view sits in the Argano CPQ container", () => {
+test("the Problems in Current File view sits in the CPQ Workbench container", () => {
   const ids = (manifest.contributes.views["argano-cpq"] as { id: string }[]).map((v) => v.id);
   assert.ok(ids.includes("argano.bml.currentFileProblems"));
 });
@@ -357,7 +358,7 @@ test("the number pattern accepts .01 and rejects digits inside identifiers", () 
   assert.deepEqual("x = .01 + 2.5 + a1 + 7".match(regex), [".01", "2.5", "7"]);
 });
 
-test("Ctrl+N opens New Library from every Argano list and page, and keeps its normal job elsewhere", () => {
+test("Ctrl+N opens New Library from every CPQ Workbench list and page, and keeps its normal job elsewhere", () => {
   const { keybindings, views, customEditors } = manifest.contributes;
   const when: string = keybindings.find((k: { command: string }) => k.command === "argano.bml.newLibrary").when;
   const patternAfter = (key: string): RegExp => new RegExp(new RegExp(`${key} =~ /(.+?)/(?: |\\))`).exec(when)?.[1] ?? "no pattern");

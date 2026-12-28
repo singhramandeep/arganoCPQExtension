@@ -150,7 +150,7 @@ async function readChosen(reading: Reading, link: string | null, families: reado
   });
   // A cancel can end the workers between two requests; then the list is not complete.
   reading.signal.throwIfAborted();
-  if (!products.some((p) => p.isComplete)) throw new Error("CPQ did not give the attributes of any product. See Output > Argano BML.");
+  if (!products.some((p) => p.isComplete)) throw new Error("CPQ did not give the attributes of any product. See Output > Oracle CPQ BML Workbench.");
   const family = products.find((p) => p.path.length === 1 && p.isComplete);
   // The array sets of All Products cannot be asked for, so its list is certain only on a site that lists set members too.
   const allProducts = family === undefined ? null : await readAllProducts(reading, link, family);
@@ -207,7 +207,7 @@ export async function fetchConfigAttributesCommand(service: EnvironmentService, 
     const total = products.reduce((sum, p) => sum + p.attributes.length, 0);
     const addedNote = added.length === 0 ? "" : `New product families, read too: ${added.map((f) => withVariableName(f.label, f.variableName)).join(", ")}.`;
     if (addedNote !== "") options?.onNote?.(addedNote);
-    const notes = [addedNote, failures > 0 ? `${counted(failures, "list")} could not be read, see Output > Argano BML.` : "", isAllProductsKnown ? "" : "The attributes of All Products are not known. They can be recognised only from three or more product families."].filter((note) => note !== "");
+    const notes = [addedNote, failures > 0 ? `${counted(failures, "list")} could not be read, see Output > Oracle CPQ BML Workbench.` : "", isAllProductsKnown ? "" : "The attributes of All Products are not known. They can be recognised only from three or more product families."].filter((note) => note !== "");
     const message = [`Saved ${counted(total, "configuration attribute")} of ${counted(products.length, "product")} for ${label}.`, ...notes, tookText(startedAt)].join(" ").trimEnd();
     log(output, message);
     void vscode.window.showInformationMessage(message);

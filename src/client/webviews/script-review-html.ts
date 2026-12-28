@@ -5,6 +5,7 @@ import { formatReviewTime, issueCountText } from "../../shared/script-review-sto
 import type { CompileOutcome, ReviewState, StoredReview } from "../../shared/script-review-store.ts";
 import { CATEGORY_LABEL, SEVERITY_LABEL, applyDecision, describeSaving } from "../../shared/script-review-view.ts";
 import type { ReviewFinding, SizeMetrics } from "../../shared/script-review.ts";
+import { HELP } from "../../shared/guides.ts";
 import { bullets, escapeHtml, facts, lead, note, page, part } from "./html.ts";
 
 export type RewriteStatus =
@@ -124,5 +125,5 @@ export function renderReviewPage(input: ReviewPageInput): string {
     rewriteParts(entry, input.rewriteStatus ?? { state: "idle" }),
     positives.length > 0 ? part("What is good", bullets(positives)) : "",
   ].join("");
-  return page({ title: `Script review: ${input.scriptName}`, band: { title: `Review of ${input.scriptName}`, place: input.place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
+  return page({ help: HELP.scriptReview, title: `Script review: ${input.scriptName}`, band: { title: `Review of ${input.scriptName}`, place: input.place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
 }

@@ -14,7 +14,7 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, readTextFile, replaceTextFile, writeTextFile } from "../files.ts";
 import { foldersFromRoot } from "../rule-settings.ts";
 
-/** A script or folder from the File Explorer, or a script row of the Argano CPQ Explorer; without one the active script counts. */
+/** A script or folder from the File Explorer, or a script row of the CPQ Explorer; without one the active script counts. */
 export type LeftOutSource = vscode.Uri | { path?: string };
 
 interface Place {
@@ -94,7 +94,7 @@ async function carryOut(plan: LeftOutPlan, output: vscode.OutputChannel): Promis
         await writeRulesFile(path, text);
       } catch (error) {
         log(output, `Could not change ${path}`, error);
-        void vscode.window.showErrorMessage(`Could not change ${path}. See the Argano BML output.`);
+        void vscode.window.showErrorMessage(`Could not change ${path}. See the Oracle CPQ BML Workbench output.`);
         return false;
       }
     }

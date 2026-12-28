@@ -56,7 +56,7 @@ async function editMeta(codePath: string, transform: Transform, output: vscode.O
   }
 }
 
-/** A path, a file from a menu, or a script row of the Argano CPQ Explorer; without one, the active editor counts. */
+/** A path, a file from a menu, or a script row of the CPQ Explorer; without one, the active editor counts. */
 type MetadataTarget = vscode.Uri | string | { path: string };
 
 function resolveCodePath(target?: MetadataTarget): string | undefined {

@@ -1,5 +1,7 @@
 # Set Up a Customer CPQ Environment
 
-Configure your Oracle CPQ site URL, username, and password (stored securely in your OS keychain — never in `settings.json`).
+Add the address, user name and password of your CPQ site, and choose its commerce processes.
 
 [Open Manage Customer Environments](command:argano.bml.manageEnvironments)
+
+[Read how in Getting Started](command:argano.bml.openGuidePage?%5B%22getting-started%2Fadd-environment%22%2C%22%22%5D)

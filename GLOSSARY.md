@@ -1,6 +1,6 @@
-# Argano Oracle CPQ BML
+# Oracle CPQ BML Workbench
 
-The shared vocabulary of the Argano Oracle CPQ BML extension: how BML scripts, libraries, environments and the CPQ server relate.
+The shared vocabulary of the Oracle CPQ BML Workbench extension: how BML scripts, libraries, environments and the CPQ server relate.
 
 ## Scripts and libraries
 
@@ -44,7 +44,7 @@ _Avoid_: product, segment
 
 **Global BML Workspace**:
 The place where a user looks at the code of a whole **Environment**, across all **Commerce processes** and the configuration. It holds **All Code**, **BML Search** and the **Open Workspace**. Nothing in it changes code on the **CPQ server**.
-_Avoid_: BML Workbench (a planned page with statistics, TODO #19)
+_Avoid_: BML Workbench (part of the name of the extension)
 
 **Open Workspace**:
 The scripts of the **Global BML Workspace** that a user edits: copies of **All Code** scripts, and new scripts that are not in CPQ yet. It is part of the **Global BML Workspace**. Nothing here is validated, saved or deployed; the user pastes it into CPQ.
@@ -90,7 +90,7 @@ A **Script** that both the user and somebody on the **CPQ server** changed since
 _Avoid_: clash, overwrite
 
 **Metadata panel**:
-The **Meta file** form shown beside a library **Script**'s `.bml`. Opening that script from the Argano CPQ Explorer always shows the panel. Other ways of activating the `.bml` (File Explorer, tabs, Go to Definition, New Library, and so on) show it only when the user allows follow. The panel follows whichever library script is active, and closes when that script's `.bml` tab closes.
+The **Meta file** form shown beside a library **Script**'s `.bml`. Opening that script from the CPQ Explorer always shows the panel. Other ways of activating the `.bml` (File Explorer, tabs, Go to Definition, New Library, and so on) show it only when the user allows follow. The panel follows whichever library script is active, and closes when that script's `.bml` tab closes.
 _Avoid_: meta tab, sidecar
 
 **String builder**:
@@ -225,6 +225,14 @@ The offline topic guides, function catalog and AI rules shipped inside the exten
 
 **Topic browser**:
 The `BML Topics` sidebar view that lists the bundled offline topic guides and opens each one as a read-only Markdown preview.
+
+**Guide**:
+One of the four parts of the documentation for people who use the extension: **Getting Started**, **Find Your Way Around**, **How-to** and **User Guide**. Each fact is explained in one Guide only, and the others link to it. The topic guides about the BML language in the **Topic browser** are not Guides.
+_Avoid_: manual, documentation, help
+
+**Guide page**:
+One page of a **Guide** about one subject, with its own sections and pictures.
+_Avoid_: article, chapter, topic
 
 **Header comment**:
 The comments at the top of a `.bml` file: Oracle's generated header, the library header (name, author, date, description and **Change log**) and the prompt history. It is kept apart from **Inline comments**.

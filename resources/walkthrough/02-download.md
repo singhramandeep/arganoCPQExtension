@@ -1,8 +1,7 @@
 # Download BML Code & Metadata
 
-Pull your CPQ library scripts, commerce attributes, and data tables metadata into the workspace so autocomplete, hover, and validation work offline.
+Run the setup steps, so that suggestions, hover and checks know the names of your site.
 
-- [Download Environment Code](command:argano.bml.downloadEnvironment)
-- [Fetch System Attributes](command:argano.bml.fetchSystemAttributes)
-- [Fetch Commerce Attributes](command:argano.bml.fetchCommerceAttributes)
-- [Fetch Data Tables Metadata](command:argano.bml.fetchDataTables)
+[Open Manage Customer Environments](command:argano.bml.manageEnvironments)
+
+[Read how in Getting Started](command:argano.bml.openGuidePage?%5B%22getting-started%2Frun-setup-steps%22%2C%22%22%5D)

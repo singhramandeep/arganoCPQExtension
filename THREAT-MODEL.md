@@ -1,4 +1,4 @@
-# Threat model: Argano Oracle CPQ BML Extension
+# Threat model: Oracle CPQ BML Workbench
 <!-- threat-model-format: 1 -->
 
 ## System

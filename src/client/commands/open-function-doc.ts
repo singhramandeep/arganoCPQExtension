@@ -10,6 +10,7 @@ import { functionGroups } from "../../shared/function-library.ts";
 import type { FunctionGroup, FunctionPageRef } from "../../shared/function-library.ts";
 import { log } from "../files.ts";
 import { functionDocsHtml } from "../webviews/function-docs-html.ts";
+import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 interface LoadedCatalog {
   groups: FunctionGroup[];
@@ -47,7 +48,7 @@ export function registerFunctionDocs(context: vscode.ExtensionContext, resources
   let panel: vscode.WebviewPanel | undefined;
 
   const createPanel = (): vscode.WebviewPanel => {
-    const created = vscode.window.createWebviewPanel("argano.bml.functionDocs", "Inbuilt Functions", vscode.ViewColumn.Active, { enableScripts: true });
+    const created = vscode.window.createWebviewPanel("argano.bml.functionDocs", "Inbuilt Functions", vscode.ViewColumn.Active, PAGE_OPTIONS);
     created.onDidDispose(() => {
       panel = undefined;
     });
