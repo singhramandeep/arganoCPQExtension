@@ -56,8 +56,11 @@ async function settled(work: () => unknown): Promise<void> {
   for (let i = 0; i < 50 && state() === last; i++) await settle(20);
   for (last = ""; last !== state() || seen.pages.at(-1)?.html() === ""; await settle()) last = state();
 }
-/** Longer than the panel waits after a change. */
-const later = (): Promise<void> => settle(420);
+/** Longer than the panel waits after a change, and on a busy computer until `isReady`. The checks after it say what is wrong when it never is. */
+async function later(isReady: () => boolean): Promise<void> {
+  await settle(420);
+  for (let i = 0; i < 100 && !isReady(); i++) await settle(50);
+}
 const page = (): OpenPage => seen.pages.at(-1) ?? assert.fail("no panel");
 const parts = (): Record<string, string> => Object.assign({}, ...page().posted.filter((m) => (m as Any).type === "parts").map((m) => (m as { parts: object }).parts));
 const say = async (message: Any, script: string): Promise<void> => {
@@ -133,7 +136,7 @@ test("the CPQ tab shows the last result, and a line goes to the script", async (
   await say({ type: "tab", tab: "cpq" }, path);
   assert.match(parts()["panel-cpq"], /Nothing was checked or sent/);
   scriptResults.set(path, "server", { title: "Validate", place: "Acme / DEV", passed: false, issues: [{ line: 2, message: "Missing <semicolon>", severity: "error" }], code: "old" });
-  await later();
+  await later(() => /Validate: failed/.test(parts()["panel-cpq"]));
   assert.match(parts()["panel-cpq"], /Validate: failed[\s\S]*Missing &lt;semicolon&gt;[\s\S]*data-line="2"/);
   assert.match(parts()["panel-cpq"], /changed since then/);
   await say({ type: "goto", line: 2 }, path);
@@ -178,7 +181,7 @@ test("a review that is ready marks its tab, and only the panel's own review chan
   const path = await openTax();
   reviews.set(uriOf(path), storedReview(), null);
   await panelTabReady(uriOf(path), "review", "The review of tax.bml is ready.");
-  await later();
+  await later(() => JSON.stringify((page().posted.at(-1) as Any)?.ready) === `["review"]`);
   assert.deepEqual((page().posted.at(-1) as Any).ready, ["review"]);
   assert.equal((page().posted.at(-1) as Any).tab, undefined);
   assert.deepEqual(seen.messages, ["The review of tax.bml is ready."]);
@@ -203,7 +206,7 @@ test("a page that loads again gets what it missed, and a hidden panel tells that
   assert.equal(sent, 0, "the first page has everything already");
   await say({ type: "tab", tab: "versions" }, path);
   await say({ type: "loaded" }, path);
-  await later();
+  await later(() => (page().posted.at(-1) as Any)?.tab === "versions" && page().posted.some((m) => (m as Any).type === "update"));
   assert.equal((page().posted.at(-1) as Any).tab, "versions");
   assert.ok(page().posted.some((m) => (m as Any).type === "update"), "the form is up to date");
 
@@ -220,7 +223,7 @@ test("the Document tab shows the document as a page, and says when the script ch
   const at = documentPathOf(path) ?? assert.fail("no place for a document");
   write(at.slice(env.length + 1), "# Developer document: tax\n\n<script>alert(1)</script>\n\n```bml\nother = 1;\n```\n");
   on.text({ document: { uri: uriOf(path) } });
-  await later();
+  await later(() => /script changed since/.test(parts()["panel-document"]));
   assert.match(parts()["panel-document"], /<h[1-6][^>]*>Developer document: tax/);
   assert.match(parts()["panel-document"], /script changed since/);
   assert.doesNotMatch(parts()["panel-document"], /<script>/);

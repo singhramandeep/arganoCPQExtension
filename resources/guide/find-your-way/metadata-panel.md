@@ -81,6 +81,7 @@ The numbers behind a version, such as `+12 -3`, are the lines that were added an
 - To compare two versions with each other, tick both and select **Compare Selected**.
 - **Compare with Last Fetched** and **Revert to Last Fetched** are below the list.
 - When the script also changed on CPQ, **Resolve** is at the top.
+- A file that is not in a library folder has no **Versions** tab.
 
 **Restore** asks first, keeps what you have now, and changes only this computer. See [Undo or restore a script](../how-to/undo-changes.md).
 
