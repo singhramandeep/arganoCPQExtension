@@ -249,6 +249,13 @@ function codeBlock({ lines, from, to }: SegmentCode, offset: number): string {
   return `${fence}bml\n${text}\n${fence}`;
 }
 
+/** Whether the document was made from this code: its code blocks hold the whole script. Blank lines between the parts are not in it. */
+export function isDocumentOf(markdown: string, code: string): boolean {
+  const filled = (text: string): string[] => linesOf(text).filter((line) => line.trim() !== "").map((line) => line.trimEnd());
+  const blocks = [...markdown.replace(/\r\n/g, "\n").matchAll(/^(`{3,})bml\n([\s\S]*?)\n\1$/gm)].flatMap((m) => filled(m[2]));
+  return blocks.join("\n") === filled(code).join("\n");
+}
+
 function dependenciesTable(facts: ScriptFacts, returnFormat: string): string {
   const cell = (text: string): string => oneLine(text).replace(/\|/g, "\\|");
   const names = (values: readonly string[]): string => (values.length === 0 ? "None" : values.map((v) => `\`${cell(v)}\``).join(", "));

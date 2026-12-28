@@ -22,7 +22,7 @@ export const COMMAND_TEXTS: Record<string, readonly [page: string, does: string]
   openExplorer: ["find-your-way/explorer", "Shows the CPQ Explorer."],
   refreshExplorer: ["find-your-way/explorer", "Reads the files again and draws the CPQ Explorer."],
   showLegend: ["find-your-way/colours-and-marks", "Explains the colours, marks and icons."],
-  openExplorerScript: ["user-guide/commands", "Opens the script of a row, with its Metadata panel."],
+  openExplorerScript: ["user-guide/commands", "Opens the script of a row, with its Script panel."],
   copyVariableName: ["user-guide/commerce-attributes", "Copies the name of a script or attribute as BML needs it."],
   copyName: ["user-guide/data-tables", "Copies the name of a data table or index."],
   revealScript: ["find-your-way/explorer", "Shows the file of a script in the File Explorer of your computer."],
@@ -37,7 +37,7 @@ export const COMMAND_TEXTS: Record<string, readonly [page: string, does: string]
   openFunctionDoc: ["find-your-way/bml-topics", "Opens the documentation of the built-in functions."],
   selectOccurrences: ["user-guide/editing", "Selects every use of the variable at the cursor."],
 
-  editMetadata: ["find-your-way/metadata-panel", "Opens the Metadata panel of the script."],
+  editMetadata: ["find-your-way/metadata-panel", "Opens the Script panel: metadata, checks, code options, review, developer document and earlier versions."],
   openMetadataUi: ["user-guide/metadata-files", "Goes back from the text of a metadata file to the form."],
   generateOrUpdateMetadata: ["user-guide/metadata-files", "Makes the metadata from the code, or updates it."],
   generateMetadata: ["user-guide/metadata-files", "Older name of Generate / Update Metadata."],

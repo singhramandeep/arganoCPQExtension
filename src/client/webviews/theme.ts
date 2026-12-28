@@ -108,6 +108,28 @@ pre.file { margin: 0; max-height: 420px; overflow: auto; white-space: pre-wrap; 
 .dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; border: 2px solid var(--line); }
 .done .dot { color: var(--back); background: var(--ok); border-color: var(--ok); } .now .dot { border-color: var(--focus); }
 
+/* The Script panel: tabs that wrap onto a second line, so that all of them stay visible. */
+.tabs { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 16px 0; border-bottom: 1px solid var(--line); }
+.tabs button { color: var(--soft); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; }
+.tabs button:hover { color: var(--text); } .tabs [aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--focus); }
+.tabs .new { display: none; color: var(--link); } .tabs .ready .new { display: inline; }
+.hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.more { margin-top: 8px; } .more .bar { margin-top: 8px; }
+.options li > span { flex: 1 1 200px; }
+
+/* Stored versions of a script. The date comes first and stands out. */
+.versions .when { flex: 0 0 auto; font-size: 1.15em; } .versions li > span:not(.when) { flex: 1 1 180px; }
+.versions .opened { flex-basis: 100%; }
+button[aria-pressed="true"] { border-color: var(--focus); font-weight: 600; }
+.diff { max-height: 480px; overflow: auto; margin-top: 8px; } .diff table { width: 100%; }
+.diff td { border: 0; padding: 0 8px; vertical-align: top; } .diff td:not(:last-child) { width: 1%; color: var(--soft); text-align: right; user-select: none; }
+.diff td code { white-space: pre-wrap; overflow-wrap: anywhere; } .diff .gap td { text-align: center; color: var(--soft); }
+.diff .added { background: var(--vscode-diffEditor-insertedTextBackground); } .diff .removed { background: var(--vscode-diffEditor-removedTextBackground); }
+
+/* A developer document inside a page. */
+.doc { margin-top: 16px; line-height: 1.6; } .doc h1 { font-size: 1.4em; margin: 0 0 12px; } .doc h2 { font-size: 1.2em; margin: 28px 0 8px; } .doc h3 { font-size: 1.05em; margin: 20px 0 8px; }
+.doc pre { white-space: pre-wrap; overflow-wrap: anywhere; } .doc img { display: none; }
+
 /* Review findings */
 .finds { list-style: none; margin: 0; padding: 0; }
 .finds li { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 4px 16px; margin: 0; padding: 14px 0; max-width: none; border-top: 1px solid var(--line); }

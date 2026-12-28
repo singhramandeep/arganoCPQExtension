@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const read = (relative: string): string => readFileSync(new URL(`../../${relative}`, import.meta.url), "utf8");
 const tree = read("src/client/bml-tree-view.ts");
-const panel = read("src/client/metadata-panel.ts");
+const panel = read("src/client/script-panel.ts");
 const extension = read("src/client/extension.ts");
 const manifest = JSON.parse(read("package.json"));
 

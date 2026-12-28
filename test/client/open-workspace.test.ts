@@ -13,7 +13,7 @@ const { copyToOpenWorkspace, ensureDescriptionFile, metadataFor, readCopy, reset
 const { askForRule, copyScripts, restOfRule, sayRuleIsUnknown } = await import("../../src/client/rule-copies.ts");
 const { editRule } = await import("../../src/client/script-details.ts");
 const { downloadedLibraryOf } = await import("../../src/client/local-libraries.ts");
-const { attributesHint, detailsHtml, scriptDetailsHtml } = await import("../../src/client/webviews/script-details-html.ts");
+const { attributesHint, detailsHtml, detailsTabHtml } = await import("../../src/client/webviews/script-details-html.ts");
 const { editableTargetOf, workspaceTargetOf } = await import("../../src/client/workspace-target.ts");
 
 const RULE = ["Commerce Process", "Alpha Quotes", "Access Rule Action", "Check.bml"];
@@ -198,7 +198,7 @@ test("the page of a read-only script lists its metadata and says when attributes
   assert.equal(attributesHint(commerce, "alpha", true), "");
   assert.match(attributesHint(commerce, "alpha", false), /Fetch Commerce Attributes/);
   assert.match(attributesHint(commerce, null, false), /Step 2: Get All Code/);
-  const html = scriptDetailsHtml({ details: details({ kind: "readOnly", next: "edit" }), script: "p", metadata: { meta, hint: "" }, description: "", place: null, nonce: "n", cspSource: "c" });
+  const html = detailsTabHtml({ details: details({ kind: "readOnly", next: "edit" }), metadata: { meta, hint: "" }, description: "" });
   assert.match(html, /Header attributes[\s\S]*status_t[\s\S]*Libraries[\s\S]*util\.trimAll[\s\S]*Names from CPQ[\s\S]*oddName/);
   assert.doesNotMatch(html, /<input|<Check>/);
   assert.equal(seen.messages.length, 0);

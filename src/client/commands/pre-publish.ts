@@ -10,7 +10,9 @@ import type { PrePublishIssue } from "../../shared/pre-publish.ts";
 import { activePrints } from "../../shared/debug-prints.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, readTextFile } from "../files.ts";
+import { scriptResults } from "../script-results.ts";
 import { scriptRules } from "../script-rules.ts";
+import { normalizePath } from "../../shared/pathing.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
 
@@ -29,12 +31,14 @@ async function readLiveOrDisk(filePath: string): Promise<string | null> {
   return readTextFile(filePath);
 }
 
-export async function prePublishCheckCommand(service: EnvironmentService, output: vscode.OutputChannel, tracker: ValidationTracker): Promise<void> {
+export async function prePublishCheckCommand(service: EnvironmentService, output: vscode.OutputChannel, tracker: ValidationTracker, clicked?: vscode.Uri): Promise<void> {
   const dirty = (await tracker.trackedDirtyFiles()).filter((d) => !service.isUnselected(d.bmlPath));
   const active = vscode.window.activeTextEditor?.document.uri.fsPath;
+  // The script that the user chose is always checked, also when only others are changed.
+  const chosen = clicked !== undefined && isBmlPath(clicked.fsPath) && !service.isUnselected(clicked.fsPath) ? [clicked.fsPath] : [];
   const targets =
-    dirty.length > 0
-      ? dirty.map((d) => d.bmlPath)
+    dirty.length + chosen.length > 0
+      ? [...chosen, ...dirty.map((d) => d.bmlPath).filter((path) => !chosen.some((c) => normalizePath(c) === normalizePath(path)))]
       : active !== undefined && isBmlPath(active) && !service.isUnselected(active)
         ? [active]
         : [];
@@ -59,7 +63,9 @@ export async function prePublishCheckCommand(service: EnvironmentService, output
     const validationStatus = await tracker.statusForPath(filePath);
     const diagnostics = quickDiagnosticsForAudit(source);
     const suppress = { comments: parsed.comments, rules };
-    allIssues.push(...auditScriptForPublish({ filePath, source, validationStatus, diagnostics, metrics, suppress }));
+    const issues = auditScriptForPublish({ filePath, source, validationStatus, diagnostics, metrics, suppress });
+    allIssues.push(...issues);
+    scriptResults.set(filePath, "prePublish", { title: "Pre-Publish Check", place: "", passed: !issues.some((i) => i.severity === "error"), issues: issues.map(({ message, severity }) => ({ line: null, message, severity })), code: source });
   }
 
   const { passed, message } = prePublishSummary(targets.length - leftOutCount, leftOutCount, allIssues);

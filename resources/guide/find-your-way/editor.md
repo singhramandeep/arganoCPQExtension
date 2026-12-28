@@ -6,7 +6,7 @@ Scripts open in the normal editor of VS Code. The extension adds the following.
 
 ![Buttons at the top right of the editor](../images/editor-title-buttons.webp)
 
-**Validate**, **Save to CPQ**, **Deploy to CPQ**, **Review Script** and **Open Metadata Panel**. Point at a button to read its name.
+**Validate**, **Save to CPQ**, **Deploy to CPQ**, **Review Script** and **Open Script Panel**. Point at a button to read its name.
 
 ## The line above the code
 

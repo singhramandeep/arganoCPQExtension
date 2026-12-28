@@ -58,9 +58,11 @@ All customers, sites and data in these pictures are made up.
 
 ![Data table details in BMQL](resources/guide/images/data-table-hover.webp)
 
-### Metadata panel
+### Script panel
 
-![Metadata panel](resources/guide/images/metadata-panel.webp)
+Every option of a script in one panel beside the editor, in tabs: metadata, CPQ, code, review, developer document and earlier versions.
+
+![Script panel](resources/guide/images/metadata-panel.webp)
 
 ## Quick Install
 

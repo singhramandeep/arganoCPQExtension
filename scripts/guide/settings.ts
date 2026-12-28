@@ -38,7 +38,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
         effect: "The CPQ Explorer opens only when you click its icon.",
       },
       "argano.bml.showMetadataBeside": {
-        what: "Shows the Metadata panel when you go to a library from the File Explorer, a tab or a link.",
+        what: "Shows the Script panel when you go to a library from the File Explorer, a tab or a link.",
         why: "Turn it off on a small screen.",
         effect: "The panel still opens for a click in the CPQ Explorer, and with **Metadata** in the bottom bar.",
       },

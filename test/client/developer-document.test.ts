@@ -32,6 +32,8 @@ let replies: string[] = [];
 let answer: string | undefined;
 let messages: string[] = [];
 let previews: string[] = [];
+/** What the Script panel was asked to show. */
+let shown: string[] = [];
 let unsaved: string[] = [];
 let pick = true;
 class StubUri {
@@ -118,6 +120,7 @@ const say = async (text: string): Promise<string | undefined> => {
 };
 
 const { createDeveloperDocumentCommand } = await import("../../src/client/commands/developer-document.ts");
+const { connectPanel } = await import("../../src/client/panel-link.ts");
 
 const output = { appendLine: () => undefined } as never;
 let unselected = false;
@@ -134,7 +137,8 @@ function write(path: string, text: string): void {
 beforeEach(() => {
   rmSync(root, { recursive: true, force: true });
   write(script, CODE);
-  [sent, replies, messages, previews, unsaved] = [[], [], [], [], []];
+  [sent, replies, messages, previews, unsaved, shown] = [[], [], [], [], [], []];
+  connectPanel({ open: async (_uri, tab) => void shown.push(`open ${tab}`), ready: async (_uri, tab) => void shown.push(`ready ${tab}`) });
   answer = undefined;
   pick = true;
   unselected = false;
@@ -147,7 +151,7 @@ test("the document is saved in the environment's document folder and shown", asy
   assert.match(text, /^# Developer document: sum_c/);
   assert.match(text, /```bml\n\/\/ Total\ntotal = price_t \* 2;\n```/);
   assert.match(text, /Test Model/);
-  assert.equal(previews.length, 1);
+  assert.deepEqual([shown, previews], [["ready document"], []], "the Document tab, not a preview");
   assert.deepEqual(messages, []);
 });
 
@@ -160,7 +164,7 @@ test("an existing document is replaced only after a yes, and nothing is sent bef
   answer = "Open Existing";
   await run();
   assert.deepEqual(sent, []);
-  assert.equal(previews.length, 1);
+  assert.deepEqual([shown, previews], [["open document"], []]);
   answer = "Replace";
   await run();
   assert.match(readFileSync(documentPath, "utf8"), /^# Developer document/);

@@ -79,7 +79,7 @@ test("the button in the panel sends the text that is still being typed, then the
   const listen = (type: string, listener: (event: unknown) => void) => void (listeners[type] ??= listener);
   new Function("acquireVsCodeApi", "document", "window", pageScript)(
     () => ({ postMessage: (m: Record<string, unknown>) => sent.push(m) }),
-    { addEventListener: listen, getElementById: () => element, querySelectorAll: () => [] },
+    { addEventListener: listen, getElementById: (id: string) => (id === "panel-metadata" ? null : element), querySelectorAll: () => [] },
     { addEventListener: () => undefined },
   );
   const field = { id: "description", value: "Half a sen", isConnected: true, closest: (selector: string) => (selector === "#fields" ? {} : null) };

@@ -1,4 +1,4 @@
-// The metadata form (Metadata panel and `-meta.json` editor). Every change posts a message; the extension saves it at once.
+// The metadata form (Metadata tab of the Script panel, and `-meta.json` editor). Every change posts a message; the extension saves it at once.
 
 import { setupStepTitle } from "../../shared/environment-setup.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
@@ -22,8 +22,6 @@ export interface MetadataFormInput {
   link: ServerLink | null;
   /** The script is left out of the checks. */
   isLeftOut: boolean;
-  /** HTML of a copy in the Open Workspace. Such a copy has no version of its own on the server. */
-  details?: string;
   place: EnvironmentPlace | null;
   nonce: string;
   cspSource: string;
@@ -144,8 +142,9 @@ const applyUpdate = (data) => {
   const typed = [...document.querySelectorAll('#lists input')].map((i) => [i.id, i.value]);
   el('lists').innerHTML = data.lists;
   if (data.details !== shownDetails) { shownDetails = data.details; el('details').innerHTML = data.details; }
-  if (data.link !== shownLink) { shownLink = data.link; el('server-link').innerHTML = data.link; }
-  if (data.checks !== shownChecks) { shownChecks = data.checks; el('checks').innerHTML = data.checks; }
+  // The Script panel shows these two itself.
+  if (el('server-link') && data.link !== shownLink) { shownLink = data.link; el('server-link').innerHTML = data.link; }
+  if (el('checks') && data.checks !== shownChecks) { shownChecks = data.checks; el('checks').innerHTML = data.checks; }
   for (const [id, value] of typed) if (el(id) && id !== 'add-' + pendingAdd) el(id).value = value;
   pendingAdd = null;
   setValue('name', data.fields.name);
@@ -160,9 +159,10 @@ window.addEventListener('message', (e) => {
 });
 `;
 
-const SCRIPT = `
-const vscode = acquireVsCodeApi();
+/** Needs `vscode`. In the Script panel it listens only to its own tab. */
+export const FORM_SCRIPT = `
 const el = (id) => document.getElementById(id);
+const root = el('panel-metadata') ?? document;
 const status = (text, failed = false) => { el('status').textContent = text; el('status').className = failed ? 'error' : 'soft'; };
 const params = () => [...document.querySelectorAll('#params .param')].map((r) => ({ name: r.querySelector('.p-name').value, type: r.querySelector('.p-type').value }));
 const changedField = (target) => (target.closest('#params') ? { parameters: params() } : { [target.id]: target.value });
@@ -171,11 +171,11 @@ const add = (list) => { const input = el('add-' + list); if (input.value.trim())
 // A field saves on its change event. Leaving the panel while still typing sends none, so that is saved on blur.
 let typedIn = null;
 const saveField = (target) => { typedIn = null; post({ type: 'setFields', fields: changedField(target) }); };
-document.addEventListener('input', (e) => { if (e.target.closest('#fields')) typedIn = e.target; });
-document.addEventListener('change', (e) => { if (e.target.closest('#fields')) saveField(e.target); });
+root.addEventListener('input', (e) => { if (e.target.closest('#fields')) typedIn = e.target; });
+root.addEventListener('change', (e) => { if (e.target.closest('#fields')) saveField(e.target); });
 window.addEventListener('blur', () => { if (typedIn && typedIn.isConnected) saveField(typedIn); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id && e.target.id.startsWith('add-')) add(e.target.id.slice(4)); });
-document.addEventListener('click', (e) => {
+root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id && e.target.id.startsWith('add-')) add(e.target.id.slice(4)); });
+root.addEventListener('click', (e) => {
   const button = e.target.closest('button');
   if (!button || button.disabled) return;
   const { action, list, name, details } = button.dataset;
@@ -200,15 +200,32 @@ function topBar(text: string, link: ServerLink | null | undefined, actions = "")
   return lead(text, `<span class="bar" id="server-link">${serverLinkHtml(link ?? null)}</span>${actions}`);
 }
 
-export function metadataFormHtml(input: MetadataFormInput): string {
-  const { meta, kind, codePath, model, isProcessKnown, aiSummary, link, isLeftOut, details = "", place } = input;
-  const isDownloadedUtil = kind === "util" && details === "";
-  const about = `<p class="soft">${kind === "util" ? "Util" : "Commerce"} ${details === "" ? "library" : "script"} metadata. Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`;
-  const body = `<div id="details">${details}</div>${topBar(about, link, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button>${isDownloadedUtil ? '<button type="button" data-action="get-latest">Get Latest from CPQ</button>' : ""}<button type="button" data-action="revert">Revert to Last Fetched</button><span class="bar" id="checks">${checksButtonHtml(isLeftOut)}</span>`)}
-<p id="status" class="soft" role="status"></p>
+type FormFieldsInput = Pick<MetadataFormInput, "meta" | "aiSummary" | "codePath" | "kind" | "model" | "isProcessKnown">;
+
+function formFields({ meta, aiSummary, codePath, kind, model, isProcessKnown }: FormFieldsInput): string {
+  return `<p id="status" class="soft" role="status"></p>
 ${fieldsHtml(meta, aiSummary)}
 <div id="lists" data-script="${escapeHtml(codePath)}">${metadataListsHtml({ kind, model, isProcessKnown, namesFromCpq: meta.namesFromCpq })}</div>`;
-  return page({ help: HELP.metadata, title: `Metadata: ${meta.variableName}`, band: { title: meta.variableName, place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
+}
+
+/** The form in the Metadata tab. The other options of the script are in the other tabs. */
+export function metadataTabHtml(input: FormFieldsInput & { details: string }): string {
+  return `<div id="details">${input.details}</div>${lead(`<p class="soft">Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button>`)}
+${formFields(input)}`;
+}
+
+/** The Metadata tab without a form: no metadata file yet, or one that cannot be shown. */
+export function metadataNoticeTabHtml(notice: { errors: readonly string[] } | "missing"): string {
+  if (notice === "missing") return lead("<p>This script has no metadata file yet.</p>", `<button type="button" class="primary" data-option="generateOrUpdateMetadata">Generate metadata file</button>`);
+  return `${lead("<p>This metadata file cannot be shown as a form.</p>", `<button type="button" class="primary" data-action="open-text">Open as JSON</button>`)}${note(bullets(notice.errors), "error")}`;
+}
+
+export function metadataFormHtml(input: MetadataFormInput): string {
+  const { meta, kind, codePath, model, isProcessKnown, aiSummary, link, isLeftOut, place } = input;
+  const about = `<p class="soft">${kind === "util" ? "Util" : "Commerce"} library metadata. Changes are saved as you make them. To remove a name that is used in the code, remove it from the code first.</p>`;
+  const body = `<div id="details"></div>${topBar(about, link, `<button type="button" data-action="generate">Generate / Update Metadata</button><button type="button" data-action="open-text">Open as JSON</button>${kind === "util" ? '<button type="button" data-action="get-latest">Get Latest from CPQ</button>' : ""}<button type="button" data-action="revert">Revert to Last Fetched</button><span class="bar" id="checks">${checksButtonHtml(isLeftOut)}</span>`)}
+${formFields({ meta, aiSummary, codePath, kind, model, isProcessKnown })}`;
+  return page({ help: HELP.metadata, title: `Metadata: ${meta.variableName}`, band: { title: meta.variableName, place }, body, script: `const vscode = acquireVsCodeApi();${FORM_SCRIPT}`, nonce: input.nonce, cspSource: input.cspSource });
 }
 
 interface MetadataNoticeInput {
@@ -231,7 +248,7 @@ document.getElementById('open-text').addEventListener('click', () => vscode.post
   return page({ help: HELP.metadata, title: "Metadata", band: { title: "This metadata file cannot be shown as a form", place: input.place }, body, script, nonce: input.nonce, cspSource: input.cspSource });
 }
 
-/** Shown in the Metadata panel when the active script has no `-meta.json` yet. */
+/** Shown in the editor of a `-meta.json` file when the active script has no `-meta.json` yet. */
 export function metadataMissingHtml(input: MetadataNoticeInput & { variableName: string }): string {
   const body = topBar("<p>This script has no metadata file yet.</p>", input.link, `<button type="button" class="primary" id="generate">Generate metadata file</button>${noticeChecks(input)}`);
   const script = `const vscode = acquireVsCodeApi();

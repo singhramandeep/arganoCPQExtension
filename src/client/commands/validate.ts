@@ -17,6 +17,7 @@ import { log, metaPathOf, readTextFile } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import { withTook } from "../../shared/elapsed.ts";
 import { loadMetaSync, metadataSynced } from "../metadata-sync.ts";
+import { scriptResults } from "../script-results.ts";
 import type { ScriptVersions } from "../script-versions.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
 import { pickEnvironment, resolvePassword } from "./download.ts";
@@ -31,6 +32,8 @@ const OUTSIDE_LAYOUT_MESSAGE = "This .bml file must be inside a CPQ folder layou
 
 /** The step of the Script status that each server action confirms. */
 const STATUS_ACTION: Readonly<Record<AdminMetaAction, ServerAction>> = { validate: "validate", forceSave: "save", deploy: "deploy", forceDeploy: "deploy" };
+
+const ACTION_TITLES: Readonly<Record<ServerAction, string>> = { validate: "Validate", save: "Save", deploy: "Deploy" };
 
 /** Wording for one server action. Validate, Save and Deploy share the flow and differ only in these strings. */
 export interface ActionCopy {
@@ -343,6 +346,8 @@ export async function runServerAction(
 
     log(deps.output, formatValidationSummary(relBml, label, result));
     publishDiagnostics(deps.diagnostics, uri, result.errors);
+    const issues = result.errors.map(({ line, message }) => ({ line, message, severity: "error" as const }));
+    scriptResults.set(uri.fsPath, "server", { title: ACTION_TITLES[STATUS_ACTION[action]], place: label, passed: result.valid, issues, code: upload.bmlText });
     // CPQ now has exactly the text that was sent. Otherwise the next download would take it for a change of somebody else.
     // A file outside the folders of known environments was sent where the user chose, which says nothing about its own environment.
     if (result.valid && deps.service.detect(uri.fsPath) !== null && STATUS_ACTION[action] !== "validate") await deps.versions.setFetched(uri.fsPath, { bml: upload.bmlText, meta: upload.metaText });
@@ -358,10 +363,12 @@ export async function runServerAction(
     return result.valid ? upload : null;
   } catch (error) {
     log(deps.output, `CPQ ${copy.logName} on ${label} failed`, error);
+    const message = error instanceof Error ? error.message : String(error);
+    scriptResults.set(uri.fsPath, "server", { title: ACTION_TITLES[STATUS_ACTION[action]], place: label, passed: false, issues: [{ line: null, message, severity: "error" }], code: upload.bmlText });
     deps.statusBar.showFail(uri.fsPath, selected.environment.name, false, copy.statusFail);
     if (quiet) return null;
     deps.output.show(true);
-    void vscode.window.showErrorMessage(`${copy.errorPrefix}: ${error instanceof Error ? error.message : String(error)}`);
+    void vscode.window.showErrorMessage(`${copy.errorPrefix}: ${message}`);
     return null;
   }
 }

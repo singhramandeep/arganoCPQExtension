@@ -15,7 +15,10 @@ import { isUnchanged, sameMeta, sameScript } from "../../shared/update-decision.
 import { localScript, writeScriptText } from "../apply-download.ts";
 import type { ApplyDeps } from "../apply-download.ts";
 import { BACKUP_DAYS, CPQ_VERSION_DAYS } from "../script-versions.ts";
-import type { OpenConflict } from "../script-versions.ts";
+import type { OpenConflict, ScriptVersions } from "../script-versions.ts";
+import { openPanelTab } from "../panel-link.ts";
+import { ORIGIN_WORDS, scriptHistory } from "../../shared/script-history.ts";
+import type { HistoryVersion } from "../../shared/script-history.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf } from "../files.ts";
 
@@ -235,12 +238,49 @@ async function revertAll(deps: ConflictDeps, source?: ScriptSource): Promise<voi
   void vscode.window.showInformationMessage(`${counted(chosen.length, "script")} reverted to the version last fetched from CPQ.`);
 }
 
+/** Every stored version of a script, for the Versions tab. Newest first. */
+export function historyOf(codePath: string, versions: Pick<ScriptVersions, "fetched" | "backups">): HistoryVersion[] {
+  return scriptHistory({ fetched: versions.fetched(codePath), replaced: versions.backups(codePath, "replaced"), mine: versions.backups(codePath) });
+}
+
+const titleOf = ({ origin, at }: HistoryVersion): string => `${ORIGIN_WORDS[origin].title}, ${formatTimestamp(at)}`;
+
+/** Compares a stored version with a newer one, or with the user's file, which can be edited there. */
+export async function compareStored(codePath: string, version: HistoryVersion, newer: HistoryVersion | null): Promise<void> {
+  const name = basename(codePath);
+  const right = newer === null ? vscode.Uri.file(codePath) : stored.add(name, newer.bml);
+  await vscode.commands.executeCommand("vscode.diff", stored.add(name, version.bml), right, `${name}: ${titleOf(version)} ↔ ${newer === null ? "your file" : titleOf(newer)}`, { preview: false });
+}
+
+export async function openStored(codePath: string, version: HistoryVersion): Promise<void> {
+  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(stored.add(basename(codePath), version.bml)), { viewColumn: vscode.ViewColumn.One, preview: false });
+}
+
+/** Puts a stored version in the user's file, after a question. False when the user did not want it. */
+export async function restoreStored(codePath: string, version: HistoryVersion, deps: ConflictDeps): Promise<boolean> {
+  const name = nameOf(codePath);
+  const files = version.meta === null ? "Its code changes" : "Its code and Meta file change";
+  const detail = `${ORIGIN_WORDS[version.origin].title}. ${files} on this computer only; nothing changes on CPQ until you save or deploy. What you have now is stored first, for ${BACKUP_DAYS} days.`;
+  if ((await vscode.window.showWarningMessage(`Restore ${name} to the version of ${formatTimestamp(version.at)}?`, { modal: true, detail }, "Restore")) !== "Restore") return false;
+  await replaceMine(codePath, { bml: version.bml, meta: version.meta }, deps);
+  void vscode.window.showInformationMessage(`${name} is the version of ${formatTimestamp(version.at)} now, on this computer only.`);
+  return true;
+}
+
+/** The Versions tab shows the versions of a script that is there. A deleted one has no panel, so its versions are picked from a list. */
+async function showVersions(script: string | null, count: number): Promise<boolean> {
+  if (script === null || count === 0 || !existsSync(script) || scriptTargetOf(script) === null) return false;
+  await openPanelTab(vscode.Uri.file(script), "versions");
+  return true;
+}
+
 /** From a script: its own versions. From the Command Palette without one: all, also of files that are gone. */
 async function restoreMine(deps: ConflictDeps, source?: ScriptSource): Promise<void> {
   const path = pathOf(source);
   const script = scriptOf(source) ?? (path !== undefined && isBmlPath(path) ? path : undefined);
   const own = script === undefined ? [] : deps.versions.backups(script);
   if (source !== undefined && own.length === 0) return void vscode.window.showInformationMessage(`There is no earlier version of yours for this script. They are kept for ${BACKUP_DAYS} days.`);
+  if (await showVersions(script ?? null, own.length)) return;
   const backups = own.length > 0 ? own : deps.versions.backups();
   if (backups.length === 0) return void vscode.window.showInformationMessage(`There are no earlier versions of yours. One is stored for ${BACKUP_DAYS} days whenever a revert, a delete or Use CPQ's replaces your script.`);
   const items = backups.map((backup) => ({ label: basename(backup.path), description: `replaced ${formatTimestamp(backup.at)}`, detail: backup.path, backup }));
@@ -256,6 +296,7 @@ async function restoreCpqs(deps: ConflictDeps, source?: ScriptSource): Promise<v
   const script = scriptOf(source);
   const versions = deps.versions.backups(script ?? undefined, "replaced");
   if (versions.length === 0) return void vscode.window.showInformationMessage(`No earlier version of CPQ is stored${script === null ? "" : ` for ${nameOf(script)}`}. One is stored for ${CPQ_VERSION_DAYS} days whenever your Save or Deploy replaces it.`);
+  if (await showVersions(script, versions.length)) return;
   const items = versions.map((version) => ({ label: basename(version.path), description: `on CPQ until ${formatTimestamp(version.at)}`, detail: version.path, version }));
   const picked = await vscode.window.showQuickPick(items, { title: "Restore CPQ's Earlier Version", placeHolder: "Changes only the file on this computer. Save it to CPQ afterwards.", matchOnDetail: true });
   if (picked === undefined) return;

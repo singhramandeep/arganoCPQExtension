@@ -3,12 +3,10 @@
 import type { ScriptOrigin } from "../../shared/all-code.ts";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
 import type { ScriptCategory } from "../../shared/all-code-tree.ts";
-import type { EnvironmentPlace } from "../../shared/environments.ts";
 import type { ScriptMeta } from "../../shared/meta.ts";
 import type { CopyState } from "../../shared/open-workspace.ts";
 import { isSyntaxOnly, UNKNOWN_TYPE_NOTE } from "../../shared/script-types.ts";
-import { HELP } from "../../shared/guides.ts";
-import { bullets, escapeHtml, facts, note, page, part } from "./html.ts";
+import { bullets, escapeHtml, facts, note, part } from "./html.ts";
 
 export const DETAILS_ACTIONS = ["copy", "edit", "openCopy", "openLibrary", "copyRest", "showChanges", "reset", "review", "document", "describe", "changeType"] as const;
 export type DetailsAction = (typeof DETAILS_ACTIONS)[number];
@@ -99,29 +97,16 @@ function metadataHtml(meta: ScriptMeta): string {
   }).join("\n");
 }
 
-const SCRIPT = `
-const vscode = acquireVsCodeApi();
-const script = document.querySelector('[data-script]').dataset.script;
-document.addEventListener('click', (event) => {
-  const action = event.target.closest('button')?.dataset.details;
-  if (action) vscode.postMessage({ type: 'details', action, script });
-});`;
-
-export interface ScriptDetailsPageInput {
+export interface DetailsTabInput {
   details: ScriptDetails;
-  /** Sent back with a click, because the panel can show another script by then. */
-  script: string;
   /** Only for Commerce and Util. */
   metadata: { meta: ScriptMeta; hint: string } | null;
   description: string;
-  place: EnvironmentPlace | null;
-  nonce: string;
-  cspSource: string;
 }
 
-export function scriptDetailsHtml({ details, script, metadata, description, place, nonce, cspSource }: ScriptDetailsPageInput): string {
+/** The Details tab of a script without a metadata form. */
+export function detailsTabHtml({ details, metadata, description }: DetailsTabInput): string {
   const about = description === "" ? "" : part("Description", `<p>${escapeHtml(description)}</p>`);
   const lists = metadata === null ? "" : `${metadata.hint}${metadataHtml(metadata.meta)}`;
-  const body = `<div data-script="${escapeHtml(script)}">${detailsHtml(details)}${about}${lists}</div>`;
-  return page({ help: HELP.scriptDetails, title: `Script: ${details.name}`, band: { title: details.name, place }, body, script: SCRIPT, nonce, cspSource });
+  return `${detailsHtml(details)}${about}${lists}`;
 }

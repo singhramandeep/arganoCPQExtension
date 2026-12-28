@@ -6,7 +6,7 @@ import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-const NAMES = ["window", "workspace", "commands", "languages", "env", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "ViewColumn", "lm", "extensions", "LanguageModelChatMessage", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "MarkdownString", "Range", "WorkspaceEdit", "QuickPickItemKind"];
+const NAMES = ["window", "workspace", "commands", "languages", "env", "ProgressLocation", "ConfigurationTarget", "Uri", "EventEmitter", "StatusBarAlignment", "ViewColumn", "lm", "extensions", "LanguageModelChatMessage", "TreeItem", "TreeItemCollapsibleState", "ThemeIcon", "ThemeColor", "FileDecoration", "CodeLens", "MarkdownString", "Range", "WorkspaceEdit", "QuickPickItemKind", "Position", "TabInputText", "TabInputTextDiff", "RelativePattern"];
 registerHooks({
   resolve: (specifier, context, next) => (specifier === "vscode" ? { url: "stub:vscode", shortCircuit: true } : next(specifier, context)),
   load: (url, context, next) =>
@@ -196,10 +196,21 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
     }
   },
   Range: class {},
+  Position: class {
+    line: number;
+    character: number;
+    constructor(line: number, character: number) {
+      this.line = line;
+      this.character = character;
+    }
+  },
+  RelativePattern: class {},
+  TabInputText: class {},
+  TabInputTextDiff: class {},
   ProgressLocation: { Notification: 1 },
   ConfigurationTarget: { Global: 1 },
   StatusBarAlignment: { Left: 1 },
-  ViewColumn: { One: 1, Active: -1, Beside: -2 },
+  ViewColumn: { One: 1, Two: 2, Active: -1, Beside: -2 },
   // One model that answers with `seen.reply`; without a reply there is no model.
   lm: { selectChatModels: async () => (seen.reply === undefined ? [] : [{ id: "m", name: "Model", vendor: "v", family: "f", sendRequest: async (messages: unknown[]) => { seen.prompts.push(String(messages[0])); if (seen.reply instanceof Error) throw seen.reply; return { text: [seen.reply] }; } }]) },
   extensions: { getExtension: () => undefined },

@@ -7,7 +7,7 @@ import { env, output, read, reset, seen, write } from "../helpers/vscode-stub.ts
 import { applyDeps, newVersions, versionsFolder } from "../helpers/versions.ts";
 
 const { applyDownload, noteCreatedScript } = await import("../../src/client/apply-download.ts");
-const { registerConflicts, resolveConflict } = await import("../../src/client/commands/conflicts.ts");
+const { historyOf, registerConflicts, resolveConflict, restoreStored } = await import("../../src/client/commands/conflicts.ts");
 const { publishBmlCommand } = await import("../../src/client/commands/publish.ts");
 const { deleteCopyCommand } = await import("../../src/client/open-workspace.ts");
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
@@ -246,9 +246,13 @@ test("Revert to Last Fetched and Restore My Version undo each other", async () =
   await run("revertToFetched", row("a"));
   assert.deepEqual([read(code("a")), read(metaOf("a"))], ["a1", meta("x")]);
 
-  seen.pick = "a.bml";
-  await run("restoreMyVersion", row("a"));
+  const mine = historyOf(at(code("a")), deps.versions).find(({ origin }) => origin === "mine") ?? assert.fail("not in the list");
+  assert.equal(await restoreStored(at(code("a")), mine, { ...deps, service, output }), false, "without an answer nothing changes");
+  assert.equal(read(code("a")), "a1");
+  answer = "Restore";
+  assert.equal(await restoreStored(at(code("a")), mine, { ...deps, service, output }), true);
   assert.deepEqual([read(code("a")), read(metaOf("a"))], ["mine", meta("mine")]);
+  assert.ok(historyOf(at(code("a")), deps.versions).some(({ origin, bml }) => origin === "mine" && bml === "a1"), "what was there is stored first");
 });
 
 test("Revert All Changes reverts the ticked scripts only, and leaves conflicts alone", async () => {

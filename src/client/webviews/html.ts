@@ -88,6 +88,12 @@ const SWATCHES: Readonly<Record<string, [name: string, word: string]>> = {
   "list.warningForeground": ["caution", "Orange"],
 };
 
+/** Only the dot, for text that already says what it means. */
+export function colourDot(themeColor: string): string {
+  const known = SWATCHES[themeColor];
+  return known === undefined ? "" : `<span class="swatch ${known[0]}"></span>`;
+}
+
 /** A dot in a theme colour with the name of the colour beside it, so nobody depends on the colour alone. */
 export function swatch(themeColor: string | undefined): string {
   const known = themeColor === undefined ? undefined : SWATCHES[themeColor];

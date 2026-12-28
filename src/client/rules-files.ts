@@ -1,4 +1,4 @@
-// Tells the views when a `.bmlrules.json` changed, so that "not checked" and the button in the Metadata panel stay right.
+// Tells the views when a `.bmlrules.json` changed, so that "not checked" and the buttons in the Script panel stay right.
 
 import * as vscode from "vscode";
 import { RULES_FILE } from "../shared/suppressions.ts";

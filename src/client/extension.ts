@@ -25,7 +25,7 @@ import { registerCommerceOperations } from "./commands/commerce-operations.ts";
 import { registerTasks } from "./commands/tasks.ts";
 import { CpqTaskStore } from "./cpq-tasks.ts";
 import { TaskCache } from "./task-cache.ts";
-import { registerMetadataPanel } from "./metadata-panel.ts";
+import { registerScriptPanel } from "./script-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
 import { COMMANDS } from "../shared/quick-fixes.ts";
@@ -154,7 +154,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const taskWatcher = registerTasks(context, { service: environments, output, tasks });
   registerCommerceOperations(context, { service: environments, output, tasks });
   registerMetadataEditor(context, output, linkDeps);
-  registerMetadataPanel(context, output, linkDeps);
+  registerScriptPanel(context, output, { ...conflictDeps, reviews: registerScriptReview(context, environments, output) });
   registerOnboarding(context, environments, output);
   registerLibrarySummaryHover(context, output);
   registerBmlTasks(context, output);
@@ -166,7 +166,6 @@ export function activate(context: vscode.ExtensionContext): void {
   registerRenameSecondDeclaration(context, { output, server: client });
   registerCurrentFileProblems(context);
   registerServerActionButtons(context);
-  registerScriptReview(context, environments, output);
   useSelectedProcesses((path) => environments.selectedProcesses(path));
   registerCpqVersions(context);
   registerSearchResults(context);
@@ -408,7 +407,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.createDeveloperDocument", (source?: vscode.Uri | { path?: string }) => createDeveloperDocumentCommand({ service: environments, output, state: context.globalState }, source)),
     vscode.commands.registerCommand("argano.bml.openOnServer", (source?: vscode.Uri | { path?: string }) => openOnServerCommand(linkDeps, source)),
     vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
-    vscode.commands.registerCommand("argano.bml.prePublishCheck", () => prePublishCheckCommand(environments, output, validationTracker)),
+    vscode.commands.registerCommand("argano.bml.prePublishCheck", (uri?: vscode.Uri) => prePublishCheckCommand(environments, output, validationTracker, uri)),
     vscode.commands.registerCommand(COMMANDS.leaveOutOfChecks, (source?: LeftOutSource) => leaveOutOfChecksCommand(environments, output, source)),
     vscode.commands.registerCommand(COMMANDS.includeInChecks, (source?: LeftOutSource) => includeInChecksCommand(output, source)),
     vscode.commands.registerCommand("argano.bml.commentAllPrints", (uri?: vscode.Uri) => commentAllPrintsCommand(environments, output, uri)),

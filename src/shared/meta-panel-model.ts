@@ -1,4 +1,4 @@
-// What the Metadata panel shows and the edits it allows: entries with their "used in code" state, dropdown choices, and add/remove rules.
+// What the Metadata tab of the Script panel shows and the edits it allows: entries with their "used in code" state, dropdown choices, and add/remove rules.
 
 import { libraryCalls } from "./analysis.ts";
 import { correctPlacement, isSystemAttribute, isUtilAttributeName } from "./attribute-lists.ts";

@@ -16,6 +16,7 @@ import { processOfScript, workspaceTargetOf } from "../workspace-target.ts";
 import { environmentRootOf } from "../../shared/validate.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, metaPathOf, replaceTextFile, writeTextFile } from "../files.ts";
+import { openPanelTab, panelTabReady } from "../panel-link.ts";
 import { withElapsed } from "../progress.ts";
 import { chooseModel, explainNoModel } from "../lm-models.ts";
 import type { LmChatModel } from "../lm-models.ts";
@@ -31,7 +32,7 @@ export interface DocumentDeps {
 }
 
 /** Where the document goes; null for a loose script outside an environment, whose document opens unsaved. */
-function documentPathOf(codePath: string): string | null {
+export function documentPathOf(codePath: string): string | null {
   const script = workspaceScriptOf(codePath);
   if (script !== null) return serverScriptDocumentPath(script, processOfScript(script));
   const envRoot = environmentRootOf(codePath);
@@ -39,13 +40,16 @@ function documentPathOf(codePath: string): string | null {
   return envRoot === null || target === null ? null : developerDocumentPath(envRoot, target);
 }
 
-const showPreview = (path: string): Thenable<unknown> => vscode.commands.executeCommand("markdown.showPreview", vscode.Uri.file(path));
+export const showDocumentPreview = (path: string): Thenable<unknown> => vscode.commands.executeCommand("markdown.showPreview", vscode.Uri.file(path));
+
+/** Only a downloaded library has a Document tab; for the others the document opens in a preview. */
+const hasTab = (codePath: string): boolean => workspaceScriptOf(codePath) === null;
 
 /** An existing document can hold edits, so it is replaced only after a question, asked before anything is sent. */
-async function mayWrite(path: string | null): Promise<boolean> {
+async function mayWrite(path: string | null, uri: vscode.Uri): Promise<boolean> {
   if (path === null || !(await fileExists(vscode.Uri.file(path)))) return true;
   const answer = await vscode.window.showWarningMessage(`${basename(path)} already exists. Replace it with a new one?`, { modal: true, detail: "Changes you made in it are lost." }, "Open Existing", "Replace");
-  if (answer === "Open Existing") await showPreview(path);
+  if (answer === "Open Existing") await (hasTab(uri.fsPath) ? openPanelTab(uri, "document") : showDocumentPreview(path));
   return answer === "Replace";
 }
 
@@ -84,7 +88,7 @@ async function askModel(model: LmChatModel, name: string, code: string, prompt: 
   });
 }
 
-async function saveAndShow(path: string | null, markdown: string, output: vscode.OutputChannel): Promise<void> {
+async function saveAndShow(uri: vscode.Uri, path: string | null, markdown: string, output: vscode.OutputChannel): Promise<void> {
   if (path === null) {
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: "markdown", content: markdown }));
     return;
@@ -93,7 +97,8 @@ async function saveAndShow(path: string | null, markdown: string, output: vscode
   if (await fileExists(vscode.Uri.file(path))) await replaceTextFile(path, markdown);
   else await writeTextFile(path, markdown);
   log(output, `Developer document saved to ${path}`);
-  await showPreview(path);
+  if (hasTab(uri.fsPath)) await panelTabReady(uri, "document", `The developer document of ${basename(uri.fsPath)} is ready.`);
+  else await showDocumentPreview(path);
 }
 
 /** A Util library has no process, but it can read the environment's system attributes. */
@@ -109,7 +114,7 @@ async function createDocument(uri: vscode.Uri, deps: DocumentDeps): Promise<void
   const code = await readLiveOrDiskText(uri);
   if (code === null || code.trim() === "") return void vscode.window.showWarningMessage("The script is empty, so there is nothing to document.");
   const path = documentPathOf(codePath);
-  if (!(await mayWrite(path))) return;
+  if (!(await mayWrite(path, uri))) return;
   const name = basename(codePath).replace(/\.bml$/i, "");
   const metaText = await readLiveOrDiskText(metaPathOf(codePath));
   const prompt = buildDocumentPrompt({ scriptName: name, code, meta: metaText, diagnostics: localDiagnostics(vscode.Uri.file(codePath)) });
@@ -121,7 +126,7 @@ async function createDocument(uri: vscode.Uri, deps: DocumentDeps): Promise<void
   const facts = scriptFacts({ code, meta: metaText === null ? null : parseMeta(metaText).meta, known });
   // The Swedish locale writes a local date as 2026-12-24.
   const date = new Date().toLocaleDateString("sv-SE");
-  await saveAndShow(path, renderDeveloperDocument({ scriptName: name, document, code, facts, model: model.name, date }), deps.output);
+  await saveAndShow(uri, path, renderDeveloperDocument({ scriptName: name, document, code, facts, model: model.name, date }), deps.output);
 }
 
 /** `source` is a file from an editor or File Explorer menu, or a script row of the CPQ Explorer; else the active editor counts. */

@@ -1,7 +1,6 @@
 // The details of a script in All Code, the Open Workspace or a BML Search: what the panel on the right shows, and what its
 // buttons do. A search result opens as a read-only document that is only in memory.
 
-import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import * as vscode from "vscode";
 import type { ScriptOrigin } from "../shared/all-code.ts";
@@ -13,7 +12,8 @@ import type { WorkspaceScript } from "../shared/open-workspace.ts";
 import { typeLabel } from "../shared/script-types.ts";
 import { changeScriptType, chosenTypeOf } from "./script-type-commands.ts";
 import { log, metaPathOf } from "./files.ts";
-import { buildMetadataView } from "./metadata-form.ts";
+import { buildMetadataTab } from "./metadata-form.ts";
+import type { MetadataTab } from "./metadata-form.ts";
 import { productNamesOf } from "./config-attributes.ts";
 import { downloadedLibraryOf } from "./local-libraries.ts";
 import { askForRule, copyScripts, restOfRule, sayCopied, sayRuleIsUnknown } from "./rule-copies.ts";
@@ -21,9 +21,8 @@ import type { CopySource } from "./open-workspace.ts";
 import { copyToOpenWorkspace, descriptionOf, metadataFor, readCopy, resetCopy, showChanges } from "./open-workspace.ts";
 import { ResultVersions } from "./result-versions.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
-import { attributesHint, DETAILS_ACTIONS, detailsHtml, scriptDetailsHtml } from "./webviews/script-details-html.ts";
+import { attributesHint, DETAILS_ACTIONS, detailsHtml, detailsTabHtml } from "./webviews/script-details-html.ts";
 import type { DetailsAction, ScriptDetails } from "./webviews/script-details-html.ts";
-import type { MetadataView } from "./webviews/metadata-presenter.ts";
 import { nameOf, readAllCodeIndex, textAt, workspaceTargetOf } from "./workspace-target.ts";
 
 /** A search result has the path it would have in All Code, so that both are the same script everywhere. */
@@ -146,23 +145,19 @@ function detailsOf(target: DetailsTarget): ScriptDetails | null {
   return { ...shared, origin: originOf(target), status: { kind: "readOnly", next }, restOfRule: next === "openCopy" ? restOfRule(script.root, script.segments).length : 0 };
 }
 
-export async function buildDetailsView(target: DetailsTarget, webview: vscode.Webview, output: vscode.OutputChannel, deps: ServerLinkDeps): Promise<MetadataView> {
+export async function buildDetailsTab(target: DetailsTarget, output: vscode.OutputChannel, deps: ServerLinkDeps): Promise<MetadataTab> {
   const path = target.uri.fsPath;
   const details = detailsOf(target);
   if (details === null) throw new Error(`${path} is not a script of the Global BML Workspace`);
   const script = workspaceTargetOf(path);
   // Only a copy can have its metadata changed.
-  if (script !== null && details.status.kind === "copy") return buildMetadataView(script, webview, output, deps, detailsHtml(details));
+  if (script !== null && details.status.kind === "copy") return buildMetadataTab(script, output, deps.service, detailsHtml(details));
   const lists = script === null ? null : await metadataFor(script, await codeOf(target), output);
   return {
-    html: scriptDetailsHtml({
+    html: detailsTabHtml({
       details,
-      script: target.codePath,
       metadata: script === null || lists === null ? null : { meta: lists.meta, hint: attributesHint(details.category, script.process, lists.attributesKnown) },
       description: details.status.kind === "copy" ? descriptionOf(path) : "",
-      place: deps.service.placeOf(path),
-      nonce: randomBytes(16).toString("hex"),
-      cspSource: webview.cspSource,
     }),
   };
 }

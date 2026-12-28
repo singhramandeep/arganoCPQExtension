@@ -1,12 +1,12 @@
-// The "Metadata" button in the status bar, next to Validate, Save, Deploy and Review.
+// The "Script" button in the status bar, next to Validate, Save, Deploy and Review.
 
 import * as vscode from "vscode";
 import { isBmlPath } from "../shared/file-kinds.ts";
 
 export function registerMetadataButton(context: vscode.ExtensionContext): void {
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 95);
-  item.text = "$(symbol-property) Metadata";
-  item.tooltip = "Open the Metadata panel of this script";
+  item.text = "$(symbol-property) Script";
+  item.tooltip = "Open the Script panel: metadata, checks, review, document and versions";
   item.command = "argano.bml.editMetadata";
   const update = (editor: vscode.TextEditor | undefined): void => {
     if (editor?.document.languageId === "bml" && isBmlPath(editor.document.uri.fsPath)) item.show();

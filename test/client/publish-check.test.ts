@@ -7,7 +7,8 @@ import { applyDeps } from "../helpers/versions.ts";
 import { createZip } from "../../src/shared/zip.ts";
 
 const { applyDownload } = await import("../../src/client/apply-download.ts");
-const { registerConflicts } = await import("../../src/client/commands/conflicts.ts");
+const { historyOf, registerConflicts, restoreStored } = await import("../../src/client/commands/conflicts.ts");
+const { connectPanel } = await import("../../src/client/panel-link.ts");
 const { publishBmlCommand } = await import("../../src/client/commands/publish.ts");
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { CPQ_VERSION_DAYS } = await import("../../src/client/script-versions.ts");
@@ -201,9 +202,16 @@ test("a Save without an answer of CPQ is not taken for a change of somebody else
 test("CPQ's version is stored before a Save replaces it, and can be put back on this computer", async () => {
   await publish(TAX);
   assert.deepEqual(deps.versions.backups(at(TAX), "replaced").map(({ bml }) => bml), ["one"]);
-  (seen as { pick?: string }).pick = "tax";
   const count = requests.length;
+  const opened: string[] = [];
+  connectPanel({ open: async (uri, tab) => void opened.push(`${uri.fsPath} ${tab}`), ready: async () => undefined });
   await (commands.get("argano.bml.restoreCpqVersion") ?? assert.fail("not registered"))({ kind: "script", path: at(TAX) });
+  assert.deepEqual(opened, [`${at(TAX)} versions`], "the user looks at the versions first");
+  const replaced = historyOf(at(TAX), deps.versions).find(({ origin }) => origin === "replaced") ?? assert.fail("not in the list");
+  const { showWarningMessage } = stub.window;
+  stub.window.showWarningMessage = async () => "Restore";
+  assert.equal(await restoreStored(at(TAX), replaced, deps as never), true);
+  stub.window.showWarningMessage = showWarningMessage;
   assert.equal(read(TAX), "one");
   assert.equal(requests.length, count, "nothing is sent to CPQ");
   assert.equal(deps.versions.backups(at(TAX))[0]?.bml, "mine", "the user's version is stored too");

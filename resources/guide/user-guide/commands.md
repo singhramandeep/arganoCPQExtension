@@ -29,7 +29,7 @@ Press `Ctrl+Shift+P` and type `BML:` to start a command from the **Command Palet
 | **BML: Open CPQ Explorer** | Shows the CPQ Explorer. [Read more](../find-your-way/explorer.md) | Command Palette |
 | **BML: Refresh CPQ Explorer** | Reads the files again and draws the CPQ Explorer. [Read more](../find-your-way/explorer.md) | CPQ Explorer, title |
 | **BML: Show Legend** | Explains the colours, marks and icons. [Read more](../find-your-way/colours-and-marks.md) | Command Palette; CPQ Explorer, title |
-| **BML: Open Script from Explorer** | Opens the script of a row, with its Metadata panel. | Buttons and links |
+| **BML: Open Script from Explorer** | Opens the script of a row, with its Script panel. | Buttons and links |
 | **BML: Copy Variable Name** | Copies the name of a script or attribute as BML needs it. [Read more](../user-guide/commerce-attributes.md) | CPQ Explorer, on a row |
 | **BML: Copy Name** | Copies the name of a data table or index. [Read more](../user-guide/data-tables.md) | CPQ Explorer, on a row |
 | **BML: Reveal in File Explorer** | Shows the file of a script in the File Explorer of your computer. [Read more](../find-your-way/explorer.md) | CPQ Explorer, on a row |
@@ -52,7 +52,7 @@ Press `Ctrl+Shift+P` and type `BML:` to start a command from the **Command Palet
 
 | Command | What it does | Where |
 | --- | --- | --- |
-| **BML: Open Metadata Panel** | Opens the Metadata panel of the script. [Read more](../find-your-way/metadata-panel.md) | Command Palette; Editor, top right; CPQ Explorer, on a row |
+| **BML: Open Script Panel** | Opens the Script panel: metadata, checks, code options, review, developer document and earlier versions. [Read more](../find-your-way/metadata-panel.md) | Command Palette; Editor, top right; CPQ Explorer, on a row |
 | **BML: Open Metadata UI** | Goes back from the text of a metadata file to the form. [Read more](../user-guide/metadata-files.md) | Editor, top right |
 | **BML: Generate / Update Metadata** | Makes the metadata from the code, or updates it. [Read more](../user-guide/metadata-files.md) | Command Palette; Right-click > BML; CPQ Explorer, on a row |
 | **BML: Generate Metadata File** | Older name of Generate / Update Metadata. [Read more](../user-guide/metadata-files.md) | Buttons and links |

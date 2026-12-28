@@ -36,7 +36,7 @@ Opens the CPQ Explorer in a folder with a CPQ environment, and says once that it
 
 ### `argano.bml.showMetadataBeside`
 
-Shows the Metadata panel when you go to a library from the File Explorer, a tab or a link.
+Shows the Script panel when you go to a library from the File Explorer, a tab or a link.
 
 - Default: on.
 - **Why change it:** Turn it off on a small screen.

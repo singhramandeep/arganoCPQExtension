@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderReviewPage } from "../../src/client/webviews/script-review-html.ts";
+import { reviewHtml } from "../../src/client/webviews/script-review-html.ts";
 import { cleanReview, storedReview } from "../helpers/review.ts";
 import type { ReviewState, StoredReview } from "../../src/shared/script-review-store.ts";
 
 const render = (entry: StoredReview, state: ReviewState = "current", saveNote: string | null = null): string =>
-  renderReviewPage({ scriptName: "calc_t", entry, state, saveNote, nonce: "N0NCE", cspSource: "vscode-resource:", timeZone: "UTC" });
+  reviewHtml({ entry, state, saveNote, timeZone: "UTC" });
 
 test("model text is escaped, so a title or code with markup cannot change the page", () => {
   const html = render(storedReview({ review: { ...storedReview().review, rewrite: { code: "if (a < 1) { x = '</pre><script>1</script>'; }", why: ["<b>bold</b>"], readability: [] } } }));
@@ -98,17 +98,11 @@ test("a note that the review could not be saved is shown", () => {
   assert.match(render(storedReview(), "current", "Not saved: this script is not inside an environment folder."), /Not saved: this script is not inside an environment folder\./);
 });
 
-test("the page carries a nonce script and a content security policy", () => {
-  const html = render(storedReview());
-  assert.match(html, /<script nonce="N0NCE">/);
-  assert.match(html, /Content-Security-Policy/);
-});
-
 test("a findings-only review shows generating, failed, cancelled and idle rewrite states", () => {
   const base = storedReview();
   const findingsOnly = { ...base, review: { ...base.review, rewrite: null }, size: null, rewriteHash: null, checks: null, compile: null };
-  const renderWith = (rewriteStatus: Parameters<typeof renderReviewPage>[0]["rewriteStatus"]) =>
-    renderReviewPage({ scriptName: "calc.bml", entry: findingsOnly, state: "current", saveNote: null, rewriteStatus, nonce: "N0NCE", cspSource: "vscode-webview://test", timeZone: "UTC" });
+  const renderWith = (rewriteStatus: Parameters<typeof reviewHtml>[0]["rewriteStatus"]) =>
+    reviewHtml({ entry: findingsOnly, state: "current", saveNote: null, rewriteStatus, timeZone: "UTC" });
 
   const gen = renderWith({ state: "generating", message: "Generating rewrite in the background..." });
   assert.match(gen, /Generating rewrite in the background/);

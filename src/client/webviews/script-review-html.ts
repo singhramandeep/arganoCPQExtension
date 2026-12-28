@@ -1,12 +1,10 @@
-// The Script review panel page. Pure HTML from a saved review; the panel code handles the button messages.
+// The Review tab of the Script panel. Pure HTML from a review; script-review-tab.ts handles the buttons.
 
-import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { formatReviewTime, issueCountText } from "../../shared/script-review-store.ts";
 import type { CompileOutcome, ReviewState, StoredReview } from "../../shared/script-review-store.ts";
 import { CATEGORY_LABEL, SEVERITY_LABEL, applyDecision, describeSaving } from "../../shared/script-review-view.ts";
 import type { ReviewFinding, SizeMetrics } from "../../shared/script-review.ts";
-import { HELP } from "../../shared/guides.ts";
-import { bullets, escapeHtml, facts, lead, note, page, part } from "./html.ts";
+import { bullets, escapeHtml, facts, lead, note, part } from "./html.ts";
 
 export type RewriteStatus =
   | { state: "idle" }
@@ -14,28 +12,16 @@ export type RewriteStatus =
   | { state: "failed"; error: string }
   | { state: "cancelled" };
 
-export interface ReviewPageInput {
-  scriptName: string;
-  place?: EnvironmentPlace | null;
+export interface ReviewInput {
   entry: StoredReview;
   state: ReviewState;
   /** Why the review was not saved, or null when it was. */
   saveNote: string | null;
   rewriteStatus?: RewriteStatus;
-  nonce: string;
-  cspSource: string;
   timeZone?: string;
 }
 
 const STATE_LABEL: Record<ReviewState, string> = { current: "Current", changed: "Script changed since", applied: "Rewrite applied" };
-
-const SCRIPT = `const vscode = acquireVsCodeApi();
-document.addEventListener("click", (event) => {
-  const target = event.target.closest("[data-action],[data-line]");
-  if (!target) return;
-  if (target.dataset.line) { event.preventDefault(); vscode.postMessage({ type: "goto", line: Number(target.dataset.line) }); return; }
-  if (!target.disabled) vscode.postMessage({ type: target.dataset.action });
-});`;
 
 function finding(f: ReviewFinding): string {
   const line = f.line === null ? "" : `<a href="#" data-line="${f.line}">Line ${f.line}</a>`;
@@ -96,7 +82,7 @@ function banners(state: ReviewState, saveNote: string | null): string {
   ].join("");
 }
 
-function topBar({ entry, state, timeZone }: ReviewPageInput): string {
+function topBar({ entry, state, timeZone }: ReviewInput): string {
   const { rewrite, negatives } = entry.review;
   // On a changed script Apply is off, so reviewing again is the way on.
   const again = `<button type="button"${state === "changed" ? ' class="primary"' : ""} data-action="again">Review again</button>`;
@@ -113,10 +99,10 @@ function topBar({ entry, state, timeZone }: ReviewPageInput): string {
   );
 }
 
-export function renderReviewPage(input: ReviewPageInput): string {
+export function reviewHtml(input: ReviewInput): string {
   const { entry, state } = input;
   const { rewrite, positives, summary } = entry.review;
-  const body = [
+  return [
     topBar(input),
     banners(state, input.saveNote),
     rewrite === null ? "" : compileNote(entry),
@@ -125,5 +111,4 @@ export function renderReviewPage(input: ReviewPageInput): string {
     rewriteParts(entry, input.rewriteStatus ?? { state: "idle" }),
     positives.length > 0 ? part("What is good", bullets(positives)) : "",
   ].join("");
-  return page({ help: HELP.scriptReview, title: `Script review: ${input.scriptName}`, band: { title: `Review of ${input.scriptName}`, place: input.place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
 }

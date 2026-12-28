@@ -28,7 +28,9 @@ import { compileRewrite, compileTargetFor } from "./script-review-compile.ts";
 import { loadReviewKnowledge, requestFindings, requestRewrite } from "./script-review-model.ts";
 import type { ReviewKnowledge, ReviewRequest } from "./script-review-model.ts";
 import { registerReviewButton } from "./script-review-button.ts";
-import { ReviewPanels } from "./script-review-panel.ts";
+import { openPanelTab, panelTabReady } from "./panel-link.ts";
+import { ScriptReviewTab } from "./script-review-tab.ts";
+import type { HeldReview } from "./script-review-tab.ts";
 import { clearSavedReviews, isKeptInMemory, locateReview, readSavedReview, writeSavedReview } from "./script-review-store-io.ts";
 
 export const SCRIPT_REVIEW_SETTING = "ai.scriptReview";
@@ -49,7 +51,8 @@ export interface ReviewerDeps {
 
 export class ScriptReviewer implements vscode.Disposable {
   private readonly deps: ReviewerDeps;
-  private readonly panels: ReviewPanels;
+  /** What the Script panel shows. */
+  readonly tab: ScriptReviewTab;
   private readonly onChange: () => void;
   private readonly busy = new Set<string>();
   private readonly rewriteCancels = new Map<string, vscode.CancellationTokenSource>();
@@ -58,18 +61,18 @@ export class ScriptReviewer implements vscode.Disposable {
   constructor(deps: ReviewerDeps, onChange: () => void) {
     this.deps = deps;
     this.onChange = onChange;
-    this.panels = new ReviewPanels(deps.output, {
-      reviewAgain: (uri) => void this.review(uri),
-      retryRewrite: (uri, entry) => void this.retryRewrite(uri, entry),
+    this.tab = new ScriptReviewTab(deps.output, {
+      reviewAgain: (uri) => this.review(uri),
+      retryRewrite: (uri, entry) => this.retryRewrite(uri, entry),
       cancelRewrite: (uri) => this.cancelRewrite(uri.fsPath),
-      placeOf: (uri) => deps.service.placeOf(uri.fsPath),
+      saved: (uri) => this.savedReview(uri),
     });
   }
 
   dispose(): void {
     for (const cts of this.rewriteCancels.values()) cts.dispose();
     this.rewriteCancels.clear();
-    this.panels.dispose();
+    this.tab.dispose();
   }
 
   private cancelRewrite(fsPath: string): void {
@@ -106,8 +109,16 @@ export class ScriptReviewer implements vscode.Disposable {
     const saved = await readSavedReview(location, this.deps.output);
     if (saved.problem !== null) return void vscode.window.showWarningMessage(`Saved reviews could not be read: ${saved.problem}`);
     if (saved.entry === null) return void vscode.window.showInformationMessage("This script has no saved review yet. Run BML: Review Script.");
-    const status = this.rewriteCancels.has(uri.fsPath) ? ({ state: "generating", message: "Generating rewrite in the background..." } as const) : ({ state: "idle" } as const);
-    await this.panels.show(uri, saved.entry, null, status);
+    await openPanelTab(uri, "review");
+  }
+
+  /** The review on disk. A problem with the file is told only to a user who asks for the review. */
+  private async savedReview(uri: vscode.Uri): Promise<HeldReview | null> {
+    if (isKeptInMemory(uri)) return null;
+    const location = locateReview(uri.fsPath);
+    const { entry } = location === null ? { entry: null } : await readSavedReview(location, this.deps.output);
+    if (entry === null) return null;
+    return { entry, saveNote: null, rewriteStatus: this.rewriteCancels.has(uri.fsPath) ? { state: "generating", message: "Generating rewrite in the background..." } : { state: "idle" } };
   }
 
   /** The command: delete every saved review of the active script's environment, after asking. */
@@ -118,6 +129,7 @@ export class ScriptReviewer implements vscode.Disposable {
     const answer = await vscode.window.showWarningMessage(`Delete all saved Script reviews of ${location.envRoot}?`, { modal: true }, "Delete");
     if (answer !== "Delete") return;
     const cleared = await clearSavedReviews(location.envRoot, this.deps.output);
+    if (cleared) this.tab.forget(location.envRoot);
     void (cleared ? vscode.window.showInformationMessage("Saved Script reviews deleted.") : vscode.window.showWarningMessage("The saved reviews file could not be changed. See the Oracle CPQ BML Workbench output."));
     this.onChange();
   }
@@ -138,7 +150,8 @@ export class ScriptReviewer implements vscode.Disposable {
     const entry = this.baseEntry(input.code, findings.review, model);
     const note = await writeSavedReview(uri, entry, this.deps.output);
     const hasNegatives = findings.review.negatives.length > 0;
-    await this.panels.show(uri, entry, note, hasNegatives ? { state: "generating", message: "Generating rewrite in the background..." } : { state: "idle" });
+    this.tab.set(uri, entry, note, hasNegatives ? { state: "generating", message: "Generating rewrite in the background..." } : { state: "idle" });
+    await panelTabReady(uri, "review", `The review of ${basename(uri.fsPath)} is ready.`);
     if (hasNegatives) void this.runRewriteInBackground(uri, input, knowledge, entry, model);
   }
 
@@ -151,7 +164,7 @@ export class ScriptReviewer implements vscode.Disposable {
       const prompt = buildRewritePrompt({ topics: knowledge.topics, ...input, negatives: entry.review.negatives, inlineCommentEveryLines: inlineCommentEveryLines() });
       const model = await this.pickModel(uri, input.code, prompt, prompt);
       if (model === null) return;
-      await this.panels.updateIfOpen(uri, entry, null, { state: "generating", message: "Generating rewrite in the background..." });
+      this.tab.set(uri, entry, null, { state: "generating", message: "Generating rewrite in the background..." });
       void this.runRewriteInBackground(uri, input, knowledge, entry, model);
     } catch (error) {
       log(this.deps.output, `Script review rewrite retry of ${uri.fsPath} failed`, error);
@@ -174,11 +187,11 @@ export class ScriptReviewer implements vscode.Disposable {
       });
     } catch (error) {
       if (cts.token.isCancellationRequested) {
-        if (isActive()) await this.panels.updateIfOpen(uri, entry, null, { state: "cancelled" });
+        if (isActive()) this.tab.set(uri, entry, null, { state: "cancelled" });
       } else {
         const msg = error instanceof Error ? error.message : String(error);
         log(this.deps.output, `Script review rewrite of ${uri.fsPath} failed`, error);
-        if (isActive()) await this.panels.updateIfOpen(uri, entry, null, { state: "failed", error: msg });
+        if (isActive()) this.tab.set(uri, entry, null, { state: "failed", error: msg });
       }
     } finally {
       if (this.rewriteCancels.get(uri.fsPath) === cts) this.rewriteCancels.delete(uri.fsPath);
@@ -200,22 +213,22 @@ export class ScriptReviewer implements vscode.Disposable {
     const prompt = buildRewritePrompt({ topics: knowledge.topics, ...input, negatives: entry.review.negatives, inlineCommentEveryLines: inlineCommentEveryLines() });
     const reply = await requestRewrite(model, prompt, token, this.deps.output);
     if (token.isCancellationRequested) {
-      if (isActive()) await this.panels.updateIfOpen(uri, entry, null, { state: "cancelled" });
+      if (isActive()) this.tab.set(uri, entry, null, { state: "cancelled" });
       return;
     }
     if (!reply.ok) {
       log(this.deps.output, `Script review rewrite: reply could not be used (${reply.error}). Raw reply:\n${reply.raw}`);
-      if (isActive()) await this.panels.updateIfOpen(uri, entry, null, { state: "failed", error: reply.error });
+      if (isActive()) this.tab.set(uri, entry, null, { state: "failed", error: reply.error });
       return;
     }
     progress.report({ message: "Checking the rewrite..." });
     const completed = await this.completeEntry(uri, input, { ...entry.review, rewrite: reply.rewrite }, model, token, entry.codeHash);
     if (token.isCancellationRequested) {
-      if (isActive()) await this.panels.updateIfOpen(uri, entry, null, { state: "cancelled" });
+      if (isActive()) this.tab.set(uri, entry, null, { state: "cancelled" });
       return;
     }
     const note = await writeSavedReview(uri, completed, this.deps.output);
-    if (isActive()) await this.panels.updateIfOpen(uri, completed, note, { state: "idle" });
+    if (isActive()) this.tab.set(uri, completed, note, { state: "idle" });
   }
 
   private baseEntry(code: string, review: ScriptReview, model: LmChatModel): StoredReview {
@@ -307,8 +320,8 @@ export function localDiagnostics(uri: vscode.Uri): { line: number; message: stri
     .map((d) => ({ line: d.range.start.line + 1, message: d.message }));
 }
 
-/** Registers the Review button and the three Script review commands. */
-export function registerScriptReview(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel): void {
+/** Registers the Review button and the three Script review commands. Returns what the Review tab shows. */
+export function registerScriptReview(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel): ScriptReviewTab {
   let refreshButton = (): void => {};
   const reviewer = new ScriptReviewer({ service, output, resourcesPath: context.asAbsolutePath("resources"), state: context.globalState }, () => refreshButton());
   refreshButton = registerReviewButton(context, output);
@@ -318,4 +331,5 @@ export function registerScriptReview(context: vscode.ExtensionContext, service: 
     vscode.commands.registerCommand("argano.bml.showLastReview", (uri?: vscode.Uri) => reviewer.showLast(uri)),
     vscode.commands.registerCommand("argano.bml.clearSavedReviews", () => reviewer.clearSaved()),
   );
+  return reviewer.tab;
 }

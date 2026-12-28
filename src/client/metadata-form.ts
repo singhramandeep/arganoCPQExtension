@@ -1,4 +1,4 @@
-// Builds the metadata view for a script and applies the messages its form posts. Shared by the Metadata panel and the `-meta.json` editor.
+// Builds the metadata view for a script and applies the messages its form posts. Shared by the Script panel and the `-meta.json` editor.
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
@@ -15,10 +15,11 @@ import { readAiSummaryForTarget } from "./library-directory.ts";
 import { trackMetadataSync } from "./metadata-sync.ts";
 import { loadAttributeRows, loadKnownCommerceAttributes, loadLibraries, loadSystemNames } from "./meta-context.ts";
 import { scriptRules } from "./script-rules.ts";
-import { checksButtonHtml, metadataErrorHtml, metadataFormHtml, metadataListsHtml, metadataMissingHtml, serverLinkHtml } from "./webviews/metadata-html.ts";
+import { checksButtonHtml, metadataErrorHtml, metadataFormHtml, metadataListsHtml, metadataMissingHtml, metadataNoticeTabHtml, metadataTabHtml, serverLinkHtml } from "./webviews/metadata-html.ts";
+import type { MetadataFormInput } from "./webviews/metadata-html.ts";
 import { serverLinkOf } from "./server-link.ts";
 import type { ServerLinkDeps } from "./server-link.ts";
-import type { MetadataView } from "./webviews/metadata-presenter.ts";
+import type { MetadataFormUpdate, MetadataView } from "./webviews/metadata-presenter.ts";
 
 /** The script's code as it is in the editor (unsaved typing included); empty when the file does not exist. */
 async function currentSource(codePath: string): Promise<string> {
@@ -26,18 +27,18 @@ async function currentSource(codePath: string): Promise<string> {
   return (await fileExists(uri)) ? (await vscode.workspace.openTextDocument(uri)).getText() : "";
 }
 
-export async function buildMetadataView(target: ScriptTarget, webview: vscode.Webview, output: vscode.OutputChannel, deps: ServerLinkDeps, details = ""): Promise<MetadataView> {
-  const { service } = deps;
-  const nonce = randomBytes(16).toString("hex");
-  const cspSource = webview.cspSource;
-  const place = service.placeOf(target.codePath);
-  if (service.isUnselected(target.codePath)) return { html: metadataErrorHtml({ errors: [PROCESS_NOT_SELECTED_MESSAGE], place, nonce, cspSource }) };
-  const link = serverLinkOf(target, deps);
-  const { isLeftOut } = scriptRules(target.codePath, output);
+interface FormData {
+  form: Pick<MetadataFormInput, "meta" | "kind" | "codePath" | "model" | "isProcessKnown" | "aiSummary">;
+  update: Pick<MetadataFormUpdate, "type" | "lists" | "fields">;
+}
+
+/** The form's data, or why there is no form. */
+async function readForm(target: ScriptTarget, output: vscode.OutputChannel, service: EnvironmentService): Promise<FormData | "missing" | { errors: string[]; isUnselected: boolean }> {
+  if (service.isUnselected(target.codePath)) return { errors: [PROCESS_NOT_SELECTED_MESSAGE], isUnselected: true };
   const metaUri = vscode.Uri.file(metaPathOf(target.codePath));
-  if (!(await fileExists(metaUri))) return { html: metadataMissingHtml({ variableName: target.varName, link, isLeftOut, place, nonce, cspSource }) };
+  if (!(await fileExists(metaUri))) return "missing";
   const { meta, errors } = parseMeta((await vscode.workspace.openTextDocument(metaUri)).getText());
-  if (meta === null) return { html: metadataErrorHtml({ errors, link, isLeftOut, place, nonce, cspSource }) };
+  if (meta === null) return { errors, isUnselected: false };
   const [source, knownAttributes, systemNames, attributeRows, libraries] = await Promise.all([
     currentSource(target.codePath),
     loadKnownCommerceAttributes(target.codePath, target.process, output),
@@ -46,14 +47,41 @@ export async function buildMetadataView(target: ScriptTarget, webview: vscode.We
     loadLibraries(target),
   ]);
   const model = buildMetaPanelModel({ meta, kind: target.kind, source, knownAttributes, systemNames, attributeRows, libraries });
-  const aiSummary = readAiSummaryForTarget(target);
   const isProcessKnown = target.kind === "util" || target.process !== null;
   const fields = { name: meta.name, description: meta.description, returnType: meta.returnType, parameters: meta.parameters };
   return {
-    html: metadataFormHtml({ meta, kind: target.kind, codePath: target.codePath, model, isProcessKnown, aiSummary, link, isLeftOut, details, place, nonce, cspSource }),
-    place,
-    update: { type: "update", details, lists: metadataListsHtml({ kind: target.kind, model, isProcessKnown, namesFromCpq: meta.namesFromCpq }), link: serverLinkHtml(link), checks: checksButtonHtml(isLeftOut), fields },
+    form: { meta, kind: target.kind, codePath: target.codePath, model, isProcessKnown, aiSummary: readAiSummaryForTarget(target) },
+    update: { type: "update", lists: metadataListsHtml({ kind: target.kind, model, isProcessKnown, namesFromCpq: meta.namesFromCpq }), fields },
   };
+}
+
+export async function buildMetadataView(target: ScriptTarget, webview: vscode.Webview, output: vscode.OutputChannel, deps: ServerLinkDeps): Promise<MetadataView> {
+  const place = deps.service.placeOf(target.codePath);
+  const shared = { place, nonce: randomBytes(16).toString("hex"), cspSource: webview.cspSource };
+  const read = await readForm(target, output, deps.service);
+  if (read !== "missing" && "errors" in read && read.isUnselected) return { html: metadataErrorHtml({ errors: read.errors, ...shared }) };
+  const link = serverLinkOf(target, deps);
+  const { isLeftOut } = scriptRules(target.codePath, output);
+  if (read === "missing") return { html: metadataMissingHtml({ variableName: target.varName, link, isLeftOut, ...shared }) };
+  if ("errors" in read) return { html: metadataErrorHtml({ errors: read.errors, link, isLeftOut, ...shared }) };
+  return {
+    html: metadataFormHtml({ ...read.form, link, isLeftOut, ...shared }),
+    place,
+    update: { ...read.update, details: "", link: serverLinkHtml(link), checks: checksButtonHtml(isLeftOut) },
+  };
+}
+
+/** The content of the Metadata tab. With `update` it is the form, which can be updated without losing what the user types. */
+export interface MetadataTab {
+  html: string;
+  update?: MetadataFormUpdate;
+}
+
+/** `details` is the HTML above the form of a copy in the Open Workspace. */
+export async function buildMetadataTab(target: ScriptTarget, output: vscode.OutputChannel, service: EnvironmentService, details = ""): Promise<MetadataTab> {
+  const read = await readForm(target, output, service);
+  if (read === "missing" || "errors" in read) return { html: `${details}${metadataNoticeTabHtml(read)}` };
+  return { html: metadataTabHtml({ ...read.form, details }), update: { ...read.update, details, link: "", checks: "" } };
 }
 
 /** Applies `change` to the saved metadata; a refusal is shown on the page instead of saving. Changes run one after another, also with Generate / Update Metadata. */

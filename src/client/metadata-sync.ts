@@ -36,7 +36,7 @@ export async function metadataSynced(codePath: string): Promise<void> {
 /**
  * Gives the function that returns metadata text as a save of `source` would leave it (the same text when nothing changes
  * or the sync is turned off). The attributes are loaded first, so the metadata can be read and replaced without a wait
- * in between that could lose an edit made in the Metadata panel.
+ * in between that could lose an edit made in the Script panel.
  */
 export async function loadMetaSync(codePath: string, output: vscode.OutputChannel): Promise<(metaText: string, source: string) => string> {
   const target = isBmlPath(codePath) && syncEnabled() ? editableTargetOf(codePath) : null;

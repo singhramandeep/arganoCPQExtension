@@ -541,9 +541,43 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await run("workbench.action.closeAllEditors");
     });
 
-    await check("Open Metadata Panel on a library row opens its panel, and the internal files can be shown again", async () => {
+    await check("the tabs of the Script panel: typing stays, a version is previewed and restored, and Validate asks from there", async () => {
+      const other = script("other");
+      await run("argano.bml.openExplorerScript", vscode.Uri.file(other));
+      const field = '#panel-metadata #description';
+      await until("the form in the Script panel", async () => ((await inWebview(field, "")) ? true : undefined));
+      const goTo = async (tab: string, ready: string): Promise<void> => {
+        await clickInPage(`#tab-${tab}`);
+        await until(`the ${tab} tab`, async () => ((await isInPage(`#panel-${tab}:not([hidden]) ${ready}`, "true")) ? true : undefined));
+      };
+      await inWebview(field, `doc.querySelector('${field}').value = "Half a sen"; doc.querySelector('${field}').dispatchEvent(new Event("input", { bubbles: true }))`);
+      await goTo("cpq", '[data-option="prePublishCheck"]');
+      await goTo("code", "[data-option]");
+      await goTo("review", '[data-option="reviewScript"]');
+      await goTo("document", '[data-option="createDeveloperDocument"]');
+      await goTo("metadata", "#description");
+      assert.ok(await isInPage(field, `doc.querySelector('${field}').value === "Half a sen"`), "what the user typed is still there");
+      await goTo("versions", '[data-version="toggle"]');
+      assert.ok(await isInPage("#panel-versions strong", "true"), "the dates");
+      await clickInPage('[data-version="toggle"]');
+      await until("the preview", async () => ((await isInPage('[data-version="restore"]', "true")) ? true : undefined));
+      const before = textOf(other);
+      said.answers.push("Restore");
+      await clickInPage('[data-version="restore"]');
+      await until("the restored version", () => (said.messages.some((text) => /^other is the version of/.test(text)) ? true : undefined));
+      assert.notEqual(textOf(other), before);
+      assert.equal(cpq.posts.length, 0, "nothing is sent to CPQ");
+
+      const from = said.messages.length;
+      await clickInPage('#top [data-option="validateOnServer"]');
+      await until("an answer to Validate", () => (said.messages.length > from ? true : undefined));
+      cpq.posts.length = 0; // later checks count from none
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("Open Script Panel on a library row opens its panel, and the internal files can be shown again", async () => {
       await run("argano.bml.editMetadata", { path: script("tax") });
-      await until("the Metadata panel", () => (vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((tab) => tab.label === "Metadata: tax") ? true : undefined));
+      await until("the Script panel", () => (vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((tab) => tab.label === "Script: tax") ? true : undefined));
       const excluded = (): unknown => vscode.workspace.getConfiguration("files").get<Record<string, unknown>>("exclude")?.["**/developerTools/bmlLibrary/**/*-meta.json"];
       assert.equal(excluded(), true);
       await run("argano.bml.showAllFiles");
