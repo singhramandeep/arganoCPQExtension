@@ -478,6 +478,8 @@ test("the categories are there before a search, and a filter says when they were
   await page.send({ type: "search", criteria: ["26"] });
   await page.send({ type: "filter", filters: { category: "26" } });
   assert.deepEqual(ids(page), ["t1"]);
+  await page.send({ type: "filter", filters: { category: "Migration: Gone" } });
+  assert.match((page.posted.filter((one) => (one as Drawn).type === "draw").at(-1) as { categories: string }).categories, /value="Migration: Gone" selected/, "the filter that counts is shown");
   await page.send({ type: "filter", filters: { category: "13" } });
   assert.match(drawn(page).table, /last search did not ask for Data Table Upload/);
 });

@@ -211,7 +211,7 @@ export class TaskPages implements vscode.Disposable {
         contents,
         now: Date.now(),
       };
-      await panel.webview.postMessage({ type: "draw", status: statusHtml(state), table: tasksTableHtml(state), remove: removeHtml(state), categories: categoryOptions(state.records), isBusy: busy !== "" });
+      await panel.webview.postMessage({ type: "draw", status: statusHtml(state), table: tasksTableHtml(state), remove: removeHtml(state), categories: categoryOptions(state.records, state.view.filters.category), isBusy: busy !== "" });
     };
 
     /** One at a time. Nothing that is shown goes away when it fails. */

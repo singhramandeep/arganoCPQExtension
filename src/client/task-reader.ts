@@ -36,7 +36,7 @@ export async function readTaskDetails(environment: Environment, password: string
     return { ...task, files: task.files.reduce((all, { name }) => withFile(all, name), files) };
   } catch (error) {
     // Oracle does not say what CPQ answers for a task that has no files (yet).
-    if (error instanceof CpqHttpError && (error.status === 404 || error.status === 400) ) return { ...task, filesNote: `CPQ did not give the list of files (HTTP ${error.status}).` };
+    if (error instanceof CpqHttpError && (error.status === 404 || error.status === 400)) return { ...task, filesNote: `CPQ did not give the list of files (HTTP ${error.status}).` };
     throw error;
   }
 }

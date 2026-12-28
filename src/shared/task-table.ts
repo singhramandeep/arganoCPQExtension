@@ -7,8 +7,7 @@ import type { CpqTask, TaskOutcome } from "./cpq-tasks.ts";
 /** `/migrationTasks`, a list of its own. */
 export const OTHER_MIGRATIONS = "migrations";
 
-/** What the user chooses before a search. */
-/** In the words of CPQ, so that the search, the filter and the table say the same. */
+/** What the user chooses before a search, in the words of CPQ, so that the search, the filter and the table say the same. */
 export const CRITERIA: readonly { key: string; label: string }[] = [
   { key: "13", label: "Data Table Upload" },
   { key: "17", label: "Data Table Deploy" },

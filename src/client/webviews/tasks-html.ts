@@ -218,7 +218,12 @@ export function removeHtml({ mayChange, view, records }: TasksPageState): string
   return part("Remove", `<p>Deletes the ticked tasks on the CPQ server. This cannot be undone.</p><button type="button" class="danger" data-act="deleteTasks"${count === 0 ? " disabled" : ""}>Delete ${counted(count, "Task")}</button>`);
 }
 
-export const categoryOptions = (records: readonly TaskRecord[], chosen = ""): string => `<option value="">All</option>${categoryChoices(records).map(({ value, label }) => `<option value="${escapeHtml(value)}"${value === chosen ? " selected" : ""}>${escapeHtml(label)}</option>`).join("")}`;
+/** The chosen one stays in the list also when no task has it any more; otherwise the page would say All above a filtered table. */
+export function categoryOptions(records: readonly TaskRecord[], chosen: string): string {
+  const known = categoryChoices(records);
+  const choices = chosen === "" || known.some(({ value }) => value === chosen) ? known : [...known, { value: chosen, label: chosen }];
+  return `<option value="">All</option>${choices.map(({ value, label }) => `<option value="${escapeHtml(value)}"${value === chosen ? " selected" : ""}>${escapeHtml(label)}</option>`).join("")}`;
+}
 
 export interface TasksHtmlInput {
   place: EnvironmentPlace;
@@ -238,9 +243,7 @@ export function tasksHtml({ place, criteria, view: { filters }, nonce, cspSource
   const search = `<form id="criteria"><p>Search all categories, or tick only the ones you want. CPQ can choose tasks only by category. The filters below work on the tasks that were fetched.</p><div class="bar">${boxes}</div><p><button type="submit" class="primary" id="search">Search</button></p></form>`;
   const input = (key: string, label: string, type: string, value: string): string => `<div class="field"><label for="f-${key}">${label}</label><input type="${type}" id="f-${key}" data-filter="${key}" value="${escapeHtml(value)}"></div>`;
   const outcomes = Object.entries(OUTCOME_WORDS).map(([key, label]) => `<option value="${key}"${filters.outcome === key ? " selected" : ""}>${label}</option>`).join("");
-  const isKnown = filters.category === "" || CRITERIA.some(({ key }) => key === filters.category);
-  const category = categoryOptions([], filters.category) + (isKnown ? "" : `<option selected value="${escapeHtml(filters.category)}">${escapeHtml(filters.category)}</option>`);
-  const filterFields = `<div class="fields">${input("text", "ID or name", "text", filters.text)}<div class="field"><label for="f-category">Category</label><select id="f-category" data-filter="category">${category}</select></div><div class="field"><label for="f-outcome">Status</label><select id="f-outcome" data-filter="outcome"><option value="">All</option>${outcomes}</select></div>${input("from", "Created from", "date", filters.from)}${input("to", "Created to", "date", filters.to)}</div><label class="choice"><input type="checkbox" data-filter="onlyWithFiles"${filters.onlyWithFiles ? " checked" : ""}> Has files</label>`;
+  const filterFields = `<div class="fields">${input("text", "ID or name", "text", filters.text)}<div class="field"><label for="f-category">Category</label><select id="f-category" data-filter="category">${categoryOptions([], filters.category)}</select></div><div class="field"><label for="f-outcome">Status</label><select id="f-outcome" data-filter="outcome"><option value="">All</option>${outcomes}</select></div>${input("from", "Created from", "date", filters.from)}${input("to", "Created to", "date", filters.to)}</div><label class="choice"><input type="checkbox" data-filter="onlyWithFiles"${filters.onlyWithFiles ? " checked" : ""}> Has files</label>`;
   const production = place.type === "prod" ? note("<strong>Production.</strong> Files that you open here stay in memory only, and tasks cannot be cancelled or deleted.") : "";
   return page({
     band: { title: "CPQ Tasks", place },
