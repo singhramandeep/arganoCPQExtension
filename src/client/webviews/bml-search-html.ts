@@ -74,7 +74,9 @@ document.addEventListener('click', (event) => {
   folds[fold.dataset.fold] = !fold.open;
   keepFolds();
 });
+const sayCall = () => { field('callState').hidden = field('callToAction').value.trim() === ''; };
 document.addEventListener('input', (event) => {
+  if (event.target.id === 'callToAction') sayCall();
   if (event.target.closest('form, #saved, #request') && event.target.id !== 'savedList') vscode.postMessage(draft());
 });
 form.addEventListener('submit', (event) => {
@@ -137,7 +139,7 @@ window.addEventListener('message', ({ data }) => {
     keepFolds();
   }
   if (data.type === 'suggestion') { field('suggestion').innerHTML = data.html; document.querySelectorAll('[data-ai]').forEach((button) => { button.disabled = data.isBusy; }); }
-  if (data.type === 'callToAction') { field('callToAction').value = data.text; field('callToAction').focus(); }
+  if (data.type === 'callToAction') { field('callToAction').value = data.text; sayCall(); field('callToAction').focus(); }
   if (data.type === 'table') {
     const { sort, preview } = document.activeElement?.dataset ?? {};
     field('table').innerHTML = data.html;
@@ -156,6 +158,9 @@ window.addEventListener('message', ({ data }) => {
 });
 `;
 
+/** A closed panel; the page script remembers by `id` whether the user opened it. */
+const fold = (id: string, line: string, content: string, attributes = ""): string => `<details class="fold" data-fold="${id}"${attributes}><summary>${line}</summary>${content}</details>`;
+
 function formHtml(query: BmlSearchQuery, isSearching: boolean): string {
   const keywords = (id: string, label: string, help: string, values: readonly string[] = []): string =>
     `<label class="field">${label}<textarea id="${id}" class="short" rows="2" autocomplete="off" spellcheck="false">${escapeHtml(values.join("\n"))}</textarea><span class="soft">${help}</span></label>`;
@@ -164,9 +169,8 @@ function formHtml(query: BmlSearchQuery, isSearching: boolean): string {
   const hasNames = Object.values(query.names ?? {}).some((texts) => texts.length > 0);
   return `<form><p class="soft">One keyword per line. Enter starts the search, Shift+Enter adds a line. The CPQ server is searched; your own files only when you tick that option.</p>
 <div class="fields">${keywords("all", "Contains all of", "Every keyword is in the script", query.all)}${keywords("any", "Contains any of", "At least one keyword is in the script", query.any)}${keywords("none", "Does not contain", "None of these is in the script", query.none)}</div>
-<details class="fold" data-fold="names"${hasNames ? " open" : ""}><summary>Search by script name</summary>
-<p class="soft">These boxes look at the name of the script, for a configuration rule with its type before it. Capital letters do not count. Without a keyword above, every script is fetched from CPQ first, which takes longer.</p>
-<div class="fields">${keywords("nameAll", "Name contains all of", "Every text is in the name", query.names?.all)}${keywords("nameAny", "Name contains any of", "At least one text is in the name", query.names?.any)}${keywords("nameNone", "Name does not contain", "None of these is in the name", query.names?.none)}</div></details>
+${fold("names", "Search by script name", `<p class="soft">These boxes look at the name of the script, for a configuration rule with its type before it. Capital letters do not count. Without a keyword above, every script is fetched from CPQ first, which takes longer.</p>
+<div class="fields">${keywords("nameAll", "Name contains all of", "Every text is in the name", query.names?.all)}${keywords("nameAny", "Name contains any of", "At least one text is in the name", query.names?.any)}${keywords("nameNone", "Name does not contain", "None of these is in the name", query.names?.none)}</div>`, hasNames ? " open" : "")}
 <div class="bar"><button type="submit" class="primary"${isSearching ? " disabled" : ""}>${isSearching ? "Searching..." : "Search"}</button>${box("matchCase", "Match case")}${box("wholeWord", "Whole word")}${box("ignoreComments", "Ignore comments")}${box("newestFirst", "Newest first")}${box("alsoLocal", "Also search this computer")}</div></form>`;
 }
 
@@ -207,14 +211,13 @@ function requestHtml({ draft, hasAi }: SavedPartInput, hasResults: boolean): str
   return `<label class="field">Call to action<textarea id="callToAction" rows="4" aria-describedby="callHelp">${escapeHtml(draft.callToAction)}</textarea><span class="soft" id="callHelp">What the developer has to do with these scripts. It is at the top of the document.</span></label>${ai}
 <p class="soft">Optional: texts to replace. The document then shows each line now and as suggested. No script changes.</p>${rows}
 <div class="bar"><button type="button" data-action="addPair"${pairs.length >= MAX_PAIRS ? " disabled" : ""}>Add Another</button><span class="soft">Up to ${MAX_PAIRS}.</span></div>
-<div class="bar"><button type="button" class="primary" data-action="createDocument"${hasResults ? "" : " disabled"}>Create Document...</button><span class="soft">${hasResults ? "With the selected results, as Markdown or PDF. The file holds customer code, and the protection against AI reading it does not cover it." : "This search found no scripts, so there is nothing to put in a document."}</span></div>`;
+<div class="bar"><button type="button" class="primary" data-action="createDocument"${hasResults ? "" : " disabled"}>Create Document...</button><span class="soft">${hasResults ? "With the selected results, as Markdown or PDF. The file holds customer code, and the protection against AI reading it does not cover it." : "There are no results, so there is nothing to put in a document."}</span></div>`;
 }
 
 /** The panels above the results. They are closed until the user opens one, and always on the page, because the draft is read from them. */
 function foldsHtml(saved: SavedPartInput, hasResults: boolean, isShown: boolean): string {
   const { saveLine, saved: form, unused } = savedParts(saved);
-  const fold = (id: string, line: string, content: string, rest = ""): string => `<details class="fold" data-fold="${id}"${rest}><summary>${line}</summary>${content}</details>`;
-  const call = saved.draft.callToAction.trim() === "" ? "" : ` · <span class="soft">Has a call to action</span>`;
+  const call = ` <span class="soft" id="callState"${saved.draft.callToAction.trim() === "" ? " hidden" : ""}>· Has a call to action</span>`;
   return `<div id="after" data-open="${escapeHtml(saved.openId ?? "")}"${isShown ? "" : " hidden"}><div id="unused">${unused}</div>
 ${fold("save", `<span id="saveLine">${saveLine}</span>`, `<div id="saved">${form}</div>`)}
 ${fold("document", `Create document${call}`, requestHtml(saved, hasResults), ` id="request"${saved.openId === null ? " hidden" : ""}`)}</div>`;
@@ -339,7 +342,8 @@ function resultsHtml({ search, rows, view, versionOf, saved }: BmlSearchHtmlInpu
 export function bmlSearchHtml(input: BmlSearchHtmlInput): string {
   const { query, search, state, place, nonce, cspSource } = input;
   const failed = state.kind === "failed" ? `<div role="alert">${note(`<strong>BML Search failed.</strong> ${escapeHtml(state.message)}`, "error")}</div>` : "";
-  const found = search === null || state.kind !== "ready" ? foldsHtml(input.saved, false, false) : resultsHtml({ ...input, search });
+  // A saved search can be changed and saved also when CPQ did not answer.
+  const found = search === null || state.kind !== "ready" ? foldsHtml(input.saved, false, state.kind !== "searching" && input.saved.openId !== null) : resultsHtml({ ...input, search });
   const body = `<div id="pick">${savedParts(input.saved).pick}</div>${formHtml(query, state.kind === "searching")}${failed}${found}`;
   return page({ help: HELP.search, band: { title: "BML Search", place }, body, wide: true, script: SCRIPT, nonce, cspSource });
 }

@@ -49,6 +49,9 @@ test("saving comes after the search: hidden before it, a closed panel above the 
   const page = html(1);
   const order = ["<form>", 'id="after" data-open="">', '<details class="fold" data-fold="save"><summary>', 'id="request" hidden>', "Results</h2>"].map((text) => page.indexOf(text));
   assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)), order.join());
+  const failed = (openId: string | null): string => pageOf({ state: { kind: "failed", message: "No answer" }, saved: { searches: [{ id: "a", name: "Mine" }], openId, draft: { name: "Mine", description: "", callToAction: "", query: TERMS, filters: NO_FILTERS, sort: null, pairs: [], selection: null }, remember: false, isDirty: true, hasAi: true, unused: [] } });
+  assert.match(failed("a"), /id="after" data-open="a">[^]*Unsaved changes/, "an open saved search can still be saved");
+  assert.match(failed(null), /id="after" data-open="" hidden>/);
   assert.match(html(0), /<details class="fold" data-fold="save">/, "also when nothing was found");
   assert.doesNotMatch(page, /id="savedList"/, "there is nothing to choose yet");
 });

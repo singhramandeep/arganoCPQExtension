@@ -429,6 +429,10 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await clickInPage('[data-action="save"]');
       await until("the saved search", () => isInPage("#dirty", 'doc.querySelector("#dirty").textContent === "Saved" && doc.querySelector("#savedList").selectedOptions[0].textContent === "Old returns"'));
       await until("the panel for a document", () => isInPage("#request", `!(${isHidden("#request")}) && ${isHidden("#callToAction")}`));
+      await until("the note about the call to action", () => isInPage("#callState", `!(${isHidden("#callState")})`));
+      await inWebview("#callToAction", type("callToAction", " "));
+      await until("no note without a call to action", () => isInPage("#callState", isHidden("#callState")));
+      await inWebview("#callToAction", type("callToAction", "Return the new value."));
       await clickInPage('button[type="submit"]');
       await until("the panel still open after a new search", () => isInPage("#ticked", `!(${isHidden("#name")}) && ${isHidden("#callToAction")}`));
       await run("workbench.action.closeAllEditors");
@@ -529,7 +533,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
         Object.assign(vscode.window, { showQuickPick });
       }
       await run("workbench.action.closeAllEditors");
-      rmSync(join(site, "open-workspace/Configuration Recommended Item"), { recursive: true, force: true });
+      rmSync(join(site, "open-workspace/Configuration Recommended Item"), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       await run("argano.bml.refreshExplorer");
     });
 
@@ -566,7 +570,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
         Object.assign(vscode.window, { showQuickPick });
       }
       await run("workbench.action.closeAllEditors");
-      rmSync(join(site, "open-workspace/Configuration Recommended Item"), { recursive: true, force: true });
+      rmSync(join(site, "open-workspace/Configuration Recommended Item"), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
       await run("argano.bml.refreshExplorer");
     });
     await check("the menu of several selected rows has only what works on all of them", async () => {
