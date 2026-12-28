@@ -41,7 +41,7 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: default
 /* Fields */
 input, select, textarea { width: 100%; min-height: 28px; padding: 4px 8px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--line); border-radius: var(--radius); }
 select { color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); }
-textarea { min-height: 64px; resize: vertical; }
+textarea { min-height: 64px; resize: vertical; } textarea.short { min-height: 0; }
 input::placeholder { color: var(--vscode-input-placeholderForeground); }
 input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; margin: 0; accent-color: var(--vscode-button-background); }
 input[readonly] { background: none; }
@@ -78,6 +78,9 @@ tr[data-path] { cursor: pointer; }
 td textarea { min-width: 220px; min-height: 0; } td .bar { flex-wrap: nowrap; } td .bar button { flex: none; }
 .rows { list-style: none; margin: 0 0 12px; padding: 0; }
 .rows > li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; min-height: 36px; margin: 0; padding: 4px 0; max-width: none; border-bottom: 1px solid var(--line); }
+th .sort { padding: 0; min-height: 0; border: 0; background: none; color: inherit; font-weight: 600; text-align: left; } th .sort:hover { color: var(--text); text-decoration: underline; }
+/* The keyword of a search, in the colour that VS Code uses for a find. */
+mark { color: inherit; background: var(--vscode-editor-findMatchHighlightBackground); outline: 1px solid var(--vscode-editor-findMatchHighlightBorder, transparent); }
 tbody tr:last-child td, .rows > li:last-child { border-bottom: 0; }
 .rows details { flex-basis: 100%; } .rows details pre { margin: 8px 0; white-space: pre-wrap; }
 

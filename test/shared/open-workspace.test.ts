@@ -23,13 +23,14 @@ test("documents of rules with long names stay apart", () => {
 });
 
 test("the category names what a script belongs to", () => {
-  assert.deepEqual(categoryOfFile(["Commerce Process", "Quotes", "Access Rule Action", "Check.bml"]), { category: "Commerce", place: "Quotes", kind: "Access Rule > Access Rule Action", process: "Quotes", isLibrary: false, level: null, scriptType: { group: "Access Rule", type: "Access Rule Action", isKnown: true } });
-  assert.deepEqual(categoryOfFile(["Commerce Library Function", "Quotes", "Transaction", "sum.bml"]), { category: "Commerce", place: "Quotes", kind: "Commerce Library Function", process: "Quotes", isLibrary: true, level: null, scriptType: null });
+  assert.deepEqual(categoryOfFile(["Commerce Process", "Quotes", "Access Rule Action", "Check.bml"]), { category: "Commerce", place: "Quotes", kind: "Access Rule > Access Rule Action", process: "Quotes", document: null, isLibrary: false, level: null, scriptType: { group: "Access Rule", type: "Access Rule Action", isKnown: true } });
+  assert.deepEqual(categoryOfFile(["Commerce Library Function", "Quotes", "Transaction", "sum.bml"]), { category: "Commerce", place: "Quotes", kind: "Commerce Library Function", process: "Quotes", document: "Transaction", isLibrary: true, level: null, scriptType: null });
   assert.deepEqual(categoryOfFile(["Configuration Recommended Item", "allEquipment", "vision", "Recommended Items Rule (Parts).bml"]), {
     category: "Configuration",
     place: "allEquipment > vision",
     kind: "Recommended Items Rule > Configuration Recommended Item",
     process: null,
+    document: null,
     isLibrary: false,
     level: "Product Family",
     scriptType: { group: "Recommended Items Rule", type: "Configuration Recommended Item", isKnown: true },

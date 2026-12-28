@@ -3,11 +3,15 @@
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
+import { breather } from "../../shared/breathe.ts";
 import { searchResults, withPlaceTitle } from "../../shared/bml-search.ts";
 import type { BmlSearch, BmlSearchQuery, BmlSearchResult, LocalVersion } from "../../shared/bml-search.ts";
 import { counted } from "../../shared/counted.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
+import { newView, parseFilters, rowsOf, SORT_COLUMNS, withAll, withSort, withTick } from "../../shared/search-table.ts";
+import type { ResultRow, TableView } from "../../shared/search-table.ts";
+import { keywordsOf, matcherOf, mergeAnswers, problemWith, requestsFor, searchTitle } from "../../shared/search-terms.ts";
 import { isExcludedScript } from "../../shared/server-scripts.ts";
 import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import { searchScripts } from "../cpq-api.ts";
@@ -17,7 +21,7 @@ import { withElapsed } from "../progress.ts";
 import { productNamesOf } from "../config-attributes.ts";
 import { ResultVersions } from "../result-versions.ts";
 import { compareSearchResult, editSearchResult, openSearchResult } from "../script-details.ts";
-import { bmlSearchHtml } from "../webviews/bml-search-html.ts";
+import { blocksHtml, bmlSearchHtml, tableHtml } from "../webviews/bml-search-html.ts";
 import type { BmlSearchHtmlInput } from "../webviews/bml-search-html.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 import { environmentArgument, processNames, rootFor } from "./get-all-code.ts";
@@ -25,8 +29,15 @@ import { environmentArgument, processNames, rootFor } from "./get-all-code.ts";
 interface PageMessage {
   type?: unknown;
   index?: unknown;
-  page?: unknown;
-  text?: unknown;
+  all?: unknown;
+  any?: unknown;
+  none?: unknown;
+  matchCase?: unknown;
+  wholeWord?: unknown;
+  ignoreComments?: unknown;
+  isOn?: unknown;
+  filters?: unknown;
+  column?: unknown;
   newestFirst?: unknown;
   alsoLocal?: unknown;
 }
@@ -80,7 +91,7 @@ export class BmlSearches implements vscode.Disposable {
     if (last === undefined || now === undefined || last.url !== now.url) return undefined;
     const selected = selectedProcessesOf(now);
     const results = last.all.filter(({ segments }) => !isExcludedScript(segments, last.processes, selected));
-    return { ...last.query, results, hidden: last.all.length - results.length };
+    return { ...last.query, text: searchTitle(last.query), results, hidden: last.all.length - results.length };
   }
 
   /** The version of a result on this computer, or null. */
@@ -128,11 +139,17 @@ export class BmlSearches implements vscode.Disposable {
     const { environment } = found;
     const password = await resolvePassword(this.service, { customer: place.customer, environment });
     if (password === null) return null;
+    const requests = requestsFor(query);
     const items = await withElapsed(
       { location: vscode.ProgressLocation.Notification, title: `Searching the BML of ${place.customer} / ${place.environment}...`, cancellable: true },
       async (progress, token) => {
         token.onCancellationRequested(() => controller.abort());
-        return searchScripts(environment, password, { text: query.text, newestFirst: query.newestFirst, ignoreCase: true }, controller.signal, (count) => progress.report({ message: counted(count, "script") }));
+        const answers: unknown[][] = [];
+        for (const [at, text] of requests.entries()) {
+          const which = requests.length === 1 ? "" : `Keyword ${at + 1} of ${requests.length}: `;
+          answers.push(await searchScripts(environment, password, { text, newestFirst: query.newestFirst, ignoreCase: true }, controller.signal, (count) => progress.report({ message: `${which}${counted(count, "script")}` })));
+        }
+        return mergeAnswers(answers, query.newestFirst);
       },
     );
     const selected = selectedProcessesOf(environment);
@@ -142,11 +159,21 @@ export class BmlSearches implements vscode.Disposable {
     const processes = selected === null || saved.size > 0 ? saved : await processNames(environment, password, controller.signal, this.output);
     controller.signal.throwIfAborted();
     this.forgetVersions();
-    const onServer = searchResults(items);
-    const onlyLocal = query.alsoLocal === true && root !== null ? await new ResultVersions(root).searchLocal(query.text, onServer, selected, controller.signal) : [];
+    const matcher = matcherOf(query);
+    const pause = breather();
+    const onServer: BmlSearchResult[] = [];
+    for (const result of searchResults(items)) {
+      await pause();
+      if (matcher.isMatch(result.code, true)) onServer.push(result);
+    }
+    const onlyLocal = query.alsoLocal === true && root !== null ? await new ResultVersions(root).searchLocal((code) => matcher.isMatch(code, false), onServer, selected, controller.signal) : [];
     controller.signal.throwIfAborted();
     const products = root === null ? new Map<string, string>() : productNamesOf(root);
-    const all = [...onServer, ...onlyLocal].map((result) => withPlaceTitle(result, processes, products));
+    const all: BmlSearchResult[] = [];
+    for (const result of [...onServer, ...onlyLocal]) {
+      await pause();
+      all.push({ ...withPlaceTitle(result, processes, products), counts: matcher.counts(result.code) });
+    }
     this.searches.set(environmentKey(place.customer, place.environment), { url: environment.url, query, all, processes });
     return this.of(place.customer, place.environment) ?? null;
   }
@@ -167,15 +194,25 @@ export class BmlSearches implements vscode.Disposable {
   }
 
   private create(key: string, place: EnvironmentPlace): OpenPage {
-    const panel = vscode.window.createWebviewPanel("argano.bml.search", `BML Search: ${place.environment}`, vscode.ViewColumn.Active, { enableScripts: true });
+    const panel = vscode.window.createWebviewPanel("argano.bml.search", `BML Search: ${place.environment}`, vscode.ViewColumn.Active, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true });
     const last = (): BmlSearch | undefined => this.of(place.customer, place.environment);
-    let query: BmlSearchQuery = { text: last()?.text ?? "", newestFirst: last()?.newestFirst ?? false, alsoLocal: last()?.alsoLocal ?? this.alsoLocal(key) };
+    let query: BmlSearchQuery = last() ?? { all: [], any: [], none: [], newestFirst: false, alsoLocal: this.alsoLocal(key) };
+    let rows: ResultRow[] = [];
+    let view = newView(rows);
     let running: AbortController | null = null;
     let hiddenNow = 0;
-    const show = (state: BmlSearchHtmlInput["state"], pageIndex = 0): void => {
-      const versionOf = (result: BmlSearchResult): LocalVersion | null => this.versionOf(place.customer, place.environment, result);
-      hiddenNow = last()?.hidden ?? 0;
-      panel.webview.html = bmlSearchHtml({ query, search: last() ?? null, state, place, versionOf, pageIndex, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
+    const versionOf = (result: BmlSearchResult): LocalVersion | null => this.versionOf(place.customer, place.environment, result);
+    // The rows and ticks belong to one list of results, so they start again whenever that list can be another one.
+    const show = (state: BmlSearchHtmlInput["state"]): void => {
+      const search = last();
+      hiddenNow = search?.hidden ?? 0;
+      rows = rowsOf(search?.results ?? [], versionOf);
+      view = newView(rows);
+      panel.webview.html = bmlSearchHtml({ query, search: search ?? null, state, place, versionOf, rows, view, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
+    };
+    const changeView = async (next: TableView): Promise<void> => {
+      view = next;
+      await panel.webview.postMessage({ type: "table", html: tableHtml(rows, view) });
     };
     const start = async (next: BmlSearchQuery): Promise<void> => {
       if (running !== null) return;
@@ -207,13 +244,39 @@ export class BmlSearches implements vscode.Disposable {
       running?.abort();
     });
     panel.webview.onDidReceiveMessage(async (message: PageMessage) => {
-      if (message.type === "search" && typeof message.text === "string" && message.text.trim() !== "") {
-        const alsoLocal = message.alsoLocal === true;
-        await this.keepAlsoLocal(key, alsoLocal);
-        return void (await start({ text: message.text, newestFirst: message.newestFirst === true, alsoLocal }));
+      if (message.type === "search") {
+        const isOn = (name: "matchCase" | "wholeWord" | "ignoreComments" | "newestFirst" | "alsoLocal"): boolean => message[name] === true;
+        const next: BmlSearchQuery = {
+          all: keywordsOf(message.all),
+          any: keywordsOf(message.any),
+          none: keywordsOf(message.none),
+          matchCase: isOn("matchCase"),
+          wholeWord: isOn("wholeWord"),
+          ignoreComments: isOn("ignoreComments"),
+          newestFirst: isOn("newestFirst"),
+          alsoLocal: isOn("alsoLocal"),
+        };
+        const problem = problemWith(next);
+        if (problem !== null) return void vscode.window.showWarningMessage(problem);
+        await this.keepAlsoLocal(key, isOn("alsoLocal"));
+        return void (await start(next));
       }
-      if (message.type === "page" && typeof message.page === "number") show({ kind: "ready" }, message.page);
+      if (message.type === "filter") return changeView({ ...view, filters: parseFilters(message.filters) });
+      if (message.type === "tickAll") return changeView(withAll(rows, view, message.isOn === true));
+      if (message.type === "sort") {
+        const column = SORT_COLUMNS.find((name) => name === message.column);
+        return column === undefined ? undefined : changeView(withSort(view, column));
+      }
+      if (message.type === "show") {
+        const search = last();
+        return void (search !== undefined && (await panel.webview.postMessage({ type: "results", html: blocksHtml(search, rows, view, versionOf) })));
+      }
       if (typeof message.index !== "number") return;
+      if (message.type === "tick") {
+        // The page has changed its own tick already.
+        view = withTick(view, message.index, message.isOn === true);
+        return;
+      }
       const result = last()?.results[message.index];
       if (result === undefined) return;
       const root = this.rootOf(place.customer, place.environment);

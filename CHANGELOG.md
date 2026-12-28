@@ -5,6 +5,17 @@ All notable changes to the **Argano Oracle CPQ BML Extension** are documented he
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
 
+## 0.1.119 (2026-12-28)
+
+- **BML Search combines keywords.** Fill in **Contains all of**, **Contains any of** and **Does not contain**, one keyword per line, and tick **Match case**, **Whole word** or **Ignore comments**.
+- **BML Search shows a table of the scripts it found**, with category, process or product, level and number of occurrences. Sort it, filter it, tick the scripts you want and select **Show Selected Results**. Keywords are in colour, **Ctrl+F** works on the page, and up to 200 scripts are shown at once in place of pages of 25.
+- **Open Metadata Panel** is in the right-click menu of a script in the Argano CPQ Explorer, and **Metadata** in the bottom bar opens it for the open script.
+- **The Argano CPQ Explorer opens by itself** in a folder with an Argano environment, and a hint points to it when you open a script from the File Explorer. **argano.bml.guideToExplorer** turns both off. What's New and Manage Customer Environments also point to it after an update.
+- **The File Explorer hides internal files**: Meta files, All Code, and other files that the extension keeps for itself. **BML: Show All Files** shows them again, and **BML: Hide Internal Files** hides them.
+- **Delete Customer and Delete Environment** in the right-click menu remove the settings, the password and the files on this computer. Files go to the Recycle Bin, and nothing changes on CPQ. A customer without environments can be deleted too, and Manage Customer Environments lists it. The delete buttons on that page now do the same, and ask whether to keep the files.
+- **Run All Steps** shows a tick only for a step that finished in this run. The last run and the time taken stay visible, and the notification shows the time of the step and of the whole run.
+- The seconds in a notification follow the clock, also while many files are worked on.
+
 ## 0.1.118 (2026-12-28)
 
 - A script that you merged until it is the same as on CPQ turns green after **Keep Mine**, also with other blank space at the end or another layout of the Meta file.

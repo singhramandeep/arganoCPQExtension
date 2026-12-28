@@ -34,7 +34,7 @@ test("results of a process that is unticked later disappear, and come back when 
   };
   assert.equal(await searches.run({ customerName: "Acme", environmentName: "DEV" }), true);
   const page = seen.pages[0];
-  await page.send({ type: "search", text: "return", newestFirst: false });
+  await page.send({ type: "search", all: "return", newestFirst: false });
   assert.deepEqual(shown(), [["A", "B", "C"], 0]);
 
   await select("alpha");

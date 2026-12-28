@@ -29,7 +29,7 @@ From `html.ts`:
 | `bullets(items)` | A list of plain text |
 | `swatch(themeColor)` | A dot in a VS Code theme colour, with the name of the colour beside it |
 
-Classes from `theme.ts`: `fields`, `group` and `field` (form; `group` is one of several alike), `add` (one field with a button), `choices` and `choice` (tick list), `rows` (list with an action on the right), `param` (name, type and button in a line), `steps` with `dot`, `done` and `now` (ordered track), `finds` with `severity` (review findings), `bar` (buttons in a line), `tag`, `soft`, `error`, `warning`.
+Classes from `theme.ts`: `fields`, `group` and `field` (form; `group` is one of several alike), `add` (one field with a button), `choices` and `choice` (tick list), `rows` (list with an action on the right), `param` (name, type and button in a line), `steps` with `dot`, `done` and `now` (ordered track), `finds` with `severity` (review findings), `bar` (buttons in a line), `tag`, `soft`, `error`, `warning`, `short` (a `textarea` as high as its rows), `sort` (a button in a table head that sorts the column). `<mark>` is for the keywords of a search.
 
 If a piece is missing, add it to `html.ts` or `theme.ts` with a general name, and list it here.
 

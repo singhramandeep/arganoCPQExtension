@@ -214,12 +214,6 @@ if extension is installed associate the vscode with the .bml. open the BML file 
  place to see where all a variable is used
 
 
-In the BML search, enable ctrl F on the result panel. As of now result shows a fixed text. user shuold be able to search on that pae itself which can be local text search.
-also color the default keywork string in a specific color when the result of the original search is rfeturnend
-Help identify what other filters we can apply to make the search more useful
-think of adding complex functionlaity like search for code which contains more than one keyword or contians one but not other or some complex scenario. also maybe type of code. some of thsi search might be directly enabled by API or you might have to work locally on this based on rsults
-For each search result, also show more details like- if its a commerce, mention if its at transaction level or line level, what is the category of the code. same for configuration, mention at what level it is defined.
-Also above the search results, show a tabular representation of the results that shows one row for each result . like row 1, commerce utility, 3 occurances, row 2 recommedation rule, x poduct family, 10 occurances and so on. make these checkbox enabled all selected by default and user can click deselect all and select some. then a button that shows show selected results.
 
 
 
@@ -233,6 +227,5 @@ Move both these under Auto-Update
 
 
    add a button to run all steps in manage customer environments 
-   add an option to right click and delete a folder for environment from explorer
    can the progress bar when an operation is being performed like zip download etc also show a live counter as of how many seconds have elapsed?
    ensure user cannot click on another button in steps while one is in progress

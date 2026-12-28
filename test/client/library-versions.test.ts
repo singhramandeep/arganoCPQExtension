@@ -124,7 +124,7 @@ test("a result finds the library by its CPQ name, else the file of All Code, and
 });
 
 const local = async (text: string, onServer: BmlSearchResult[] = [], selected: ReadonlySet<string> | null = null) =>
-  (await new ResultVersions(env).searchLocal(text, onServer, selected as never, new AbortController().signal)).map((r) => `${r.onlyLocal?.kind} ${r.name}`).sort();
+  (await new ResultVersions(env).searchLocal((code) => code.toLowerCase().includes(text.toLowerCase()), onServer, selected as never, new AbortController().signal)).map((r) => `${r.onlyLocal?.kind} ${r.name}`).sort();
 
 test("the search on this computer finds each script once, in the version that counts, and not what the server returned", async () => {
   assert.deepEqual(await local("RETURN"), ["allCode Check", "allCode Send Mail", "library Get Rate", "library New One", "library Quote Total"]);
@@ -144,7 +144,7 @@ test("the page and the Explorer show both versions of a result that differs, and
   await searches.run(ROW);
   const page = seen.pages[0];
   assert.doesNotMatch(page.html(), /id="alsoLocal" checked/);
-  await page.send({ type: "search", text: "return", newestFirst: false, alsoLocal: true });
+  await page.send({ type: "search", all: "return", newestFirst: false, alsoLocal: true });
   const html = page.html();
   assert.match(html, /id="alsoLocal" checked/);
   assert.deepEqual([...kept.values()], [{ [Object.keys(kept.values().next().value as object)[0]]: true }], "only the choice is remembered");

@@ -6,8 +6,10 @@ import { output, reset, write } from "../helpers/vscode-stub.ts";
 import { noTasks } from "../helpers/no-tasks.ts";
 import { searchResults } from "../../src/shared/bml-search.ts";
 import type { BmlSearch } from "../../src/shared/bml-search.ts";
-import { bmlSearchHtml, RESULTS_PER_PAGE } from "../../src/client/webviews/bml-search-html.ts";
+import { blocksHtml, bmlSearchHtml, tableHtml } from "../../src/client/webviews/bml-search-html.ts";
 import type { BmlSearchHtmlInput } from "../../src/client/webviews/bml-search-html.ts";
+
+import { newView, rowsOf, SHOWN_LIMIT, withAll, withSort, withTick } from "../../src/shared/search-table.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { BmlTreeDataProvider } = await import("../../src/client/bml-tree-view.ts");
@@ -31,11 +33,13 @@ test("a result says its kind and its process or product, in the order of CPQ", (
   ]);
 });
 
-const search = (count: number): BmlSearch => ({ text: "<b>", newestFirst: true, hidden: 0, results: searchResults(Array.from({ length: count }, (_, i) => item(`Util Library Function : lib${i}`, `return "<i>${i}</i>";`))) });
-const html = (count: number, pageIndex = 0): string =>
-  pageOf({ search: search(count), pageIndex });
-const pageOf = (input: Partial<BmlSearchHtmlInput>): string =>
-  bmlSearchHtml({ query: { text: "<b>", newestFirst: true }, search: null, state: { kind: "ready" }, place: { customer: "Acme", environment: "DEV", type: "non-prod" }, versionOf: () => null, pageIndex: 0, nonce: "n", cspSource: "c", ...input }).split("<script")[0];
+const TERMS = { all: ["<b>"], any: [], none: [], newestFirst: true };
+const search = (count: number): BmlSearch => ({ ...TERMS, text: "<b>", hidden: 0, results: searchResults(Array.from({ length: count }, (_, i) => item(`Util Library Function : lib${i}`, `return "<i>${i}</i>";`))) });
+const html = (count: number): string => pageOf({ search: search(count) });
+const pageOf = (input: Partial<BmlSearchHtmlInput>): string => {
+  const rows = rowsOf(input.search?.results ?? [], () => null);
+  return bmlSearchHtml({ query: TERMS, search: null, state: { kind: "ready" }, place: { customer: "Acme", environment: "DEV", type: "non-prod" }, versionOf: () => null, rows, view: newView(rows), nonce: "n", cspSource: "c", ...input }).split("<script")[0];
+};
 
 test("the page has one escaped block, one copy button and one edit button per result", () => {
   const page = html(2);
@@ -47,17 +51,37 @@ test("the page has one escaped block, one copy button and one edit button per re
   assert.doesNotMatch(page, /data-page/);
 });
 
-test("many results are spread over pages", () => {
-  const page = html(RESULTS_PER_PAGE + 1, 1);
-  assert.equal(page.match(/<pre>/g)?.length, 1);
-  assert.match(page, new RegExp(`data-copy="${RESULTS_PER_PAGE}"`));
-  assert.match(page, /data-page="0">Previous/);
-  assert.match(page, /data-page="2" disabled>Next/);
+test("up to 200 selected scripts are on one page, and above that the page says so", () => {
+  assert.equal(html(SHOWN_LIMIT).match(/<pre>/g)?.length, SHOWN_LIMIT);
+  assert.doesNotMatch(html(SHOWN_LIMIT), /are shown\./);
+  const page = html(SHOWN_LIMIT + 1);
+  assert.equal(page.match(/<pre>/g)?.length, SHOWN_LIMIT);
+  assert.match(page, /The first 200 of 201 selected scripts are shown\./);
+  assert.equal(page.match(/data-tick=/g)?.length, SHOWN_LIMIT + 1, "the table has every script");
+});
+
+test("the keyword is marked in the code, and the code around it and in it stays escaped", () => {
+  const found = { ...search(1), all: ["<I>"], any: ["return"] };
+  const code = /<pre>(.*?)<\/pre>/s.exec(pageOf({ search: found }))?.[1];
+  assert.equal(code, `<mark>return</mark> "<mark>&lt;i&gt;</mark>0&lt;/i&gt;";`.replaceAll('"', "&quot;"));
+});
+
+test("the results are those that are ticked in the table, in its order", () => {
+  const found = search(3);
+  const rows = rowsOf(found.results, () => null);
+  const shown = (view: ReturnType<typeof newView>): string[] => [...blocksHtml(found, rows, view, () => null).matchAll(/data-copy="(\d+)"/g)].map((m) => m[1]);
+  const two = withTick(newView(rows), 1, false);
+  assert.deepEqual(shown(two), ["0", "2"]);
+  assert.deepEqual(shown(withSort(withSort(two, "name"), "name")), ["2", "0"]);
+  assert.match(tableHtml(rows, two), /2 of 3 selected/);
+  const none = withAll(rows, two, false);
+  assert.match(tableHtml(rows, none), /data-show="1" disabled/);
+  assert.match(blocksHtml(found, rows, none, () => null), /No script is selected/);
 });
 
 test("the page opens with the form alone, keeps what was typed, and says when it searches or fails", () => {
   const empty = pageOf({});
-  assert.match(empty, /id="text" type="search" value="&lt;b&gt;"/);
+  assert.match(empty, /<textarea id="all"[^>]*>&lt;b&gt;<\/textarea>/);
   assert.match(empty, /id="newestFirst" checked/);
   assert.doesNotMatch(empty, /<pre>|role="status"/);
   assert.match(pageOf({ search: search(1), state: { kind: "searching" } }), /disabled>Searching\.\.\./);

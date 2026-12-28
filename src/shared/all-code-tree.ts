@@ -83,18 +83,20 @@ export interface ScriptCategory {
   level: ProductLevel | null;
   /** The name of the commerce process as CPQ shows it. */
   process: string | null;
+  /** The document of a commerce library as CPQ names it, for example "Transaction Line". CPQ does not say it for a rule or an action. */
+  document: string | null;
   isLibrary: boolean;
 }
 
 /** Where a script belongs, for the Script details panel. `segments` are its folders and its name. */
 export function categoryOf(segments: readonly string[], chosen: FoundScriptType | null = null): ScriptCategory {
   const { folders, productsStart, productsEnd, found: scriptType } = placeOf(segments, chosen);
-  const shared = { scriptType, level: null };
+  const shared = { scriptType, level: null, document: null };
   const [top, process] = folders;
   if (top === UTILITY_FOLDER) return { ...shared, category: "Util", place: "", kind: UTIL_LIBRARY, process: null, isLibrary: true };
   if (top === COMMERCE) {
     const isLibrary = folders[2] === LIBRARY_FOLDER;
-    return { ...shared, category: "Commerce", place: process, kind: isLibrary ? LIBRARY_FOLDER : folders.slice(2).join(" > "), process, isLibrary };
+    return { ...shared, category: "Commerce", place: process, kind: isLibrary ? LIBRARY_FOLDER : folders.slice(2).join(" > "), process, document: isLibrary ? (folders[3] ?? null) : null, isLibrary };
   }
   if (top === CONFIGURATION) {
     return { ...shared, level: productLevelOf(productsEnd - productsStart - 1), category: "Configuration", place: folders.slice(productsStart, productsEnd).join(" > "), kind: folders.slice(productsEnd).join(" > "), process: null, isLibrary: false };

@@ -53,6 +53,9 @@ export async function inWebview(selector: string, script: string): Promise<true 
   return results.includes("done") ? true : undefined;
 }
 
+/** Whether `condition` holds in the open page that has the element `selector`. `inWebview` alone does not look at what its script gives. */
+export const isInPage = (selector: string, condition: string): Promise<true | undefined> => inWebview(selector, `if (!(${condition})) return ""`);
+
 /** Clicks the first element that matches in the open pages; fails when no page has one. */
 export async function clickInPage(selector: string): Promise<void> {
   if ((await inWebview(selector, `doc.querySelector(${JSON.stringify(selector)}).click()`)) === undefined) throw new Error(`No open page has ${selector}`);

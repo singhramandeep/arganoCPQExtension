@@ -149,6 +149,16 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Stored versions (0.1.116): `src/client/script-versions.ts` alone reads and writes `bml-versions/` in VS Code's storage. It holds customer code: keep the hook protection, and never put it in the workspace, a log or an AI tool. `stopForConflict` in `publish.ts` runs again just before sending; keep both calls.
 
+- BML Search (0.1.119): `src/shared/search-terms.ts` alone decides what CPQ is asked, which scripts match, the counts and the marks; CPQ can only find one text, without looking at capital letters. `src/shared/search-table.ts` alone holds the rows, filters, sort, ticks and the limit of 200. A filter never calls CPQ. The level comes only from the location that CPQ sends; never guess it from code. Build marked code from `matcher.ranges` and escape each piece.
+
+- Ticks in Run All Steps (0.1.119): `stepMarkOf` in `src/shared/pending-steps.ts` alone decides whether a step has a tick. A step loses it when the run starts and gets it back only when it has succeeded.
+
+- Long work in a step (0.1.119): a loop over many files must pause with `breather` or `withPauses` (`src/shared/breathe.ts`), or the seconds in the notification stop. Do all the work inside `withElapsed`.
+
+- Internal files (0.1.119): `src/shared/internal-files.ts` alone lists what the File Explorer hides. Never hide a file that the user edits by hand or that an AI rule tells AI to open.
+
+- Deleting (0.1.119): `src/client/commands/delete-customer.ts` alone deletes a customer or an environment from the settings, for the Explorer and the page. The folder goes first, to the Recycle Bin; when that fails, the settings and the password stay.
+
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 
 ## Agent skills

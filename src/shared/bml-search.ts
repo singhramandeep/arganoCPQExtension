@@ -5,9 +5,9 @@ import { LIBRARY_FOLDER, productsOf } from "./all-code-tree.ts";
 import { productPathTitle, withVariableName } from "./cpq-names.ts";
 import type { ProductNames } from "./cpq-names.ts";
 import { processVarNameOf } from "./open-workspace.ts";
+import type { SearchTerms, TermCount } from "./search-terms.ts";
 
-export interface BmlSearchQuery {
-  text: string;
+export interface BmlSearchQuery extends SearchTerms {
   /** The newest scripts first; otherwise the oldest first. */
   newestFirst: boolean;
   /** Also look in the files on this computer. */
@@ -24,6 +24,8 @@ export interface BmlSearchResult {
   added: string;
   modified: string;
   code: string;
+  /** How often each keyword is in it. */
+  counts?: readonly TermCount[];
   /** The path as CPQ sent it. */
   location: string;
   /** Its folders and its file, as All Code names them. */
@@ -50,10 +52,9 @@ export const LOCAL_VERSION_WORDS: Readonly<Record<LocalVersion["kind"], string>>
   allCode: "All Code, read-only",
 };
 
-/** CPQ's search ignores capital letters too. */
-export const hasText = (code: string, text: string): boolean => code.toLowerCase().includes(text.toLowerCase());
-
 export interface BmlSearch extends BmlSearchQuery {
+  /** The search in one line, from `searchTitle`. */
+  text: string;
   results: BmlSearchResult[];
   /** How many results are not shown, because their commerce process is not selected. */
   hidden: number;

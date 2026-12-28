@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { createZip, extractZip } from "../../src/shared/zip.ts";
-import { clickInPage, clickRow, inWebview, menuOfRow, scrollExplorer, webviewPages, workbenchText, selectedRow, closeOtherLists } from "./webview-text.ts";
+import { clickInPage, clickRow, inWebview, isInPage, menuOfRow, scrollExplorer, webviewPages, workbenchText, selectedRow, closeOtherLists } from "./webview-text.ts";
 
 type Check = (name: string, run: () => Promise<void>) => Promise<void>;
 type Until = <T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs?: number) => Promise<T>;
@@ -78,7 +78,10 @@ class FakeCpq {
       const offset = Number(/&offset=(\d+)/.exec(route)?.[1]);
       if (offset > 0 && this.searchFails) return json({ message: "Broken page" }, 500);
       const rule = "Configuration Recommended Item : allEquipment:vision:servers : Recommended Items Rule (SLA Parts)";
-      return offset === 0 ? json({ items: [{ path: rule, scriptText: this.code }, { path: rule, scriptText: "return 2;" }], hasMore: true }) : json({ items: [{ path: "Util Library Function : tax", scriptText: "return 3;" }, { path: RULE_PATH, scriptText: RULE_CODE, dateAdded: "2026-01-02", dateModified: "2026-02-03" }], hasMore: false });
+      const text = /\$contains:'([^']*)'/.exec(route)?.[1].toLowerCase() ?? "";
+      const all = [{ path: rule, scriptText: this.code }, { path: rule, scriptText: "return 2;" }, { path: "Util Library Function : tax", scriptText: "return 3;" }, { path: RULE_PATH, scriptText: RULE_CODE, dateAdded: "2026-01-02", dateModified: "2026-02-03" }];
+      const items = all.filter((item) => item.scriptText.toLowerCase().includes(text));
+      return json({ items: items.slice(offset, offset + 2), hasMore: items.length > offset + 2 });
     }
     if (this.isDown) return json({ message: "Down" }, 503);
     if (route === "/bml/library/functions/other") return json({ ...(JSON.parse(libraryMeta("other")) as object), scriptText: this.otherCode });
@@ -305,7 +308,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       const segments = "Commerce Process/Quote/Access Rule Action/Check";
       const original = vscode.Uri.file(join(site, `all-code/${segments}.bml`));
       await run("argano.bml.openExplorerScript", original);
-      await until("the details", () => inWebview('button[data-details="edit"]', "doc.body.textContent.includes('Access Rule > Access Rule Action') || undefined"));
+      await until("the details", () => isInPage('button[data-details="edit"]', "doc.body.textContent.includes('Access Rule > Access Rule Action')"));
       await run("workbench.action.focusActiveEditorGroup");
       await run("type", { text: "x" });
       assert.equal(vscode.window.activeTextEditor?.document.getText(), RULE_CODE, "typing changes nothing");
@@ -340,7 +343,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
 
     await check("BML Search shows its results as rows and blocks, and copies one", async () => {
       assert.equal(await run("argano.bml.searchCode", { customerName: "acme", environmentName: "site" }), true);
-      await until("the search form", () => inWebview("#text", `(doc.querySelector("#text").value = "return", doc.querySelector("#newestFirst").checked = true, doc.querySelector('button[type="submit"]').click(), true)`));
+      await until("the search form", () => inWebview("#all", `(doc.querySelector("#all").value = "return", doc.querySelector("#newestFirst").checked = true, doc.querySelector('button[type="submit"]').click(), true)`));
       await until("the results", () => inWebview('button[data-copy="2"]', "true"));
       const request = decodeURIComponent(cpq.requests.filter((r) => r.includes("/bml/scripts?")).at(-2) ?? "");
       assert.match(request, /\$contains:'return', \$options:"I"/);
@@ -350,13 +353,40 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await run("argano.bml.openSearchResult", { customerName: "acme", environmentName: "site", resultIndex: 1 });
       const opened = await until("the result as a script", () => vscode.window.activeTextEditor?.document);
       assert.deepEqual([opened.getText(), opened.uri.fsPath.endsWith("(duplicate).bml")], ["return 2;", true]);
-      await until("the details of the result", () => inWebview('button[data-details="edit"]', "doc.body.textContent.includes('Recommended Items Rule') || undefined"));
+      await until("the details of the result", () => isInPage('button[data-details="edit"]', "doc.body.textContent.includes('Recommended Items Rule')"));
       await run("argano.bml.explorer.focus");
       await until("the Explorer with the full height", closeOtherLists);
       for (const name of ["acme", "site", "BML", "Global BML Workspace"]) await until(`the open row ${name}`, () => clickRow(name, "expand"));
       await until("a result under BML Search", async () => (await clickRow("tax", "find")) ?? scrollExplorer(60));
       await run("argano.bml.explorer.focus");
       await until("a click that closes BML", async () => (await clickRow("BML", "click")) ?? scrollExplorer(-2000));
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("BML Search combines keywords, and Show Selected Results shows only the ticked scripts", async () => {
+      await run("argano.bml.searchCode", { customerName: "acme", environmentName: "site" });
+      const names = `[...doc.querySelectorAll("#table tbody tr td:nth-child(2)")].map((cell) => cell.textContent).join()`;
+      const search = async (all: string, any: string, none: string, expected: string): Promise<void> => {
+        const fill = Object.entries({ all, any, none }).map(([id, text]) => `doc.querySelector("#${id}").value = ${JSON.stringify(text)}`).join(", ");
+        await until("the search form", () => inWebview('button[type="submit"]:enabled', `(${fill}, doc.querySelector('button[type="submit"]').click(), true)`));
+        await until(`the scripts ${expected}`, () => isInPage("#table", `${names} === ${JSON.stringify(expected)}`));
+      };
+      const asked = (): string[] => cpq.requests.filter((r) => r.includes("/bml/scripts?") && !/offset=[1-9]/.test(r)).map((r) => /\$contains:'([^']*)'/.exec(r)?.[1] ?? "");
+      await search("return\noddName", "", "", "Check");
+      assert.equal(asked().at(-1), "oddName", "one request, with the longest keyword");
+      await search("", "return 3\noddName", "", "tax,Check");
+      assert.deepEqual(asked().slice(-2), ["return 3", "oddName"], "one request for each keyword");
+      await search("return", "return 3\noddName", "util.tax", "tax");
+      await search("return", "return 3\noddName", "", "tax,Check");
+
+      const sent = cpq.requests.length;
+      await clickInPage('[data-tick="0"]');
+      await until("the count without it", () => isInPage("#ticked", `doc.querySelector("#ticked").textContent === "1 of 2 selected"`));
+      await clickInPage("[data-show]");
+      await until("only the ticked result", () => isInPage("#results", `(doc.querySelectorAll("#results pre").length === 1 && doc.querySelector("#results mark").textContent === "oddName" && !!doc.querySelector('[data-copy="1"]'))`));
+      await clickInPage('[data-all="off"]');
+      await until("the button that is off", () => inWebview("[data-show]:disabled", "true"));
+      assert.equal(cpq.requests.length, sent, "the table does not call CPQ");
       await run("workbench.action.closeAllEditors");
     });
 
@@ -382,12 +412,12 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       const step = run("argano.bml.getAllCode", { customerName: "acme", environmentName: "site" });
       await run("argano.bml.manageEnvironments", { customerName: "acme", environmentName: "site" });
       const all = `doc.querySelector('[data-action="runAllSteps"]')`;
-      await until("the running step on the page", () => inWebview("#running", `(!doc.querySelector("#running").hidden && ${all}.disabled && /^Running/.test(doc.querySelector('[data-action="getAllCode"]').textContent)) || undefined`));
+      await until("the running step on the page", () => isInPage("#running", `(!doc.querySelector("#running").hidden && ${all}.disabled && /^Running/.test(doc.querySelector('[data-action="getAllCode"]').textContent))`));
       assert.equal(await run("argano.bml.fetchDataTables", { customerName: "acme", environmentName: "site" }), false);
       assert.match(said.messages.at(-1) ?? "", /Step 2: Get All Code of acme \/ site is still running/);
       answer("");
       assert.equal(await step, false);
-      await until("the buttons to work again", () => inWebview("#running", `(doc.querySelector("#running").hidden && !${all}.disabled) || undefined`));
+      await until("the buttons to work again", () => isInPage("#running", `(doc.querySelector("#running").hidden && !${all}.disabled)`));
 
       const { showQuickPick } = vscode.window;
       Object.assign(vscode.window, { showQuickPick: async (items: { action: string }[]) => items.filter((i) => i.action === "getAllCode") });
@@ -400,9 +430,54 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await run("workbench.action.closeAllEditors");
     });
 
+    await check("a run that stops halfway leaves a tick only at the step that finished", async () => {
+      const { showQuickPick } = vscode.window;
+      await run("argano.bml.manageEnvironments", { customerName: "acme", environmentName: "site" });
+      Object.assign(vscode.window, { showQuickPick: async (items: { action: string }[]) => items.filter((i) => ["getAllCode", "fetchDataTables"].includes(i.action)) });
+      try {
+        await until("the page", () => inWebview('[data-action="runAllSteps"]:enabled', "true"));
+        await clickInPage('[data-action="runAllSteps"]');
+        await until("the stopped run", () => said.messages.find((m) => m.startsWith("Run All Steps for acme / site stopped at")));
+      } finally {
+        Object.assign(vscode.window, { showQuickPick });
+      }
+      const isDone = (action: string): string => `!!doc.querySelector('li.done [data-action="${action}"]')`;
+      await until("one tick", () => isInPage("#steps", `(${isDone("getAllCode")} && !${isDone("fetchDataTables")})`));
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("Open Metadata Panel on a library row opens its panel, and the internal files can be shown again", async () => {
+      await run("argano.bml.editMetadata", { path: script("tax") });
+      await until("the Metadata panel", () => (vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((tab) => tab.label === "Metadata: tax") ? true : undefined));
+      const excluded = (): unknown => vscode.workspace.getConfiguration("files").get<Record<string, unknown>>("exclude")?.["**/*-meta.json"];
+      assert.equal(excluded(), true);
+      await run("argano.bml.showAllFiles");
+      await until("all files", () => (excluded() === false ? true : undefined));
+      await run("argano.bml.hideInternalFiles");
+      await until("the hidden files", () => (excluded() === true ? true : undefined));
+      await run("argano.bml.openExplorer");
+      await run("workbench.action.closeAllEditors");
+    });
+
+    await check("Delete Customer removes an empty customer, and one with two environments and their files", async () => {
+      const names = (): string[] => (vscode.workspace.getConfiguration("argano.bml").get<{ name: string }[]>("customers") ?? []).map((c) => c.name);
+      const saved = vscode.workspace.getConfiguration("argano.bml").get<object[]>("customers") ?? [];
+      const old = join(root, "leaving/old");
+      put(join(old, "note.txt"), "x");
+      await bml.update("customers", [...saved, { name: "empty", environments: [] }, { name: "leaving", environments: [{ ...environment, name: "old" }, { ...environment, name: "new" }] }], vscode.ConfigurationTarget.Global);
+      said.answers.push("Delete");
+      assert.equal(await run("argano.bml.deleteCustomer", { customerName: "empty" }), true);
+      assert.deepEqual(names(), ["acme", "leaving"]);
+      assert.equal(await run("argano.bml.deleteCustomer", { customerName: "leaving" }), false, "no answer deletes nothing");
+      assert.ok(existsSync(old));
+      said.answers.push("Delete Everything");
+      assert.equal(await run("argano.bml.deleteCustomer", { customerName: "leaving" }), true);
+      assert.deepEqual([names(), existsSync(old)], [["acme"], false]);
+    });
+
     await check("Compare Libraries counts the libraries of both sides", async () => {
       assert.equal(await run("argano.bml.compareLibraries", { customerName: "acme", environmentName: "site" }), true);
-      await until("the counts", () => inWebview("table", "(doc.body.textContent.includes('Quote (oraclecpqo)') && doc.body.textContent.includes('Only in All Code (1)')) || undefined"));
+      await until("the counts", () => isInPage("table", "(doc.body.textContent.includes('Quote (oraclecpqo)') && doc.body.textContent.includes('Only in All Code (1)'))"));
       await run("workbench.action.closeAllEditors");
     });
 
