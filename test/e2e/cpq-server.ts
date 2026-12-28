@@ -584,6 +584,12 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await until("a click on Tasks", async () => (await clickRow("Tasks", "click")) ?? scrollExplorer(60));
       await until("the page", () => isInPage("#search", "true"));
       assert.equal(asked().length, 0, "nothing is read before Search");
+      const isAll = (yes: boolean): Promise<true | undefined> => until("the tick of All categories", () => isInPage("#allCategories", `doc.querySelector("#allCategories").checked === ${yes}`));
+      await isAll(true);
+      await clickInPage('[data-criterion="26"]');
+      await isAll(false);
+      await clickInPage('[data-criterion="26"]');
+      await isAll(true);
       await clickInPage("#search");
       await until("the newest task", () => isInPage('[data-row="t12"]', "true"));
       const searched = asked().length;

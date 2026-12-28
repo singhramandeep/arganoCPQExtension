@@ -8,12 +8,13 @@ import type { CpqTask, TaskOutcome } from "./cpq-tasks.ts";
 export const OTHER_MIGRATIONS = "migrations";
 
 /** What the user chooses before a search. */
+/** In the words of CPQ, so that the search, the filter and the table say the same. */
 export const CRITERIA: readonly { key: string; label: string }[] = [
-  { key: "13", label: "Data table imports" },
-  { key: "17", label: "Data table deploys" },
-  { key: "26", label: "Data table exports" },
-  { key: "51", label: "Migration package imports" },
-  { key: "52", label: "Migration package exports" },
+  { key: "13", label: "Data Table Upload" },
+  { key: "17", label: "Data Table Deploy" },
+  { key: "26", label: "Data Table Export" },
+  { key: "51", label: "Migration Package Import" },
+  { key: "52", label: "Migration Package Export" },
   { key: OTHER_MIGRATIONS, label: "Other migrations" },
 ];
 export const ALL_CRITERIA: readonly string[] = CRITERIA.map(({ key }) => key);
@@ -61,7 +62,7 @@ export const criteriaWith = (criteria: readonly string[], task: CpqTask): string
 /** The details of an ended task do not change, and the list of CPQ often leaves its files and parts out. */
 function withKnownDetails(task: CpqTask, known: TaskRecord | undefined): TaskRecord {
   if (known === undefined || known.detailsAt === null || !isFinished(task) || known.task.status !== task.status) return { task, detailsAt: null, goneAt: null };
-  return { task: { ...task, message: known.task.message, files: known.task.files, parts: known.task.parts }, detailsAt: known.detailsAt, goneAt: null };
+  return { task: { ...task, message: known.task.message, files: known.task.files, ...(known.task.filesNote === undefined ? {} : { filesNote: known.task.filesNote }), parts: known.task.parts }, detailsAt: known.detailsAt, goneAt: null };
 }
 
 /**
@@ -137,7 +138,16 @@ export function parseTaskFilters(raw: unknown): TaskFilters {
   return { text: text("text"), category: text("category"), outcome, from: day("from"), to: day("to"), onlyWithFiles: given.onlyWithFiles === true };
 }
 
-export const categoriesIn = (records: readonly TaskRecord[]): string[] => [...new Set(records.map(({ task }) => task.category))].sort((a, b) => a.localeCompare(b));
+const criterionOf = ({ code, isMigration }: CpqTask): string => (isMigration ? OTHER_MIGRATIONS : code === null ? "" : String(code));
+
+/** What the category filter offers: always the categories of the search, then each kind of the others that was found. */
+export function categoryChoices(records: readonly TaskRecord[]): { value: string; label: string }[] {
+  const tasks = records.map(({ task }) => task);
+  // CPQ can name a category in another language.
+  const known = CRITERIA.map(({ key, label }) => ({ value: key, label: (key === OTHER_MIGRATIONS ? undefined : tasks.find((task) => criterionOf(task) === key)?.category) ?? label }));
+  const others = [...new Set(tasks.filter(({ code }) => code === null).map(({ category }) => category))].sort((a, b) => a.localeCompare(b));
+  return [...known, ...others.map((name) => ({ value: name, label: name }))];
+}
 
 /** CPQ gives a migration only the time it ended. */
 const createdTime = ({ added, started, ended }: CpqTask): number | null => taskTime(added ?? started ?? ended);
@@ -150,7 +160,7 @@ export function taskDuration(task: CpqTask): number | null {
 
 function isShown({ task }: TaskRecord, { text, category, outcome, from, to, onlyWithFiles }: TaskFilters): boolean {
   if (text !== "" && !`${task.id} ${task.name}`.toLowerCase().includes(text.toLowerCase())) return false;
-  if (category !== "" && task.category !== category) return false;
+  if (category !== "" && task.category !== category && criterionOf(task) !== category) return false;
   if (outcome !== "" && task.outcome !== outcome) return false;
   if (onlyWithFiles && task.files.length === 0) return false;
   if (from === "" && to === "") return true;

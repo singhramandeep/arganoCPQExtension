@@ -53,6 +53,8 @@ export interface CpqTask {
   /** What CPQ says about the result; empty when it says nothing. */
   message: string;
   files: CpqTaskFile[];
+  /** Why CPQ gave no list of files, for the user. */
+  filesNote?: string;
   parts: MigrationPart[];
 }
 
@@ -102,17 +104,42 @@ export function parseTask(raw: unknown): CpqTask | null {
     started: orNull(text(raw.executionTime)),
     ended: orNull(text(raw.dateModified)),
     message: [...new Set([result, detail])].filter((part) => part !== "").join(". "),
-    files: parseTaskFiles(raw.files) ?? [],
+    files: withFile(parseTaskFiles(raw.files) ?? [], fileInResult(raw)),
     parts: isRecord(raw.detailStatus) ? (itemsOf(raw.detailStatus.items) ?? []).map(parseEntity) : [],
   };
 }
+
+export const withFile = (files: CpqTaskFile[], name: string | null): CpqTaskFile[] => (name === null || files.some((file) => file.name === name || file.name.replace(/\.\w+$/, "") === name) ? files : [...files, { name, type: "" }]);
 
 const flag = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
 
 /** The files of a task: from the task itself or from `/tasks/{id}/files`. Null when the answer is not a list. */
 export function parseTaskFiles(raw: unknown): CpqTaskFile[] | null {
-  return itemsOf(raw)?.map((file) => ({ name: text(file.name), type: text(file.type) })).filter((file) => file.name !== "") ?? null;
+  const items = itemsOf(raw);
+  if (items === null) return null;
+  return items.flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const name = text(item.name) || nameInLink(item.links);
+    return name === "" ? [] : [{ name, type: text(item.type) }];
+  });
 }
+
+/** The end of the address of a file, for a file that CPQ sends without a name. */
+function nameInLink(links: unknown): string {
+  const href = (itemsOf(links) ?? []).flatMap((link) => (isRecord(link) ? [text(link.href)] : [])).find((one) => /\/files\/[^/?#]+/.test(one));
+  const name = /\/files\/([^/?#]+)/.exec(href ?? "")?.[1] ?? "";
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
+/** Some tasks name their file only in the result, such as `datatable_1571422724473`. Null when the result is words. */
+export const fileInResult = (raw: unknown): string | null => {
+  const result = isRecord(raw) ? text(raw.result) : "";
+  return /^[\w-]+\.[a-z]{2,4}$/i.test(result) || /^[a-z][\w-]*_\d{6,}$/i.test(result) ? result : null;
+};
 
 /** One entry of `detailStatus.items`, such as Util Library, with its log messages. */
 function parseEntity(raw: Record<string, unknown>): MigrationPart {

@@ -451,6 +451,37 @@ test("a migration is deleted only when its number is the same task in the task l
   assert.deepEqual(calls.filter(({ method }) => method !== "GET").map(({ body }) => body), [{ selections: [1] }]);
 });
 
+test("a file that only the result names can be opened, and a refused list of files says so", async () => {
+  server = [cpqTask(1, { result: "datatable_1571422724473" }), cpqTask(2)];
+  files = { datatable_1571422724473: { type: "text/plain", data: "3 rows failed" } };
+  refuse = ({ path }) => (path.endsWith("/files") ? new Response("", { status: 404 }) : undefined);
+  const page = await openPage();
+  await page.send({ type: "search", criteria: ["26"] });
+  await page.send({ type: "openTask", key: "t1" });
+  await page.send({ type: "copyFile", key: "t1", name: "datatable_1571422724473" });
+  assert.equal(seen.clipboard, "3 rows failed");
+  await page.send({ type: "openTask", key: "t2" });
+  assert.match(drawn(page).table, /did not give the list of files \(HTTP 404\)/);
+
+  refuse = () => undefined;
+  files = { "status.log": { type: "text/plain", data: "late" } };
+  await page.send({ type: "openTask", key: "t2" });
+  await page.send({ type: "openTask", key: "t2" });
+  assert.match(drawn(page).table, /status\.log/, "a file that came later is found");
+});
+
+test("the categories are there before a search, and a filter says when they were not searched", async () => {
+  server = [cpqTask(1)];
+  const page = await openPage();
+  for (const text of ["All categories", "Data Table Upload", "Data Table Export"]) assert.match(page.html(), new RegExp(text));
+  assert.match(page.html(), /<option value="26">Data Table Export/);
+  await page.send({ type: "search", criteria: ["26"] });
+  await page.send({ type: "filter", filters: { category: "26" } });
+  assert.deepEqual(ids(page), ["t1"]);
+  await page.send({ type: "filter", filters: { category: "13" } });
+  assert.match(drawn(page).table, /last search did not ask for Data Table Upload/);
+});
+
 test("a refused login ends all watching of the environment after one try", async () => {
   hurry();
   server = [cpqTask(2), cpqTask(3)];

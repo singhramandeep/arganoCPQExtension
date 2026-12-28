@@ -271,7 +271,8 @@ export class TaskPages implements vscode.Disposable {
       }
       tasks.setView(selected, next);
       await draw();
-      if (record.detailsAt === null && record.goneAt === null) await readDetails(record);
+      // CPQ can add the status file of a task a moment after it ended.
+      if (record.goneAt === null && (record.detailsAt === null || record.task.files.length === 0)) await readDetails(record);
       if (isDrawn) await panel.webview.postMessage({ type: "show", key });
       else toShow = key;
     };

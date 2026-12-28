@@ -1,6 +1,6 @@
 // Reads one CPQ task with its parts and files, for the page and for watched tasks.
 
-import { isFinished, MIGRATION_CATEGORIES } from "../shared/cpq-tasks.ts";
+import { MIGRATION_CATEGORIES, withFile } from "../shared/cpq-tasks.ts";
 import type { CpqTask } from "../shared/cpq-tasks.ts";
 import type { Environment } from "../shared/environments.ts";
 import { CpqHttpError, fetchMigrationTask, fetchTask, fetchTaskFiles } from "./cpq-api.ts";
@@ -28,13 +28,15 @@ export async function hasNumberInTasks(environment: Environment, password: strin
 /** The task with the files it has now. */
 export async function readTaskDetails(environment: Environment, password: string, known: Pick<CpqTask, "id" | "isMigration">, signal?: AbortSignal): Promise<CpqTask | null> {
   const task = await readTask(environment, password, known, signal);
-  if (task === null || !(await hasNumberInTasks(environment, password, task, signal))) return task;
+  if (task === null) return null;
+  if (!(await hasNumberInTasks(environment, password, task, signal))) return { ...task, filesNote: `CPQ gives the files of a task only by its number, and does not show that number ${task.id} is this migration. Open the files on the CPQ site.` };
   try {
     const files = await fetchTaskFiles(environment, password, task.id, signal);
-    return files.length === 0 ? task : { ...task, files };
+    // A file that only the result names stays.
+    return { ...task, files: task.files.reduce((all, { name }) => withFile(all, name), files) };
   } catch (error) {
     // Oracle does not say what CPQ answers for a task that has no files (yet).
-    if (error instanceof CpqHttpError && (error.status === 404 || error.status === 400) && (task.isMigration || !isFinished(task) || task.files.length === 0)) return task;
+    if (error instanceof CpqHttpError && (error.status === 404 || error.status === 400) ) return { ...task, filesNote: `CPQ did not give the list of files (HTTP ${error.status}).` };
     throw error;
   }
 }

@@ -8,7 +8,7 @@ import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { elapsedText } from "../../shared/elapsed.ts";
 import { canCopy, sizeText } from "../../shared/task-files.ts";
 import type { TaskFileContent, TaskFilePart } from "../../shared/task-files.ts";
-import { canCancel, canDelete, categoriesIn, CRITERIA, isOpen, OUTCOME_WORDS, taskDuration, taskKey, visibleTasks } from "../../shared/task-table.ts";
+import { canCancel, canDelete, categoryChoices, CRITERIA, isOpen, OUTCOME_WORDS, taskDuration, taskKey, visibleTasks } from "../../shared/task-table.ts";
 import type { TaskColumn, TaskList, TaskRecord, TaskView } from "../../shared/task-table.ts";
 import { escapeHtml, facts, note, page, part } from "./html.ts";
 
@@ -48,9 +48,17 @@ const sendFilters = () => {
   for (const input of document.querySelectorAll('[data-filter]')) filters[input.dataset.filter] = input.type === 'checkbox' ? input.checked : input.value;
   vscode.postMessage({ type: 'filter', filters });
 };
+const categoryBoxes = () => Array.from(document.querySelectorAll('[data-criterion]'));
+// All, or only the ticked ones. With nothing ticked it is all again.
+field('criteria').addEventListener('change', ({ target }) => {
+  const all = field('allCategories');
+  if (target === all && all.checked) for (const box of categoryBoxes()) box.checked = false;
+  else all.checked = !categoryBoxes().some((box) => box.checked);
+});
 field('criteria').addEventListener('submit', (event) => {
   event.preventDefault();
-  const criteria = Array.from(document.querySelectorAll('[data-criterion]')).filter((box) => box.checked).map((box) => box.dataset.criterion);
+  const boxes = categoryBoxes().filter((box) => field('allCategories').checked || box.checked);
+  const criteria = boxes.map((box) => box.dataset.criterion);
   vscode.postMessage({ type: 'search', criteria });
 });
 let typing;
@@ -158,12 +166,12 @@ function detailsHtml(record: TaskRecord, state: TasksPageState): string {
     return `<li><strong>${escapeHtml(one.label)}</strong> ${escapeHtml([one.status, taskTimeText(one.date, now), one.message].filter((text) => text !== "").join(" · "))}${log}</li>`;
   });
   const files = task.files.map((file) => fileHtml(key, file, contents.get(fileKey(key, file.name)), cachedAt(key, file.name), now));
-  const noFiles = isFinished(task) ? "This task has no files." : "This task has not ended. Files may appear when it ends.";
+  const noFiles = isFinished(task) ? "CPQ lists no files for this task." : "This task has not ended. Files may appear when it ends.";
   return [
     `<div class="head"><div>${detailsAt === null ? "" : tag(`Cached ${shortTime(detailsAt, now)}`)}${goneAt === null ? "" : `${tag("No longer on CPQ")} <span class="soft">This is what the cache still has.</span>`}</div><div class="bar">${actions}</div></div>`,
     facts([["Status", escapeHtml(task.status)], ["Message", escapeHtml(task.message)], ["Created", time(task.added)], ["Started", time(task.started)], ["Last changed", time(task.ended)]]),
     parts.length === 0 ? "" : `<h3>Parts</h3><ul class="rows">${parts.join("")}</ul>`,
-    `<h3>Files</h3>${files.length === 0 ? `<p class="soft">${noFiles}</p>` : `<ul class="rows">${files.join("")}</ul>`}`,
+    `<h3>Files</h3>${task.filesNote === undefined ? "" : `<p>${escapeHtml(task.filesNote)}</p>`}${files.length === 0 ? (task.filesNote === undefined ? `<p class="soft">${noFiles}</p>` : "") : `<ul class="rows">${files.join("")}</ul>`}`,
   ].join("");
 }
 
@@ -172,6 +180,8 @@ export function tasksTableHtml(state: TasksPageState): string {
   if (list === undefined) return `<p class="soft">Select <strong>Search</strong> to read the tasks of this CPQ site.</p>`;
   if (records.length === 0) return `<p>CPQ has no tasks for this search.</p>`;
   const visible = visibleTasks(records, view);
+  const left = CRITERIA.find(({ key }) => key === view.filters.category && !list.criteria.includes(key));
+  if (left !== undefined) return `<p>The last search did not ask for ${left.label}. Tick it under <strong>Search</strong> and select <strong>Search</strong>.</p>`;
   const shown = visible.slice(0, TASK_ROWS_LIMIT);
   const columns = Object.keys(COLUMN_WORDS) as TaskColumn[];
   const head = columns.map((column) => {
@@ -208,7 +218,7 @@ export function removeHtml({ mayChange, view, records }: TasksPageState): string
   return part("Remove", `<p>Deletes the ticked tasks on the CPQ server. This cannot be undone.</p><button type="button" class="danger" data-act="deleteTasks"${count === 0 ? " disabled" : ""}>Delete ${counted(count, "Task")}</button>`);
 }
 
-export const categoryOptions = (records: readonly TaskRecord[]): string => `<option value="">All</option>${categoriesIn(records).map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")}`;
+export const categoryOptions = (records: readonly TaskRecord[], chosen = ""): string => `<option value="">All</option>${categoryChoices(records).map(({ value, label }) => `<option value="${escapeHtml(value)}"${value === chosen ? " selected" : ""}>${escapeHtml(label)}</option>`).join("")}`;
 
 export interface TasksHtmlInput {
   place: EnvironmentPlace;
@@ -220,12 +230,17 @@ export interface TasksHtmlInput {
 
 /** The frame; the parts that change are sent after the page says it is ready. */
 export function tasksHtml({ place, criteria, view: { filters }, nonce, cspSource }: TasksHtmlInput): string {
-  const boxes = CRITERIA.map(({ key, label }) => `<label class="choice"><input type="checkbox" data-criterion="${key}"${criteria.includes(key) ? " checked" : ""}> ${label}</label>`).join("");
-  const search = `<form id="criteria"><p>CPQ can choose tasks only by category. The filters below work on the tasks that were fetched.</p><div class="bar">${boxes}</div><p><button type="submit" class="primary" id="search">Search</button></p></form>`;
+  const isAll = criteria.length === CRITERIA.length;
+  const boxes = [
+    `<label class="choice"><input type="checkbox" id="allCategories"${isAll ? " checked" : ""}> All categories</label>`,
+    ...CRITERIA.map(({ key, label }) => `<label class="choice"><input type="checkbox" data-criterion="${key}"${!isAll && criteria.includes(key) ? " checked" : ""}> ${label}</label>`),
+  ].join("");
+  const search = `<form id="criteria"><p>Search all categories, or tick only the ones you want. CPQ can choose tasks only by category. The filters below work on the tasks that were fetched.</p><div class="bar">${boxes}</div><p><button type="submit" class="primary" id="search">Search</button></p></form>`;
   const input = (key: string, label: string, type: string, value: string): string => `<div class="field"><label for="f-${key}">${label}</label><input type="${type}" id="f-${key}" data-filter="${key}" value="${escapeHtml(value)}"></div>`;
   const outcomes = Object.entries(OUTCOME_WORDS).map(([key, label]) => `<option value="${key}"${filters.outcome === key ? " selected" : ""}>${label}</option>`).join("");
-  const category = filters.category === "" ? "" : `<option selected value="${escapeHtml(filters.category)}">${escapeHtml(filters.category)}</option>`;
-  const filterFields = `<div class="fields">${input("text", "ID or name", "text", filters.text)}<div class="field"><label for="f-category">Category</label><select id="f-category" data-filter="category"><option value="">All</option>${category}</select></div><div class="field"><label for="f-outcome">Status</label><select id="f-outcome" data-filter="outcome"><option value="">All</option>${outcomes}</select></div>${input("from", "Created from", "date", filters.from)}${input("to", "Created to", "date", filters.to)}</div><label class="choice"><input type="checkbox" data-filter="onlyWithFiles"${filters.onlyWithFiles ? " checked" : ""}> Has files</label>`;
+  const isKnown = filters.category === "" || CRITERIA.some(({ key }) => key === filters.category);
+  const category = categoryOptions([], filters.category) + (isKnown ? "" : `<option selected value="${escapeHtml(filters.category)}">${escapeHtml(filters.category)}</option>`);
+  const filterFields = `<div class="fields">${input("text", "ID or name", "text", filters.text)}<div class="field"><label for="f-category">Category</label><select id="f-category" data-filter="category">${category}</select></div><div class="field"><label for="f-outcome">Status</label><select id="f-outcome" data-filter="outcome"><option value="">All</option>${outcomes}</select></div>${input("from", "Created from", "date", filters.from)}${input("to", "Created to", "date", filters.to)}</div><label class="choice"><input type="checkbox" data-filter="onlyWithFiles"${filters.onlyWithFiles ? " checked" : ""}> Has files</label>`;
   const production = place.type === "prod" ? note("<strong>Production.</strong> Files that you open here stay in memory only, and tasks cannot be cancelled or deleted.") : "";
   return page({
     band: { title: "CPQ Tasks", place },
