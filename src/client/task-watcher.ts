@@ -4,15 +4,18 @@ import * as vscode from "vscode";
 import { counted } from "../shared/counted.ts";
 import { isFinished } from "../shared/cpq-tasks.ts";
 import type { CpqTask } from "../shared/cpq-tasks.ts";
-import { taskKey } from "../shared/task-table.ts";
+import { taskKey, taskOfKey } from "../shared/task-table.ts";
 import { endText, isSameWatch, parseWatched, WATCH_EVERY_MS, WATCH_FAILURES, WATCH_LIMIT_MS } from "../shared/task-watch.ts";
 import type { WatchedTask } from "../shared/task-watch.ts";
+import { CpqHttpError } from "./cpq-api.ts";
+import { ownerKey } from "./cpq-tasks.ts";
 import type { CpqTaskStore, TaskOwner } from "./cpq-tasks.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { readTask, readTaskDetails } from "./task-reader.ts";
 
 const WATCHED_KEY = "argano.bml.watchedTasks";
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 type State = Pick<vscode.Memento, "get" | "update">;
 
 interface Running {
@@ -120,13 +123,13 @@ export class TaskWatcher implements vscode.Disposable {
     const { watch } = one;
     const owner = service.findEnvironment(watch.customer, watch.environment);
     if (owner === null) return this.stop(watch);
+    if (ownerKey(owner) !== watch.site) return this.giveUp(watch, "The environment has another address or login now.");
     if (Date.now() > one.until) return this.giveUp(watch, "It was watched for 4 hours.");
     try {
       // The saved password only: a question would come out of nowhere.
       const password = await service.getPassword(watch.customer, watch.environment);
       if (password === undefined || password === "") return this.giveUp(watch, "The password is not saved.");
-      const known = { id: Number(watch.key.slice(1)), isMigration: watch.key.startsWith("m") };
-      const now = await readTask(owner.environment, password, known);
+      const now = await readTask(owner.environment, password, taskOfKey(watch.key));
       if (!this.running.includes(one)) return;
       if (now === null) {
         tasks.setGone(owner, watch.key);
@@ -138,8 +141,10 @@ export class TaskWatcher implements vscode.Disposable {
     } catch (error) {
       if (!this.running.includes(one)) return;
       one.failures++;
-      log(output, `Watching task ${watch.key.slice(1)} on ${watch.customer} / ${watch.environment} failed`, error);
-      if (one.failures >= WATCH_FAILURES) return this.giveUp(watch, `CPQ could not be read ${WATCH_FAILURES} times: ${error instanceof Error ? error.message : String(error)}`);
+      log(output, `Watching task ${taskOfKey(watch.key).id} on ${watch.customer} / ${watch.environment} failed`, error);
+      // Not again, also not for the other tasks there: a refused login that is repeated can lock the user.
+      if (error instanceof CpqHttpError && error.status === 401) return this.giveUpAll(watch, messageOf(error));
+      if (one.failures >= WATCH_FAILURES) return this.giveUp(watch, `CPQ could not be read ${WATCH_FAILURES} times: ${messageOf(error)}`);
     }
     if (this.running.includes(one)) this.plan(one);
   }
@@ -173,6 +178,13 @@ export class TaskWatcher implements vscode.Disposable {
   private giveUp(watch: WatchedTask, why: string): void {
     this.stop(watch);
     void vscode.window.showWarningMessage(`${watch.name} on ${watch.customer} / ${watch.environment} is no longer watched. ${why}`);
+  }
+
+  /** All tasks of one environment, with one message. */
+  private giveUpAll({ customer, environment }: WatchedTask, why: string): void {
+    const mine = this.running.filter(({ watch }) => watch.customer === customer && watch.environment === environment);
+    for (const { watch } of mine) this.stop(watch);
+    void vscode.window.showWarningMessage(`${mine.map(({ watch }) => watch.name).join(", ")} on ${customer} / ${environment}: no longer watched. ${why}`);
   }
 
   private changed(): void {

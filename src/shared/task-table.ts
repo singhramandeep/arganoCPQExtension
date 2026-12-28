@@ -27,6 +27,13 @@ export const categoriesOf = (criteria: readonly string[]): number[] => TASK_CATE
 /** Both lists count on their own, so the number alone is not enough. */
 export const taskKey = ({ id, isMigration }: Pick<CpqTask, "id" | "isMigration">): string => `${isMigration ? "m" : "t"}${id}`;
 
+/** The task of a `taskKey`. */
+export const taskOfKey = (key: string): Pick<CpqTask, "id" | "isMigration"> => ({ id: Number(key.slice(1)), isMigration: key.startsWith("m") });
+
+/** How long the cache keeps what is not used, and a task that CPQ no longer has. */
+export const TASK_CACHE_DAYS = 30;
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** A task and what is known about it on this computer. */
 export interface TaskRecord {
   task: CpqTask;
@@ -48,6 +55,9 @@ export interface TaskList {
 /** A task of a category that Oracle does not document cannot be asked for alone. */
 const isOf = (task: CpqTask, criteria: readonly string[]): boolean => (task.isMigration ? criteria.includes(OTHER_MIGRATIONS) : task.code === null ? categoriesOf(criteria).length > 0 : criteria.includes(String(task.code)));
 
+/** The criteria with the one that lists this task, so that a task that the user asks for is always in the table. */
+export const criteriaWith = (criteria: readonly string[], task: CpqTask): string[] => (isOf(task, criteria) ? [...criteria] : [...criteria, ...(task.isMigration ? [OTHER_MIGRATIONS] : task.code === null ? TASK_CATEGORIES.map(String) : [String(task.code)])]);
+
 /** The details of an ended task do not change, and the list of CPQ often leaves its files and parts out. */
 function withKnownDetails(task: CpqTask, known: TaskRecord | undefined): TaskRecord {
   if (known === undefined || known.detailsAt === null || !isFinished(task) || known.task.status !== task.status) return { task, detailsAt: null, goneAt: null };
@@ -62,6 +72,7 @@ export function mergeTasks(known: readonly TaskRecord[], fetched: readonly CpqTa
   const before = new Map(known.map((record) => [taskKey(record.task), record]));
   const merged = new Map(fetched.map((task) => [taskKey(task), withKnownDetails(task, before.get(taskKey(task)))]));
   for (const [key, record] of before) {
+    if (record.goneAt !== null && now - record.goneAt > TASK_CACHE_DAYS * DAY_MS) continue;
     // With no number of a category, no single list says that the task is gone.
     const isMissing = (record.task.isMigration || record.task.code !== null) && isOf(record.task, complete);
     if (!merged.has(key)) merged.set(key, isMissing ? { ...record, goneAt: record.goneAt ?? now } : record);

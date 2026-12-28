@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
+import { hasClipboard } from "./clipboard.ts";
 import { cpqServerChecks } from "./cpq-server.ts";
 import { clickInPage, inWebview, webviewPages } from "./webview-text.ts";
 
@@ -303,12 +304,8 @@ async function runChecks(): Promise<void> {
 
   await check("the copy commands put the name of a row on the clipboard", async () => {
     const before = await vscode.env.clipboard.readText();
-    await vscode.env.clipboard.writeText("probe");
-    if ((await vscode.env.clipboard.readText()) !== "probe") {
-      // A locked computer or a remote session has no clipboard. The unit tests in explorer-tree.test.ts still check the names.
-      console.log("  SKIPPED - this computer has no clipboard now, so copying was not checked");
-      return;
-    }
+    // The unit tests in explorer-tree.test.ts still check the names.
+    if (!(await hasClipboard("copying the name of a row"))) return;
     try {
       await vscode.commands.executeCommand("argano.bml.copyVariableName", { kind: "script", label: "caller" });
       assert.equal(await vscode.env.clipboard.readText(), "caller");

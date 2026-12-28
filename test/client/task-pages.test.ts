@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { output, reset, root, seen, setting, settingsChanged } from "../helpers/vscode-stub.ts";
 import type { OpenPage } from "../helpers/vscode-stub.ts";
+import type { WatchedTask } from "../../src/shared/task-watch.ts";
 import { createZip } from "../../src/shared/zip.ts";
 
 const { clearTaskCache, TaskPages } = await import("../../src/client/commands/tasks.ts");
@@ -47,6 +48,8 @@ let watcher: InstanceType<typeof TaskWatcher>;
 let pages: InstanceType<typeof TaskPages>;
 let watchedState: Record<string, unknown> = {};
 let shownTasks: string[] = [];
+let migrations: Record<string, unknown>[] = [];
+let watch: WatchedTask;
 
 const place = { customerName: "Acme", environmentName: "DEV" };
 const environment = (): Record<string, unknown> => (setting("customers") as { environments: Record<string, unknown>[] }[])[0].environments[0];
@@ -70,6 +73,8 @@ beforeEach(() => {
   refuse = () => undefined;
   answer = undefined;
   service = new EnvironmentService({ get: async () => "secret" } as never, output);
+  migrations = [];
+  watch = { customer: "Acme", environment: "DEV", key: "t2", name: "Export 2", site: ownerKey(owner()) };
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input));
     const call = { method: init?.method ?? "GET", path: decodeURIComponent(url.pathname + url.search).replace("/rest/v19", ""), ...(typeof init?.body === "string" ? { body: JSON.parse(init.body) as unknown } : {}) };
@@ -82,7 +87,9 @@ beforeEach(() => {
       server = server.filter(({ id }) => !selections.includes(id as number));
       return new Response("");
     }
-    if (call.path.startsWith("/migrationTasks?")) return Response.json({ items: [] });
+    if (call.path.startsWith("/migrationTasks?")) return Response.json({ items: migrations });
+    const migration = migrations.find(({ taskId }) => call.path.startsWith(`/migrationTasks/${String(taskId)}?`));
+    if (migration !== undefined) return Response.json(migration);
     if (call.path.startsWith("/tasks?")) return Response.json({ items: server.filter(({ category }) => call.path.includes((category as { lookupCode: string }).lookupCode)) });
     const [, id, isFiles, name] = /^\/tasks\/(\d+)(\/files)?(?:\/(.+))?$/.exec(call.path) ?? [];
     if (name !== undefined && files[name] !== undefined) return new Response(files[name].data as string, { headers: { "content-type": files[name].type } });
@@ -306,7 +313,7 @@ test("Cancel is sent once after a question, and the task is watched", async () =
   await page.send({ type: "cancel", key: "t2" });
   assert.deepEqual(calls.filter(({ method }) => method === "PATCH"), [{ method: "PATCH", path: "/tasks/2", body: { status: "Cancellation Requested" } }]);
   assert.equal(watcher.isWatched("Acme", "DEV", "t2"), true);
-  watcher.stop({ customer: "Acme", environment: "DEV", key: "t2", name: "" });
+  watcher.stop(watch);
   refuse = ({ method }) => (method === "PATCH" ? Response.json({ title: "cannot be cancelled" }, { status: 409 }) : undefined);
   await page.send({ type: "cancel", key: "t2" });
   assert.match(drawn(page).status, /409/);
@@ -335,7 +342,6 @@ function hurry(): void {
   globalThis.setTimeout = ((run: () => void, ms?: number) => real.setTimeout(run, ms === 15_000 ? 1 : ms)) as typeof setTimeout;
   globalThis.setInterval = ((run: () => void, ms?: number) => real.setInterval(run, ms === 15_000 ? 3 : ms)) as typeof setInterval;
 }
-const watch = { customer: "Acme", environment: "DEV", key: "t2", name: "Export 2" };
 
 test("a watched task tells the user when it ends, also with the page closed", async () => {
   hurry();
@@ -420,4 +426,94 @@ test("the page goes away when the environment points to another site", async () 
   settingsChanged();
   assert.equal(page.isOpen, false);
   assert.equal(store.listOf(owner()), undefined);
+});
+
+const migration = (more: object = {}) => ({ taskId: 1, description: "Package 1", status: "Successful", date: "2026-12-24T14:41:23Z", isDelete: true, isCancel: false, ...more });
+
+test("a migration is deleted only when its number is the same task in the task list of CPQ", async () => {
+  await allowChanges();
+  migrations = [migration()];
+  server = [cpqTask(1)];
+  files = { "prices.csv": { type: "text/csv", data: "a" } };
+  const page = await openPage();
+  await page.send({ type: "search", criteria: ["migrations"] });
+  await page.send({ type: "openTask", key: "m1" });
+  assert.doesNotMatch(drawn(page).table, /prices\.csv/, "the file of the other task is not shown");
+  await page.send({ type: "tick", key: "m1", isOn: true });
+  answer = "Delete 1 Task";
+  await page.send({ type: "deleteTasks" });
+  assert.match(drawn(page).status, /Nothing was sent/);
+  assert.equal(calls.filter(({ method }) => method !== "GET").length, 0);
+  assert.equal(server.length, 1, "export 1 is still there");
+
+  server = [cpqTask(1, { name: "Package 1", category: { lookupCode: "51", displayValue: "Migration Import" } })];
+  await page.send({ type: "deleteTasks" });
+  assert.deepEqual(calls.filter(({ method }) => method !== "GET").map(({ body }) => body), [{ selections: [1] }]);
+});
+
+test("a refused login ends all watching of the environment after one try", async () => {
+  hurry();
+  server = [cpqTask(2), cpqTask(3)];
+  refuse = () => new Response("", { status: 401 });
+  watcher.start(watch);
+  watcher.start({ ...watch, key: "t3", name: "Export 3" });
+  await until("the end of watching", () => !watcher.isWatched("Acme", "DEV", "t2") && !watcher.isWatched("Acme", "DEV", "t3"));
+  await new Promise((resolve) => real.setTimeout(resolve, 40));
+  assert.ok(calls.length <= 2, `${calls.length} logins`);
+  assert.equal(seen.messages.filter((text) => text.includes("no longer watched")).length, 1);
+});
+
+test("a task of another address or login is not watched", async () => {
+  hurry();
+  server = [cpqTask(2)];
+  watcher.start({ ...watch, site: "another" });
+  await until("the end of watching", () => !watcher.isWatched("Acme", "DEV", "t2"));
+  assert.equal(calls.length, 0);
+  assert.match(seen.messages.at(-1) ?? "", /another address or login/);
+});
+
+test("a delete is not called failed when the list could not be read again", async () => {
+  await allowChanges();
+  server = [cpqTask(1)];
+  migrations = [migration({ taskId: 9 })];
+  const page = await openPage();
+  await page.send({ type: "search", criteria: ["26", "migrations"] });
+  await page.send({ type: "tick", key: "t1", isOn: true });
+  answer = "Delete 1 Task";
+  refuse = (call) => (call.path.startsWith("/tasks?") ? new Response("", { status: 500 }) : undefined);
+  await page.send({ type: "deleteTasks" });
+  assert.match(seen.messages.at(-1) ?? "", /^Deleted 1 task on/);
+  assert.equal(store.record(owner(), "t1")?.goneAt === null, false);
+});
+
+test("Show Task finds a task of a category that the last search left out, and goes to it once the page is there", async () => {
+  server = [cpqTask(1)];
+  let page = await openPage();
+  await page.send({ type: "search", criteria: ["26"] });
+  await page.send({ type: "openTask", key: "t1" });
+  await page.send({ type: "search", criteria: ["migrations"] });
+  assert.deepEqual(ids(page), []);
+  pages.dispose();
+  await pages.show(place, "t1");
+  page = seen.pages.at(-1) as OpenPage;
+  assert.equal(page.posted.length, 0);
+  await page.send({ type: "ready" });
+  assert.deepEqual(ids(page), ["t1"]);
+  assert.deepEqual(page.posted.at(-1), { type: "show", key: "t1" });
+});
+
+test("files leave the disk when the environment turns out to be a production one", async () => {
+  server = [cpqTask(1)];
+  files = { "run.log": { type: "text/plain", data: "line 1" } };
+  const page = await openPage();
+  await page.send({ type: "search", criteria: ["26"] });
+  await page.send({ type: "openTask", key: "t1" });
+  await page.send({ type: "openFile", key: "t1", name: "run.log" });
+  assert.notEqual(store.fileOf(owner(), "t1", "run.log"), null);
+  const { customer, environment: dev } = owner();
+  await store.forgetProductionFiles([{ customer, environment: dev }]);
+  assert.notEqual(store.fileOf(owner(), "t1", "run.log"), null, "a test environment keeps them");
+  await store.forgetProductionFiles([{ customer, environment: { ...dev, type: "prod" } }]);
+  assert.equal(store.fileOf(owner(), "t1", "run.log"), null);
+  assert.notEqual(new TaskCache(storage).readList(JSON.parse(ownerKey(owner())) as never), undefined, "the list stays");
 });

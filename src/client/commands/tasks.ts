@@ -9,6 +9,7 @@ import { withTaskState } from "../../shared/commerce-operations.ts";
 import { counted } from "../../shared/counted.ts";
 import { isFinished, safeFileName } from "../../shared/cpq-tasks.ts";
 import type { CpqTask } from "../../shared/cpq-tasks.ts";
+import { withTook } from "../../shared/elapsed.ts";
 import { commerceProcessesOf } from "../../shared/environments.ts";
 import { canCopy, sizeText, taskFileContent } from "../../shared/task-files.ts";
 import type { TaskFileContent } from "../../shared/task-files.ts";
@@ -23,7 +24,7 @@ import type { CachedFile } from "../task-cache.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { withElapsed } from "../progress.ts";
-import { readTask, readTaskDetails } from "../task-reader.ts";
+import { hasNumberInTasks, readTask, readTaskDetails } from "../task-reader.ts";
 import { TaskWatcher } from "../task-watcher.ts";
 import { categoryOptions, fileKey, removeHtml, statusHtml, tasksHtml, tasksTableHtml } from "../webviews/tasks-html.ts";
 import type { TasksPageState } from "../webviews/tasks-html.ts";
@@ -130,6 +131,8 @@ async function saveFile(name: string, data: Uint8Array): Promise<void> {
   void vscode.window.showInformationMessage(`Saved ${target.fsPath}. It can hold customer data.`);
 }
 
+const watchedTask = (owner: SelectedEnvironment, task: CpqTask): WatchedTask => ({ customer: owner.customer, environment: owner.environment.name, key: taskKey(task), name: task.name, site: ownerKey(owner) });
+
 interface OpenPage {
   panel: vscode.WebviewPanel;
   open: (key: string) => Promise<void>;
@@ -176,15 +179,19 @@ export class TaskPages implements vscode.Disposable {
     let updateUntil = 0;
     let isClosed = false;
     let isDrawn = false;
+    /** The row to go to when the page has been drawn. */
+    let toShow: string | null = null;
     const closed = new AbortController();
 
     const records = (): TaskRecord[] => tasks.recordsOf(selected);
     const view = (): TaskView => tasks.viewOf(selected);
     /** Read each time, because the user can change the setting or the type while the page is open. */
     const mayChange = (): boolean => mayChangeTasks(vscode.workspace.getConfiguration("argano").get<boolean>(ALLOW_SETTING) === true, service.findEnvironment(customer, environment.name)?.environment.type ?? "");
-    const openTasks = (): TaskRecord[] => records().filter(isOpen).slice(0, UPDATE_TASKS);
+    /** The watcher reads the others. */
+    const openTasks = (): TaskRecord[] => records().filter((record) => isOpen(record) && !this.watcher.isWatched(customer, environment.name, taskKey(record.task))).slice(0, UPDATE_TASKS);
     const updates = (): TasksPageState["updates"] => (openTasks().length === 0 ? "off" : isStopped || Date.now() > updateUntil ? "stopped" : "on");
-    const watchOf = (record: TaskRecord): WatchedTask => ({ customer, environment: environment.name, key: taskKey(record.task), name: record.task.name });
+    const watchOf = ({ task }: TaskRecord): WatchedTask => watchedTask(selected, task);
+    const criteria = (): string[] => tasks.listOf(selected)?.criteria ?? [...ALL_CRITERIA];
 
     const draw = async (): Promise<void> => {
       if (isClosed || !isDrawn) return;
@@ -255,6 +262,7 @@ export class TaskPages implements vscode.Disposable {
       const record = tasks.record(selected, key);
       if (record === undefined) return void vscode.window.showInformationMessage("This task is not in the list any more. Select Search to read the tasks again.");
       this.watcher.seen(customer, environment.name, key);
+      tasks.reveal(selected, record);
       let next: TaskView = { ...view(), open: key };
       // A filter must not hide the task that was asked for.
       if (!visibleTasks(records(), next).includes(record)) {
@@ -264,7 +272,8 @@ export class TaskPages implements vscode.Disposable {
       tasks.setView(selected, next);
       await draw();
       if (record.detailsAt === null && record.goneAt === null) await readDetails(record);
-      await panel.webview.postMessage({ type: "show", key });
+      if (isDrawn) await panel.webview.postMessage({ type: "show", key });
+      else toShow = key;
     };
 
     const download = async (record: TaskRecord, key: string, name: string): Promise<CachedFile | null> => {
@@ -335,7 +344,12 @@ export class TaskPages implements vscode.Disposable {
       const answer = await vscode.window.showWarningMessage(`${action} ${what} on ${labelOf(selected)}?`, { modal: true, detail: `${names}\n\n${detail}` }, button);
       // The setting or the type can have changed while the question was open.
       if (answer !== button || !mayChange()) return false;
-      return work(`${action === "Cancel" ? "Cancelling" : "Deleting"} ${what}...`, async (password) => {
+      return work(`${action === "Cancel" ? "Cancelling" : "Deleting"} ${what}...`, async (password, signal) => {
+        for (const { task } of chosen) {
+          if (!(await hasNumberInTasks(environment, password, task, signal))) throw new Error(`Nothing was sent. CPQ does not show that number ${task.id} is the migration ${task.name}, so another task could be hit. ${action} it on the CPQ site.`);
+        }
+        // From here on nobody can take it back.
+        signal.throwIfAborted();
         try {
           await send(password);
         } catch (error) {
@@ -356,13 +370,23 @@ export class TaskPages implements vscode.Disposable {
     const deleteTicked = async (): Promise<void> => {
       const chosen = records().filter((record) => view().selected.has(taskKey(record.task)) && canDelete(record));
       const keys = chosen.map(({ task }) => taskKey(task));
-      const isSent = await change(chosen, "Delete", "CPQ removes them from its status log, perhaps with their files. This cannot be undone. What the cache has stays until you clear it.", (password) => deleteTasks(environment, password, chosen.map(({ task }) => task.id)));
+      let startedAt = 0;
+      const isSent = await change(chosen, "Delete", "CPQ removes them from its status log, perhaps with their files. This cannot be undone. What the cache has stays until you clear it.", (password) => {
+        startedAt = Date.now();
+        return deleteTasks(environment, password, chosen.map(({ task }) => task.id));
+      });
       if (!isSent) return;
       tasks.setView(selected, withTaskTick(view(), keys, false));
-      if (!(await search(tasks.listOf(selected)?.criteria ?? [...ALL_CRITERIA]))) return;
-      const left = keys.filter((key) => tasks.record(selected, key)?.goneAt === null);
+      if (!(await search(criteria()))) return;
+      const notGone = (): TaskRecord[] => chosen.filter(({ task }) => tasks.record(selected, taskKey(task))?.goneAt === null);
+      // The list cannot say it of every task: a part of it can have failed, and some categories are not documented.
+      const isSure = notGone().length === 0 || (await work("Checking the deleted tasks...", async (password, signal) => {
+        for (const { task } of notGone()) if ((await readTask(environment, password, task, signal)) === null) tasks.setGone(selected, taskKey(task));
+      }));
+      const left = notGone();
+      if (!isSure) return void vscode.window.showWarningMessage(`CPQ took the request, but it could not be checked whether ${counted(left.length, "task")} of the ${keys.length} are gone. Select Refresh.`);
       if (left.length > 0) void vscode.window.showWarningMessage(`CPQ still has ${counted(left.length, "task")} of the ${keys.length} that you deleted.`);
-      else void vscode.window.showInformationMessage(`Deleted ${counted(keys.length, "task")} on ${labelOf(selected)}.`);
+      else void vscode.window.showInformationMessage(withTook(`Deleted ${counted(keys.length, "task")} on ${labelOf(selected)}.`, startedAt));
     };
 
     /** Only while the user can see the page, and only with the saved password. */
@@ -372,7 +396,6 @@ export class TaskPages implements vscode.Disposable {
       if (password === undefined || password === "") return;
       try {
         for (const { task } of openTasks()) {
-          if (this.watcher.isWatched(customer, environment.name, taskKey(task))) continue;
           const now = await readTask(environment, password, task, closed.signal);
           // Ended: its files are read when the user opens it.
           if (now === null) tasks.setGone(selected, taskKey(task));
@@ -417,10 +440,13 @@ export class TaskPages implements vscode.Disposable {
       const { type } = message;
       if (type === "ready") {
         isDrawn = true;
-        return draw();
+        await draw();
+        if (toShow !== null) await panel.webview.postMessage({ type: "show", key: toShow });
+        toShow = null;
+        return;
       }
       if (type === "search") return void (await search(parseCriteria(message.criteria)));
-      if (type === "refresh") return void (await search(tasks.listOf(selected)?.criteria ?? [...ALL_CRITERIA]));
+      if (type === "refresh") return void (await search(criteria()));
       if (type === "stopUpdates" || type === "startUpdates") {
         isStopped = type === "stopUpdates";
         problem = "";
@@ -460,7 +486,7 @@ export class TaskPages implements vscode.Disposable {
       }
     });
 
-    panel.webview.html = tasksHtml({ place: { customer, environment: environment.name, type: environment.type }, criteria: tasks.listOf(selected)?.criteria ?? ALL_CRITERIA, view: view(), nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
+    panel.webview.html = tasksHtml({ place: { customer, environment: environment.name, type: environment.type }, criteria: criteria(), view: view(), nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
     return { panel, open: openTask, openFile: (key, name) => useFile("openFile", key, name, undefined) };
   }
 }
@@ -490,10 +516,22 @@ export function registerTasks(context: vscode.ExtensionContext, deps: TaskDeps):
   });
   const pages = new TaskPages(deps, watcher);
   deps.tasks.isWatched = ({ customer, environment }, key) => watcher.isWatched(customer, environment.name, key);
-  const watchOf = ({ customerName, environmentName, task }: TaskRow): WatchedTask | null => (customerName === undefined || environmentName === undefined || task === undefined ? null : { customer: customerName, environment: environmentName, key: taskKey(task), name: task.name });
+  const ownerOf = ({ customerName, environmentName }: TaskRow): SelectedEnvironment | null => (customerName === undefined || environmentName === undefined ? null : deps.service.findEnvironment(customerName, environmentName));
+  const watchOf = (from: TaskRow): WatchedTask | null => {
+    const owner = ownerOf(from);
+    return owner === null || from.task === undefined ? null : watchedTask(owner, from.task);
+  };
+  const forgetProductionFiles = (): void => {
+    const owners = deps.service.customers().flatMap(({ name, environments }) => environments.map((environment) => ({ customer: name, environment })));
+    deps.tasks.forgetProductionFiles(owners).catch((error: unknown) => log(deps.output, "The task files of a production environment could not be removed", error));
+  };
+  forgetProductionFiles();
   context.subscriptions.push(
     watcher,
     pages,
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("argano.bml.customers")) forgetProductionFiles();
+    }),
     vscode.workspace.registerTextDocumentContentProvider(FILE_SCHEME, taskFiles),
     vscode.commands.registerCommand("argano.bml.searchTasks", async (from?: TaskRow) => (await pages.show(from)) !== null),
     vscode.commands.registerCommand("argano.bml.showWatchedTasks", () => watcher.show()),
@@ -507,7 +545,7 @@ export function registerTasks(context: vscode.ExtensionContext, deps: TaskDeps):
       if (watch !== null) watcher.stop(watch);
     }),
     vscode.commands.registerCommand("argano.bml.showMoreTasks", (from?: TaskRow) => {
-      const owner = from?.customerName === undefined || from.environmentName === undefined ? null : deps.service.findEnvironment(from.customerName, from.environmentName);
+      const owner = from === undefined ? null : ownerOf(from);
       if (owner !== null) deps.tasks.showMore(owner);
     }),
   );

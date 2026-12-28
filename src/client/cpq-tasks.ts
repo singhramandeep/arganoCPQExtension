@@ -8,7 +8,7 @@ import type { CpqTask } from "../shared/cpq-tasks.ts";
 import { isFinished } from "../shared/cpq-tasks.ts";
 import type { Environment } from "../shared/environments.ts";
 import { cpqRestBase } from "../shared/environments.ts";
-import { listed, mergeTasks, NEW_TASK_VIEW, taskKey, visibleTasks, withRecord } from "../shared/task-table.ts";
+import { criteriaWith, listed, mergeTasks, NEW_TASK_VIEW, taskKey, visibleTasks, withRecord } from "../shared/task-table.ts";
 import type { TaskList, TaskRecord, TaskView } from "../shared/task-table.ts";
 import { steadyState } from "./steady-state.ts";
 import type { State } from "./steady-state.ts";
@@ -28,6 +28,7 @@ export interface TaskOwner {
 /** Tasks belong to the site they came from: after a change of the URL or the login they are not shown any more. */
 const cacheOwner = ({ customer, environment }: TaskOwner): CacheOwner => ({ customer, environment: environment.name, site: JSON.stringify([cpqRestBase(environment), environment.username, environment.oauthClientId]) });
 export const ownerKey = (owner: TaskOwner): string => JSON.stringify(cacheOwner(owner));
+const memoryKey = (owner: TaskOwner, key: string, name: string): string => JSON.stringify([ownerKey(owner), key, name]);
 
 /** Another type than non-prod counts as production, as everywhere. */
 const isOnDisk = ({ environment }: TaskOwner): boolean => environment.type === "non-prod";
@@ -93,6 +94,19 @@ export class CpqTaskStore implements vscode.Disposable {
     this.keep(owner, { ...list, records: withRecord(list.records, next) });
   }
 
+  /** Puts the task in the table also when the last search did not ask for its category. */
+  reveal(owner: TaskOwner, { task }: TaskRecord): void {
+    const list = this.listOf(owner);
+    if (list === undefined) return;
+    const criteria = criteriaWith(list.criteria, task);
+    if (criteria.length > list.criteria.length) this.keep(owner, { ...list, criteria });
+  }
+
+  /** After a change of the type: files that were kept while an environment was not a production one. */
+  async forgetProductionFiles(owners: readonly TaskOwner[]): Promise<void> {
+    for (const owner of owners) if (!isOnDisk(owner)) await this.cache.forgetFiles(owner.customer, owner.environment.name);
+  }
+
   setGone(owner: TaskOwner, key: string): void {
     const [list, record] = [this.listOf(owner), this.record(owner, key)];
     if (list !== undefined && record !== undefined) this.keep(owner, { ...list, records: withRecord(list.records, { ...record, goneAt: record.goneAt ?? Date.now() }) });
@@ -122,24 +136,24 @@ export class CpqTaskStore implements vscode.Disposable {
   }
 
   fileOf(owner: TaskOwner, key: string, name: string): CachedFile | null {
-    return this.inMemory.get(JSON.stringify([ownerKey(owner), key, name])) ?? (isOnDisk(owner) ? this.cache.readFile(cacheOwner(owner), key, name) : null);
+    return this.inMemory.get(memoryKey(owner, key, name)) ?? (isOnDisk(owner) ? this.cache.readFile(cacheOwner(owner), key, name) : null);
   }
 
   fileTime(owner: TaskOwner, key: string, name: string): number | null {
-    return this.inMemory.get(JSON.stringify([ownerKey(owner), key, name]))?.at ?? (isOnDisk(owner) ? this.cache.fileTime(cacheOwner(owner), key, name) : null);
+    return this.inMemory.get(memoryKey(owner, key, name))?.at ?? (isOnDisk(owner) ? this.cache.fileTime(cacheOwner(owner), key, name) : null);
   }
 
   /** Only a file of a task that has ended, because a log still grows. False when it is too large to keep. */
   async keepFile(owner: TaskOwner, key: string, name: string, file: CachedFile): Promise<boolean> {
     if (isOnDisk(owner)) return this.cache.writeFile(cacheOwner(owner), key, name, file);
-    this.inMemory.set(JSON.stringify([ownerKey(owner), key, name]), file);
+    this.inMemory.set(memoryKey(owner, key, name), file);
     let total = [...this.inMemory.values()].reduce((sum, { data }) => sum + data.byteLength, 0);
     for (const [oldest, { data }] of this.inMemory) {
       if (total <= MAX_IN_MEMORY) break;
       this.inMemory.delete(oldest);
       total -= data.byteLength;
     }
-    return this.inMemory.has(JSON.stringify([ownerKey(owner), key, name]));
+    return this.inMemory.has(memoryKey(owner, key, name));
   }
 
   /** Bytes on disk and in memory, of one environment or of all. */

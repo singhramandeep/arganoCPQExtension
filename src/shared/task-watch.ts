@@ -19,6 +19,8 @@ export interface WatchedTask {
   /** `taskKey`. */
   key: string;
   name: string;
+  /** `ownerKey`: with another address or login, the same number is another task. */
+  site: string;
 }
 
 export const isSameWatch = (a: WatchedTask, b: WatchedTask): boolean => a.customer === b.customer && a.environment === b.environment && a.key === b.key;
@@ -26,8 +28,8 @@ export const isSameWatch = (a: WatchedTask, b: WatchedTask): boolean => a.custom
 /** The storage can hold anything. */
 export function parseWatched(raw: unknown): WatchedTask[] {
   return (Array.isArray(raw) ? (raw as Partial<WatchedTask>[]) : []).flatMap((one) => {
-    const { customer, environment, key, name } = one ?? {};
-    return typeof customer === "string" && typeof environment === "string" && typeof key === "string" && typeof name === "string" ? [{ customer, environment, key, name }] : [];
+    const { customer, environment, key, name, site } = one ?? {};
+    return typeof customer === "string" && typeof environment === "string" && typeof key === "string" && typeof name === "string" && typeof site === "string" ? [{ customer, environment, key, name, site }] : [];
   });
 }
 

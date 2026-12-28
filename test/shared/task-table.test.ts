@@ -87,3 +87,11 @@ test("both forms of a file list are read, and the log messages of a migration pa
   const parts = task(1, { detailStatus: { message: "Done", items: [{ entity: "Util Library", status: "Successful", summary: [{ level: "INFO", messages: [{ date: "today", levelLabel: "Information", message: "2 libraries" }] }] }] } }).parts;
   assert.deepEqual(parts, [{ label: "Util Library", status: "Successful", outcome: "succeeded", date: null, message: "", log: ["today · Information · 2 libraries"] }]);
 });
+
+test("a task that CPQ no longer has leaves the cache after 30 days", () => {
+  const day = 24 * 60 * 60 * 1000;
+  const [record] = mergeTasks([], [task(1)], ["26"], 0);
+  const gone = [{ ...record, goneAt: 1 }];
+  assert.equal(mergeTasks(gone, [], ["26"], 30 * day).length, 1);
+  assert.equal(mergeTasks(gone, [], ["26"], 31 * day).length, 0);
+});

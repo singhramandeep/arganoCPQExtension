@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MAX_CACHED_FILE, TASK_CACHE_DAYS, TaskCache } from "../../src/client/task-cache.ts";
+import { MAX_CACHED_FILE, TaskCache } from "../../src/client/task-cache.ts";
+import { TASK_CACHE_DAYS } from "../../src/shared/task-table.ts";
 import type { TaskList } from "../../src/shared/task-table.ts";
 
 let folder = "";

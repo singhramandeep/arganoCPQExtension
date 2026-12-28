@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { createZip, extractZip } from "../../src/shared/zip.ts";
+import { hasClipboard } from "./clipboard.ts";
 import { clickInPage, clickRow, inWebview, isInPage, menuOfRow, scrollExplorer, webviewPages, workbenchText, selectedRow, closeOtherLists } from "./webview-text.ts";
 
 type Check = (name: string, run: () => Promise<void>) => Promise<void>;
@@ -350,8 +351,9 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       const request = decodeURIComponent(cpq.requests.filter((r) => r.includes("/bml/scripts?")).at(-2) ?? "");
       assert.match(request, /\$contains:'return', \$options:"I"/);
       assert.match(request, /orderby=dateAdded:DESC,dateModified/);
+      const canCopy = await hasClipboard("copying the code of a result");
       await until("the copy button of the last result", () => inWebview('button[data-copy="2"]', `doc.querySelector('button[data-copy="2"]').click()`));
-      await until("the copied code", async () => ((await vscode.env.clipboard.readText()) === "return 3;" ? true : undefined));
+      if (canCopy) await until("the copied code", async () => ((await vscode.env.clipboard.readText()) === "return 3;" ? true : undefined));
       await run("argano.bml.openSearchResult", { customerName: "acme", environmentName: "site", resultIndex: 1 });
       const opened = await until("the result as a script", () => vscode.window.activeTextEditor?.document);
       assert.deepEqual([opened.getText(), opened.uri.fsPath.endsWith("(duplicate).bml")], ["return 2;", true]);

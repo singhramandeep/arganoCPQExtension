@@ -7,13 +7,12 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TASK_CACHE_FOLDER } from "../shared/pathing.ts";
+import { DAY_MS, TASK_CACHE_DAYS } from "../shared/task-table.ts";
 import type { TaskList } from "../shared/task-table.ts";
 
-export const TASK_CACHE_DAYS = 30;
 export const MAX_CACHED_FILE = 50 * 1024 * 1024;
 export const MAX_TASK_CACHE = 200 * 1024 * 1024;
 const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
 /** Another form of the list in a later version of the extension starts with an empty cache. */
 const FORM = 1;
 const LIST = "list.json";
@@ -147,15 +146,27 @@ export class TaskCache {
     });
   }
 
+  /** The environment is a production one now: its files must not stay on disk. The lists do. */
+  forgetFiles(customer: string, environment: string): Promise<void> {
+    const start = `${environmentPart(customer, environment)}-`;
+    return this.change(async () => {
+      for (const folder of namesIn(this.root).filter((name) => name.startsWith(start))) {
+        for (const name of namesIn(join(this.root, folder))) if (name !== LIST) await rm(join(this.root, folder, name), { recursive: true, force: true });
+      }
+    });
+  }
+
   /** Removes what was not used for 30 days, then the oldest until the rest fits. */
   prune(now = Date.now(), limit = MAX_TASK_CACHE): Promise<void> {
     return this.change(async () => {
       const newestFirst = this.stored().sort((a, b) => b.usedAt - a.usedAt);
       let total = 0;
+      let isFull = false;
       for (const { path, bytes, usedAt } of newestFirst) {
         total += bytes;
-        if (now - usedAt <= TASK_CACHE_DAYS * DAY_MS && total <= limit) continue;
-        total -= bytes;
+        // From the first one that does not fit, everything older goes.
+        isFull ||= total > limit;
+        if (now - usedAt <= TASK_CACHE_DAYS * DAY_MS && !isFull) continue;
         await rm(path, { force: true });
         await rm(`${path}.json`, { force: true });
       }

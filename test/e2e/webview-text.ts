@@ -85,6 +85,9 @@ export async function clickRow(name: string, action: "expand" | "click" | "ctrlC
   const find = `(() => {
     const row = [...document.querySelectorAll(".pane-body .monaco-list-row")].find((r) => r.querySelector(".label-name")?.textContent === ${JSON.stringify(name)});
     if (!row) return "";
+    // A row with an action of its own opens only with its arrow.
+    const arrow = ${action === "expand"} ? row.querySelector(".monaco-tl-twistie")?.getBoundingClientRect() : undefined;
+    if (arrow?.width > 0) return JSON.stringify({ x: arrow.left + arrow.width / 2, y: arrow.top + arrow.height / 2, open: row.getAttribute("aria-expanded") === "true" });
     const box = row.getBoundingClientRect();
     return JSON.stringify({ x: box.left + Math.min(60, box.width / 2), y: box.top + box.height / 2, open: row.getAttribute("aria-expanded") === "true" });
   })()`;

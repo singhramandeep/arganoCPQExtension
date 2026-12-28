@@ -3,6 +3,8 @@
 
 /** The categories Oracle documents for `/tasks`: data table import, deploy and export, and migration import and export. */
 export const TASK_CATEGORIES: readonly number[] = [13, 17, 26, 51, 52];
+/** Those of them that import or export a migration package. */
+export const MIGRATION_CATEGORIES: readonly number[] = [51, 52];
 
 /** `waiting`: in the queue of CPQ. An unknown status counts as running, so that it is never reported as finished. */
 export type TaskOutcome = "waiting" | "running" | "succeeded" | "failed";
