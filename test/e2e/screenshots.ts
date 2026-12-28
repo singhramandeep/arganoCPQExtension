@@ -265,9 +265,9 @@ async function allCodeShots(): Promise<void> {
 
 async function savedSearchShot(): Promise<void> {
   void cmd("argano.bml.searchCode", PLACE);
-  const texts = { name: "Old REST paths", description: "Scripts that still call the old address.", all: "/cpq/", callToAction: "Replace the old address in every script below, then validate and deploy it." };
+  const texts = { name: "Old discount attribute", description: "Scripts that still use discount_t.", all: "discount_t", callToAction: "Replace the old attribute in every script below, then validate and deploy it." };
   const fill = Object.entries(texts).map(([id, text]) => `doc.querySelector("#${id}").value = ${JSON.stringify(text)}`).join("; ");
-  await until("the search form", () => inWebview("#all", `${fill}; doc.querySelector("[data-from]").value = "/cpq/"; doc.querySelector("[data-to]").value = "/cpq/rest/"; doc.querySelector("#all").dispatchEvent(new Event("input", { bubbles: true })); doc.querySelector("form").requestSubmit()`));
+  await until("the search form", () => inWebview("#all", `${fill}; doc.querySelector("[data-from]").value = "discount_t"; doc.querySelector("[data-to]").value = "netDiscount_t"; doc.querySelector("#all").dispatchEvent(new Event("input", { bubbles: true })); doc.querySelector("form").requestSubmit()`));
   await until("the results", () => inWebview("#after:not([hidden])", `doc.querySelector('[data-fold="save"] > summary').click(); doc.querySelector('[data-action="save"]').click()`));
   await until("the saved search", () => isInPage("#dirty", 'doc.querySelector("#dirty").textContent === "Saved"'));
   await inWebview("#after", `doc.querySelector("#after").scrollIntoView({ block: "center" })`);

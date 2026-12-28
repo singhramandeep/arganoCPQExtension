@@ -164,7 +164,7 @@ function formHtml(query: BmlSearchQuery, isSearching: boolean): string {
   const hasNames = Object.values(query.names ?? {}).some((texts) => texts.length > 0);
   return `<form><p class="soft">One keyword per line. Enter starts the search, Shift+Enter adds a line. The CPQ server is searched; your own files only when you tick that option.</p>
 <div class="fields">${keywords("all", "Contains all of", "Every keyword is in the script", query.all)}${keywords("any", "Contains any of", "At least one keyword is in the script", query.any)}${keywords("none", "Does not contain", "None of these is in the script", query.none)}</div>
-<details data-fold="names"${hasNames ? " open" : ""}><summary>Search by script name</summary>
+<details class="fold" data-fold="names"${hasNames ? " open" : ""}><summary>Search by script name</summary>
 <p class="soft">These boxes look at the name of the script, for a configuration rule with its type before it. Capital letters do not count. Without a keyword above, every script is fetched from CPQ first, which takes longer.</p>
 <div class="fields">${keywords("nameAll", "Name contains all of", "Every text is in the name", query.names?.all)}${keywords("nameAny", "Name contains any of", "At least one text is in the name", query.names?.any)}${keywords("nameNone", "Name does not contain", "None of these is in the name", query.names?.none)}</div></details>
 <div class="bar"><button type="submit" class="primary"${isSearching ? " disabled" : ""}>${isSearching ? "Searching..." : "Search"}</button>${box("matchCase", "Match case")}${box("wholeWord", "Whole word")}${box("ignoreComments", "Ignore comments")}${box("newestFirst", "Newest first")}${box("alsoLocal", "Also search this computer")}</div></form>`;
@@ -181,10 +181,10 @@ export function savedParts(input: SavedPartInput): Record<"pick" | "saveLine" | 
   const missing = unused.map(({ filter, value }) => `${FILTER_WORDS[filter]} <strong>${escapeHtml(value)}</strong>`).join(", ");
   const warning = unused.length === 0 ? "" : note(`<p>Not used here, because no result has it: ${missing}. It stays in the saved search.</p>${button("forgetFilters", "Remove from This Search")}`, "warning");
   const opened = searches.find(({ id }) => id === openId);
-  const list = searches.length === 0 ? "" : `<label class="choice">Saved searches <select id="savedList"><option value="">New search</option>${options}</select></label>`;
+  const list = searches.length === 0 ? "" : `<label>Saved searches <select id="savedList"><option value="">New search</option>${options}</select></label>`;
   return {
-    pick: `<div class="bar">${list}${button("import", searches.length === 0 ? "Import Saved Search..." : "Import...")}</div>`,
-    saveLine: `${opened === undefined ? "Save this search" : `Saved search: <strong>${escapeHtml(opened.name)}</strong>`} <span class="soft" id="dirty" role="status">${dirtyText(input)}</span>`,
+    pick: `<div class="pick">${list}${button("import", searches.length === 0 ? "Import Saved Search..." : "Import...")}</div>`,
+    saveLine: `${opened === undefined ? "Save this search" : `Saved search: <strong>${escapeHtml(opened.name)}</strong>`} · <span class="soft" id="dirty" role="status">${dirtyText(input)}</span>`,
     unused: warning,
     saved: `<div class="fields"><label class="field">Name<input id="name" type="text" maxlength="${MAX_NAME}" autocomplete="off" value="${escapeHtml(draft.name)}"></label>
 <label class="field">Description<textarea id="description" class="short" rows="2">${escapeHtml(draft.description)}</textarea></label></div>
@@ -213,8 +213,8 @@ function requestHtml({ draft, hasAi }: SavedPartInput, hasResults: boolean): str
 /** The panels above the results. They are closed until the user opens one, and always on the page, because the draft is read from them. */
 function foldsHtml(saved: SavedPartInput, hasResults: boolean, isShown: boolean): string {
   const { saveLine, saved: form, unused } = savedParts(saved);
-  const fold = (id: string, line: string, content: string, rest = ""): string => `<details data-fold="${id}"${rest}><summary>${line}</summary>${content}</details>`;
-  const call = saved.draft.callToAction.trim() === "" ? "" : ` <span class="soft">Has a call to action</span>`;
+  const fold = (id: string, line: string, content: string, rest = ""): string => `<details class="fold" data-fold="${id}"${rest}><summary>${line}</summary>${content}</details>`;
+  const call = saved.draft.callToAction.trim() === "" ? "" : ` · <span class="soft">Has a call to action</span>`;
   return `<div id="after" data-open="${escapeHtml(saved.openId ?? "")}"${isShown ? "" : " hidden"}><div id="unused">${unused}</div>
 ${fold("save", `<span id="saveLine">${saveLine}</span>`, `<div id="saved">${form}</div>`)}
 ${fold("document", `Create document${call}`, requestHtml(saved, hasResults), ` id="request"${saved.openId === null ? " hidden" : ""}`)}</div>`;

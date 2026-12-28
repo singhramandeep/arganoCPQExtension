@@ -419,7 +419,7 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       await until("the search form", () => inWebview('button[type="submit"]:enabled', `(${fill}, doc.querySelector('button[type="submit"]').click(), true)`));
       const names = (expected: string): string => `[...doc.querySelectorAll("#table tbody tr td:nth-child(2)")].map((cell) => cell.textContent).join() === "${expected}"`;
       await until("the results", () => isInPage("#table", names("tax,Check")));
-      const isHidden = (selector: string): string => `doc.querySelector('${selector}').offsetParent === null`;
+      const isHidden = (selector: string): string => `!doc.querySelector('${selector}').checkVisibility()`;
       await until("a closed panel to save, and none for a document", () => isInPage("#after:not([hidden])", `${isHidden("#name")} && ${isHidden("#request")}`));
       await clickInPage('[data-fold="save"] > summary');
       await until("the open panel", () => isInPage("#name", `!(${isHidden("#name")})`));

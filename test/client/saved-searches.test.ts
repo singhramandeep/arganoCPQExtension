@@ -81,8 +81,8 @@ test("a search is saved without code, and opening it runs it again with its sele
   assert.match(html(), /three\s*<strong>New<\/strong>/);
   assert.deepEqual([...html().matchAll(/data-tick="(\d)"[^>]*?( checked)?>/g)].map((m) => m[2] !== undefined), [true, false, true]);
   assert.match(html(), /Replace them<\/textarea>/);
-  assert.match(html(), /<details data-fold="save"><summary>/, "closed");
-  assert.match(html(), /<details data-fold="document" id="request"><summary>Create document <span class="soft">Has a call to action/);
+  assert.match(html(), /<details class="fold" data-fold="save"><summary>/, "closed");
+  assert.match(html(), /<details class="fold" data-fold="document" id="request"><summary>Create document · <span class="soft">Has a call to action/);
 });
 
 test("cancelling the question keeps the page as it is, and a taken name is not used twice", async (t) => {

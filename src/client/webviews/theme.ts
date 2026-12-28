@@ -116,6 +116,9 @@ pre.file { margin: 0; max-height: 420px; overflow: auto; white-space: pre-wrap; 
 .tabs .new { display: none; color: var(--link); } .tabs .ready .new { display: inline; }
 .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .more { margin-top: 8px; } .more .bar { margin-top: 8px; }
+/* A panel that the user opens when it is needed. */
+.fold { margin: 12px 0; } .fold[open] > summary { margin-bottom: 12px; } .fold .bar { margin-top: 12px; }
+.pick { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; } .pick select { width: auto; max-width: 100%; margin-left: 8px; }
 .options li > span { flex: 1 1 200px; }
 
 /* Stored versions of a script. The date comes first and stands out. */
