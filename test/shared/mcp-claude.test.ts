@@ -76,7 +76,7 @@ test("upsertMcpServer adds, keeps other keys, is idempotent and refuses damaged 
 test("Claude wording names the MCP tools instead of Copilot #references", () => {
   assert.equal(refs.get("bmlMetadata"), claudeToolName("argano_bml_find_metadata"));
   const out = toClaudeWording("In VS Code, call the `#bmlMetadata` tool (`argano_bml_find_metadata`) first.\n- **VS Code tools:** `#bmlValidate`", refs);
-  assert.equal(out, "Call the `mcp__argano-bml__argano_bml_find_metadata` tool first.\n- **Argano BML tools (MCP):** `mcp__argano-bml__argano_bml_validate`");
+  assert.equal(out, "Call the `mcp__argano-bml__argano_bml_find_metadata` tool first.\n- **BML tools (MCP):** `mcp__argano-bml__argano_bml_validate`");
 });
 
 test("the Claude skill and subagent built from the shipped files mention no Copilot-only names", () => {

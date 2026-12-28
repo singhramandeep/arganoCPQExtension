@@ -1,6 +1,6 @@
-# Argano Oracle CPQ BML
+# Oracle CPQ BML Workbench
 
-The shared vocabulary of the Argano Oracle CPQ BML extension: how BML scripts, libraries, environments and the CPQ server relate.
+The shared vocabulary of the Oracle CPQ BML Workbench extension: how BML scripts, libraries, environments and the CPQ server relate.
 
 ## Scripts and libraries
 
@@ -44,7 +44,7 @@ _Avoid_: product, segment
 
 **Global BML Workspace**:
 The place where a user looks at the code of a whole **Environment**, across all **Commerce processes** and the configuration. It holds **All Code**, **BML Search** and the **Open Workspace**. Nothing in it changes code on the **CPQ server**.
-_Avoid_: BML Workbench (a planned page with statistics, TODO #19)
+_Avoid_: BML Workbench (part of the name of the extension)
 
 **Open Workspace**:
 The scripts of the **Global BML Workspace** that a user edits: copies of **All Code** scripts, and new scripts that are not in CPQ yet. It is part of the **Global BML Workspace**. Nothing here is validated, saved or deployed; the user pastes it into CPQ.
@@ -91,7 +91,7 @@ _Avoid_: clash, overwrite
 
 **Script panel**:
 The panel beside a **Script**'s `.bml` with everything the user can see and do for that script, in tabs. **Metadata**, the form of the **Meta file**, is one of them. Opening a script from the Argano CPQ Explorer always shows the panel. Other ways of activating the `.bml` (File Explorer, tabs, Go to Definition, New Library, and so on) show it only when the user allows follow. The panel follows whichever script is active, and closes when that script's `.bml` tab closes.
-_Avoid_: Metadata panel (the name before 0.1.123), meta tab, sidecar
+_Avoid_: Metadata panel (the name before 0.1.122), meta tab, sidecar
 
 **Stored version**:
 An older text of a **Script** that is kept on this computer for a limited time: the **Fetched version**, the user's own text that something replaced, or what the **CPQ server** had before a Save or Deploy.
@@ -233,10 +233,18 @@ _Avoid_: global symbol, workspace search
 ## AI knowledge
 
 **Bundled AI knowledge**:
-The offline topic guides, function catalog and AI rules shipped inside the extension, so AI assistants can answer BML questions without a web search.
+The BML Topics, function catalog and AI rules shipped inside the extension, so AI assistants can answer BML questions without a web search.
 
 **Topic browser**:
-The `BML Topics` sidebar view that lists the bundled offline topic guides and opens each one as a read-only Markdown preview.
+The `BML Topics` sidebar view that lists the bundled offline pages about the BML language and opens each one as a read-only Markdown preview.
+
+**Guide**:
+One of the four parts of the documentation for people who use the extension: **Getting Started**, **Find Your Way Around**, **How-to** and **User Guide**. Each fact is explained in one Guide only, and the others link to it. The pages about the BML language in the **Topic browser** are not Guides.
+_Avoid_: manual, documentation, help
+
+**Guide page**:
+One page of a **Guide** about one subject, with its own sections and pictures.
+_Avoid_: article, chapter, topic
 
 **Header comment**:
 The comments at the top of a `.bml` file: Oracle's generated header, the library header (name, author, date, description and **Change log**) and the prompt history. It is kept apart from **Inline comments**.
@@ -255,7 +263,7 @@ The local variable `DEBUG_PRINT` at the top of a **Script** that turns its debug
 _Avoid_: debug flag, debug mode
 
 **Script review**:
-An AI assessment of one **Script**, read from the editor, against the bundled topic guides. It looks at best practices, readability, ambiguity, needless checks and maintainability, and offers a rewrite that keeps the same logic. It assumes the code already compiles; **Validate** is what checks that on the **CPQ server**.
+An AI assessment of one **Script**, read from the editor, against the bundled BML Topics. It looks at best practices, readability, ambiguity, needless checks and maintainability, and offers a rewrite that keeps the same logic. It assumes the code already compiles; **Validate** is what checks that on the **CPQ server**.
 _Avoid_: code review, lint
 
 **Review criteria**:

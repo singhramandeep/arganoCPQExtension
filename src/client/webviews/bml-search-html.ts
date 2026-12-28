@@ -11,6 +11,7 @@ import { categoryText, chosenRows, detailsOf, LIST_FILTERS, SHOWN_LIMIT, valuesO
 import type { ListFilter, ResultRow, SortColumn, TableView } from "../../shared/search-table.ts";
 import { matcherOf } from "../../shared/search-terms.ts";
 import type { SearchMatcher } from "../../shared/search-terms.ts";
+import { HELP } from "../../shared/guides.ts";
 import { escapeHtml, facts, lead, note, page, part, table } from "./html.ts";
 
 type VersionOf = (result: BmlSearchResult) => LocalVersion | null;
@@ -228,5 +229,5 @@ export function bmlSearchHtml(input: BmlSearchHtmlInput): string {
   const failed = state.kind === "failed" ? `<div role="alert">${note(`<strong>BML Search failed.</strong> ${escapeHtml(state.message)}`, "error")}</div>` : "";
   const found = search === null || state.kind !== "ready" ? "" : resultsHtml({ ...input, search });
   const body = `${formHtml(query, state.kind === "searching")}${failed}${found}`;
-  return page({ band: { title: "BML Search", place }, body, wide: true, script: SCRIPT, nonce, cspSource });
+  return page({ help: HELP.search, band: { title: "BML Search", place }, body, wide: true, script: SCRIPT, nonce, cspSource });
 }

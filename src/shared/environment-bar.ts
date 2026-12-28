@@ -25,5 +25,5 @@ export function environmentBarItem({ open, hasBml, hasCustomers }: EnvironmentBa
     const prod = open.type === "prod";
     return { text: `$(server-environment) ${open.customer} / ${open.environment}${prod ? " (PROD)" : ""}`, tooltip: `${open.url}\n${CLICK}`, prod };
   }
-  return hasBml || hasCustomers ? { text: "$(server-environment) Argano CPQ", tooltip: CLICK, prod: false } : null;
+  return hasBml || hasCustomers ? { text: "$(server-environment) CPQ Workbench", tooltip: CLICK, prod: false } : null;
 }

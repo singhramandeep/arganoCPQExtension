@@ -16,6 +16,7 @@ import { openScriptAtLine } from "../open-script.ts";
 import { dataTableHtml } from "../webviews/data-table-html.ts";
 import { resolvePassword } from "./download.ts";
 import { reanalyzeTable } from "./reanalyze-table.ts";
+import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 export interface OpenDataTableArgs {
   customer: string;
@@ -117,7 +118,7 @@ export async function openDataTableCommand(
     "argano.bml.dataTable",
     `Data table: ${table.name}`,
     vscode.ViewColumn.Beside,
-    { enableScripts: true },
+    PAGE_OPTIONS,
   );
 
   const processes = () => service.selectedProcesses(join(args.envPath, "metadata", "dataTables.json"));

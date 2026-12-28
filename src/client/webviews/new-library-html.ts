@@ -2,6 +2,7 @@
 
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import type { NewLibraryForm, NewLibraryProblem } from "../../shared/new-library.ts";
+import { HELP } from "../../shared/guides.ts";
 import { escapeHtml, note, page, part } from "./html.ts";
 
 export interface NewLibraryPageInput {
@@ -61,5 +62,5 @@ ${part("What it is", `<div class="fields">${field("name", "Library name", "The n
 <div class="fields">${field("varName", "Variable name", hint)}${field("author", "Author", "For the header of the script. Saved for the next library.")}</div>`)}
 <div class="bar"><button type="submit" class="primary">Create library</button><button type="button" id="cancel">Cancel</button></div>
 </form>`;
-  return page({ band: { title: "New library", place: input.place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
+  return page({ help: HELP.newLibrary, band: { title: "New library", place: input.place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
 }

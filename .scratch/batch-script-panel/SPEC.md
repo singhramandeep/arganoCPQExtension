@@ -1,6 +1,6 @@
 # Script panel: every option of a script, in tabs
 
-Branch `batch/script-panel`. One release, 0.1.123, after the guides (0.1.122). Build only when the guides are on `main`: they change this panel, its pages and the guide texts. All decisions are the user's (2026-12-28).
+Branch `batch/script-panel`. One release, 0.1.122, together with the guides (never released as 0.1.120): they change this panel, its pages and the guide texts. All decisions are the user's (2026-12-28).
 
 ## Facts
 - The Metadata panel has 6 of about 25 script options: Generate / Update Metadata, Revert to Last Fetched, Get Latest from CPQ, the CPQ link, Leave Out of Checks, Include in Checks.

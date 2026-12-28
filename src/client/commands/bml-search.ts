@@ -27,6 +27,7 @@ import { blocksHtml, bmlSearchHtml, tableHtml } from "../webviews/bml-search-htm
 import type { BmlSearchHtmlInput } from "../webviews/bml-search-html.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
 import { environmentArgument, processNames, rootFor } from "./get-all-code.ts";
+import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 /** The page can send anything, so each value is checked where it is used. */
 type PageMessage = Readonly<Record<string, unknown>>;
@@ -190,7 +191,7 @@ export class BmlSearches implements vscode.Disposable {
   }
 
   private create(key: string, place: EnvironmentPlace): OpenPage {
-    const panel = vscode.window.createWebviewPanel("argano.bml.search", `BML Search: ${place.environment}`, vscode.ViewColumn.Active, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true });
+    const panel = vscode.window.createWebviewPanel("argano.bml.search", `BML Search: ${place.environment}`, vscode.ViewColumn.Active, { ...PAGE_OPTIONS, enableFindWidget: true, retainContextWhenHidden: true });
     const last = (): BmlSearch | undefined => this.of(place.customer, place.environment);
     let query: BmlSearchQuery = last() ?? { all: [], any: [], none: [], newestFirst: false, alsoLocal: this.alsoLocal(key) };
     let rows: ResultRow[] = [];

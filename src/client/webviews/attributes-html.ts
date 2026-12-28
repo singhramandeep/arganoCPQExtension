@@ -4,6 +4,7 @@ import type { AttributeLevel, AttributeRow } from "../../shared/attribute-notes.
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { counted } from "../../shared/counted.ts";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
+import { HELP } from "../../shared/guides.ts";
 import { escapeHtml, lead, note, page, part, table } from "./html.ts";
 
 export const SYSTEM_LIST = "";
@@ -151,5 +152,5 @@ ${uncounted}<div class="fields" data-key="${escapeHtml(input.key)}"><label class
 ${hasUnused ? `<p><label class="choice"><input id="unused" type="checkbox"> Show attributes that no script uses</label></p>` : ""}
 ${sections.map(section).join("\n")}`;
   }
-  return page({ title: "Attributes", band: { title: "Commerce attributes", place: input.place, controls }, wide: true, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
+  return page({ help: HELP.attributes, title: "Attributes", band: { title: "Commerce attributes", place: input.place, controls }, wide: true, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
 }

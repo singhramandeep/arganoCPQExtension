@@ -7,6 +7,7 @@ import type { ScriptMeta } from "../../shared/meta.ts";
 import type { EditableList, EditableSection, MetaPanelModel } from "../../shared/meta-panel-model.ts";
 import type { ScriptKind } from "../../shared/pathing.ts";
 import type { ServerLink } from "../../shared/server-link.ts";
+import { HELP } from "../../shared/guides.ts";
 import { bullets, escapeHtml, lead, note, page, part } from "./html.ts";
 
 export interface MetadataFormInput {
@@ -207,7 +208,7 @@ export function metadataFormHtml(input: MetadataFormInput): string {
 <p id="status" class="soft" role="status"></p>
 ${fieldsHtml(meta, aiSummary)}
 <div id="lists" data-script="${escapeHtml(codePath)}">${metadataListsHtml({ kind, model, isProcessKnown, namesFromCpq: meta.namesFromCpq })}</div>`;
-  return page({ title: `Metadata: ${meta.variableName}`, band: { title: meta.variableName, place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
+  return page({ help: HELP.metadata, title: `Metadata: ${meta.variableName}`, band: { title: meta.variableName, place }, body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource });
 }
 
 interface MetadataNoticeInput {
@@ -227,7 +228,7 @@ export function metadataErrorHtml(input: MetadataNoticeInput & { errors: readonl
 ${note(bullets(input.errors), "error")}`;
   const script = `const vscode = acquireVsCodeApi();
 document.getElementById('open-text').addEventListener('click', () => vscode.postMessage({ type: 'openText' }));${NOTICE_SCRIPT}`;
-  return page({ title: "Metadata", band: { title: "This metadata file cannot be shown as a form", place: input.place }, body, script, nonce: input.nonce, cspSource: input.cspSource });
+  return page({ help: HELP.metadata, title: "Metadata", band: { title: "This metadata file cannot be shown as a form", place: input.place }, body, script, nonce: input.nonce, cspSource: input.cspSource });
 }
 
 /** Shown in the Metadata panel when the active script has no `-meta.json` yet. */
@@ -235,5 +236,5 @@ export function metadataMissingHtml(input: MetadataNoticeInput & { variableName:
   const body = topBar("<p>This script has no metadata file yet.</p>", input.link, `<button type="button" class="primary" id="generate">Generate metadata file</button>${noticeChecks(input)}`);
   const script = `const vscode = acquireVsCodeApi();
 document.getElementById('generate').addEventListener('click', () => vscode.postMessage({ type: 'generate' }));${NOTICE_SCRIPT}`;
-  return page({ title: `Metadata: ${input.variableName}`, band: { title: input.variableName, place: input.place }, body, script, nonce: input.nonce, cspSource: input.cspSource });
+  return page({ help: HELP.metadata, title: `Metadata: ${input.variableName}`, band: { title: input.variableName, place: input.place }, body, script, nonce: input.nonce, cspSource: input.cspSource });
 }

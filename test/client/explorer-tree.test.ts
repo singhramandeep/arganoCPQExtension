@@ -1,4 +1,4 @@
-// The rows of the Argano CPQ Explorer on real files, with a stand-in for the VS Code API.
+// The rows of the CPQ Explorer on real files, with a stand-in for the VS Code API.
 
 import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";

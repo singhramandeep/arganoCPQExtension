@@ -33,7 +33,7 @@ test("allowedScripts collects user words, files the AI wrote and subagent prompt
 test("Read: allowed for the named script and its meta, denied for other customer code", () => {
   assert.equal(run("Read", { file_path: LIB }), null);
   assert.equal(run("Read", { file_path: LIB.replace(".bml", "-meta.json") }), null);
-  assert.match(String(run("Read", { file_path: UTIL })), /Blocked by the Argano BML extension/);
+  assert.match(String(run("Read", { file_path: UTIL })), /Blocked by the Oracle CPQ BML Workbench extension/);
   assert.equal(run("Read", { file_path: `${ENV}\\metadata\\quote\\common-variables.md` }), null);
   assert.equal(run("Read", { file_path: "C:\\Users\\me\\.vscode\\extensions\\argano\\resources\\topics\\13-integrations-http.md" }), null);
   assert.equal(run("Read", { file_path: "C:\\elsewhere\\scratch.bml" }), null);

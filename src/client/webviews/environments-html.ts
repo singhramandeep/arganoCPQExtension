@@ -12,6 +12,7 @@ import { stepMarkOf } from "../../shared/pending-steps.ts";
 import type { PendingSteps, StepMark } from "../../shared/pending-steps.ts";
 import { formatLastRunHint, formatRelativeAgo, stepRunKey } from "../../shared/step-run.ts";
 import type { StepRun, StepRunMap } from "../../shared/step-run.ts";
+import { HELP } from "../../shared/guides.ts";
 import { escapeHtml, facts, note, page, part, PLACE_KIND, table } from "./html.ts";
 import type { Band } from "./html.ts";
 
@@ -48,7 +49,7 @@ export interface EnvironmentsPageInput {
   running?: { action: AnySetupStep | null; title: string; place: string; startedAt: number; run?: { startedAt: number; steps: readonly AnySetupStep[] } } | null;
   /** Steps of the last Run All Steps that did not finish yet, by `environmentKey`: they get no tick. */
   pendingSteps?: PendingSteps;
-  /** The message about the Argano Explorer, until the user closes it for this version. */
+  /** The message about the CPQ Explorer, until the user closes it for this version. */
   isGuideShown?: boolean;
   stepRuns: StepRunMap;
   setupRecords: SetupRecordMap;
@@ -444,5 +445,5 @@ ${emptyCustomersSection(input)}
 ${authorSection(input.authorName ?? "")}
 ${settings === "" ? "" : removeSection(addingTo === null)}
 <p class="soft">URLs, user names and commerce processes are saved in your user settings (<code>argano.bml.customers</code>). Passwords are kept in the operating system's secure storage and are never written to settings or files.</p>`;
-  return page({ title: "Customer environments", band: bandOf(input, env), body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource, inert: input.busy });
+  return page({ help: HELP.environments, title: "Customer environments", band: bandOf(input, env), body, script: SCRIPT, nonce: input.nonce, cspSource: input.cspSource, inert: input.busy });
 }

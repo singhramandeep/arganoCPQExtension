@@ -72,7 +72,7 @@ export async function menuOfRow(name: string): Promise<string[] | undefined> {
   await new Promise((resolve) => setTimeout(resolve, 300));
   const target = await workbench();
   const labels = await evaluate(target, `[...document.querySelectorAll(".context-view")].filter((v) => v.style.display !== "none").flatMap((v) => [...v.querySelectorAll(".monaco-menu .action-label:not(.separator)")]).map((a) => a.textContent).join("\\n")`);
-  for (const type of ["keyDown", "keyUp"]) await send(target, "Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await pressEscape();
   return labels === "" ? undefined : labels.split("\n");
 }
 
@@ -121,4 +121,32 @@ export async function scrollExplorer(deltaY: number): Promise<undefined> {
   const box = await evaluate(target, `(() => { const b = document.querySelector(".pane-body .monaco-list")?.getBoundingClientRect(); return b ? JSON.stringify({ x: b.left + 40, y: b.top + b.height / 2 }) : ""; })()`);
   if (box !== "") await send(target, "Input.dispatchMouseEvent", { type: "mouseWheel", ...(JSON.parse(box) as object), deltaX: 0, deltaY });
   return undefined;
+}
+
+/** Moves the mouse to the first element that matches and has this text, and clicks when asked. The menu of the editor is in a shadow root. Undefined when it is not there yet. */
+export async function pointAt(selector: string, text: string, isClick = false): Promise<true | undefined> {
+  const target = await workbench();
+  const box = await evaluate(target, `(() => { const roots = [document, ...[...document.querySelectorAll(".shadow-root-host")].map((h) => h.shadowRoot)]; const e = roots.flatMap((r) => [...r.querySelectorAll(${JSON.stringify(selector)})]).find((x) => x.textContent.trim().startsWith(${JSON.stringify(text)})); const b = e?.getBoundingClientRect(); return b ? JSON.stringify({ x: b.left + b.width / 2, y: b.top + b.height / 2 }) : ""; })()`);
+  if (box === "") return undefined;
+  for (const type of isClick ? ["mouseMoved", "mousePressed", "mouseReleased"] : ["mouseMoved"]) {
+    await send(target, "Input.dispatchMouseEvent", { type, ...(JSON.parse(box) as object), button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
+  }
+  return true;
+}
+
+export async function pressEscape(): Promise<void> {
+  const target = await workbench();
+  for (const type of ["keyDown", "keyUp"]) await send(target, "Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+}
+
+/** Clicks an element of an open page with the mouse. VS Code ignores a click by script on a `command:` link. Undefined when it is not there yet. */
+export async function mouseClickInPage(selector: string): Promise<true | undefined> {
+  const page = `document.getElementById("active-frame")?.contentDocument?.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect()`;
+  const inPage = (await Promise.all((await pageTargets()).map((t) => evaluate(t, `(() => { const b = ${page}; return b && b.width > 0 ? JSON.stringify([b.left + b.width / 2, b.top + b.height / 2]) : ""; })()`)))).find((found) => found !== "");
+  const target = await workbench();
+  const frame = await evaluate(target, `(() => { const b = [...document.querySelectorAll("iframe.webview")].map((f) => f.getBoundingClientRect()).find((r) => r.width > 0); return b ? JSON.stringify([b.left, b.top]) : ""; })()`);
+  if (inPage === undefined || frame === "") return undefined;
+  const [[x, y], [left, top]] = [JSON.parse(inPage), JSON.parse(frame)] as [number, number][];
+  for (const type of ["mousePressed", "mouseReleased"]) await send(target, "Input.dispatchMouseEvent", { type, x: left + x, y: top + y, button: "left", clickCount: 1 });
+  return true;
 }

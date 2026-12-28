@@ -102,7 +102,7 @@ export class ValidationStatusBar implements vscode.Disposable {
     this.clearTimer();
     this.activePath = filePath;
     this.item.text = `$(check) ${title} (${envName})`;
-    this.item.tooltip = "CPQ server check passed. Click to open Argano BML output.";
+    this.item.tooltip = "CPQ server check passed. Click to open Oracle CPQ BML Workbench output.";
     this.item.backgroundColor = undefined;
     this.item.command = SHOW_VALIDATION_OUTPUT_CMD;
     this.item.show();
@@ -115,7 +115,7 @@ export class ValidationStatusBar implements vscode.Disposable {
     this.item.text = `$(error) ${title} (${envName})`;
     this.item.tooltip = hasLineErrors
       ? "CPQ server check failed. Click to open Problems."
-      : "CPQ server check failed. Click to open Argano BML output.";
+      : "CPQ server check failed. Click to open Oracle CPQ BML Workbench output.";
     this.item.backgroundColor = new vscode.ThemeColor("statusBarItem.errorBackground");
     this.item.command = hasLineErrors ? "workbench.actions.view.problems" : SHOW_VALIDATION_OUTPUT_CMD;
     this.item.show();
@@ -463,7 +463,7 @@ export async function validateForAgent(deps: ServerActionDeps, uri: vscode.Uri):
   if (status === "clean") return `Validation passed on ${where}.`;
   return problems.length > 0
     ? `Validation failed on ${where}:\n${problems.join("\n")}`
-    : `Validation did not pass on ${where} (status: ${status}). See the Argano BML output for the server's message.`;
+    : `Validation did not pass on ${where} (status: ${status}). See the Oracle CPQ BML Workbench output for the server's message.`;
 }
 
 export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<void> {

@@ -60,7 +60,7 @@ export async function handleMcpMessage(message: unknown, tools: readonly McpTool
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: MCP_SERVER_NAME, version },
           instructions:
-            "Oracle CPQ BML tools from the Argano extension. Use them for .bml work: find metadata, attribute and data table names, existing libraries and BML functions, and validate on the non-production CPQ server.",
+            "Oracle CPQ BML tools from the Oracle CPQ BML Workbench extension. Use them for .bml work: find metadata, attribute and data table names, existing libraries and BML functions, and validate on the non-production CPQ server.",
         },
       };
     }
@@ -107,12 +107,12 @@ export function absoluteFilePath(input: Json, cwd: string): Json {
 
 /** Picks the VS Code window whose workspace holds the file, else the one holding cwd, else the only one. */
 export function chooseBridge(bridges: readonly BridgeInfo[], cwd: string, filePath?: string): BridgeInfo | string {
-  if (bridges.length === 0) return "VS Code with the Argano Oracle CPQ BML extension is not running. Open the CPQ workspace in VS Code, then try again.";
+  if (bridges.length === 0) return "VS Code with the Oracle CPQ BML Workbench extension is not running. Open the CPQ workspace in VS Code, then try again.";
   for (const path of [filePath, cwd]) {
     if (typeof path !== "string" || path === "") continue;
     const hit = bridges.find((b) => b.folders.some((f) => inside(path, f)));
     if (hit) return hit;
   }
   if (bridges.length === 1) return bridges[0];
-  return `Several VS Code windows run the Argano BML extension and none has ${cwd} open. Open this folder in VS Code, or pass filePath.`;
+  return `Several VS Code windows run the Oracle CPQ BML Workbench extension and none has ${cwd} open. Open this folder in VS Code, or pass filePath.`;
 }

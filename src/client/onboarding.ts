@@ -7,9 +7,11 @@ import { classifyLaunch, extractChangelogSince } from "../shared/onboarding-rele
 import type { EnvironmentService } from "./environment-service.ts";
 import { hasEnvironmentFolder } from "./explorer-guide.ts";
 import { log } from "./files.ts";
+import { loadGuides } from "./guide-files.ts";
 import { nextOnboardingStep } from "./onboarding-steps.ts";
 import type { OnboardingState } from "./onboarding-steps.ts";
 import { welcomePageHtml } from "./webviews/welcome-html.ts";
+import { PAGE_OPTIONS } from "./webviews/options.ts";
 
 const DISMISSED_KEY = "argano.bml.onboardingDismissed";
 const LAST_VERSION_KEY = "argano.bml.lastSeenVersion";
@@ -43,12 +45,13 @@ function showWelcomePanel(
       .find((p) => existsSync(p));
     const changelog = changelogPath ? readFileSync(changelogPath, "utf8") : "";
     const sections = mode === "update" ? extractChangelogSince(changelog, lastSeenVersion) : [];
-    const title = mode === "install" ? "Welcome to Argano BML" : `What's New in Argano BML v${currentVersion}`;
-    const panel = vscode.window.createWebviewPanel("argano.bml.welcome", title, vscode.ViewColumn.Active, { enableScripts: true });
+    const title = mode === "install" ? "Welcome to Oracle CPQ BML Workbench" : `What's New in Oracle CPQ BML Workbench v${currentVersion}`;
+    const panel = vscode.window.createWebviewPanel("argano.bml.welcome", title, vscode.ViewColumn.Active, PAGE_OPTIONS);
     panel.webview.html = welcomePageHtml({
       mode,
       currentVersion,
       sections,
+      guides: loadGuides(context.asAbsolutePath("resources")).guides,
       repoUrl: REPO_URL,
       nonce: randomBytes(16).toString("hex"),
       cspSource: panel.webview.cspSource,
@@ -75,7 +78,7 @@ export async function runOnboarding(context: vscode.ExtensionContext, environmen
       previous = step.command;
       await vscode.commands.executeCommand(step.command);
     }
-    if (fromCommand) void vscode.window.showInformationMessage("Argano BML is set up: environment, code and attributes are in place.");
+    if (fromCommand) void vscode.window.showInformationMessage("Oracle CPQ BML Workbench is set up: environment, code and attributes are in place.");
   } catch (error) {
     log(output, "Onboarding prompt failed", error);
   }

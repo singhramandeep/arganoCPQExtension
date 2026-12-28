@@ -107,7 +107,7 @@ export function buildCursorSkill(extensionPath: string, rulesMarkdown: string): 
   return [
     "---",
     "name: argano-bml",
-    "description: Offline Oracle CPQ BML rules and documentation bundled with the Argano Oracle CPQ BML extension. Use for any .bml file or BML question.",
+    "description: Offline Oracle CPQ BML rules and documentation bundled with the Oracle CPQ BML Workbench extension. Use for any .bml file or BML question.",
     "---",
     "",
     `Bundled BML knowledge index: \`${base}/resources/ai/INDEX.md\``,

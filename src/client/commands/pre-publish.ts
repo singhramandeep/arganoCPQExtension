@@ -66,7 +66,7 @@ export async function prePublishCheckCommand(service: EnvironmentService, output
   log(output, [message, ...allIssues.map((i) => `  [${i.severity.toUpperCase()}] ${i.filePath} (${i.rule}): ${i.message}`)].join("\n"));
   output.show(true);
 
-  const pointer = allIssues.length > 0 ? " See Argano BML output." : "";
+  const pointer = allIssues.length > 0 ? " See Oracle CPQ BML Workbench output." : "";
   if (passed) void vscode.window.showInformationMessage(message);
   else void vscode.window.showWarningMessage(`${message}${pointer}`);
 }

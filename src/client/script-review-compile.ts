@@ -59,7 +59,7 @@ export interface CompileResult {
 
 function errorTexts(result: ValidationResult): string[] {
   const texts = result.errors.map((e) => (e.line === null ? e.message : `Line ${e.line}: ${e.message}`));
-  return texts.length > 0 ? texts : ["The server rejected the script without a line number. See the Argano BML output."];
+  return texts.length > 0 ? texts : ["The server rejected the script without a line number. See the Oracle CPQ BML Workbench output."];
 }
 
 async function checkOnce(input: CompileInput, target: CompileTarget, code: string): Promise<CompileOutcome> {

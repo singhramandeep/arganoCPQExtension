@@ -1,4 +1,4 @@
-// Explorer Sidebar Tree View ("Argano CPQ"): Customers -> Environments -> BML (Util Libraries, Commerce -> process, Inbuilt Functions -> type) /
+// Explorer Sidebar Tree View ("CPQ Workbench"): Customers -> Environments -> BML (Util Libraries, Commerce -> process, Inbuilt Functions -> type) /
 // Data Tables / Commerce Attributes (-> process) / Metadata Files. Only selected commerce processes are shown.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";

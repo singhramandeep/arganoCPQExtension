@@ -10,6 +10,7 @@ import type { ServerLinkDeps } from "./server-link.ts";
 import { onDidChangeRulesFiles } from "./rules-files.ts";
 import { MetadataFormPresenter } from "./webviews/metadata-presenter.ts";
 import { isMetaPath } from "../shared/file-kinds.ts";
+import { PAGE_OPTIONS } from "./webviews/options.ts";
 
 export const METADATA_EDITOR_VIEW_TYPE = "argano.bml.metadataEditor";
 
@@ -39,7 +40,7 @@ class MetadataEditorProvider implements vscode.CustomTextEditorProvider {
         log(this.output, `Could not show the metadata form for ${document.uri.fsPath}`, error);
       }
     };
-    panel.webview.options = { enableScripts: true };
+    panel.webview.options = PAGE_OPTIONS;
     void render();
     const scheduleRender = (): void => {
       clearTimeout(timer);

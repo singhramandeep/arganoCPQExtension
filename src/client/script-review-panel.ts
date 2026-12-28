@@ -15,6 +15,7 @@ import { log } from "./files.ts";
 import { writeSavedReview } from "./script-review-store-io.ts";
 import { renderReviewPage } from "./webviews/script-review-html.ts";
 import type { RewriteStatus } from "./webviews/script-review-html.ts";
+import { PAGE_OPTIONS } from "./webviews/options.ts";
 
 const DIFF_SCHEME = "argano-bml-review";
 const UNCHECKED_CONFIRM = "The CPQ server could not check this rewrite, and the same behaviour is not proven. Apply it anyway? You can undo it with Ctrl+Z.";
@@ -92,7 +93,7 @@ export class ReviewPanels implements vscode.Disposable {
   }
 
   private open(uri: vscode.Uri, entry: StoredReview, saveNote: string | null, rewriteStatus: RewriteStatus): HeldReview {
-    const panel = vscode.window.createWebviewPanel("argano.bml.scriptReview", `Review: ${basename(uri.fsPath)}`, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, { enableScripts: true });
+    const panel = vscode.window.createWebviewPanel("argano.bml.scriptReview", `Review: ${basename(uri.fsPath)}`, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, PAGE_OPTIONS);
     const held: HeldReview = { uri, entry, saveNote, rewriteStatus, panel };
     this.held.set(uri.toString(), held);
     panel.webview.onDidReceiveMessage((message: PanelMessage) => void this.handle(held, message));

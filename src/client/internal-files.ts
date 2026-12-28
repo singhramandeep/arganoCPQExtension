@@ -16,7 +16,7 @@ async function setHidden(hidden: boolean, output: vscode.OutputChannel): Promise
     await files.update("exclude", withInternalFiles(files.inspect<Record<string, unknown>>("exclude")?.workspaceValue, hidden), vscode.ConfigurationTarget.Workspace);
   } catch (error) {
     log(output, "Could not change files.exclude in the workspace settings", error);
-    void vscode.window.showErrorMessage("The workspace settings could not be changed. See Output > Argano BML.");
+    void vscode.window.showErrorMessage("The workspace settings could not be changed. See Output > Oracle CPQ BML Workbench.");
   }
 }
 

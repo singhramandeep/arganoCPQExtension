@@ -21,7 +21,7 @@ export function serverLinkOf(target: ScriptTarget, { service, tracker }: ServerL
   return detected === null ? null : serverLink(detected.environment, target, tracker.serverPresenceOf(target.codePath));
 }
 
-/** `source` is a file from an editor or File Explorer menu, or a script row of the Argano CPQ Explorer; else the active editor counts. */
+/** `source` is a file from an editor or File Explorer menu, or a script row of the CPQ Explorer; else the active editor counts. */
 export async function openOnServerCommand(deps: ServerLinkDeps, source?: vscode.Uri | { path?: string }): Promise<void> {
   const path = source === undefined ? vscode.window.activeTextEditor?.document.uri.fsPath : "fsPath" in source ? source.fsPath : source.path;
   const target = path === undefined ? null : scriptTargetOf(path);

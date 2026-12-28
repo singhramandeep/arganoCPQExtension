@@ -102,7 +102,7 @@ export async function runAllSteps(deps: RunAllDeps, customer: string, env: Envir
   await setPending(steps);
   const done: AnySetupStep[] = [];
   const notes: string[] = [];
-  const missed = (): string => (failed.length === 0 ? "" : `${failed.map(setupStepTitle).join(", ")} did not finish, see Output > Argano BML.`);
+  const missed = (): string => (failed.length === 0 ? "" : `${failed.map(setupStepTitle).join(", ")} did not finish, see Output > Oracle CPQ BML Workbench.`);
   const report = (text: string, isComplete: boolean): void => {
     const message = withTook([text, missed(), ...notes].filter((part) => part !== "").join(" "), startedAt);
     log(output, message);

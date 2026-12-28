@@ -3,6 +3,7 @@
 import { scriptDisplayLabel } from "../../shared/data-table-usage.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import type { IgnoredWarning, SkippedChecks, TurnedOff, UnverifiedVariable } from "../../shared/skipped-checks.ts";
+import { HELP } from "../../shared/guides.ts";
 import { escapeHtml, lead, page, part, table } from "./html.ts";
 
 export interface SkippedChecksHtmlInput {
@@ -89,5 +90,5 @@ export function skippedChecksHtml({ checks, place, nonce, cspSource }: SkippedCh
 ${section("Ignored warnings", "Rule", ignoredWarnings.map(ignoredRow), removable)}
 ${section("Unverified variables", "Names", unverifiedVariables.map(unverifiedRow))}
 ${turnedOffSection(turnedOff)}`;
-  return page({ band: { title: "Skipped checks", place }, body, script: SCRIPT, nonce, cspSource });
+  return page({ help: HELP.skippedChecks, band: { title: "Skipped checks", place }, body, script: SCRIPT, nonce, cspSource });
 }

@@ -13,6 +13,7 @@ import type { ServerLinkDeps } from "./server-link.ts";
 import { onDidChangeRulesFiles } from "./rules-files.ts";
 import { MetadataFormPresenter, messageTarget } from "./webviews/metadata-presenter.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
+import { PAGE_OPTIONS } from "./webviews/options.ts";
 
 const VIEW_TYPE = "argano.bml.metadataPanel";
 const RENDER_DELAY_MS = 250;
@@ -102,7 +103,7 @@ class MetadataPanel implements vscode.Disposable {
       VIEW_TYPE,
       "Metadata",
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
-      { enableScripts: true, retainContextWhenHidden: true },
+      { ...PAGE_OPTIONS, retainContextWhenHidden: true },
     );
     this.presenter = new MetadataFormPresenter();
     panel.onDidDispose(() => {
@@ -144,7 +145,7 @@ export function showMetadataPanel(target: PanelTarget): void {
   instance?.open(target);
 }
 
-/** Opens a library script from the Argano CPQ Explorer and always shows its Metadata panel. */
+/** Opens a library script from the CPQ Explorer and always shows its Metadata panel. */
 export async function openExplorerScript(uri: vscode.Uri): Promise<void> {
   await vscode.commands.executeCommand("vscode.open", uri, { preview: false });
   const target = panelTargetOf(uri);

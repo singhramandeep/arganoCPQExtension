@@ -6,10 +6,15 @@ import { fileURLToPath } from "node:url";
 import { extractZip } from "../src/shared/zip.ts";
 
 const FORBIDDEN_PREFIXES = ["extension/samples/", "extension/src/", "extension/test/", "extension/scripts/", "extension/scan-report/", "extension/node_modules/", "extension/docs/"];
-const REQUIRED = ["extension/package.json", "extension/dist/client.cjs", "extension/dist/server.cjs", "extension/dist/mcp.cjs", "extension/dist/claude-hook.cjs", "extension/resources/catalog.json", "extension/resources/examples.json", "extension/resources/arity-observed.json", "extension/resources/guide/user-guide.md", "extension/resources/ai/bml.instructions.md", "extension/resources/ai/INDEX.md"];
+const REQUIRED = ["extension/package.json", "extension/dist/client.cjs", "extension/dist/server.cjs", "extension/dist/mcp.cjs", "extension/dist/claude-hook.cjs", "extension/resources/catalog.json", "extension/resources/examples.json", "extension/resources/arity-observed.json", "extension/resources/guide/contents.json", "extension/resources/guide/user-guide/settings.md", "extension/resources/ai/bml.instructions.md", "extension/resources/ai/INDEX.md"];
 
 /** File types allowed under extension/resources/. Anything else (notes without an extension, archives, exports) is refused. */
-const RESOURCE_TYPES = /\.(md|json|png|svg)$/;
+const RESOURCE_TYPES = /\.(md|json|webp|svg)$/;
+
+/** The pictures of the guides are most of the package. Crop or drop some before you raise this. */
+const MAX_BYTES = 6_000_000;
+
+export const isTooLarge = (bytes: number): boolean => bytes > MAX_BYTES;
 
 export function findForbiddenEntries(entries: readonly string[]): string[] {
   return entries.filter(
@@ -80,6 +85,7 @@ function main(): number {
   // Read the .vsix (a zip) in memory with the project's own reader: no dependence on which `tar` is on PATH.
   const entries = extractZip(new Uint8Array(readFileSync(vsix)));
   const files = entries.map((e) => e.path);
+  const { size } = statSync(vsix);
   const forbidden = findForbiddenEntries(files);
   const missing = findMissingEntries(files);
   const decoder = new TextDecoder();
@@ -88,8 +94,9 @@ function main(): number {
   for (const f of forbidden) console.error(`forbidden file in package: ${f}`);
   for (const f of missing) console.error(`missing from package: ${f}`);
   for (const l of leaks) console.error(`possible customer data in ${l.file}: "${l.term}"`);
-  console.log(`check-vsix: ${files.length} files, ${forbidden.length} forbidden, ${missing.length} missing, ${leaks.length} possible leaks`);
-  return forbidden.length + missing.length + leaks.length === 0 ? 0 : 1;
+  if (isTooLarge(size)) console.error(`the package is larger than ${MAX_BYTES} bytes: ${size}`);
+  console.log(`check-vsix: ${files.length} files, ${(size / 1_000_000).toFixed(1)} MB, ${forbidden.length} forbidden, ${missing.length} missing, ${leaks.length} possible leaks`);
+  return forbidden.length + missing.length + leaks.length === 0 && !isTooLarge(size) ? 0 : 1;
 }
 
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main();

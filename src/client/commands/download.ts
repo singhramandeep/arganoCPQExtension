@@ -110,7 +110,7 @@ function summaryText({ updated, kept, outdated, failed }: DownloadSummary): stri
     updated > 0 ? `Updated ${updated}.` : "",
     kept > 0 ? `Kept your changes in ${kept}.` : "",
     outdated > 0 ? `Left ${counted(outdated, "script")} as ${outdated === 1 ? "it is" : "they are"}, because of a change during the download.` : "",
-    failed.length > 0 ? `Could not write ${counted(failed.length, "script")}, see Output > Argano BML.` : "",
+    failed.length > 0 ? `Could not write ${counted(failed.length, "script")}, see Output > Oracle CPQ BML Workbench.` : "",
   ].filter((part) => part !== "").join(" ");
 }
 

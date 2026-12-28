@@ -17,7 +17,7 @@ test("escapeHtml neutralizes markup and quotes", () => {
 });
 
 test("page sets a strict content security policy with the nonce", () => {
-  const html = page({ band: { title: "T" }, body: "<p>x</p>", script: "1+1", nonce: "abc123", cspSource: "vscode-webview:" });
+  const html = page({ help: null, band: { title: "T" }, body: "<p>x</p>", script: "1+1", nonce: "abc123", cspSource: "vscode-webview:" });
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /default-src 'none'/);
   assert.match(html, /script-src 'nonce-abc123'/);
@@ -297,7 +297,7 @@ test("customers without environments are listed with their own delete button, an
   const html = markup(environmentsPage({ customers: [{ name: "Acme", environments: [] }, { name: 'A"<b>', environments: [] }], isGuideShown: true }));
   assert.match(html, /Customers without environments/);
   assert.match(html, /data-action="deleteCustomer" data-customer="A&quot;&lt;b&gt;"/);
-  assert.match(html, /Work in the Argano Explorer\..*data-action="openExplorer".*data-action="closeGuide"/);
+  assert.match(html, /Work in the CPQ Explorer\..*data-action="openExplorer".*data-action="closeGuide"/);
   const plain = markup(environmentsPage({}));
   assert.doesNotMatch(plain, /Customers without environments|data-action="closeGuide"/);
 });

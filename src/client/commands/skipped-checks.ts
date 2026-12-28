@@ -15,8 +15,9 @@ import { log } from "../files.ts";
 import { openScriptAtLine } from "../open-script.ts";
 import { skippedChecksHtml } from "../webviews/skipped-checks-html.ts";
 import { pickEnvironment, resolveSelectedEnvironment } from "./download.ts";
+import { PAGE_OPTIONS } from "../webviews/options.ts";
 
-/** An environment row of the Argano CPQ Explorer. */
+/** An environment row of the CPQ Explorer. */
 export interface EnvironmentRow {
   customerName?: string;
   environmentName?: string;
@@ -87,13 +88,13 @@ export function registerSkippedChecks(context: vscode.ExtensionContext, deps: Sk
       return await server.sendRequest(SKIPPED_CHECKS_REQUEST, { folder });
     } catch (error) {
       log(output, `Could not list the skipped checks of ${folder}`, error);
-      void vscode.window.showErrorMessage("Could not list the skipped checks. See Output > Argano BML for details, then try again.");
+      void vscode.window.showErrorMessage("Could not list the skipped checks. See Output > Oracle CPQ BML Workbench for details, then try again.");
       return null;
     }
   };
 
   const open = ({ folder, place }: Target, first: SkippedChecks): void => {
-    const panel = vscode.window.createWebviewPanel("argano.bml.skippedChecks", `Skipped checks: ${place.customer} / ${place.environment}`, vscode.ViewColumn.Beside, { enableScripts: true });
+    const panel = vscode.window.createWebviewPanel("argano.bml.skippedChecks", `Skipped checks: ${place.customer} / ${place.environment}`, vscode.ViewColumn.Beside, PAGE_OPTIONS);
     let shown = first;
     let isClosed = false;
     const draw = (): void => {

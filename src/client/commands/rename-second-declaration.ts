@@ -43,7 +43,7 @@ export function registerRenameSecondDeclaration(context: vscode.ExtensionContext
       if (!(await vscode.workspace.applyEdit(edit))) throw new Error("VS Code refused the change");
     } catch (error) {
       log(output, `Could not rename the second '${name}'`, error);
-      void vscode.window.showErrorMessage(`Could not rename the second '${name}'. See Output > Argano BML for details, then try again.`);
+      void vscode.window.showErrorMessage(`Could not rename the second '${name}'. See Output > Oracle CPQ BML Workbench for details, then try again.`);
     }
   };
   context.subscriptions.push(vscode.commands.registerCommand(RENAME_SECOND_COMMAND, run));

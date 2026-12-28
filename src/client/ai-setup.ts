@@ -15,6 +15,7 @@ import type { Catalog } from "../shared/catalog.ts";
 import { PROCESS_NOT_SELECTED_FOR_AI } from "../shared/selected-processes.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
+import { loadGuides } from "./guide-files.ts";
 import { findMetadataPaths } from "./metadata-files.ts";
 import { writeFileIfChanged } from "./user-file.ts";
 
@@ -28,12 +29,22 @@ function syncUserFile(targetPath: string, content: string, output: vscode.Output
   }
 }
 
+let topics: TopicFile[] | null = null;
+
+/** Read once: the files change only with a new version of the extension. */
 function loadTopics(resourcesPath: string): TopicFile[] {
   const dir = join(resourcesPath, "topics");
-  return readdirSync(dir)
+  topics ??= readdirSync(dir)
     .filter((f) => f.endsWith(".md"))
     .sort()
     .map((name) => ({ name, content: readFileSync(join(dir, name), "utf8") }));
+  return topics;
+}
+
+/** Search Docs reads the BML topics, or the guides of the extension when the assistant asks how to use it. */
+function docsToSearch(resourcesPath: string, about: unknown): TopicFile[] {
+  if (about !== "extension") return loadTopics(resourcesPath);
+  return loadGuides(resourcesPath).pages.map((page) => ({ name: `${page.guide} > ${page.title}`, content: page.text }));
 }
 
 export function loadCatalog(resourcesPath: string): Catalog {
@@ -72,7 +83,7 @@ function aiSettingsFromConfig(): string {
 interface LmToolApi {
   registerTool?: (
     name: string,
-    tool: { invoke: (options: { input: { query?: string; filePath?: string } }) => Promise<unknown> },
+    tool: { invoke: (options: { input: { query?: string; filePath?: string; about?: string } }) => Promise<unknown> },
   ) => vscode.Disposable;
 }
 
@@ -89,7 +100,6 @@ function registerVsCodeTools(context: vscode.ExtensionContext, service: Environm
   if (typeof lm?.registerTool !== "function" || !ToolResult || !TextPart) return;
 
   let catalog: Catalog | null = null;
-  let topics: TopicFile[] | null = null;
   const textResult = (text: string): unknown => new ToolResult([new TextPart(text)]);
 
   try {
@@ -102,8 +112,7 @@ function registerVsCodeTools(context: vscode.ExtensionContext, service: Environm
       }),
       lm.registerTool("argano_bml_search_docs", {
         invoke: async ({ input }) => {
-          topics ??= loadTopics(resourcesPath);
-          return textResult(searchBmlTopics(topics, String(input?.query ?? "")));
+          return textResult(searchBmlTopics(docsToSearch(resourcesPath, input?.about), String(input?.query ?? "")));
         },
       }),
       lm.registerTool("argano_bml_find_metadata", {
@@ -126,15 +135,13 @@ function registerVsCodeTools(context: vscode.ExtensionContext, service: Environm
 /** The knowledge tools for the MCP bridge (Claude Code and other MCP clients). Keys are the tool names in package.json. */
 export function knowledgeToolHandlers(resourcesPath: string, service: EnvironmentService): Record<string, (input: Record<string, unknown>) => Promise<string>> {
   let catalog: Catalog | null = null;
-  let topics: TopicFile[] | null = null;
   return {
     argano_bml_lookup_function: async (input) => {
       catalog ??= loadCatalog(resourcesPath);
       return lookupBmlFunction(catalog, String(input.query ?? ""));
     },
     argano_bml_search_docs: async (input) => {
-      topics ??= loadTopics(resourcesPath);
-      return searchBmlTopics(topics, String(input.query ?? ""));
+      return searchBmlTopics(docsToSearch(resourcesPath, input.about), String(input.query ?? ""));
     },
     argano_bml_find_metadata: async (input) => {
       return metadataTool(service, input.filePath);
@@ -169,14 +176,14 @@ export async function syncAiRulesCommand(context: vscode.ExtensionContext, outpu
   const ide = detectIde(vscode.env.appName);
   if (ide === "cursor" || ide === "antigravity") {
     const ok = syncIdeRules(context, resourcesPath, ide, output);
-    await vscode.window.showInformationMessage(ok ? `Argano BML AI rules synced for ${ide}.` : "Could not sync Argano BML AI rules — see Output > Argano BML.");
+    await vscode.window.showInformationMessage(ok ? `Oracle CPQ BML Workbench AI rules synced for ${ide}.` : "Could not sync Oracle CPQ BML Workbench AI rules — see Output > Oracle CPQ BML Workbench.");
     return;
   }
   if (ide === "vscode") {
     await vscode.window.showInformationMessage("VS Code uses bundled chatInstructions; no user skill file to sync.");
     return;
   }
-  await vscode.window.showWarningMessage(`Argano BML AI sync is not supported in this IDE (${vscode.env.appName}).`);
+  await vscode.window.showWarningMessage(`Oracle CPQ BML Workbench AI sync is not supported in this IDE (${vscode.env.appName}).`);
 }
 
 export function registerAiKnowledge(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel): void {

@@ -1,0 +1,51 @@
+{
+  "guides": [
+    {
+      "id": "getting-started",
+      "title": "Getting Started",
+      "summary": "Install the extension, connect a CPQ site and deploy your first change. Read it in order.",
+      "sections": [
+        { "title": "Install", "pages": ["requirements", "install", "upgrade", "new-computer"] },
+        { "title": "Connect", "pages": ["add-environment", "choose-processes", "run-setup-steps"] },
+        { "title": "First script", "pages": ["open-a-script", "change-and-validate", "save-and-deploy"] },
+        { "title": "Practise", "pages": ["sample-workspace", "shortcuts"] }
+      ]
+    },
+    {
+      "id": "find-your-way",
+      "title": "Find Your Way Around",
+      "summary": "What each part of the window is for, with a picture of each.",
+      "sections": [
+        { "title": "The window", "pages": ["window", "explorer", "problems-in-current-file", "bml-topics", "editor", "bottom-bar"] },
+        { "title": "The pages", "pages": ["manage-environments", "metadata-panel", "attributes-panel", "data-table", "bml-search", "script-review", "skipped-checks"] },
+        { "title": "Signs", "pages": ["colours-and-marks"] }
+      ]
+    },
+    {
+      "id": "how-to",
+      "title": "How-to",
+      "summary": "One task on each page, step by step.",
+      "sections": [
+        { "title": "Write code", "pages": ["create-library", "use-attributes", "query-data-table", "fix-problem", "hide-problem"] },
+        { "title": "Work with CPQ", "pages": ["validate", "send-to-cpq", "get-latest", "resolve-conflict", "undo-changes", "deploy-process"] },
+        { "title": "Find and compare", "pages": ["search-site", "edit-rule", "compare-scripts", "export-zip"] },
+        { "title": "Clean up", "pages": ["remove-prints", "speed-up-strings", "find-missing-indexes", "check-before-release"] },
+        { "title": "Work with AI", "pages": ["generate-script", "review-script", "developer-document", "claude-code"] }
+      ]
+    },
+    {
+      "id": "user-guide",
+      "title": "User Guide",
+      "summary": "Every feature, command and setting in detail, to look things up.",
+      "sections": [
+        { "title": "Environments", "pages": ["environments", "setup-steps", "files-and-folders"] },
+        { "title": "Writing code", "pages": ["editing", "checks", "leaving-out-checks"] },
+        { "title": "Metadata", "pages": ["metadata-files", "commerce-attributes", "configuration-attributes", "data-tables"] },
+        { "title": "Publishing", "pages": ["publishing", "script-status", "conflicts-and-versions", "tasks-and-operations"] },
+        { "title": "Global BML Workspace", "pages": ["all-code", "open-workspace", "bml-search"] },
+        { "title": "AI", "pages": ["ai-assistants", "ai-features", "ai-and-your-code"] },
+        { "title": "Look up", "pages": ["settings", "commands", "troubleshooting"] }
+      ]
+    }
+  ]
+}

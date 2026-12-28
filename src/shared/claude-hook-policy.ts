@@ -34,7 +34,7 @@ const IN_DOCUMENTS = new RegExp(`/${DOCUMENT_FOLDER}(/|$)`, "i");
 const DOCUMENT_WORDS = new RegExp(`[^\\s"'\`|;&<>]*${DOCUMENT_FOLDER}[^\\s"'\`|;&<>]*`, "gi");
 
 const DOCUMENT_DENY_REASON =
-  `Blocked by the Argano BML extension: ${DOCUMENT_FOLDER} holds developer documents with the full code of customer scripts, and this would read them. ` +
+  `Blocked by the Oracle CPQ BML Workbench extension: ${DOCUMENT_FOLDER} holds developer documents with the full code of customer scripts, and this would read them. ` +
   "Search the metadata folder instead (for example path `<environment>/metadata` with glob `*.md`). Only the document of a script the user named or opened may be read.";
 
 /** Is this a customer script, its metadata or its developer document inside a downloaded CPQ environment? */
@@ -43,18 +43,18 @@ export function isCustomerCode(path: string): boolean {
 }
 
 const DENY_REASON =
-  "Blocked by the Argano BML extension: do not read existing customer BML for names or patterns. " +
+  "Blocked by the Oracle CPQ BML Workbench extension: do not read existing customer BML for names or patterns. " +
   "Names come from the argano-bml tools (find_attribute, find_library, find_data_table); a library's call signature comes from find_library. " +
   "Patterns come from search_docs, lookup_function and the BML rules. Only a script the user named, opened or asked you to change may be read. " +
   "If you need something you cannot find that way, ask the user.";
 
 const REVIEW_DENY_REASON =
-  "Blocked by the Argano BML extension: metadata/script-reviews.json holds the saved reviews of customer scripts, including rewritten customer code, so it is never read. " +
+  "Blocked by the Oracle CPQ BML Workbench extension: metadata/script-reviews.json holds the saved reviews of customer scripts, including rewritten customer code, so it is never read. " +
   "When you search the metadata folder, give a glob that skips it (for example `*.md`, or a named file such as `attributes.json`). Names come from the argano-bml tools. " +
   "If you need something from a review, ask the user.";
 
 const VERSIONS_DENY_REASON =
-  `Blocked by the Argano BML extension: ${VERSIONS_FOLDER} holds earlier versions of customer scripts, so it is never read. ` +
+  `Blocked by the Oracle CPQ BML Workbench extension: ${VERSIONS_FOLDER} holds earlier versions of customer scripts, so it is never read. ` +
   "If you need an earlier version of a script, ask the user to open it with Compare with Last Fetched or Restore My Version.";
 
 const TASKS_DENY_REASON =

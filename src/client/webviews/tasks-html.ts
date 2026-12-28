@@ -6,6 +6,7 @@ import { isFinished, shortTime, taskTimeText } from "../../shared/cpq-tasks.ts";
 import type { CpqTaskFile } from "../../shared/cpq-tasks.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { elapsedText } from "../../shared/elapsed.ts";
+import { HELP } from "../../shared/guides.ts";
 import { canCopy, SHOW_LIMIT, sizeText, textOf } from "../../shared/task-files.ts";
 import type { TaskFileContent, TaskFilePart } from "../../shared/task-files.ts";
 import { canCancel, canDelete, categoryChoices, CRITERIA, isOpen, OUTCOME_WORDS, taskDuration, taskKey, visibleTasks } from "../../shared/task-table.ts";
@@ -262,6 +263,7 @@ export function tasksHtml({ place, criteria, view: { filters }, nonce, cspSource
   const production = place.type === "prod" ? note("<strong>Production.</strong> Files that you open here stay in memory only, and tasks cannot be cancelled or deleted.") : "";
   return page({
     band: { title: "CPQ Tasks", place },
+    help: HELP.tasks,
     body: `${production}${part("Search", search)}${part("Tasks", `<div id="status"></div>${filterFields}<div id="table"></div>`)}<div id="remove"></div>`,
     script: SCRIPT,
     nonce,

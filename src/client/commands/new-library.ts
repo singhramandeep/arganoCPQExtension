@@ -16,6 +16,7 @@ import { fileExists, log, onShownAgain, writeTextFile } from "../files.ts";
 import type { ScriptVersions } from "../script-versions.ts";
 import { newLibraryHtml } from "../webviews/new-library-html.ts";
 import { processOptions } from "./pick-process.ts";
+import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 interface EnvironmentFolder {
   label: string;
@@ -143,7 +144,7 @@ export function newLibrary(deps: NewLibraryDeps, preset?: NewLibraryPreset): voi
     open.panel.reveal();
     return;
   }
-  const panel = vscode.window.createWebviewPanel("argano.bml.newLibrary", "New library", vscode.ViewColumn.Active, { enableScripts: true });
+  const panel = vscode.window.createWebviewPanel("argano.bml.newLibrary", "New library", vscode.ViewColumn.Active, PAGE_OPTIONS);
   panel.onDidDispose(() => {
     open = undefined;
   });

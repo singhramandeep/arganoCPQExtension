@@ -64,7 +64,7 @@ export async function deleteFromSettings(deps: DeleteDeps, row?: { customerName?
   const customer = service.customers().find((c) => c.name === row?.customerName);
   const environments = customer?.environments.filter((e) => row?.environmentName === undefined || e.name === row.environmentName) ?? [];
   if (customer === undefined || (row?.environmentName !== undefined && environments.length === 0)) {
-    void vscode.window.showInformationMessage("Right-click a customer or an environment in the Argano CPQ Explorer to delete it.");
+    void vscode.window.showInformationMessage("Right-click a customer or an environment in the CPQ Explorer to delete it.");
     return false;
   }
   const isCustomer = row?.environmentName === undefined;

@@ -94,6 +94,7 @@ pre.file { margin: 0; max-height: 420px; overflow: auto; white-space: pre-wrap; 
 .band:has(+ main.wide) > div { max-width: none; }
 .band p { margin: 2px 0 0; } .band :focus-visible { outline-color: var(--band-text); }
 .band select { width: auto; max-width: 100%; }
+.band a { color: inherit; text-decoration: underline; }
 .vscode-high-contrast .band, .vscode-high-contrast-light .band { color: var(--text); background: var(--back); border-bottom: 2px solid var(--vscode-contrastBorder); }
 .vscode-high-contrast .band.prod, .vscode-high-contrast-light .band.prod { border-bottom: 6px double var(--error); }
 .vscode-high-contrast .band :focus-visible, .vscode-high-contrast-light .band :focus-visible { outline-color: var(--focus); }
@@ -113,6 +114,22 @@ pre.file { margin: 0; max-height: 420px; overflow: auto; white-space: pre-wrap; 
 .finds p { margin: 2px 0 0; }
 .severity { font-weight: 600; color: var(--soft); } .severity.high { color: var(--error); } .severity.medium { color: var(--warning); }
 
+/* The guides: contents on the left, a page of text on the right. */
+.guide { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; align-items: start; }
+.guide > nav { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.guide nav details { margin: 8px 0; } .guide nav h3 { font-size: 12px; color: var(--soft); margin: 12px 0 4px; }
+.guide nav ul { list-style: none; padding-left: 12px; } .guide nav input { margin: 8px 0; }
+.guide article { max-width: 860px; font-size: 1.05em; line-height: 1.6; }
+.guide article h2 { font-size: 1.3em; margin: 32px 0 12px; } .guide article h3 { font-size: 1.1em; margin: 24px 0 8px; }
+.guide article .part h2 { margin-top: 0; }
+.guide article li > p { margin-bottom: 8px; }
+.guide article :not(pre) > code { background: var(--raised); border-radius: 3px; padding: 1px 4px; }
+.guide article blockquote { background: var(--raised); border-left: 3px solid var(--focus); margin: 0 0 16px; padding: 8px 16px; } .guide blockquote > :last-child { margin-bottom: 0; }
+.guide img { display: block; max-width: 100%; height: auto; margin: 12px 0 20px; border: 1px solid var(--line); border-radius: var(--radius); }
+
+@media (max-width: 800px) {
+  .guide { grid-template-columns: minmax(0, 1fr); gap: 16px; } .guide > nav { position: static; max-height: none; }
+}
 @media (max-width: 600px) {
   main, .band { padding-left: 16px; padding-right: 16px; }
   .facts { grid-template-columns: 1fr; gap: 0; } .facts dd { margin-bottom: 8px; }

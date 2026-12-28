@@ -66,7 +66,7 @@ test("a script outside an environment, and an environment's own folder, go to th
   assert.equal(existsSync(join(env, ".bmlrules.json")), false);
 });
 
-test("a row of the Argano CPQ Explorer and the active script work as well", async () => {
+test("a row of the CPQ Explorer and the active script work as well", async () => {
   await leaveOut({ kind: "script", path: write("a/a.bml", "") } as never);
   stub.window.activeTextEditor = { document: { uri: uri(write("b/b.bml", "")) } };
   await leaveOut();

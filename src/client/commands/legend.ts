@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { legendHtml } from "../webviews/legend-html.ts";
+import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 export function registerLegend(context: vscode.ExtensionContext): void {
   let panel: vscode.WebviewPanel | undefined;
@@ -11,7 +12,7 @@ export function registerLegend(context: vscode.ExtensionContext): void {
       panel.reveal();
       return;
     }
-    panel = vscode.window.createWebviewPanel("argano.bml.legend", "Legend", vscode.ViewColumn.Active, { enableScripts: false });
+    panel = vscode.window.createWebviewPanel("argano.bml.legend", "Legend", vscode.ViewColumn.Active, { ...PAGE_OPTIONS, enableScripts: false });
     panel.onDidDispose(() => {
       panel = undefined;
     });

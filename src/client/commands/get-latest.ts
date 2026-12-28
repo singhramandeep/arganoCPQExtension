@@ -103,7 +103,7 @@ async function getLatest(library: Library, deps: GetLatestDeps): Promise<boolean
   return false;
 }
 
-/** `source` is a row of the Argano CPQ Explorer or a file; without one the active editor counts. */
+/** `source` is a row of the CPQ Explorer or a file; without one the active editor counts. */
 export async function getLatestCommand(deps: GetLatestDeps, source?: vscode.Uri | { path?: string }): Promise<void> {
   const library = libraryOf(deps.service, source);
   if (library === null) {

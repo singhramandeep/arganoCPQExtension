@@ -1,4 +1,4 @@
-// Right-click actions of the Argano CPQ Explorer that copy a name or show a Script in the computer's file manager.
+// Right-click actions of the CPQ Explorer that copy a name or show a Script in the computer's file manager.
 
 import * as vscode from "vscode";
 import type { BmlTreeNode } from "../bml-tree-view.ts";

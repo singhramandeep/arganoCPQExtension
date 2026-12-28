@@ -7,6 +7,7 @@ import type { EnvironmentPlace } from "../../shared/environments.ts";
 import type { ScriptMeta } from "../../shared/meta.ts";
 import type { CopyState } from "../../shared/open-workspace.ts";
 import { isSyntaxOnly, UNKNOWN_TYPE_NOTE } from "../../shared/script-types.ts";
+import { HELP } from "../../shared/guides.ts";
 import { bullets, escapeHtml, facts, note, page, part } from "./html.ts";
 
 export const DETAILS_ACTIONS = ["copy", "edit", "openCopy", "openLibrary", "copyRest", "showChanges", "reset", "review", "document", "describe", "changeType"] as const;
@@ -122,5 +123,5 @@ export function scriptDetailsHtml({ details, script, metadata, description, plac
   const about = description === "" ? "" : part("Description", `<p>${escapeHtml(description)}</p>`);
   const lists = metadata === null ? "" : `${metadata.hint}${metadataHtml(metadata.meta)}`;
   const body = `<div data-script="${escapeHtml(script)}">${detailsHtml(details)}${about}${lists}</div>`;
-  return page({ title: `Script: ${details.name}`, band: { title: details.name, place }, body, script: SCRIPT, nonce, cspSource });
+  return page({ help: HELP.scriptDetails, title: `Script: ${details.name}`, band: { title: details.name, place }, body, script: SCRIPT, nonce, cspSource });
 }

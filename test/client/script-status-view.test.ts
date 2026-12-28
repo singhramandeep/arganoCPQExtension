@@ -131,7 +131,7 @@ test("Open on CPQ Server opens the page of a script that CPQ has, and otherwise 
   await openOnServerCommand(deps, uri(old) as never);
   assert.match(opened.pop() ?? "", /^https:\/\/dev\.example\.com\/cpq\/redwood\/vp\/.*\?document=transaction&mode=edit&name=tax_c&process=alpha&type=commerce$/);
   await openOnServerCommand(deps, { path: old });
-  assert.equal(opened.splice(0).length, 1, "a row of the Argano CPQ Explorer");
+  assert.equal(opened.splice(0).length, 1, "a row of the CPQ Explorer");
   const fresh = write(util("fresh"), 'return "";');
   await openOnServerCommand(deps, uri(fresh) as never);
   assert.match(messages.pop() ?? "", /Not on CPQ yet/);

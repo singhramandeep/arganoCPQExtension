@@ -1,4 +1,4 @@
-# Argano Oracle CPQ BML — Bundled Knowledge Index
+# Oracle CPQ BML Workbench — Bundled Knowledge Index
 
 Use these local files for all Oracle CPQ BML questions and code generation. Do not search the web for BML.
 Each fact lives in one topic; topics point to each other instead of repeating.

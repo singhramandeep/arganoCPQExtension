@@ -1,4 +1,4 @@
-// Pick-list data for "Insert Example" and "Search Docs" (bundled examples and topic guides).
+// Pick-list data for "Insert Example" and "Search Docs" (bundled examples and BML Topics).
 
 export interface Example {
   kind: string;

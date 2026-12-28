@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { createZip, extractZip } from "../../src/shared/zip.ts";
 import { hasClipboard } from "./clipboard.ts";
-import { clickInPage, clickRow, inWebview, isInPage, menuOfRow, scrollExplorer, webviewPages, workbenchText, selectedRow, closeOtherLists } from "./webview-text.ts";
+import { clickInPage, clickRow, closeOtherLists, inWebview, isInPage, menuOfRow, mouseClickInPage, scrollExplorer, selectedRow, webviewPages, workbenchText } from "./webview-text.ts";
 
 type Check = (name: string, run: () => Promise<void>) => Promise<void>;
 type Until = <T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs?: number) => Promise<T>;
@@ -123,7 +123,7 @@ function answerDialogs() {
   const say = async (text: string, ...rest: unknown[]): Promise<unknown> => {
     said.messages.push(text);
     // The tip at the start comes at any moment, and must not take the answer to another question.
-    if (text.startsWith("Argano BML: download an environment")) return undefined;
+    if (text.startsWith("Oracle CPQ BML Workbench: download an environment")) return undefined;
     const buttons = rest.flat().filter((r) => titleOf(r) !== "");
     if (buttons.length === 0) return undefined;
     said.questions.push(text);
@@ -568,6 +568,26 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       said.answers.push("Delete Everything");
       assert.equal(await run("argano.bml.deleteCustomer", { customerName: "leaving" }), true);
       assert.deepEqual([names(), existsSync(old)], [["acme"], false]);
+    });
+
+    await check("the guides open, follow links and find a page; Help opens the page about a page", async () => {
+      const shows = (title: string): Promise<true> => until(`the guide page ${title}`, () => isInPage("h1", `doc.querySelector("h1").textContent === ${JSON.stringify(title)}`));
+      await run("argano.bml.openUserGuide");
+      await until("the link", () => inWebview('[data-ref="getting-started/requirements"]', `doc.querySelector('[data-ref="getting-started/requirements"]').click()`));
+      await shows("What you need");
+      await run("argano.bml.openGuidePage", "how-to/validate", "when-it-fails");
+      await shows("Validate scripts");
+      await until("pictures and headings", () => isInPage("#when-it-fails", "true"));
+      await until("the link", () => inWebview('[data-ref="how-to/send-to-cpq"]', `doc.querySelector('[data-ref="how-to/send-to-cpq"]').click()`));
+      await shows("Save and deploy a script");
+      await inWebview("input[type=search]", 'const box = doc.querySelector("input[type=search]"); box.value = "conflict"; box.dispatchEvent(new Event("input", { bubbles: true }))');
+      await until("the page in the results", () => isInPage('[data-ref="how-to/resolve-conflict"] , h1', `[...doc.querySelectorAll('[data-ref="how-to/resolve-conflict"]')].length > 0`));
+      await run("argano.bml.showLegend");
+      await until("the legend", () => isInPage(".band a", 'doc.querySelector("h1").textContent === "Legend"'));
+      await run("workbench.action.closeOtherEditors");
+      await until("Help on the legend", () => mouseClickInPage(".band a"));
+      await shows("Colours and marks");
+      await run("workbench.action.closeAllEditors");
     });
 
     await check("Compare Libraries counts the libraries of both sides", async () => {

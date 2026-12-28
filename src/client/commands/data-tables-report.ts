@@ -34,7 +34,7 @@ export async function generateDataTablesReportCommand(
     await runDataTablesReport(service, output, preselected);
   } catch (error) {
     log(output, "Data Tables Report failed", error);
-    void vscode.window.showErrorMessage("Could not generate the Data Tables Report. See Output > Argano BML for details.");
+    void vscode.window.showErrorMessage("Could not generate the Data Tables Report. See Output > Oracle CPQ BML Workbench for details.");
   }
 }
 

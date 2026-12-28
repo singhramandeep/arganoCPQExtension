@@ -1,0 +1,36 @@
+# Metadata of a library
+
+CPQ needs to know the parameters, return type, attributes and libraries of each library. They are in `<name>-meta.json` beside the script. You normally change them in the [Metadata panel](../find-your-way/metadata-panel.md).
+
+## Generate and update
+
+**BML > Generate / Update Metadata** creates the file from the code, or updates it. It keeps your name, description and parameter types. A file that cannot be read is not replaced.
+
+- Names that the script reads and never sets become parameters.
+- Attributes go to the header, line or system list.
+- Library calls go to `libraryFunctions`.
+
+## What happens when you save
+
+With [`argano.bml.syncMetadataOnSave`](settings.md#metadata) on:
+
+- The return type follows the code when it is certain.
+- Libraries and system attributes that the code uses are added.
+- An attribute in the wrong list, or without its `_transaction` prefix, is corrected.
+- Nothing is removed. An entry that the code no longer uses stays.
+
+## Lists of attributes
+
+| List | What belongs in it |
+| --- | --- |
+| `mainDocAttributes` | Header attributes |
+| `subDocAttributes` | Line attributes |
+| `systemAttributes` | Attributes from Step 3, and names that start with `_system_` |
+
+The form refuses a name that belongs in another list. A Util library has only system attributes and libraries.
+
+## See the file itself
+
+A `-meta.json` file opens as a form. Choose **Open as JSON** to see its text, and **BML: Open Metadata UI** at the top right to go back.
+
+Older shortcuts for **BML: Generate Metadata File** and **BML: Regenerate Metadata File** still work and do the same as **Generate / Update Metadata**.

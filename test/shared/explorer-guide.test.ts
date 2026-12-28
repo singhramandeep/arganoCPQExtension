@@ -9,7 +9,7 @@ test("the message in Manage Customer Environments returns after an update", () =
   assert.equal(isGuideDue("0.1.119", "0.1.120"), true);
 });
 
-test("the hint shows once, only for a script of an environment while the Argano Explorer is not visible", () => {
+test("the hint shows once, only for a script of an environment while the CPQ Explorer is not visible", () => {
   const due = { isOn: true, wasShown: false, isInEnvironment: true, isExplorerVisible: false };
   assert.equal(isHintDue(due), true);
   for (const change of [{ isOn: false }, { wasShown: true }, { isInEnvironment: false }, { isExplorerVisible: true }]) assert.equal(isHintDue({ ...due, ...change }), false, JSON.stringify(change));
