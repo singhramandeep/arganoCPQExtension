@@ -5,6 +5,15 @@ All notable changes to the **Oracle CPQ BML Workbench** (until 0.1.119: Argano O
 
 **After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
 
+## 0.1.126 (2026-12-30)
+
+- Fixed: **Cancel** in a setup step is no longer shown as an error. A step now saves only when everything has arrived from CPQ, and the message says whether files were changed. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/setup-steps.md#cancel-a-step)
+- Fixed: when only the folder of one environment was open, most steps saved in a second folder inside it. All of them now use the environment's own folder. If you have such a second folder, a message shows once where it is; the extension does not change it. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/files-and-folders.md)
+- **Several open folders**: the CPQ Explorer and every step find an environment in each of them. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/files-and-folders.md)
+- Fixed: the Data Tables Report could overwrite tables that were fetched while it counted records. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/data-tables.md#the-report)
+- **Open pages follow a fetch**: the attributes page and the data table page show the new data. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/setup-steps.md#cancel-a-step)
+- **Damaged file**: a metadata file that cannot be read is treated the same everywhere, and the CPQ Explorer offers to fetch it again. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/troubleshooting.md#editor)
+
 ## 0.1.125 (2026-12-29)
 
 - **The Script panel is the same for every script**: scripts of All Code and the Open Workspace have the CPQ and Versions tabs too. **Validate**, **Save** and **Deploy** are visible but grey there, with the reason. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/metadata-panel.md#scripts-of-all-code-and-the-open-workspace)

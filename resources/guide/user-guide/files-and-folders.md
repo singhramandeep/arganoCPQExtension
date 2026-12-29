@@ -14,6 +14,8 @@ Open the folder that holds all customers. Below it, each environment has its own
     bml-developer-docs/                                    documents made with AI
 ```
 
+You can also open several folders, or only the folder of one environment. A new environment gets its folder in the first folder that is open. An existing one is used where it is.
+
 Each library, and each copy in the Open Workspace, has its metadata beside it, in `<name>-meta.json`.
 
 ## Rules

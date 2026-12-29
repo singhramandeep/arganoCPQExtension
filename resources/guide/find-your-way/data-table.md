@@ -16,7 +16,7 @@ Click a table under **Data Tables** in the CPQ Explorer.
 - **Reanalyze table** reads the columns, indexes and number of records from CPQ again.
 - **Download CSV** and **Download Excel** export the records.
 
-Opening the page does not call CPQ. The dates say how old the information is.
+Opening the page does not call CPQ. The dates say how old the information is. After **Step 7: Fetch Data Tables** the open page shows the new data, and says so when the table is not there any more.
 
 To find all tables with a problem, see [Find missing indexes](../how-to/find-missing-indexes.md).
 

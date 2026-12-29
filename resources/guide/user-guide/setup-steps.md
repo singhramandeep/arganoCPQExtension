@@ -48,4 +48,15 @@ Runs the steps you tick in order. The questions come first, with your last answe
 
 The page and a notification count the seconds. Every request to CPQ is in **View > Output > Oracle CPQ BML Workbench**, with its answer and duration. A step without an answer stops after 60 seconds for lists and 10 minutes for downloads.
 
+## Cancel a step
+
+A step first gets everything from CPQ and then saves it. So when you select **Cancel**, or when CPQ gives an error, no files were changed, and the message says so. Two steps keep what is finished:
+
+- **Step 5** saves each commerce process when it is complete. The message names the processes that were saved.
+- **Step 7** counts the records last. **Cancel** during the count keeps the new tables, with their earlier counts.
+
+Once a step saves its files, there is no **Cancel** any more. If saving fails, for example because the disk is full, the message asks you to run the step again.
+
+When a step has saved its files, the CPQ Explorer and the open pages show the new data.
+
 **All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

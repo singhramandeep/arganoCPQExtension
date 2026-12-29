@@ -19,6 +19,8 @@
 | A library is not found, but it exists | It must be in the same customer and environment, and the file must have the name of its folder |
 | An attribute is not known | Run steps 3 to 5, and check that its process is ticked |
 | Suggestions are old | Run steps 4 to 8 again |
+| **Damaged file** in the CPQ Explorer | A file in `metadata` cannot be read, for example after a merge in Git. Click the row to fetch it again. Until then the checks do as if it is not there. |
+| "... has a second folder inside its own one" | Versions before 0.1.126 saved files there when only the folder of the environment was open. The extension does not use, change or delete it. Copy what you still need, then delete it yourself. |
 
 ## Connection
 

@@ -176,6 +176,14 @@ _Avoid_: active process, configured process
 **Setup step**:
 One of the numbered actions that bring an **Environment**'s code and metadata into the workspace. They run in order the first time, and again from the first after the environment's settings change. Saving the settings is not a step. One runs at a time.
 
+**Fetch**:
+Asking the **CPQ server** for all of one kind of data of an **Environment**, and saving it once it has all arrived. It ends as completed, cancelled or failed. Most **Setup steps** are one.
+_Avoid_: sync, refresh, import
+
+**Damaged file**:
+A saved metadata file that cannot be read as what it should be. It counts as not available until the next completed **Fetch** replaces it.
+_Avoid_: invalid, malformed, corrupt
+
 **Standalone CPQ**:
 A standalone Oracle CPQ site (the default platform). Uses Basic auth and `/rest/v19/...` endpoints.
 
