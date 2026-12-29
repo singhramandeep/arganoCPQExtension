@@ -10,8 +10,8 @@ import { CpqHttpError, fetchTask, startCommerceOperation } from "../cpq-api.ts";
 import { log } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import { withTook } from "../../shared/elapsed.ts";
-import { resolvePassword } from "./download.ts";
-import type { SelectedEnvironment } from "./download.ts";
+import { resolvePassword } from "../choose-environment.ts";
+import type { SelectedEnvironment } from "../choose-environment.ts";
 import type { TaskDeps } from "./tasks.ts";
 
 /** A row of the CPQ Explorer. Only names are taken from it; the environment comes from the settings. */

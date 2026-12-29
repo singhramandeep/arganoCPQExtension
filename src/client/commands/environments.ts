@@ -87,13 +87,12 @@ function upsertEnvironment(customers: Customer[], customer: string, env: Environ
   else target.environments[index] = env;
 }
 
-async function createFolder(customer: string, env: Environment, output: vscode.OutputChannel): Promise<void> {
-  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  if (workspace === undefined) {
+async function createFolder(service: EnvironmentService, customer: string, env: Environment, output: vscode.OutputChannel): Promise<void> {
+  const root = service.folderOrNew(customer, env.name);
+  if (root === null) {
     void vscode.window.showErrorMessage("Open a folder first; environment folders are created inside it.");
     return;
   }
-  const root = join(workspace, environmentFolderName(customer), environmentFolderName(env.name));
   try {
     await writeTextFile(join(root, ENV_MARKER), `${JSON.stringify(markerFor(customer, env), null, 2)}\n`);
     void vscode.window.showInformationMessage(`Created ${root}. Put the extracted CPQ export (developerTools, commerceAndDocuments) inside it.`);
@@ -181,9 +180,8 @@ class EnvironmentsPanel {
   }
 
   private async setupProgress(customer: string, env: Environment): Promise<EnvironmentSetupProgress> {
-    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    if (workspace === undefined) return { hasDownload: false, hasSystemAttributes: false, hasAttributes: false, hasDataTables: false, hasCommonVariables: false };
-    const root = join(workspace, environmentFolderName(customer), environmentFolderName(env.name));
+    const root = this.service.folderOrNew(customer, env.name);
+    if (root === null) return { hasDownload: false, hasSystemAttributes: false, hasAttributes: false, hasDataTables: false, hasCommonVariables: false };
     const someProcessHas = (file: string): boolean =>
       commerceProcessesOf(env).some((p) => existsSync(join(root, "metadata", environmentFolderName(p.processVarName), file)));
     return {
@@ -371,7 +369,7 @@ class EnvironmentsPanel {
       case "deleteEnvironment":
         return (await vscode.commands.executeCommand("argano.bml.deleteEnvironment", { customerName: customer.name, environmentName: env.name })) === true;
       case "createFolder":
-        await createFolder(customer.name, env, this.output);
+        await createFolder(this.service, customer.name, env, this.output);
         return !this.isEditing();
       case "runAllSteps": {
         const { service, output, state } = this;

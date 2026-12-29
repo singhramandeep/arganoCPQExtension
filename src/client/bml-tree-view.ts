@@ -984,7 +984,6 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   }
 
   private childrenOf(element?: BmlTreeNode): BmlTreeNode[] {
-    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (element === undefined) {
       return this.service.customers().map((c) => ({
         kind: "customer",
@@ -1002,7 +1001,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         description: e.type === "prod" ? "PROD" : e.type,
         customerName: customer.name,
         environmentName: e.name,
-        envPath: workspace !== undefined ? join(workspace, environmentFolderName(customer.name), environmentFolderName(e.name)) : undefined,
+        envPath: this.service.folderOrNew(customer.name, e.name) ?? undefined,
       }));
     }
     if (element.kind === "environment" && element.envPath !== undefined) {

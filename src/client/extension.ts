@@ -12,6 +12,7 @@ import { registerBmlTasks } from "./bml-tasks.ts";
 import { BmlTreeDataProvider } from "./bml-tree-view.ts";
 import { parseSetupRecords, SETUP_RECORD_STATE_KEY } from "../shared/environment-setup.ts";
 import { parsePendingSteps, PENDING_STEPS_KEY, withoutPending } from "../shared/pending-steps.ts";
+import { tellAboutNestedFolders } from "./nested-folder-notice.ts";
 import { steadyState } from "./steady-state.ts";
 import { asStep, stepLock } from "./step-lock.ts";
 import type { BmlTreeNode } from "./bml-tree-view.ts";
@@ -207,6 +208,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks, searches, versions);
   const selectedScripts = new SelectedScripts(environments, searches, (node) => treeProvider.getChildren(node), output);
   const explorer = vscode.window.createTreeView("argano.bml.explorer", { treeDataProvider: treeProvider, canSelectMany: true });
+  const tellAboutNested = (): void => void tellAboutNestedFolders(environments, steadyState(context.globalState));
+  tellAboutNested();
+  context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(tellAboutNested));
   registerExplorerGuide(context, { service: environments, state: steadyState(context.globalState), explorer });
   registerInternalFiles(context, output);
   registerGuidesButton(context);

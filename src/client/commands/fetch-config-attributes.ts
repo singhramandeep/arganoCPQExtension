@@ -15,9 +15,9 @@ import { withElapsed } from "../progress.ts";
 import { tookText } from "../../shared/elapsed.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { forEachRequest } from "../request-pool.ts";
-import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
-import type { SelectedEnvironment } from "./download.ts";
-import { environmentArgument, rootFor } from "./get-all-code.ts";
+import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
+import type { SelectedEnvironment } from "../choose-environment.ts";
+import { environmentArgument } from "./get-all-code.ts";
 
 /** These say something about the site or the user, not about one product, so there is no use in going on. */
 const STOPS_EVERYTHING = new Set([401, 403, 407, 429, 502, 503, 504]);
@@ -160,17 +160,12 @@ async function readChosen(reading: Reading, link: string | null, families: reado
 }
 
 export async function fetchConfigAttributesCommand(service: EnvironmentService, output: vscode.OutputChannel, source?: unknown, options?: StepOptions): Promise<boolean> {
-  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  if (workspace === undefined) {
-    void vscode.window.showErrorMessage("Open a workspace folder first; the attributes are saved inside it.");
-    return false;
-  }
-  const selected = await resolveSelectedEnvironment(service, output, environmentArgument(source));
+  const selected = await chooseEnvironment(service, output, environmentArgument(source), "Open a workspace folder first; the attributes are saved inside it.");
   if (selected === null) return false;
   const password = await resolvePassword(service, selected);
   if (password === null) return false;
-  const label = `${selected.customer} / ${selected.environment.name}`;
-  const path = join(rootFor(service, workspace, selected.customer, selected.environment.name), "metadata", CONFIG_ATTRIBUTES_JSON);
+  const { label, root } = selected;
+  const path = join(root, "metadata", CONFIG_ATTRIBUTES_JSON);
   const controller = new AbortController();
   const run = <T>(title: string, read: (reading: Reading) => Promise<T>): Promise<T> =>
     Promise.resolve(

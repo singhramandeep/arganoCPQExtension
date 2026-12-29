@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { env, output, reset, root, script, seen } from "../helpers/vscode-stub.ts";
 import { savedAttributeLine } from "../../src/shared/attributes.ts";
 
-const { resolveSelectedEnvironment } = await import("../../src/client/commands/download.ts");
+const { resolveSelectedEnvironment } = await import("../../src/client/choose-environment.ts");
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 
 const service = new EnvironmentService({ get: async () => "secret" } as never, output);

@@ -14,7 +14,7 @@ import { log } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import { openScriptAtLine } from "../open-script.ts";
 import { dataTableHtml } from "../webviews/data-table-html.ts";
-import { resolvePassword } from "./download.ts";
+import { resolvePassword } from "../choose-environment.ts";
 import { reanalyzeTable } from "./reanalyze-table.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
 

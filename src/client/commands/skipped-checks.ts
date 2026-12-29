@@ -14,7 +14,7 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { openScriptAtLine } from "../open-script.ts";
 import { skippedChecksHtml } from "../webviews/skipped-checks-html.ts";
-import { pickEnvironment, resolveSelectedEnvironment } from "./download.ts";
+import { pickEnvironment, resolveSelectedEnvironment } from "../choose-environment.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 /** An environment row of the CPQ Explorer. */

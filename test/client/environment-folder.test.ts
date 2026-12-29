@@ -50,3 +50,29 @@ test("an environment that is not in the settings has a folder only for who asks 
   assert.equal(service.anyFolderOf(path), moved);
   assert.equal(service.anyFolderOf(join(root, "loose", "a.bml")), null);
 });
+
+test("the environment's own open folder wins over a second one that an older version made inside it", () => {
+  marker(moved, "Acme", "DEV");
+  const nested = join(moved, "Acme", "DEV");
+  marker(nested, "Acme", "DEV");
+  openFolder(moved);
+  assert.equal(service.environmentFolder("Acme", "DEV"), moved);
+  assert.equal(service.nestedFolder("Acme", "DEV"), nested);
+});
+
+test("a normal folder has no nested one", () => {
+  write(LIBRARY, "");
+  assert.equal(service.environmentFolder("Acme", "DEV"), env);
+  assert.equal(service.nestedFolder("Acme", "DEV"), null);
+});
+
+test("a new environment goes in the first open folder, an existing one stays in the folder that has it", () => {
+  const other = join(root, "moved", "second");
+  mkdirSync(other, { recursive: true });
+  workspace.workspaceFolders = [root, other].map((path) => ({ uri: { fsPath: path, scheme: "file" } }));
+  assert.equal(service.folderOrNew("Acme", "PROD"), join(root, "Acme", "PROD"));
+  mkdirSync(join(other, "Acme", "PROD"), { recursive: true });
+  assert.equal(service.folderOrNew("Acme", "PROD"), join(other, "Acme", "PROD"));
+  workspace.workspaceFolders = [];
+  assert.equal(service.folderOrNew("Acme", "PROD"), null);
+});

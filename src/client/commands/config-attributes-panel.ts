@@ -10,7 +10,7 @@ import { fetchConfigMenuItems } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { configAttributesHtml, menuOptionsHtml } from "../webviews/config-attributes-html.ts";
-import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
+import { resolvePassword, resolveSelectedEnvironment } from "../choose-environment.ts";
 import { environmentArgument } from "./get-all-code.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
 

@@ -15,7 +15,7 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { log, onShownAgain } from "../files.ts";
 import { attributeRowsHtml, attributesHtml, SYSTEM_LIST } from "../webviews/attributes-html.ts";
 import type { AttributeSection } from "../webviews/attributes-html.ts";
-import { resolveSelectedEnvironment } from "./download.ts";
+import { resolveSelectedEnvironment } from "../choose-environment.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 /** What an Explorer row, or the link in a hover, says about the list to open. */

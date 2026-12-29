@@ -28,8 +28,8 @@ import { hasNumberInTasks, readTask, readTaskDetails } from "../task-reader.ts";
 import { TaskWatcher } from "../task-watcher.ts";
 import { categoryOptions, fileKey, partKey, removeHtml, statusHtml, tasksHtml, tasksTableHtml } from "../webviews/tasks-html.ts";
 import type { TasksPageState } from "../webviews/tasks-html.ts";
-import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
-import type { SelectedEnvironment } from "./download.ts";
+import { resolvePassword, resolveSelectedEnvironment } from "../choose-environment.ts";
+import type { SelectedEnvironment } from "../choose-environment.ts";
 
 const FILE_SCHEME = "argano-bml-task-file";
 const ALLOW_SETTING = "bml.tasks.allowCancelAndDelete";

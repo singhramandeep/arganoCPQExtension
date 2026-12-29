@@ -37,8 +37,8 @@ import { compareSearchResult, editSearchResult, openSearchResult } from "../scri
 import { blocksHtml, bmlSearchHtml, dirtyText, savedParts, suggestionHtml, tableHtml } from "../webviews/bml-search-html.ts";
 import type { BmlSearchHtmlInput, SavedPartInput } from "../webviews/bml-search-html.ts";
 import { saveChangeRequest, sayWhereSaved } from "./change-request.ts";
-import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
-import { environmentArgument, processNames, rootFor } from "./get-all-code.ts";
+import { resolvePassword, resolveSelectedEnvironment } from "../choose-environment.ts";
+import { environmentArgument, processNames } from "./get-all-code.ts";
 import { askSearchName, exportSavedSearch, importSavedSearch } from "./saved-searches.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
 
@@ -222,8 +222,7 @@ export class BmlSearches implements vscode.Disposable {
   }
 
   private rootOf(customer: string, environment: string): string | null {
-    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    return workspace === undefined ? null : rootFor(this.service, workspace, customer, environment);
+    return this.service.folderOrNew(customer, environment);
   }
 
   private create(key: string, place: EnvironmentPlace): OpenPage {

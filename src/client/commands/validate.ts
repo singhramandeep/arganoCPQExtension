@@ -20,8 +20,8 @@ import { loadMetaSync, metadataSynced } from "../metadata-sync.ts";
 import { scriptResults } from "../script-results.ts";
 import type { ScriptVersions } from "../script-versions.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
-import { pickEnvironment, resolvePassword } from "./download.ts";
-import type { SelectedEnvironment } from "./download.ts";
+import { pickEnvironment, resolvePassword } from "../choose-environment.ts";
+import type { SelectedEnvironment } from "../choose-environment.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
 import { isInUnselectedProcess, PROCESS_NOT_SELECTED_MESSAGE, selectedProcessesOf } from "../../shared/selected-processes.ts";
 

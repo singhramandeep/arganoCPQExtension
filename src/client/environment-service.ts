@@ -127,15 +127,44 @@ export class EnvironmentService {
 
   /** The folder with the code of a configured environment; null when it is not on this PC or not in an open folder. */
   environmentFolder(customer: string, environment: string): string | null {
-    const folders = openFolders();
-    const conventional = folders.map((folder) => conventionalFolder(folder, customer, environment)).find((folder) => existsSync(folder));
+    // The open folder can also be the environment's own folder, or one inside it. A `<customer>/<environment>` folder in there is a mistake of older versions.
+    const own = openFolders().filter((folder) => this.isPartOf(folder, customer, environment));
+    const conventional = openFolders()
+      .filter((folder) => !own.includes(folder))
+      .map((folder) => conventionalFolder(folder, customer, environment))
+      .find((folder) => existsSync(folder));
     if (conventional !== undefined) return conventional;
-    // The open folder can also be the environment's own folder, or one inside it.
-    const inside = folders.map((folder) => join(folder, "any")).find((path) => {
-      const found = this.detect(path);
-      return found?.customer.name === customer && found.environment.name === environment;
-    });
-    return inside === undefined ? null : this.folderOf(inside);
+    return own[0] === undefined ? null : this.folderOf(join(own[0], "any"));
+  }
+
+  /** The folder of an environment, or the place where a first download puts it; null only when no folder is open. */
+  folderOrNew(customer: string, environment: string): string | null {
+    const [first] = openFolders();
+    return this.environmentFolder(customer, environment) ?? (first === undefined ? null : conventionalFolder(first, customer, environment));
+  }
+
+  /** Every configured environment that has a folder. */
+  existingFolders(): { customer: string; environment: Environment; path: string }[] {
+    return this.customers().flatMap(({ name, environments }) =>
+      environments.flatMap((environment) => {
+        const path = this.environmentFolder(name, environment.name);
+        return path === null ? [] : [{ customer: name, environment, path }];
+      }),
+    );
+  }
+
+  /** A second folder of the environment inside its own one, where versions before 0.1.126 saved files; null without one. */
+  nestedFolder(customer: string, environment: string): string | null {
+    const root = this.environmentFolder(customer, environment);
+    if (root === null) return null;
+    const nested = conventionalFolder(root, customer, environment);
+    return existsSync(nested) ? nested : null;
+  }
+
+  /** Whether an open folder is the folder of this environment, or inside it. */
+  private isPartOf(openFolder: string, customer: string, environment: string): boolean {
+    const found = this.detect(join(openFolder, "any"));
+    return found?.customer.name === customer && found.environment.name === environment;
   }
 
   /** The environment a path is in, for the band of a page. */

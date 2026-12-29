@@ -3,10 +3,10 @@
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { counted } from "../../shared/counted.ts";
-import { ENV_MARKER, environmentFolderName, environmentKey, markerFor, resolvePreselectedEnvironment } from "../../shared/environments.ts";
-import type { Environment } from "../../shared/environments.ts";
-import type { ScriptEnvironmentArg } from "../../shared/features/hover-commands.ts";
+import { ENV_MARKER, markerFor } from "../../shared/environments.ts";
 import { extractZip } from "../../shared/zip.ts";
+import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
+import type { SelectedEnvironment } from "../choose-environment.ts";
 import { downloadAdminMeta } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { applyDownload } from "../apply-download.ts";
@@ -14,7 +14,6 @@ import type { ApplyDeps, DownloadSummary } from "../apply-download.ts";
 import { log, writeTextFile } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import { tookText } from "../../shared/elapsed.ts";
-import { stepLock } from "../step-lock.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { selectedProcessesOf, splitDownload } from "../../shared/selected-processes.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
@@ -22,70 +21,6 @@ import { offerToDeleteUnselected } from "../process-cleanup.ts";
 import { generateLibraryDirectory } from "../library-directory.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
 import { askAboutConflicts } from "./conflicts.ts";
-
-export interface SelectedEnvironment {
-  customer: string;
-  environment: Environment;
-}
-
-/** Shows the configured environments. `placeHolder` says what the choice is for (download, validate, save, deploy). */
-export async function pickEnvironment(
-  service: EnvironmentService,
-  placeHolder = "Choose a CPQ environment to download BML code from",
-): Promise<SelectedEnvironment | null> {
-  const items = service.customers().flatMap((c) =>
-    c.environments.map((e) => ({
-      label: `${c.name} / ${e.name}`,
-      description: e.type === "prod" ? "PROD" : e.type,
-      detail: e.url,
-      customer: c.name,
-      environment: e,
-    })),
-  );
-  if (items.length === 0) {
-    void vscode.window.showWarningMessage("No CPQ environments configured yet. Run 'BML: Manage Customer Environments' first.");
-    return null;
-  }
-  const picked = await vscode.window.showQuickPick(items, { placeHolder });
-  return picked === undefined ? null : { customer: picked.customer, environment: picked.environment };
-}
-
-/** A link in a hover names only its script; the configured environment is looked up here. */
-function environmentOfScript(service: EnvironmentService, preselected: unknown): SelectedEnvironment | null {
-  const { scriptPath } = (preselected ?? {}) as Partial<ScriptEnvironmentArg>;
-  const found = typeof scriptPath === "string" ? service.detect(scriptPath) : null;
-  return found === null ? null : { customer: found.customer.name, environment: found.environment };
-}
-
-/** Resolves a preselected argument strictly against configured environments (never trusting caller-supplied URLs or usernames), or opens the picker when omitted. */
-export async function resolveSelectedEnvironment(
-  service: EnvironmentService,
-  output: vscode.OutputChannel,
-  preselected?: unknown,
-): Promise<SelectedEnvironment | null> {
-  const resolved = preselected === undefined ? await pickEnvironment(service) : (environmentOfScript(service, preselected) ?? resolvePreselectedEnvironment(service.customers(), preselected));
-  if (resolved !== null) stepLock.picked(environmentKey(resolved.customer, resolved.environment.name));
-  else if (preselected === undefined) return null;
-  if (resolved === null) {
-    log(output, "Ignored unrecognized or unconfigured preselected environment argument.");
-    void vscode.window.showWarningMessage("The requested CPQ environment is not configured.");
-    return null;
-  }
-  return resolved;
-}
-
-export async function resolvePassword(service: EnvironmentService, selected: SelectedEnvironment): Promise<string | null> {
-  const saved = await service.getPassword(selected.customer, selected.environment.name);
-  if (saved !== undefined && saved !== "") return saved;
-  const entered = await vscode.window.showInputBox({
-    prompt: `Password for ${selected.environment.username} (${selected.customer} / ${selected.environment.name})`,
-    password: true,
-    ignoreFocusOut: true,
-  });
-  if (entered === undefined || entered === "") return null;
-  await service.setPassword(selected.customer, selected.environment.name, entered);
-  return entered;
-}
 
 /** Puts a download in the environment's folder. `except`: a script that the caller handles. */
 export async function writeExtractedFiles(
@@ -121,16 +56,9 @@ export async function downloadEnvironmentCode(
   preselected?: unknown,
   options?: StepOptions,
 ): Promise<boolean> {
-  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  if (workspace === undefined) {
-    void vscode.window.showErrorMessage("Open a workspace folder first; environment code is downloaded inside it.");
-    return false;
-  }
-  const selected = await resolveSelectedEnvironment(service, output, preselected);
+  const selected = await chooseEnvironment(service, output, preselected, "Open a workspace folder first; environment code is downloaded inside it.");
   if (selected === null) return false;
-
-  const label = `${selected.customer} / ${selected.environment.name}`;
-  const root = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
+  const { label, root } = selected;
 
   const password = await resolvePassword(service, selected);
   if (password === null) return false;

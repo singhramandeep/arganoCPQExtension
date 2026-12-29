@@ -10,7 +10,7 @@ import { fetchDataTableFields } from "../cpq-api.ts";
 import { scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { log, readTextFile, writeTextFile } from "../files.ts";
 import { readRecordCount } from "../record-counts.ts";
-import type { SelectedEnvironment } from "./download.ts";
+import type { SelectedEnvironment } from "../choose-environment.ts";
 import type { OpenDataTableArgs } from "./open-data-table.ts";
 
 export interface ReanalyzeAccess {

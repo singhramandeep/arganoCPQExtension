@@ -9,7 +9,6 @@ import { parseProcessAttributesJson } from "../../shared/attributes.ts";
 import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../../shared/system-attributes.ts";
 import { classifyBmlSource } from "../../shared/classify-bml.ts";
 import type { BmlClassification } from "../../shared/classify-bml.ts";
-import { ENV_MARKER, environmentFolderName } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { parseMeta } from "../../shared/meta.ts";
 import { withLibraryHeader } from "../../shared/library-header.ts";
@@ -35,18 +34,13 @@ interface EnvFolderOption {
 }
 
 function environmentFolders(service: EnvironmentService): EnvFolderOption[] {
-  const found: EnvFolderOption[] = [];
-  for (const folder of vscode.workspace.workspaceFolders ?? []) {
-    for (const customer of service.customers()) {
-      for (const env of customer.environments) {
-        const path = join(folder.uri.fsPath, environmentFolderName(customer.name), environmentFolderName(env.name));
-        if (existsSync(path) || existsSync(join(path, ENV_MARKER))) {
-          found.push({ customer: customer.name, label: `${customer.name} / ${env.name}`, description: env.type === "prod" ? "PROD" : "", path, env });
-        }
-      }
-    }
-  }
-  return found;
+  return service.existingFolders().map(({ customer, environment: env, path }) => ({
+    customer,
+    label: `${customer} / ${env.name}`,
+    description: env.type === "prod" ? "PROD" : "",
+    path,
+    env,
+  }));
 }
 
 /** The attributes of one process; undefined when they are not fetched. */

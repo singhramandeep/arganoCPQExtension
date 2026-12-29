@@ -9,7 +9,6 @@ import type { AllCodePlan } from "../../shared/all-code.ts";
 import { unknownTypesIn } from "../../shared/all-code-tree.ts";
 import { typeLabel } from "../../shared/script-types.ts";
 import { counted } from "../../shared/counted.ts";
-import { environmentFolderName } from "../../shared/environments.ts";
 import { ALL_CODE_FOLDER } from "../../shared/pathing.ts";
 import { fetchAllScripts, fetchCommerceProcesses } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
@@ -18,7 +17,8 @@ import { withElapsed } from "../progress.ts";
 import { tookText } from "../../shared/elapsed.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { copiesChanged } from "../open-workspace.ts";
-import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
+import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
+import type { SelectedEnvironment } from "../choose-environment.ts";
 
 /** The folders that a run is working on. A second run would delete the files of the first. */
 const running = new Set<string>();
@@ -55,11 +55,6 @@ export async function processNames(environment: Target["selected"]["environment"
   }
 }
 
-/** The folder of an environment. Before the first download it does not exist; then it gets the same place as a download. */
-export function rootFor(service: EnvironmentService, workspace: string, customer: string, environment: string): string {
-  return service.environmentFolder(customer, environment) ?? join(workspace, environmentFolderName(customer), environmentFolderName(environment));
-}
-
 /** The environment of an Explorer row, or the argument as it came. */
 export function environmentArgument(source: unknown): unknown {
   const { customerName, environmentName } = (source ?? {}) as { customerName?: string; environmentName?: string };
@@ -67,15 +62,9 @@ export function environmentArgument(source: unknown): unknown {
 }
 
 export async function getAllCodeCommand(service: EnvironmentService, output: vscode.OutputChannel, source?: unknown, options?: StepOptions): Promise<boolean> {
-  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  if (workspace === undefined) {
-    void vscode.window.showErrorMessage("Open a workspace folder first; the code is saved inside it.");
-    return false;
-  }
-  const selected = await resolveSelectedEnvironment(service, output, environmentArgument(source));
+  const selected = await chooseEnvironment(service, output, environmentArgument(source), "Open a workspace folder first; the code is saved inside it.");
   if (selected === null) return false;
-  const label = `${selected.customer} / ${selected.environment.name}`;
-  const root = rootFor(service, workspace, selected.customer, selected.environment.name);
+  const { label, root } = selected;
   const folder = join(root, ALL_CODE_FOLDER);
   if (running.has(folder)) {
     void vscode.window.showInformationMessage(`Get All Code is already running for ${label}.`);
@@ -92,7 +81,7 @@ export async function getAllCodeCommand(service: EnvironmentService, output: vsc
 }
 
 interface Target {
-  selected: NonNullable<Awaited<ReturnType<typeof resolveSelectedEnvironment>>>;
+  selected: SelectedEnvironment;
   folder: string;
   label: string;
 }

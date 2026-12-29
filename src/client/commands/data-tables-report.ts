@@ -5,20 +5,15 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import { parseDataTablesJson } from "../../shared/data-tables.ts";
 import { computeMissingIndexes, lookupDataTableUsage } from "../../shared/data-table-usage.ts";
-import {
-  buildDataTablesReport,
-  renderDataTablesReportMarkdown,
-  renderDataTablesReportPdf,
-} from "../../shared/data-tables-report.ts";
+import { buildDataTablesReport, renderDataTablesReportMarkdown, renderDataTablesReportPdf } from "../../shared/data-tables-report.ts";
 import { withTook } from "../../shared/elapsed.ts";
-import { environmentFolderName } from "../../shared/environments.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import { updateRecordCounts } from "../record-counts.ts";
-import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
+import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
 
 function formatLocalTimestamp(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -43,16 +38,9 @@ async function runDataTablesReport(
   output: vscode.OutputChannel,
   preselected?: unknown,
 ): Promise<void> {
-  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  if (workspace === undefined) {
-    void vscode.window.showErrorMessage("Open a workspace folder first.");
-    return;
-  }
-  const selected = await resolveSelectedEnvironment(service, output, preselected);
+  const selected = await chooseEnvironment(service, output, preselected);
   if (selected === null) return;
-
-  const label = `${selected.customer} / ${selected.environment.name}`;
-  const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
+  const { label, root: envRoot } = selected;
   const dtPath = join(envRoot, "metadata", "dataTables.json");
   if (!existsSync(dtPath)) {
     void vscode.window.showWarningMessage(`No metadata/dataTables.json found for ${label}. Run 'BML: Fetch Data Tables Metadata' first.`);

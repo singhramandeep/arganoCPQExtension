@@ -17,7 +17,7 @@ import { log, writeTextFile } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { withTook } from "../../shared/elapsed.ts";
-import { resolvePassword, resolveSelectedEnvironment } from "./download.ts";
+import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
 import { requireSystemAttributes } from "./fetch-system-attributes.ts";
 
 export async function fetchCommerceAttributesCommand(
@@ -26,15 +26,9 @@ export async function fetchCommerceAttributesCommand(
   preselected?: unknown,
   options?: StepOptions,
 ): Promise<boolean> {
-  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  if (workspace === undefined) {
-    void vscode.window.showErrorMessage("Open a workspace folder first; attribute metadata is saved inside it.");
-    return false;
-  }
-  const selected = await resolveSelectedEnvironment(service, output, preselected);
+  const selected = await chooseEnvironment(service, output, preselected, "Open a workspace folder first; attribute metadata is saved inside it.");
   if (selected === null) return false;
-  const label = `${selected.customer} / ${selected.environment.name}`;
-  const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
+  const { label, root: envRoot } = selected;
   if ((await requireSystemAttributes(envRoot, label, selected)) === null) return false;
   const password = await resolvePassword(service, selected);
   if (password === null) return false;
@@ -111,15 +105,9 @@ export async function fetchCommerceAttributeDetailsCommand(
   preselected?: unknown,
   options?: StepOptions,
 ): Promise<boolean> {
-  const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  if (workspace === undefined) {
-    void vscode.window.showErrorMessage("Open a workspace folder first; attribute metadata is saved inside it.");
-    return false;
-  }
-  const selected = await resolveSelectedEnvironment(service, output, preselected);
+  const selected = await chooseEnvironment(service, output, preselected, "Open a workspace folder first; attribute metadata is saved inside it.");
   if (selected === null) return false;
-  const label = `${selected.customer} / ${selected.environment.name}`;
-  const envRoot = join(workspace, environmentFolderName(selected.customer), environmentFolderName(selected.environment.name));
+  const { label, root: envRoot } = selected;
   if ((await requireSystemAttributes(envRoot, label, selected)) === null) return false;
   const password = await resolvePassword(service, selected);
   if (password === null) return false;

@@ -1,10 +1,7 @@
 // "BML: New Library" - a page that asks for everything at once, then creates the folder, the script with its header and the metadata.
 
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import * as vscode from "vscode";
-import { ENV_MARKER, environmentFolderName } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { libraryFiles, newLibraryProblem, readNewLibraryForm, suggestVariableName } from "../../shared/new-library.ts";
 import type { NewLibraryForm, NewLibraryPreset, NewLibraryProblem } from "../../shared/new-library.ts";
@@ -32,18 +29,8 @@ export interface NewLibraryDeps {
   aiDescriptions: AiDescriptions;
 }
 
-/** Environment folders: those with a marker, or `<workspace>/<customer>/<environment>` folders of known customers. */
 function environmentFolders(service: EnvironmentService): EnvironmentFolder[] {
-  const found: EnvironmentFolder[] = [];
-  for (const folder of vscode.workspace.workspaceFolders ?? []) {
-    for (const customer of service.customers()) {
-      for (const env of customer.environments) {
-        const path = join(folder.uri.fsPath, environmentFolderName(customer.name), environmentFolderName(env.name));
-        if (existsSync(path) || existsSync(join(path, ENV_MARKER))) found.push({ label: `${customer.name} / ${env.name}`, customer: customer.name, path, env });
-      }
-    }
-  }
-  return found;
+  return service.existingFolders().map(({ customer, environment: env, path }) => ({ label: `${customer} / ${env.name}`, customer, path, env }));
 }
 
 class NewLibraryPage {

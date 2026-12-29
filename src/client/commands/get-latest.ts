@@ -21,8 +21,8 @@ import { withTook } from "../../shared/elapsed.ts";
 import { DIRECTORY_FILE, generateLibraryDirectory } from "../library-directory.ts";
 import { resolveConflict } from "./conflicts.ts";
 import type { ConflictDeps } from "./conflicts.ts";
-import { resolvePassword } from "./download.ts";
-import type { SelectedEnvironment } from "./download.ts";
+import { resolvePassword } from "../choose-environment.ts";
+import type { SelectedEnvironment } from "../choose-environment.ts";
 
 export interface GetLatestDeps extends ConflictDeps {
   service: EnvironmentService;

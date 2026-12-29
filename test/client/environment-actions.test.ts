@@ -46,7 +46,8 @@ test("the registered commands accept a preselected environment and resolve it ag
     "src/client/commands/analyze-code.ts",
   ]) {
     const src = read(file);
-    assert.ok(src.includes("resolveSelectedEnvironment("), `${file} must resolve preselected via resolveSelectedEnvironment`);
+    assert.ok(src.includes("await chooseEnvironment("), `${file} must resolve preselected via chooseEnvironment`);
     assert.ok(!src.includes("preselected ?? (await pickEnvironment"), `${file} must not trust preselected directly`);
   }
+  assert.match(read("src/client/choose-environment.ts"), /function chooseEnvironment[\s\S]*await resolveSelectedEnvironment\(service, output, preselected\)/);
 });

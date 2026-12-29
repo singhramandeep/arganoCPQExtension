@@ -10,7 +10,7 @@ import { environmentKey, type Environment } from "../shared/environments.ts";
 import { parsePendingSteps, PENDING_STEPS_KEY, withPending } from "../shared/pending-steps.ts";
 import { selectedProcessesOf } from "../shared/selected-processes.ts";
 import { loadSystemAttributes } from "./attribute-notes-store.ts";
-import { resolvePassword } from "./commands/download.ts";
+import { resolvePassword } from "./choose-environment.ts";
 import { askFamilies } from "./commands/fetch-config-attributes.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
