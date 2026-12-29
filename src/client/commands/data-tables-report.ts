@@ -1,9 +1,8 @@
 // "BML: Generate Data Tables Report" - writes metadata/data-tables-report.md and .pdf for an environment.
 
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
-import { parseDataTablesJson } from "../../shared/data-tables.ts";
+import { withNewerRowCounts } from "../../shared/data-tables.ts";
 import { computeMissingIndexes, lookupDataTableUsage } from "../../shared/data-table-usage.ts";
 import { buildDataTablesReport, renderDataTablesReportMarkdown, renderDataTablesReportPdf } from "../../shared/data-tables-report.ts";
 import { withTook } from "../../shared/elapsed.ts";
@@ -13,6 +12,7 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import { updateRecordCounts } from "../record-counts.ts";
+import { savedTables, updateSavedTables } from "../environment-metadata.ts";
 import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
 
 function formatLocalTimestamp(date: Date): string {
@@ -41,18 +41,17 @@ async function runDataTablesReport(
   const selected = await chooseEnvironment(service, output, preselected);
   if (selected === null) return;
   const { label, root: envRoot } = selected;
-  const dtPath = join(envRoot, "metadata", "dataTables.json");
-  if (!existsSync(dtPath)) {
+  const saved = savedTables(envRoot, output);
+  if (saved.status === "missing") {
     void vscode.window.showWarningMessage(`No metadata/dataTables.json found for ${label}. Run 'BML: Fetch Data Tables Metadata' first.`);
     return;
   }
 
-  const dtFile = parseDataTablesJson(readFileSync(dtPath, "utf8"));
-  if (dtFile === null) {
-    void vscode.window.showErrorMessage(`metadata/dataTables.json for ${label} could not be parsed.`);
+  if (saved.status === "invalid") {
+    void vscode.window.showErrorMessage(`The saved data tables of ${label} are damaged. Run 'BML: Fetch Data Tables Metadata' again.`);
     return;
   }
-  let counted = dtFile;
+  let dataTables = saved.file;
 
   let usageFile = loadDataTableUsage(envRoot, output, selectedProcessesOf(selected.environment));
   if (usageFile === null) {
@@ -63,7 +62,7 @@ async function runDataTablesReport(
     [
       { label: "Use cached row counts only", id: "cached", description: "Fast, works offline" },
       { label: "Fetch live row counts for missing-index tables", id: "missing", description: "Calls CPQ only for tables with missing indexes" },
-      { label: "Fetch live row counts for all tables", id: "all", description: `Calls CPQ for all ${dtFile.tables.length} tables` },
+      { label: "Fetch live row counts for all tables", id: "all", description: `Calls CPQ for all ${dataTables.tables.length} tables` },
     ],
     { placeHolder: `Record counts for ${label} Data Tables Report` },
   );
@@ -76,22 +75,24 @@ async function runDataTablesReport(
     startedAt = Date.now();
     if (password !== null) {
       const targets = mode.id === "all"
-        ? dtFile.tables
-        : dtFile.tables.filter((t) => computeMissingIndexes(t, lookupDataTableUsage(usageFile, t.name)).length > 0);
+        ? dataTables.tables
+        : dataTables.tables.filter((t) => computeMissingIndexes(t, lookupDataTableUsage(usageFile, t.name)).length > 0);
 
+      let counted = dataTables;
       await withElapsed(
         { location: vscode.ProgressLocation.Notification, title: `Fetching row counts (${label})`, cancellable: true },
         async (progress, token) => {
           const controller = new AbortController();
           token.onCancellationRequested(() => controller.abort());
-          ({ file: counted } = await updateRecordCounts(selected.environment, password, counted, targets.map((t) => t.name), {
+          ({ file: counted } = await updateRecordCounts(selected.environment, password, dataTables, targets.map((t) => t.name), {
             signal: controller.signal,
             onProgress: (done, name) => progress.report({ message: `${name} (${done}/${targets.length})` }),
             onError: (name, error) => log(output, `Number of records of ${name} not read`, error),
           }));
         },
       );
-      await writeTextFile(dtPath, `${JSON.stringify(counted, null, 2)}\n`);
+      // Only the counts are added: a fetch can have finished in the meantime, and its tables are the right ones.
+      dataTables = (await updateSavedTables(envRoot, output, (file) => file && withNewerRowCounts(file, counted))) ?? counted;
     }
   }
 
@@ -100,7 +101,7 @@ async function runDataTablesReport(
     environment: label,
     authorName,
     generatedAt: formatLocalTimestamp(new Date()),
-    tables: counted.tables,
+    tables: dataTables.tables,
     usageFile,
   });
 

@@ -178,9 +178,14 @@ export class EnvironmentService {
     return selectedProcessesOf(this.detect(path)?.environment);
   }
 
+  /** Like `selectedProcesses`, for the folder of an environment itself. */
+  selectedProcessesIn(environmentFolder: string): SelectedProcesses {
+    return this.selectedProcesses(join(environmentFolder, ENV_MARKER));
+  }
+
   /** Names of the saved selected processes of an environment folder; empty when none were saved. */
   selectedProcessNames(environmentFolder: string): string[] {
-    return (this.detect(join(environmentFolder, "metadata", "dataTables.json"))?.environment.commerceProcesses ?? []).map((p) => p.processVarName);
+    return (this.detect(join(environmentFolder, ENV_MARKER))?.environment.commerceProcesses ?? []).map((p) => p.processVarName);
   }
 
   /** True for the code and metadata of a commerce process that is not selected in its environment. */

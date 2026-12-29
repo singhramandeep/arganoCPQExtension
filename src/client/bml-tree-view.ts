@@ -1,17 +1,10 @@
 // Explorer Sidebar Tree View ("CPQ Workbench"): Customers -> Environments -> BML (Util Libraries, Commerce -> process, Inbuilt Functions -> type) /
 // Data Tables / Commerce Attributes (-> process) / Metadata Files. Only selected commerce processes are shown.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
-import {
-  attributeMetadataStatus,
-  explorerAttributes,
-  formatAttributeTooltip,
-  isMenuAttribute,
-  typeGroups,
-  usageTypeGroups,
-} from "../shared/attributes-explorer.ts";
+import { explorerAttributes, formatAttributeTooltip, isMenuAttribute, typeGroups, usageTypeGroups } from "../shared/attributes-explorer.ts";
 import { ALL_CODE_STEP, setupStepNumber, setupStepTitle } from "../shared/environment-setup.ts";
 import { ALL_CODE_INDEX_FILE } from "../shared/all-code.ts";
 import { allCodeCount, arrangeAllCode, categoryOf, ruleRowName, scriptCount, shownNameOf } from "../shared/all-code-tree.ts";
@@ -29,14 +22,7 @@ import type { BmlSearches } from "./commands/bml-search.ts";
 import type { AttributeMetadataStatus, AttributeSortMode } from "../shared/attributes-explorer.ts";
 import { environmentSystemAttributes } from "../shared/attribute-lists.ts";
 import type { ParsedAttribute, ParsedMenuItem, ProcessAttributesFile } from "../shared/attributes.ts";
-import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
-import type { SystemAttribute } from "../shared/system-attributes.ts";
-import {
-  dataTablesExplorerChildren,
-  dataTablesMetadataStatus,
-  LARGE_TABLE_ICON,
-  TABLE_LOOKS,
-} from "../shared/data-tables-explorer.ts";
+import { dataTablesExplorerChildren, LARGE_TABLE_ICON, TABLE_LOOKS } from "../shared/data-tables-explorer.ts";
 import type { DataTableIndexNode, DataTableNode } from "../shared/data-tables-explorer.ts";
 import { documentsIn } from "./document-rows.ts";
 import type { DocumentFile } from "./document-rows.ts";
@@ -64,7 +50,8 @@ import { isSameProcess, selectedProcessesOf } from "../shared/selected-processes
 import { processFolders } from "./commands/pick-process.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { bundledFunctionGroups } from "./commands/open-function-doc.ts";
-import { log } from "./files.ts";
+import type { SystemAttribute } from "../shared/system-attributes.ts";
+import { savedAttributes, savedSystemAttributes, savedTables } from "./environment-metadata.ts";
 import { returnTextOf } from "../shared/return-text.ts";
 import type { ReturnText } from "../shared/return-text.ts";
 import type { ScriptSize } from "../shared/script-size.ts";
@@ -260,17 +247,6 @@ function scriptsOf(envPath: string, processVarName: string | undefined): { label
   return processVarName === undefined ? listBmlScripts(join(envPath, "developerTools", "bmlLibrary")) : listProcessScripts(envPath, processVarName);
 }
 
-function loadDataTablesStatus(envPath: string, output: vscode.OutputChannel) {
-  const path = join(envPath, "metadata", "dataTables.json");
-  if (!existsSync(path)) return dataTablesMetadataStatus(null);
-  try {
-    return dataTablesMetadataStatus(readFileSync(path, "utf8"));
-  } catch (error) {
-    log(output, `Could not read ${path}`, error);
-    return dataTablesMetadataStatus("{");
-  }
-}
-
 function fetchDataTablesCommandArgs(
   service: EnvironmentService,
   customerName: string | undefined,
@@ -281,17 +257,6 @@ function fetchDataTablesCommandArgs(
   return selected === null
     ? undefined
     : { title: "Fetch Data Tables Metadata", command: "argano.bml.fetchDataTables", arguments: [selected] };
-}
-
-function loadAttributesStatus(envPath: string, processVarName: string, output: vscode.OutputChannel): AttributeMetadataStatus {
-  const path = join(envPath, "metadata", environmentFolderName(processVarName), "attributes.json");
-  if (!existsSync(path)) return attributeMetadataStatus(null);
-  try {
-    return attributeMetadataStatus(readFileSync(path, "utf8"));
-  } catch (error) {
-    log(output, `Could not read ${path}`, error);
-    return attributeMetadataStatus("{");
-  }
 }
 
 function fetchAttributesCommandArgs(
@@ -326,8 +291,8 @@ function attributeProcessChildren(
   if (status.status === "invalid") {
     return [{
       kind: "invalidAttributes",
-      label: "Invalid metadata",
-      description: "Re-fetch commerce attributes metadata",
+      label: "Damaged file",
+      description: "Fetch the commerce attributes again",
       customerName,
       environmentName,
       envPath,
@@ -373,17 +338,6 @@ function functionFolderNodes(resources: string, output: vscode.OutputChannel): B
 function functionNodes(resources: string, folder: string | undefined, output: vscode.OutputChannel): BmlTreeNode[] {
   const group = bundledFunctionGroups(resources, output).find((g) => g.folder === folder);
   return (group?.functions ?? []).map((fn) => ({ kind: "inbuiltFunction", label: functionKey(fn), tooltip: oneLiner(fn.description), functionPage: { fn: functionKey(fn) } }));
-}
-
-function loadSystemAttributes(envPath: string, output: vscode.OutputChannel): SystemAttribute[] | null {
-  const path = join(envPath, "metadata", SYSTEM_ATTRIBUTES_JSON);
-  if (!existsSync(path)) return null;
-  try {
-    return parseSystemAttributesJson(readFileSync(path, "utf8"));
-  } catch (error) {
-    log(output, `Could not read ${path}`, error);
-    return null;
-  }
 }
 
 /** The rows and icons of Commerce Attributes: types, then attributes. */
@@ -1098,8 +1052,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         return this.libraryRows(envPath, element.processVarName);
       }
       if (element.groupKind === "dataTables") {
-        const usage = loadDataTableUsage(element.envPath, this.output, this.service.selectedProcesses(join(element.envPath, "metadata", "dataTables.json")));
-        const children = dataTablesExplorerChildren(loadDataTablesStatus(element.envPath, this.output), usage);
+        const usage = loadDataTableUsage(element.envPath, this.output, this.service.selectedProcessesIn(element.envPath));
+        const children = dataTablesExplorerChildren(savedTables(element.envPath, this.output), usage);
         return children.map((child) => {
           if (child.kind === "not-fetched") {
             return {
@@ -1114,8 +1068,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
           if (child.kind === "invalid") {
             return {
               kind: "invalidDataTables" as const,
-              label: "Invalid metadata",
-              description: "Re-fetch data tables metadata",
+              label: "Damaged file",
+              description: "Fetch the data tables again",
               customerName: element.customerName,
               environmentName: element.environmentName,
               envPath: element.envPath,
@@ -1163,8 +1117,8 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       return (element.table?.indexes ?? []).map((index) => ({ kind: "dataTableIndex", label: index.name, description: index.description, tooltip: index.tooltip, index }));
     }
     if (element.kind === "attributeProcess" && element.envPath !== undefined && element.processVarName !== undefined) {
-      const status = loadAttributesStatus(element.envPath, element.processVarName, this.output);
-      return attributeProcessChildren(status, element.customerName, element.environmentName, element.envPath, loadSystemAttributes(element.envPath, this.output));
+      const status = savedAttributes(element.envPath, element.processVarName, this.output);
+      return attributeProcessChildren(status, element.customerName, element.environmentName, element.envPath, savedSystemAttributes(element.envPath, this.output));
     }
     if (element.kind === "attributeLevel" && element.attributes !== undefined) {
       return usageTypeGroups(element.attributes).map((g) => ({
@@ -1275,9 +1229,9 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     const selected = this.service.findEnvironment(element.customerName, element.environmentName);
     if (selected === null) return [];
     const processes = commerceProcessesOf(selected.environment);
-    const system = loadSystemAttributes(element.envPath, this.output);
+    const system = savedSystemAttributes(element.envPath, this.output);
     const { envPath } = element;
-    const statuses = processes.map((proc) => loadAttributesStatus(envPath, proc.processVarName, this.output));
+    const statuses = processes.map((proc) => savedAttributes(envPath, proc.processVarName, this.output));
     const systemNode = systemAttributesNode(system, statuses.flatMap((s) => (s.status === "ok" ? [s.file] : [])), element);
     return [systemNode, ...processes.map((proc) => ({
       kind: "attributeProcess" as const,

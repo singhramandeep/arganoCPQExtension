@@ -121,6 +121,16 @@ export function carryRowCounts(previous: DataTablesFile, next: DataTablesFile): 
   return { ...next, tables };
 }
 
+/** Takes over each record count of `counted` that is newer than the one in `file`. */
+export function withNewerRowCounts(file: DataTablesFile, counted: DataTablesFile): DataTablesFile {
+  const tables = file.tables.map((t) => {
+    const other = counted.tables.find((c) => sameName(c.name, t.name));
+    const isNewer = other?.rowCount !== undefined && (t.rowCount === undefined || (other.rowCountAt ?? "") > (t.rowCountAt ?? ""));
+    return isNewer ? { ...t, rowCount: other.rowCount, rowCountAt: other.rowCountAt } : t;
+  });
+  return { ...file, tables };
+}
+
 function parseStoredDataTable(raw: unknown): ParsedDataTable | null {
   if (!isRecord(raw) || typeof raw.name !== "string" || raw.name.trim() === "") return null;
   const folder = typeof raw.folder === "string"

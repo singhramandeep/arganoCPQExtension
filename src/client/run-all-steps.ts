@@ -9,7 +9,7 @@ import { withTook } from "../shared/elapsed.ts";
 import { environmentKey, type Environment } from "../shared/environments.ts";
 import { parsePendingSteps, PENDING_STEPS_KEY, withPending } from "../shared/pending-steps.ts";
 import { selectedProcessesOf } from "../shared/selected-processes.ts";
-import { loadSystemAttributes } from "./attribute-notes-store.ts";
+import { savedSystemAttributes } from "./environment-metadata.ts";
 import { resolvePassword } from "./choose-environment.ts";
 import { askFamilies } from "./commands/fetch-config-attributes.ts";
 import type { EnvironmentService } from "./environment-service.ts";
@@ -65,7 +65,7 @@ const NEEDS_SYSTEM_ATTRIBUTES: readonly AnySetupStep[] = ["fetchAttributes", "fe
 async function withSystemAttributes(steps: AnySetupStep[], root: string | null, label: string): Promise<AnySetupStep[] | null> {
   const needing = steps.filter((step) => NEEDS_SYSTEM_ATTRIBUTES.includes(step));
   if (needing.length === 0 || steps.includes("fetchSystemAttributes")) return steps;
-  if (root !== null && (await loadSystemAttributes(root)) !== null) return steps;
+  if (root !== null && savedSystemAttributes(root) !== null) return steps;
   const missing = setupStepTitle("fetchSystemAttributes");
   const detail = `The system attributes of ${label} are not saved yet. These steps need them: ${needing.map(setupStepTitle).join(", ")}.`;
   if ((await vscode.window.showWarningMessage(`Run ${missing} too?`, { modal: true, detail }, "Run It Too")) !== "Run It Too") return null;

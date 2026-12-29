@@ -1,35 +1,24 @@
 // Loads what the metadata form and commands need about a script: the process's attributes.json and the callable libraries.
 
-import { join } from "node:path";
 import * as vscode from "vscode";
 import { knownCommerceAttributesFrom } from "../shared/attribute-lists.ts";
 import type { AttributeListName, KnownCommerceAttributes } from "../shared/attribute-lists.ts";
 import { attributeRows, LEVEL_LISTS } from "../shared/attribute-notes.ts";
 import type { AttributeRow } from "../shared/attribute-notes.ts";
-import type { ProcessAttributesFile } from "../shared/attributes.ts";
 import { availableLibraries } from "../shared/meta-panel-model.ts";
 import { parseMeta } from "../shared/meta.ts";
 import { classifyScriptFile, environmentRoot } from "../shared/pathing.ts";
 import type { ScriptTarget } from "../shared/pathing.ts";
-import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../shared/system-attributes.ts";
-import type { SystemAttribute } from "../shared/system-attributes.ts";
 import { isProcessSelected } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { loadAttributeNotes } from "./attribute-notes-store.ts";
 import type { LoadedNotes } from "./attribute-notes-store.ts";
 import { workspaceScriptOf } from "../shared/open-workspace.ts";
+import { savedAttributes, savedSystemAttributes } from "./environment-metadata.ts";
 import { log, metaPathOf, readTextFile } from "./files.ts";
 
 /** All Code and the Open Workspace have no CPQ folder above their scripts. */
 const rootOf = (path: string): string => workspaceScriptOf(path)?.root ?? environmentRoot(path, new Set());
-
-function metadataDirOf(bmlPath: string): string {
-  return join(rootOf(bmlPath), "metadata");
-}
-
-async function readSystemAttributes(metadataDir: string): Promise<SystemAttribute[] | null> {
-  return parseSystemAttributesJson(await readTextFile(join(metadataDir, SYSTEM_ATTRIBUTES_JSON)));
-}
 
 /** Set when the extension starts; attributes of a process that is not selected are never used (ADR 0011). */
 let selectedProcessesOf: (path: string) => SelectedProcesses = () => null;
@@ -43,24 +32,15 @@ export async function loadKnownCommerceAttributes(
   output: vscode.OutputChannel,
 ): Promise<KnownCommerceAttributes | undefined> {
   if (processVarName === null || !isProcessSelected(processVarName, selectedProcessesOf(bmlPath))) return undefined;
-  const metadataDir = metadataDirOf(bmlPath);
-  const attributesPath = join(metadataDir, processVarName, "attributes.json");
-  const raw = await readTextFile(attributesPath);
-  if (raw === null) return undefined;
-  try {
-    const parsed = JSON.parse(raw) as Partial<ProcessAttributesFile>;
-    if (!Array.isArray(parsed.transaction) || !Array.isArray(parsed.transactionLine)) return undefined;
-    const system = await readSystemAttributes(metadataDir);
-    return knownCommerceAttributesFrom({ transactionVarName: parsed.transactionVarName, transaction: parsed.transaction, transactionLine: parsed.transactionLine }, system);
-  } catch (error) {
-    log(output, `Could not parse ${attributesPath}`, error);
-    return undefined;
-  }
+  const root = rootOf(bmlPath);
+  const saved = savedAttributes(root, processVarName, output);
+  if (saved.status === "invalid") log(output, `The attributes.json of ${processVarName} is damaged. Fetch the commerce attributes again.`);
+  return saved.status === "ok" ? knownCommerceAttributesFrom(saved.file, savedSystemAttributes(root, output)) : undefined;
 }
 
 /** The names of the environment's fetched system attributes; empty until they are fetched. */
 export async function loadSystemNames(codePath: string): Promise<string[]> {
-  return ((await readSystemAttributes(metadataDirOf(codePath))) ?? []).map((a) => a.variableName);
+  return (savedSystemAttributes(rootOf(codePath)) ?? []).map((a) => a.variableName);
 }
 
 /** The attributes of the script's process and the system attributes, as the Attributes panel orders and marks them. */

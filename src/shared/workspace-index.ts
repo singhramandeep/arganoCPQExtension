@@ -7,7 +7,7 @@ import { knownCommerceAttributesFrom, splitAttributes } from "./attribute-lists.
 import type { AttributeListName, KnownCommerceAttributes, NamedAttribute } from "./attribute-lists.ts";
 import { attributeRows, LEVEL_LISTS, parseAttributeNotes, processAttributeLists } from "./attribute-notes.ts";
 import type { AttributeNotes } from "./attribute-notes.ts";
-import { LINE_ONLY_ATTRIBUTES } from "./attributes.ts";
+import { LINE_ONLY_ATTRIBUTES, parseProcessAttributesJson } from "./attributes.ts";
 import { parseSystemAttributesJson } from "./system-attributes.ts";
 import type { SystemAttribute } from "./system-attributes.ts";
 import type { ParsedAttribute, ProcessAttributesFile } from "./attributes.ts";
@@ -53,18 +53,6 @@ const DATA_TABLES_FILE_RE = /^(.+)\/metadata\/dataTables\.json$/i;
 /** True for `<environment>/metadata/<process>/attributes.json`. */
 export function isAttributesFilePath(path: string): boolean {
   return ATTRIBUTES_FILE_RE.test(normalizePath(path));
-}
-
-function parseProcessAttributesJson(text: string): ProcessAttributesFile | null {
-  try {
-    const parsed = JSON.parse(text) as Partial<ProcessAttributesFile>;
-    if (typeof parsed.processVarName !== "string" || !Array.isArray(parsed.transaction) || !Array.isArray(parsed.transactionLine)) {
-      return null;
-    }
-    return parsed as ProcessAttributesFile;
-  } catch {
-    return null;
-  }
 }
 
 export interface ScriptEntry {
@@ -162,6 +150,7 @@ export class WorkspaceIndex {
     if (attrMatch !== null) {
       const parsed = parseProcessAttributesJson(text);
       if (parsed !== null) this.attributesFiles.set(path, { root: normalizePath(attrMatch[1]), file: parsed, text });
+      else this.attributesFiles.delete(path);
       this.attributeCache.clear();
       return;
     }
@@ -197,6 +186,7 @@ export class WorkspaceIndex {
     if (dtMatch !== null) {
       const parsed = parseDataTablesJson(text);
       if (parsed !== null) this.dataTablesFiles.set(path, { root: normalizePath(dtMatch[1]), file: parsed, text });
+      else this.dataTablesFiles.delete(path);
       return;
     }
     if (path.endsWith(`/${ALL_CODE_INDEX_FILE}`)) {

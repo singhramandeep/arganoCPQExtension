@@ -1,23 +1,18 @@
 // "BML: Fetch Commerce Attributes" - downloads and parses transaction & line attributes for each configured commerce process.
 
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import * as vscode from "vscode";
-import {
-  buildProcessAttributes,
-  parseMenuItem,
-  parseProcessAttributesJson,
-} from "../../shared/attributes.ts";
+import { buildProcessAttributes, parseMenuItem } from "../../shared/attributes.ts";
 import type { ParsedAttribute, ParsedMenuItem } from "../../shared/attributes.ts";
 import { isMenuAttribute } from "../../shared/attributes-explorer.ts";
-import { commerceProcessesOf, environmentFolderName } from "../../shared/environments.ts";
+import { commerceProcessesOf } from "../../shared/environments.ts";
 import { fetchCommerceAttributeMenuItems, fetchCommerceAttributes } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { log, writeTextFile } from "../files.ts";
+import { log } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { withTook } from "../../shared/elapsed.ts";
 import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
+import { saveAttributes, savedAttributes } from "../environment-metadata.ts";
 import { requireSystemAttributes } from "./fetch-system-attributes.ts";
 
 export async function fetchCommerceAttributesCommand(
@@ -55,8 +50,7 @@ export async function fetchCommerceAttributesCommand(
           const rawLine = await fetchCommerceAttributes(selected.environment, password, proc.processVarName, proc.transactionLineVarName, controller.signal);
 
           const parsed = buildProcessAttributes(proc.processVarName, proc.transactionVarName, proc.transactionLineVarName, rawHeader, rawLine);
-          const outPath = join(envRoot, "metadata", environmentFolderName(proc.processVarName), "attributes.json");
-          await writeTextFile(outPath, `${JSON.stringify(parsed, null, 2)}\n`);
+          await saveAttributes(envRoot, parsed);
           parts.push(`${titleOf(proc.processVarName)}: ${parsed.transaction.length} header, ${parsed.transactionLine.length} line`);
         }
         return parts.join(", ");
@@ -128,13 +122,10 @@ export async function fetchCommerceAttributeDetailsCommand(
         const parts: string[] = [];
 
         for (const proc of processes) {
-          const filePath = join(envRoot, "metadata", environmentFolderName(proc.processVarName), "attributes.json");
-          if (!existsSync(filePath)) continue;
-          const parsed = parseProcessAttributesJson(readFileSync(filePath, "utf8"));
-          if (parsed === null) {
-            log(output, `Skipping invalid ${filePath}`);
-            continue;
-          }
+          const saved = savedAttributes(envRoot, proc.processVarName, output);
+          if (saved.status === "invalid") log(output, `Skipping the damaged attributes.json of ${proc.processVarName}`);
+          if (saved.status !== "ok") continue;
+          const parsed = saved.file;
           progress.report({ message: `${titleOf(proc.processVarName)}: fetching menu items...` });
           const headerCount = await populateMenuItems(
             parsed.transaction, selected.environment, password, proc.processVarName, parsed.transactionVarName, controller.signal, output,
@@ -142,7 +133,7 @@ export async function fetchCommerceAttributeDetailsCommand(
           const lineCount = await populateMenuItems(
             parsed.transactionLine, selected.environment, password, proc.processVarName, parsed.transactionLineVarName, controller.signal, output,
           );
-          await writeTextFile(filePath, `${JSON.stringify(parsed, null, 2)}\n`);
+          await saveAttributes(envRoot, parsed);
           parts.push(`${titleOf(proc.processVarName)}: ${headerCount} header, ${lineCount} line menus`);
         }
         return parts.join(", ");

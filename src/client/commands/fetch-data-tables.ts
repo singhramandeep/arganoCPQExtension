@@ -1,18 +1,18 @@
 // "BML: Fetch Data Tables Metadata" - downloads all CPQ data tables, their columns and their number of records into metadata/dataTables.json.
 
-import { join } from "node:path";
 import * as vscode from "vscode";
 import { counted } from "../../shared/counted.ts";
-import { buildDataTablesFile, carryRowCounts, parseDataTableItem, parseDataTablesJson } from "../../shared/data-tables.ts";
+import { buildDataTablesFile, carryRowCounts, parseDataTableItem, withNewerRowCounts } from "../../shared/data-tables.ts";
 import { fetchDataTableFields, fetchDataTables } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { log, readTextFile, writeTextFile } from "../files.ts";
+import { log } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { withTook } from "../../shared/elapsed.ts";
 import { updateRecordCounts } from "../record-counts.ts";
 import { forEachRequest } from "../request-pool.ts";
 import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
+import { savedTables, updateSavedTables } from "../environment-metadata.ts";
 
 async function fetchFieldsForAllTables(
   env: { url: string; username: string },
@@ -64,16 +64,16 @@ export async function fetchDataTablesCommand(
         const fieldsByTable = await fetchFieldsForAllTables(selected.environment, password, tableNames, progress, controller.signal);
         // A cancel can end the workers between two requests; then the columns are not complete.
         controller.signal.throwIfAborted();
-        const outPath = join(envRoot, "metadata", "dataTables.json");
-        const previous = parseDataTablesJson((await readTextFile(outPath)) ?? "");
+        const previous = savedTables(envRoot, output);
         const fresh = buildDataTablesFile(selected.environment.name, rawTables, fieldsByTable);
         const names = fresh.tables.map((t) => t.name);
-        const { file: parsed, failed } = await updateRecordCounts(selected.environment, password, previous === null ? fresh : carryRowCounts(previous, fresh), names, {
+        const { file: parsed, failed } = await updateRecordCounts(selected.environment, password, previous.status === "ok" ? carryRowCounts(previous.file, fresh) : fresh, names, {
           signal: controller.signal,
           onProgress: (done, name) => progress.report({ message: `Records ${done}/${names.length}: ${name}` }),
           onError: (name, error) => log(output, `Number of records of ${name} not read`, error),
         });
-        await writeTextFile(outPath, `${JSON.stringify(parsed, null, 2)}\n`);
+        // Another command can have counted a table in the meantime.
+        await updateSavedTables(envRoot, output, (saved) => (saved === null ? parsed : withNewerRowCounts(parsed, saved)));
 
         const totalColumns = parsed.tables.reduce((sum, t) => sum + t.columns.length, 0);
         const notes = [

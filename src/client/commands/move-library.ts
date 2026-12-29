@@ -1,12 +1,10 @@
 // "BML: Move to CPQ Library" - detects Commerce vs Util BML and moves a loose .bml file into the CPQ library layout.
 
-import { existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { existsSync, readdirSync, unlinkSync } from "node:fs";
 import { basename, join } from "node:path";
 import * as vscode from "vscode";
 import { knownCommerceAttributesFrom } from "../../shared/attribute-lists.ts";
 import type { KnownCommerceAttributes } from "../../shared/attribute-lists.ts";
-import { parseProcessAttributesJson } from "../../shared/attributes.ts";
-import { parseSystemAttributesJson, SYSTEM_ATTRIBUTES_JSON } from "../../shared/system-attributes.ts";
 import { classifyBmlSource } from "../../shared/classify-bml.ts";
 import type { BmlClassification } from "../../shared/classify-bml.ts";
 import type { Environment } from "../../shared/environments.ts";
@@ -18,6 +16,7 @@ import { classifyScriptFile, type ScriptKind } from "../../shared/pathing.ts";
 import { authorName } from "../author.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { noteCreatedScript } from "../apply-download.ts";
+import { savedAttributes, savedSystemAttributes } from "../environment-metadata.ts";
 import { fileExists, log, metaPathOf, readTextFile, writeTextFile } from "../files.ts";
 import type { ScriptVersions } from "../script-versions.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
@@ -45,17 +44,9 @@ function environmentFolders(service: EnvironmentService): EnvFolderOption[] {
 
 /** The attributes of one process; undefined when they are not fetched. */
 function loadKnownCommerceAttributes(envRoot: string, output: vscode.OutputChannel, processVarName: string): KnownCommerceAttributes | undefined {
-  const metaDir = join(envRoot, "metadata");
-  const attrPath = join(metaDir, processVarName, "attributes.json");
-  if (!existsSync(attrPath)) return undefined;
-  const parsed = parseProcessAttributesJson(readFileSync(attrPath, "utf8"));
-  if (parsed === null) {
-    log(output, `Skipping malformed ${attrPath}`);
-    return undefined;
-  }
-  const systemPath = join(metaDir, SYSTEM_ATTRIBUTES_JSON);
-  const system = parseSystemAttributesJson(existsSync(systemPath) ? readFileSync(systemPath, "utf8") : null);
-  return knownCommerceAttributesFrom(parsed, system);
+  const saved = savedAttributes(envRoot, processVarName, output);
+  if (saved.status === "invalid") log(output, `Skipping the damaged attributes.json of ${processVarName}`);
+  return saved.status === "ok" ? knownCommerceAttributesFrom(saved.file, savedSystemAttributes(envRoot, output)) : undefined;
 }
 
 /** Compares the code with each selected process on its own and keeps the best match: attributes of two processes are never combined. */

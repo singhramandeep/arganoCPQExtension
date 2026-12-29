@@ -1,14 +1,14 @@
 // "Reanalyze table" on the table page: columns and Indexes, then the number of records, then every query in the Scripts.
 // A part that CPQ does not answer keeps its earlier data and does not stop the rest.
 
-import { join } from "node:path";
 import type * as vscode from "vscode";
-import { parseDataTablesJson, withColumns } from "../../shared/data-tables.ts";
+import { withColumns } from "../../shared/data-tables.ts";
 import type { DataTablesFile, ParsedDataTable } from "../../shared/data-tables.ts";
 import type { SelectedProcesses } from "../../shared/selected-processes.ts";
 import { fetchDataTableFields } from "../cpq-api.ts";
 import { scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
-import { log, readTextFile, writeTextFile } from "../files.ts";
+import { savedTables, updateSavedTables } from "../environment-metadata.ts";
+import { log } from "../files.ts";
 import { readRecordCount } from "../record-counts.ts";
 import type { SelectedEnvironment } from "../choose-environment.ts";
 import type { OpenDataTableArgs } from "./open-data-table.ts";
@@ -50,11 +50,9 @@ function cpqParts(tableName: string): CpqPart[] {
 
 /** Returns one line for each part that is still old, with its date and the reason. */
 export async function reanalyzeTable(output: vscode.OutputChannel, args: OpenDataTableArgs, access: ReanalyzeAccess): Promise<string[]> {
-  const path = join(args.envPath, "metadata", "dataTables.json");
-  const load = async (): Promise<{ file: DataTablesFile; table: ParsedDataTable }> => {
-    const file = parseDataTablesJson((await readTextFile(path)) ?? "");
+  const tableIn = (file: DataTablesFile | null): { file: DataTablesFile; table: ParsedDataTable } => {
     const table = file?.tables.find((t) => t.name === args.tableName);
-    if (file === null || table === undefined) throw new Error(`${args.tableName} is not in ${path}. Run Fetch Data Tables.`);
+    if (file === null || table === undefined) throw new Error(`${args.tableName} is not in the saved data tables. Run Fetch Data Tables.`);
     return { file, table };
   };
 
@@ -64,12 +62,11 @@ export async function reanalyzeTable(output: vscode.OutputChannel, args: OpenDat
       if (access.selected === null) throw new Error("the environment is not configured any more");
       if (access.password === null) throw new Error("no password was given");
       const change = await part.read(access.selected.environment, access.password);
-      // Loaded after the request, so a change made meanwhile is not lost.
-      const { file } = await load();
-      await writeTextFile(path, `${JSON.stringify(change(file), null, 2)}\n`);
+      await updateSavedTables(args.envPath, output, (file) => change(tableIn(file).file));
     } catch (error) {
       log(output, `Reanalyze ${args.tableName}: ${part.name} not updated`, error);
-      const { file, table } = await load();
+      const saved = savedTables(args.envPath, output);
+      const { file, table } = tableIn(saved.status === "ok" ? saved.file : null);
       const date = part.dateOf(file, table);
       old.push(`${part.name}, ${date ? `from ${date.slice(0, 10)}` : "never read"}: ${error instanceof Error ? error.message : String(error)}`);
     }

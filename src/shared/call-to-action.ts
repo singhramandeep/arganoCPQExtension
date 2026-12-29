@@ -2,7 +2,6 @@
 // typed and how many scripts there are of each type: never code, and never the name of a script. Pure.
 
 import { conditionsOf } from "./change-request.ts";
-import { counted } from "./counted.ts";
 import type { SearchDraft } from "./saved-searches.ts";
 import { NO_FILTERS } from "./search-table.ts";
 

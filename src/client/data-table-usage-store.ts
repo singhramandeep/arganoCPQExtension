@@ -3,8 +3,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import * as vscode from "vscode";
+import { savedTables } from "./environment-metadata.ts";
 import { breather, withPauses } from "../shared/breathe.ts";
-import { parseDataTablesJson } from "../shared/data-tables.ts";
 import { dataTableUsageWork, parseDataTableUsageJson } from "../shared/data-table-usage.ts";
 import type { DataTableUsageFile, EnvironmentScriptSource } from "../shared/data-table-usage.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
@@ -86,8 +86,8 @@ export async function scanAndSaveDataTableUsage(
     scripts.push({ relativePath: normalizePath(relative(envPath, path)), source: openEditors.get(normalizePath(path)) ?? readFileSync(path, "utf8") });
   }
 
-  const dtPath = join(envPath, "metadata", "dataTables.json");
-  const tables = existsSync(dtPath) ? parseDataTablesJson(readFileSync(dtPath, "utf8"))?.tables ?? [] : [];
+  const saved = savedTables(envPath, output);
+  const tables = saved.status === "ok" ? saved.file.tables : [];
   const report = await withPauses(dataTableUsageWork(scripts, tables));
 
   const outPath = join(envPath, "metadata", USAGE_FILE);

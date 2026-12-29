@@ -1,19 +1,19 @@
 // "BML: Fetch System Attributes" - saves the environment's system attributes as metadata/system-attributes.json and .md.
 
-import { join } from "node:path";
 import * as vscode from "vscode";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
 import { countAttributeUses } from "../../shared/analyze-code.ts";
 import type { ScriptInput } from "../../shared/analyze-code.ts";
 import { countUses } from "../../shared/attribute-notes.ts";
-import { parseSystemAttributes, serializeSystemAttributes, SYSTEM_ATTRIBUTES_JSON } from "../../shared/system-attributes.ts";
+import { parseSystemAttributes } from "../../shared/system-attributes.ts";
 import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../../shared/selected-processes.ts";
 import type { SystemAttribute } from "../../shared/system-attributes.ts";
 import { fetchSystemAttributes } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { loadSystemAttributes, updateAttributeNotes } from "../attribute-notes-store.ts";
-import { log, writeTextFile } from "../files.ts";
+import { updateAttributeNotes } from "../attribute-notes-store.ts";
+import { saveSystemAttributes, savedSystemAttributes } from "../environment-metadata.ts";
+import { log } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { withTook } from "../../shared/elapsed.ts";
@@ -22,12 +22,12 @@ import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
 
 /** The system attributes are mandatory: without them the later steps would sort attributes into the wrong lists. Offers to fetch them, and returns null when they are still missing. */
 export async function requireSystemAttributes(envRoot: string, label: string, selected: unknown): Promise<SystemAttribute[] | null> {
-  const existing = await loadSystemAttributes(envRoot);
+  const existing = savedSystemAttributes(envRoot);
   if (existing !== null) return existing;
   const action = "Fetch system attributes";
   const choice = await vscode.window.showWarningMessage(`Fetch the system attributes of ${label} first (${setupStepTitle("fetchSystemAttributes")}).`, action);
   if (choice !== action || (await vscode.commands.executeCommand<boolean>("argano.bml.fetchSystemAttributes", selected, { isPart: true })) !== true) return null;
-  return loadSystemAttributes(envRoot);
+  return savedSystemAttributes(envRoot);
 }
 
 /** Saves the use counts of the system attributes and writes system-attributes.md. */
@@ -53,7 +53,7 @@ export async function fetchSystemAttributesCommand(service: EnvironmentService, 
         });
         const attributes = parseSystemAttributes(await fetchSystemAttributes(selected.environment, password, controller.signal));
         if (attributes.length === 0) throw new Error("The CPQ server returned no system attributes. The saved files were not changed.");
-        await writeTextFile(join(envRoot, "metadata", SYSTEM_ATTRIBUTES_JSON), serializeSystemAttributes(attributes));
+        await saveSystemAttributes(envRoot, attributes);
         const processes = selectedProcessesOf(selected.environment);
         await countSystemAttributeUses(envRoot, collectScripts(envRoot, processes), processes);
         return attributes.length;

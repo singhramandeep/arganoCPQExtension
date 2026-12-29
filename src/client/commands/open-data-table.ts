@@ -1,10 +1,9 @@
 // Opens a webview for one Data table: schema from metadata/dataTables.json, script usage, and Reanalyze table on demand.
 
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
-import { dataTableDetailViewModel, dataTablesMetadataStatus } from "../../shared/data-tables-explorer.ts";
+import { dataTableDetailViewModel } from "../../shared/data-tables-explorer.ts";
 import { withTook } from "../../shared/elapsed.ts";
 import { csvToXlsx } from "../../shared/xlsx-writer.ts";
 import { exportDataTableCsv } from "../cpq-api.ts";
@@ -14,6 +13,7 @@ import { log } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import { openScriptAtLine } from "../open-script.ts";
 import { dataTableHtml } from "../webviews/data-table-html.ts";
+import { savedTables } from "../environment-metadata.ts";
 import { resolvePassword } from "../choose-environment.ts";
 import { reanalyzeTable } from "./reanalyze-table.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
@@ -26,15 +26,7 @@ export interface OpenDataTableArgs {
 }
 
 function loadTable(envPath: string, tableName: string, output: vscode.OutputChannel) {
-  const path = join(envPath, "metadata", "dataTables.json");
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    log(output, `Could not read ${path}`, error);
-    return null;
-  }
-  const status = dataTablesMetadataStatus(text);
+  const status = savedTables(envPath, output);
   if (status.status !== "ok") return null;
   const table = status.file.tables.find((t) => t.name === tableName);
   return table === undefined ? null : { ...table, columnsAt: table.columnsAt ?? status.file.fetchedAt };
@@ -121,7 +113,7 @@ export async function openDataTableCommand(
     PAGE_OPTIONS,
   );
 
-  const processes = () => service.selectedProcesses(join(args.envPath, "metadata", "dataTables.json"));
+  const processes = () => service.selectedProcessesIn(args.envPath);
   let old: string[] = [];
   let closed = false;
   const render = () => {

@@ -25,7 +25,7 @@ beforeEach(() => {
   reset();
   write("all-code/all-code-index.json", JSON.stringify({ processes: { "Alpha Quotes": "alpha", "Beta Quotes": "beta" }, files: { [RULE.join("/")]: { location: RULE.join(" : "), added: "2026-01-02", modified: "2026-06-06" } } }));
   write(`all-code/${RULE.join("/")}`, CODE);
-  write("metadata/alpha/attributes.json", JSON.stringify({ processVarName: "alpha", transaction: [{ variableName: "status_t", label: "Status", dataType: "Text" }], transactionLine: [] }));
+  write("metadata/alpha/attributes.json", JSON.stringify({ processVarName: "alpha", transactionVarName: "transaction", transactionLineVarName: "transactionLine", transaction: [{ variableName: "status_t", label: "Status", dataType: "Text" }], transactionLine: [] }));
 });
 
 test("a commerce copy lies in the same folders, with its CPQ version and its metadata", async () => {
