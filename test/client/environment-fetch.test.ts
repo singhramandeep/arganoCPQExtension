@@ -1,9 +1,11 @@
 // How a fetch ends, for every setup step that asks CPQ: what is saved, and what the user reads. fetch is a local stub.
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { createZip } from "../../src/shared/zip.ts";
 import { env, output, preselected, read, reset, seen, write } from "../helpers/vscode-stub.ts";
+import { newVersions } from "../helpers/versions.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { chooseEnvironment } = await import("../../src/client/choose-environment.ts");
@@ -143,10 +145,57 @@ test("an open data table page shows what a new fetch brought, and says when its 
   const page = seen.pages[0];
   assert.match(page.html(), /Rates of yesterday/);
   write("metadata/dataTables.json", tables("Rates"));
-  refreshDataTablePages();
+  refreshDataTablePages(join(env, "..", "TEST"), true);
+  assert.match(page.html(), /Rates of yesterday/, "a fetch of another environment changes nothing here");
+  refreshDataTablePages(env, true);
   assert.match(page.html(), /Rates of today/);
   assert.doesNotMatch(page.html(), /not in the last fetch/);
   write("metadata/dataTables.json", tables("Other"));
-  refreshDataTablePages();
+  refreshDataTablePages(env, true);
   assert.match(page.html(), /not in the last fetch/);
+  write("metadata/dataTables.json", "<<<<<<< HEAD");
+  refreshDataTablePages(env, true);
+  assert.doesNotMatch(page.html(), /not in the last fetch/, "a damaged file says nothing about one table");
+});
+
+test("a data table page forgets which parts were old after the tables are fetched, not after a download of code", async () => {
+  const { openDataTableCommand, refreshDataTablePages } = await import("../../src/client/commands/open-data-table.ts");
+  write("metadata/dataTables.json", JSON.stringify({ fetchedAt: "2026-12-01T00:00:00.000Z", environment: "DEV", tables: [{ name: "Rates", description: "", isLive: true, folder: null, columns: [] }] }));
+  globalThis.fetch = (async () => new Response("no", { status: 500 })) as typeof fetch;
+  await openDataTableCommand(service, output, { customer: "Acme", environmentName: "DEV", envPath: env, tableName: "Rates" } as never);
+  const page = seen.pages[0];
+  await page.send({ type: "reanalyze" });
+  assert.match(page.html(), /These parts are old/);
+  refreshDataTablePages(env, false);
+  assert.match(page.html(), /These parts are old/);
+  refreshDataTablePages(env, true);
+  assert.doesNotMatch(page.html(), /These parts are old/);
+});
+
+test("Download Code: an answer that is not a complete zip changes no files", async () => {
+  globalThis.fetch = (async () => new Response("<html>Log in</html>")) as typeof fetch;
+  assert.equal(await downloadEnvironmentCode(service, output, { versions: newVersions() } as never, preselected), false);
+  assert.match(last(), /^Download Code failed: .+ No files were changed\.$/);
+  assert.deepEqual(changed, []);
+});
+
+test("Download Code: a script that cannot be written makes the step fail, and the others are saved", async () => {
+  const [good, bad] = ["good", "bad"].map((name) => `developerTools/library/${name}/${name}.bml`);
+  const zip = createZip([good, bad].map((path) => ({ path, data: new TextEncoder().encode("return 1;\n") })));
+  mkdirSync(join(env, bad), { recursive: true });
+  globalThis.fetch = (async () => new Response(zip as never)) as typeof fetch;
+  assert.equal(await downloadEnvironmentCode(service, output, { versions: newVersions(), tracker: { scriptsFromCpq: () => [], isKnownOnCpq: () => undefined, recordDownloadedBatch: () => undefined } } as never, preselected), false);
+  assert.match(last(), /^Download Code failed: .*Could not write 1 script.* Not everything is saved, so run it again\.$/);
+  assert.equal(read(good), "return 1;\n");
+});
+
+test("a fetch that fails while it saves a later part names the parts that are saved", async () => {
+  const ok = await fetchWith(async (run) => {
+    await run.savePart("alpha", async () => undefined);
+    await run.savePart("gamma", async () => {
+      throw new Error("The disk is full");
+    });
+    return "done";
+  });
+  assert.deepEqual([ok, last()], [false, "Fetch Data Tables failed: The disk is full. Saved before that: alpha. Not everything is saved, so run it again."]);
 });

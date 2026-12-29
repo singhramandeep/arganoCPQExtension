@@ -313,12 +313,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.copyName", copyRowName),
     vscode.commands.registerCommand("argano.bml.revealScript", revealScript),
     // What the user sees after a fetch, in one place: the steps only save files.
-    onDidFetch(({ step }) => {
+    onDidFetch(({ step, root }) => {
       if (step === "downloadEnvironment" || step === "getAllCode") searches.forgetVersions();
       treeProvider.refresh();
       if (step === "fetchConfigAttributes") configPages.refresh();
       if (step === "fetchSystemAttributes" || step === "fetchAttributes" || step === "fetchAttributeDetails") void refreshAttributesPanel();
-      if (step === "fetchDataTables" || step === "downloadEnvironment") refreshDataTablePages();
+      if (step === "fetchDataTables" || step === "downloadEnvironment") refreshDataTablePages(root, step === "fetchDataTables");
     }),
     vscode.commands.registerCommand("argano.bml.downloadEnvironment", asStep("downloadEnvironment", async (preselected, options) => downloadEnvironmentCode(environments, output, conflictDeps, preselected, options))),
     vscode.commands.registerCommand("argano.bml.getAllCode", asStep("getAllCode", async (source, options) => getAllCodeCommand(environments, output, source, options))),

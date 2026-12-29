@@ -46,6 +46,11 @@ export function savedSystemAttributes(envRoot: string, output?: vscode.OutputCha
   return parseSystemAttributesJson(readSaved(systemPath(envRoot), output));
 }
 
+/** True when there is a file, but it cannot be used. */
+export function isSystemAttributesDamaged(envRoot: string): boolean {
+  return existsSync(systemPath(envRoot)) && savedSystemAttributes(envRoot) === null;
+}
+
 export async function saveAttributes(envRoot: string, file: ProcessAttributesFile): Promise<void> {
   await writeTextFile(attributesPath(envRoot, file.processVarName), asJson(file));
 }

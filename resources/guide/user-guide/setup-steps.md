@@ -55,7 +55,7 @@ A step first gets everything from CPQ and then saves it. So when you select **Ca
 - **Step 5** saves each commerce process when it is complete. The message names the processes that were saved.
 - **Step 7** counts the records last. **Cancel** during the count keeps the new tables, with their earlier counts.
 
-Once a step saves its files, there is no **Cancel** any more. If saving fails, for example because the disk is full, the message asks you to run the step again.
+In the other steps there is no **Cancel** any more once the files are being saved. If saving fails, for example because the disk is full, the message asks you to run the step again. In **Step 1**, the scripts that could be written are saved.
 
 When a step has saved its files, the CPQ Explorer and the open pages show the new data.
 

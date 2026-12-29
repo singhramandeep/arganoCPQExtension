@@ -1,6 +1,8 @@
 // The rows of Configuration Attributes in the Explorer. All names here are made up.
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { env, output, reset, write } from "../helpers/vscode-stub.ts";
 import { noSearches, noTasks } from "../helpers/no-tasks.ts";
@@ -71,4 +73,22 @@ test("the icons are those of Commerce Attributes, and a name can be copied", asy
   const item = await tree.getTreeItem(open("All Products", "Text", "region"));
   assert.deepEqual([item.contextValue, item.description, item.collapsibleState], ["bmlAttribute", "Label region", 0]);
   assert.match(String(item.tooltip), /Type in BML: String/);
+});
+
+test("a file that cannot be read is called damaged, and a missing one not fetched", () => {
+  write("metadata/configuration-attributes.json", "<<<<<<< HEAD");
+  assert.deepEqual(labels(), ["Damaged file"]);
+  rmSync(join(env, "metadata/configuration-attributes.json"));
+  assert.deepEqual(labels(), ["Not fetched yet"]);
+});
+
+test("damaged system attributes are called damaged, and missing ones not fetched", () => {
+  write("metadata/alpha/attributes.json", JSON.stringify({ processVarName: "alpha", transactionVarName: "transaction", transactionLineVarName: "transactionLine", transaction: [], transactionLine: [] }));
+  const system = (): string => {
+    const rows = ["Acme", "DEV", "Commerce Attributes"].reduce<Node | undefined>((node, label) => tree.getChildren(node).find((n) => n.label === label), undefined);
+    return tree.getChildren(rows).find((n) => n.label === "System")?.description ?? "";
+  };
+  assert.match(system(), /^Not fetched/);
+  write("metadata/system-attributes.json", "<<<<<<< HEAD");
+  assert.match(system(), /^Damaged file/);
 });

@@ -40,7 +40,7 @@ import { isOpenWorkspacePath, NOT_IN_CPQ, originPathOf, pathIn, processVarNameOf
 import { ALL_CODE_FOLDER, OPEN_WORKSPACE_FOLDER, scriptTargetOf, normalizePath } from "../shared/pathing.ts";
 import { attributeCounts, bmlTypeOf, configTypeGroups, isMenu, productNamesIn } from "../shared/config-attributes.ts";
 import type { ConfigAttribute, ProductAttributes } from "../shared/config-attributes.ts";
-import { productNamesOf, readConfigAttributes } from "./config-attributes.ts";
+import { isConfigFileThere, productNamesOf, readConfigAttributes } from "./config-attributes.ts";
 import { DownloadedMarks } from "./downloaded-marks.ts";
 import type { DownloadedMark } from "./downloaded-marks.ts";
 import { cpqNameIn } from "./local-libraries.ts";
@@ -51,7 +51,7 @@ import { processFolders } from "./commands/pick-process.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { bundledFunctionGroups } from "./commands/open-function-doc.ts";
 import type { SystemAttribute } from "../shared/system-attributes.ts";
-import { savedAttributes, savedSystemAttributes, savedTables } from "./environment-metadata.ts";
+import { isSystemAttributesDamaged, savedAttributes, savedSystemAttributes, savedTables } from "./environment-metadata.ts";
 import { returnTextOf } from "../shared/return-text.ts";
 import type { ReturnText } from "../shared/return-text.ts";
 import type { ScriptSize } from "../shared/script-size.ts";
@@ -401,11 +401,12 @@ function configProductRows({ configPath, customerName, environmentName, envPath 
 function systemAttributesNode(system: readonly SystemAttribute[] | null, files: readonly ProcessAttributesFile[], element: BmlTreeNode): BmlTreeNode {
   const { customerName, environmentName, envPath } = element;
   const attributes = environmentSystemAttributes(system, files);
+  const isDamaged = system === null && envPath !== undefined && isSystemAttributesDamaged(envPath);
   if (system === null && attributes.length === 0) {
-    return { kind: "notFetchedSystemAttributes", label: "System", description: `Not fetched. ${setupStepTitle("fetchSystemAttributes")}`, customerName, environmentName, envPath };
+    return { kind: "notFetchedSystemAttributes", label: "System", description: `${isDamaged ? "Damaged file" : "Not fetched"}. ${setupStepTitle("fetchSystemAttributes")}`, customerName, environmentName, envPath };
   }
   if (system === null) {
-    return { kind: "attributeSystem", label: "System", description: `${attributes.length}, incomplete`, attributes, incomplete: true, customerName, environmentName, envPath };
+    return { kind: "attributeSystem", label: "System", description: `${attributes.length}, ${isDamaged ? "damaged file" : "incomplete"}`, attributes, incomplete: true, customerName, environmentName, envPath };
   }
   return { kind: "attributeSystem", label: "System", description: String(attributes.length), attributes, customerName, environmentName, envPath };
 }
@@ -1095,7 +1096,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
         const row = { customerName, environmentName, envPath };
         if (readConfigAttributes(envPath) !== null) return configProductRows({ ...element, configPath: undefined });
         const step = setupStepTitle("fetchConfigAttributes");
-        return [{ ...row, kind: "configMissing", label: "Not fetched yet", description: `run step ${setupStepNumber("fetchConfigAttributes")}`, tooltip: `Open Manage Customer Environments and run ${step}.` }];
+        return [{ ...row, kind: "configMissing", label: isConfigFileThere(envPath) ? "Damaged file" : "Not fetched yet", description: `run step ${setupStepNumber("fetchConfigAttributes")}`, tooltip: `Open Manage Customer Environments and run ${step}.` }];
       }
       if (element.groupKind === "documents") {
         return this.documentsOf(element).map(({ path, title, process }) => ({ kind: "document", label: title, description: process === null ? "Util" : this.titleOf(element, process), tooltip: path, path, envPath, customerName, environmentName }));

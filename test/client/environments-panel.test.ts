@@ -287,6 +287,24 @@ test("an empty workspace folder is not a download", async () => {
   assert.equal(steps(), 0);
 });
 
+test("a damaged attributes file does not count as fetched", async () => {
+  await openOldEnvironment();
+  downloaded();
+  const metadata = join(root, "Acme", "DEV", "metadata");
+  mkdirSync(join(metadata, "oraclecpqo"), { recursive: true });
+  writeFileSync(join(metadata, "system-attributes.json"), JSON.stringify({ systemAttributes: [{ variableName: "_flag", label: "", description: "", type: null }] }));
+  const page = async (text: string): Promise<string> => {
+    writeFileSync(join(metadata, "oraclecpqo", "attributes.json"), text);
+    await send({ type: "selectEnvironment", ...about });
+    return markup().replace(/nonce-\w+/, "");
+  };
+  const damaged = await page("<<<<<<< HEAD");
+  const usable = await page(JSON.stringify({ processVarName: "oraclecpqo", transactionVarName: "transaction", transactionLineVarName: "transactionLine", transaction: [], transactionLine: [] }));
+  const missing = await page("");
+  assert.equal(damaged, missing);
+  assert.notEqual(damaged, usable);
+});
+
 test("an environment downloaded earlier keeps its process when the connection changes", async () => {
   await openOldEnvironment();
   downloaded();

@@ -1,6 +1,6 @@
 // The saved attributes of configuration on disk, for the Explorer, the Configuration Attributes page and Analyze Code.
 
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { assignedNames, usedVariableNames } from "../shared/analysis.ts";
 import { CONFIG_ATTRIBUTE_USES_JSON, CONFIG_ATTRIBUTES_JSON, countConfigUses, parseConfigAttributesFile, parseConfigAttributeUses, productNamesIn, productPathOf } from "../shared/config-attributes.ts";
@@ -26,6 +26,11 @@ export function readConfigAttributes(root: string): ConfigAttributesFile | null 
   const file = parseConfigAttributesFile(textAt(path) ?? "");
   cached.set(path, { stamp, file });
   return file;
+}
+
+/** With `readConfigAttributes` null: a file that is there is damaged, not missing. */
+export function isConfigFileThere(root: string): boolean {
+  return existsSync(join(root, "metadata", CONFIG_ATTRIBUTES_JSON));
 }
 
 /** The CPQ names of the products; empty until the configuration attributes are fetched. */

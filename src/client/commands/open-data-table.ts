@@ -1,6 +1,6 @@
 // Opens a webview for one Data table: schema from metadata/dataTables.json, script usage, and Reanalyze table on demand.
 
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { dataTableDetailViewModel } from "../../shared/data-tables-explorer.ts";
@@ -92,12 +92,12 @@ async function exportTable(
   }
 }
 
-/** Draws each open page again. */
-const openPages = new Set<() => void>();
+/** Draws an open page again, when it is about this environment. */
+const openPages = new Set<(envRoot: string, hasNewTables: boolean) => void>();
 
-/** After a fetch, which can have changed any table. */
-export function refreshDataTablePages(): void {
-  for (const draw of openPages) draw();
+/** After a fetch, which can have changed any table of the environment, or only the scripts that use them. */
+export function refreshDataTablePages(envRoot: string, hasNewTables: boolean): void {
+  for (const refresh of openPages) refresh(envRoot, hasNewTables);
 }
 
 export async function openDataTableCommand(
@@ -131,18 +131,24 @@ export async function openDataTableCommand(
     panel.webview.html = dataTableHtml({
       model,
       old,
-      isGone: saved === null,
+      // A damaged or missing file says nothing about this table.
+      isGone: saved === null && savedTables(args.envPath).status === "ok",
       place: type === undefined ? null : { customer: args.customer, environment: args.environmentName, type },
       nonce: randomBytes(16).toString("hex"),
       cspSource: panel.webview.cspSource,
     });
   };
   render();
-  openPages.add(render);
+  const refresh = (envRoot: string, hasNewTables: boolean): void => {
+    if (relative(envRoot, args.envPath) !== "") return;
+    if (hasNewTables) old = [];
+    render();
+  };
+  openPages.add(refresh);
   const settingChanges = vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argano.bml.customers") && render());
   panel.onDidDispose(() => {
     closed = true;
-    openPages.delete(render);
+    openPages.delete(refresh);
     settingChanges.dispose();
   });
 

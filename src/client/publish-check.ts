@@ -70,7 +70,7 @@ async function readFromCpq({ uri, selected, password }: ServerTarget, deps: Chec
   if (root !== null) {
     const before = versions.conflicts(root).length;
     try {
-      await writeExtractedFiles(root, zip, selected, deps, since, output, path);
+      await writeExtractedFiles(root, entries, selected, deps, since, output, path);
       if (versions.conflicts(root).length > before) askAboutConflicts(selected, root, versions);
     } catch (error) {
       // The answer for this script is known; the others are as they were.

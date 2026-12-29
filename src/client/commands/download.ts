@@ -24,7 +24,7 @@ import { askAboutConflicts } from "./conflicts.ts";
 /** Puts a download in the environment's folder. `except`: a script that the caller handles. */
 export async function writeExtractedFiles(
   root: string,
-  zipBytes: Uint8Array,
+  download: ReturnType<typeof extractZip>,
   selected: SelectedEnvironment,
   apply: ApplyDeps,
   since: number,
@@ -32,7 +32,7 @@ export async function writeExtractedFiles(
   except?: string,
 ): Promise<{ count: number; scripts: number; skipped: string[]; missing: string[]; summary: DownloadSummary }> {
   // CPQ always sends every process; the ones that are not selected are never written.
-  const { kept: entries, skipped, missing } = splitDownload(extractZip(zipBytes), selected.environment);
+  const { kept: entries, skipped, missing } = splitDownload(download, selected.environment);
   await writeTextFile(join(root, ENV_MARKER), `${JSON.stringify(markerFor(selected.customer, selected.environment), null, 2)}\n`);
   const summary = await applyDownload(root, entries, { ...apply, envName: selected.environment.name, missing, output, since, except });
   return { count: entries.length, scripts: entries.filter((e) => isBmlPath(e.path)).length, skipped, missing, summary };
@@ -59,10 +59,13 @@ export async function downloadEnvironmentCode(
   if (selected === null) return false;
   const { label, root } = selected;
 
+  let isSaved = false;
   const isFetched = await runFetch({ step: "downloadEnvironment", service, output, selected, options }, async ({ environment, password, ask, save }) => {
     const since = apply.versions.mark();
-    const zipBytes = await ask(`Downloading BML from ${label}...`, ({ signal }) => downloadAdminMeta(environment, password, signal));
-    const { count, scripts, skipped, missing, summary } = await save(`Saving the code of ${label}...`, () => writeExtractedFiles(root, zipBytes, selected, apply, since, output));
+    // Unpacked before anything is saved: an answer that is not a complete zip changes no files.
+    const entries = await ask(`Downloading BML from ${label}...`, async ({ signal }) => extractZip(await downloadAdminMeta(environment, password, signal)));
+    const { count, scripts, skipped, missing, summary } = await save(`Saving the code of ${label}...`, () => writeExtractedFiles(root, entries, selected, apply, since, output));
+    isSaved = true;
     if (skipped.length > 0) log(output, `Not saved, because these commerce processes are not selected: ${skipped.join(", ")}`);
     const selectedProcesses = selectedProcessesOf(environment);
     await offerToDeleteUnselected(root, label, selectedProcesses, output, options === undefined ? undefined : (options.agreedFolders ?? []));
@@ -72,11 +75,13 @@ export async function downloadEnvironmentCode(
       await save(`Counting the queries on data tables of ${label}...`, () => scanAndSaveDataTableUsage(root, output, false, selectedProcesses));
     }
     if (missing.length > 0) void vscode.window.showWarningMessage(`The download from ${label} has no code for ${missing.map((process) => service.processTitle(selected.customer, environment.name, process)).join(", ")}. Check the name in Manage Customer Environments, or the process may have no BML yet.`);
+    // The other scripts are saved, but the environment is not complete.
+    if (summary.failed.length > 0) throw new Error(summaryText(summary));
     const leftOut = skipped.length === 0 ? "" : `Left out ${skipped.length} commerce process${skipped.length === 1 ? "" : "es"} that ${skipped.length === 1 ? "is" : "are"} not selected.`;
     return [`Downloaded ${counted(scripts, "BML script")} (${counted(count, "file")}) from ${label} into ${root}.`, summaryText(summary), leftOut].filter((part) => part !== "").join(" ");
   });
+  if (isSaved) askAboutConflicts(selected, root, apply.versions);
   if (!isFetched) return false;
-  askAboutConflicts(selected, root, apply.versions);
   const waiting = apply.versions.conflicts(root).length;
   if (waiting > 0) options?.onNote?.(`${counted(waiting, "script")} ${waiting === 1 ? "needs" : "need"} your decision: right-click the environment and choose Resolve Conflicts with CPQ.`);
   return true;

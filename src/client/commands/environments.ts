@@ -27,7 +27,7 @@ import { steadyState } from "../steady-state.ts";
 import type { State } from "../steady-state.ts";
 import { environmentsHtml, stepsHtml } from "../webviews/environments-html.ts";
 import type { EnvironmentsPageInput, EnvironmentsView } from "../webviews/environments-html.ts";
-import { savedSystemAttributes, savedTables } from "../environment-metadata.ts";
+import { savedAttributes, savedSystemAttributes, savedTables } from "../environment-metadata.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 interface Message {
@@ -188,7 +188,7 @@ class EnvironmentsPanel {
       // "Create workspace folder" writes only the marker, so the marker alone does not mean the code was downloaded.
       hasDownload: existsSync(join(root, ENV_MARKER)) && ["developerTools", "commerceAndDocuments"].some((folder) => existsSync(join(root, folder))),
       hasSystemAttributes: savedSystemAttributes(root) !== null,
-      hasAttributes: someProcessHas("attributes.json"),
+      hasAttributes: commerceProcessesOf(env).some((p) => savedAttributes(root, p.processVarName).status === "ok"),
       hasDataTables: savedTables(root).status === "ok",
       hasCommonVariables: someProcessHas("common-variables.md"),
     };

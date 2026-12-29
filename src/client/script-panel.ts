@@ -604,7 +604,7 @@ export function registerScriptPanel(context: vscode.ExtensionContext, output: vs
   const panel = new ScriptPanel(output, deps);
   instance = panel;
   connectPanel({ open: openScriptTab, ready: (uri, tab, message) => panel.ready(uri, tab, message) });
-  const watcher = vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,attributes.json,system-attributes.json,attribute-notes.json,script-types.json,bml-developer-docs/**/*.md}");
+  const watcher = vscode.workspace.createFileSystemWatcher("**/{*.bml,*-meta.json,attributes.json,system-attributes.json,configuration-attributes.json,attribute-notes.json,script-types.json,bml-developer-docs/**/*.md}");
   const refresh = (): void => panel.scheduleRender();
   context.subscriptions.push(
     panel,

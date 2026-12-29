@@ -51,8 +51,9 @@ const sentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text
 
 /** What is on disk after a fetch that did not come to its end. */
 function leftBehind(isSaving: boolean, parts: readonly string[]): string {
-  if (isSaving) return "Not everything is saved, so run it again.";
-  return parts.length === 0 ? "No files were changed." : `Saved before that: ${parts.join(", ")}.`;
+  const saved = parts.length === 0 ? "" : `Saved before that: ${parts.join(", ")}.`;
+  if (isSaving) return `${saved} Not everything is saved, so run it again.`.trim();
+  return saved === "" ? "No files were changed." : saved;
 }
 
 /**
