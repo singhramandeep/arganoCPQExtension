@@ -8,6 +8,7 @@ All notable changes to the **Oracle CPQ BML Workbench** (until 0.1.119: Argano O
 ## 0.1.126 (2026-12-30)
 
 - Fixed: **Cancel** in a setup step is no longer shown as an error. A step now saves only when everything has arrived from CPQ, and the message says whether files were changed. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/setup-steps.md#cancel-a-step)
+- Fixed: **Download Code** counted as finished when some scripts could not be written. It now asks you to run it again, and **Run All Steps** stops there. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/setup-steps.md#cancel-a-step)
 - Fixed: when only the folder of one environment was open, most steps saved in a second folder inside it. All of them now use the environment's own folder. If you have such a second folder, a message shows once where it is; the extension does not change it. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/files-and-folders.md)
 - **Several open folders**: the CPQ Explorer and every step find an environment in each of them. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/files-and-folders.md)
 - Fixed: the Data Tables Report could overwrite tables that were fetched while it counted records. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/data-tables.md#the-report)
