@@ -24,19 +24,21 @@ test("the environments panel runs actions through commands instead of calling th
 
 test("the registered commands accept a preselected environment and resolve it against configured environments", () => {
   const extension = read("src/client/extension.ts");
-  assert.match(extension, /"argano\.bml\.downloadEnvironment",\s*asStep\("\w+", async \(preselected(?:, options)?\) => \{\s*const ok = await downloadEnvironmentCode\(environments, output, conflictDeps, preselected, options\)/);
   assert.match(extension, /"argano\.bml\.fetchCommerceAttributes",\s*asStep\("\w+", async \(preselected(?:, options)?\) =>/);
   assert.match(extension, /"argano\.bml\.fetchAttributeDetails",\s*asStep\("\w+", async \(preselected(?:, options)?\) =>/);
   assert.match(extension, /"argano\.bml\.fetchDataTables",\s*asStep\("\w+", async \(preselected(?:, options)?\) =>/);
   assert.match(extension, /"argano\.bml\.analyzeCode",\s*asStep\("\w+", async \(preselected(?:, options)?\) =>/);
-  // Wrappers must return the command boolean so Manage Environments can record last-run only on success.
-  for (const name of ["downloadEnvironment", "fetchSystemAttributes", "fetchCommerceAttributes", "fetchAttributeDetails", "fetchDataTables", "analyzeCode"]) {
-    assert.match(
-      extension,
-      new RegExp(`"argano\\.bml\\.${name}"[\\s\\S]*?const ok = await[\\s\\S]*?return ok;`),
-      `${name} must return the command boolean after refresh`,
-    );
+  // The commands must return their boolean, so Manage Environments can record last-run only on success.
+  for (const [name, command] of [
+    ["downloadEnvironment", "downloadEnvironmentCode"],
+    ["fetchSystemAttributes", "fetchSystemAttributesCommand"],
+    ["fetchCommerceAttributes", "fetchCommerceAttributesCommand"],
+    ["fetchAttributeDetails", "fetchCommerceAttributeDetailsCommand"],
+    ["fetchDataTables", "fetchDataTablesCommand"],
+  ]) {
+    assert.match(extension, new RegExp(`"argano\\.bml\\.${name}", asStep\\("\\w+", async \\(preselected, options\\) => ${command}\\(`), `${name} must return the command boolean`);
   }
+  assert.match(extension, /"argano\.bml\.analyzeCode"[\s\S]*?const ok = await[\s\S]*?return ok;/);
 
   for (const file of [
     "src/client/commands/download.ts",

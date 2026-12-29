@@ -58,7 +58,7 @@ import { fetchSystemAttributesCommand } from "./commands/fetch-system-attributes
 import { fetchCommerceAttributeDetailsCommand, fetchCommerceAttributesCommand } from "./commands/fetch-attributes.ts";
 import { fetchDataTablesCommand } from "./commands/fetch-data-tables.ts";
 import { moveToCpqLibraryCommand } from "./commands/move-library.ts";
-import { openDataTableCommand } from "./commands/open-data-table.ts";
+import { openDataTableCommand, refreshDataTablePages } from "./commands/open-data-table.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
 import { registerFunctionDocs } from "./commands/open-function-doc.ts";
 import { openSavedAttributeCommand } from "./commands/open-saved-attribute.ts";
@@ -95,6 +95,7 @@ import { insertExample, searchDocs } from "./commands/resources.ts";
 import { publishBmlCommand } from "./commands/publish.ts";
 import { SHOW_VALIDATION_OUTPUT_CMD, autoValidateBmlFile, registerServerActionButtons, validateAllDirtyCommand, validateBmlCommand, ValidationStatusBar } from "./commands/validate.ts";
 import { setCpqRequestLogger } from "./cpq-api.ts";
+import { onDidFetch } from "./environment-fetch.ts";
 import { EnvironmentService, registerEnvironmentStatusBar } from "./environment-service.ts";
 import { registerScriptReview } from "./script-review.ts";
 import { registerLanguageStatus } from "./language-status-item.ts";
@@ -311,18 +312,16 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("argano.bml.copyVariableName", copyRowName),
     vscode.commands.registerCommand("argano.bml.copyName", copyRowName),
     vscode.commands.registerCommand("argano.bml.revealScript", revealScript),
-    vscode.commands.registerCommand("argano.bml.downloadEnvironment", asStep("downloadEnvironment", async (preselected, options) => {
-      const ok = await downloadEnvironmentCode(environments, output, conflictDeps, preselected, options);
-      searches.forgetVersions();
+    // What the user sees after a fetch, in one place: the steps only save files.
+    onDidFetch(({ step }) => {
+      if (step === "downloadEnvironment" || step === "getAllCode") searches.forgetVersions();
       treeProvider.refresh();
-      return ok;
-    })),
-    vscode.commands.registerCommand("argano.bml.getAllCode", asStep("getAllCode", async (source, options) => {
-      const ok = await getAllCodeCommand(environments, output, source, options);
-      searches.forgetVersions();
-      treeProvider.refresh();
-      return ok;
-    })),
+      if (step === "fetchConfigAttributes") configPages.refresh();
+      if (step === "fetchSystemAttributes" || step === "fetchAttributes" || step === "fetchAttributeDetails") void refreshAttributesPanel();
+      if (step === "fetchDataTables" || step === "downloadEnvironment") refreshDataTablePages();
+    }),
+    vscode.commands.registerCommand("argano.bml.downloadEnvironment", asStep("downloadEnvironment", async (preselected, options) => downloadEnvironmentCode(environments, output, conflictDeps, preselected, options))),
+    vscode.commands.registerCommand("argano.bml.getAllCode", asStep("getAllCode", async (source, options) => getAllCodeCommand(environments, output, source, options))),
     stepLock,
     stepLock.onDidSucceed(({ action, place }) => {
       const state = steadyState(context.globalState);
@@ -393,37 +392,16 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     configPages,
     vscode.commands.registerCommand("argano.bml.openConfigAttributes", (row?: BmlTreeNode) => configPages.open(row)),
-    vscode.commands.registerCommand("argano.bml.fetchConfigAttributes", asStep("fetchConfigAttributes", async (source, options) => {
-      const ok = await fetchConfigAttributesCommand(environments, output, source, options);
-      if (ok) configPages.refresh();
-      treeProvider.refresh();
-      return ok;
-    })),
-    vscode.commands.registerCommand("argano.bml.fetchSystemAttributes", asStep("fetchSystemAttributes", async (preselected, options) => {
-      const ok = await fetchSystemAttributesCommand(environments, output, preselected, options);
-      treeProvider.refresh();
-      return ok;
-    })),
-    vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", asStep("fetchAttributes", async (preselected, options) => {
-      const ok = await fetchCommerceAttributesCommand(environments, output, preselected, options);
-      treeProvider.refresh();
-      return ok;
-    })),
-    vscode.commands.registerCommand("argano.bml.fetchAttributeDetails", asStep("fetchAttributeDetails", async (preselected, options) => {
-      const ok = await fetchCommerceAttributeDetailsCommand(environments, output, preselected, options);
-      treeProvider.refresh();
-      return ok;
-    })),
+    vscode.commands.registerCommand("argano.bml.fetchConfigAttributes", asStep("fetchConfigAttributes", async (source, options) => fetchConfigAttributesCommand(environments, output, source, options))),
+    vscode.commands.registerCommand("argano.bml.fetchSystemAttributes", asStep("fetchSystemAttributes", async (preselected, options) => fetchSystemAttributesCommand(environments, output, preselected, options))),
+    vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", asStep("fetchAttributes", async (preselected, options) => fetchCommerceAttributesCommand(environments, output, preselected, options))),
+    vscode.commands.registerCommand("argano.bml.fetchAttributeDetails", asStep("fetchAttributeDetails", async (preselected, options) => fetchCommerceAttributeDetailsCommand(environments, output, preselected, options))),
     vscode.commands.registerCommand(OPEN_SAVED_ATTRIBUTE_COMMAND, (arg?: Partial<SavedAttributeArg>) => openSavedAttributeCommand(environments, output, arg)),
     vscode.commands.registerCommand(OPEN_SCRIPT_LINE_COMMAND, (arg?: Partial<ScriptLineArg>) => openScriptLineCommand(output, arg)),
     vscode.commands.registerCommand("argano.bml.openAttributesPanel", (node?: BmlTreeNode) => openAttributesPanel(environments, output, node)),
     vscode.commands.registerCommand("argano.bml.openGeneratedFile", openForReading),
     vscode.commands.registerCommand("argano.bml.toggleAttributesSort", () => treeProvider.toggleAttributesSort()),
-    vscode.commands.registerCommand("argano.bml.fetchDataTables", asStep("fetchDataTables", async (preselected, options) => {
-      const ok = await fetchDataTablesCommand(environments, output, preselected, options);
-      treeProvider.refresh();
-      return ok;
-    })),
+    vscode.commands.registerCommand("argano.bml.fetchDataTables", asStep("fetchDataTables", async (preselected, options) => fetchDataTablesCommand(environments, output, preselected, options))),
     vscode.commands.registerCommand("argano.bml.openDataTable", (args: OpenDataTableArgs) => openDataTableCommand(environments, output, args, () => treeProvider.refresh())),
     vscode.commands.registerCommand("argano.bml.generateDataTablesReport", async (node?: { customerName?: string; environmentName?: string }) => {
       const preselected = node?.customerName && node?.environmentName

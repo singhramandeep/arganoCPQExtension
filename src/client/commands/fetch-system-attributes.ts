@@ -13,12 +13,10 @@ import { fetchSystemAttributes } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { updateAttributeNotes } from "../attribute-notes-store.ts";
 import { saveSystemAttributes, savedSystemAttributes } from "../environment-metadata.ts";
-import { log } from "../files.ts";
-import { withElapsed } from "../progress.ts";
 import type { StepOptions } from "../step-lock.ts";
-import { withTook } from "../../shared/elapsed.ts";
 import { collectScripts } from "../script-files.ts";
-import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
+import { runFetch } from "../environment-fetch.ts";
+import { chooseEnvironment } from "../choose-environment.ts";
 
 /** The system attributes are mandatory: without them the later steps would sort attributes into the wrong lists. Offers to fetch them, and returns null when they are still missing. */
 export async function requireSystemAttributes(envRoot: string, label: string, selected: unknown): Promise<SystemAttribute[] | null> {
@@ -38,33 +36,15 @@ export async function countSystemAttributeUses(envRoot: string, scripts: readonl
 export async function fetchSystemAttributesCommand(service: EnvironmentService, output: vscode.OutputChannel, preselected?: unknown, options?: StepOptions): Promise<boolean> {
   const selected = await chooseEnvironment(service, output, preselected, "Open a workspace folder first; attribute metadata is saved inside it.");
   if (selected === null) return false;
-  const password = await resolvePassword(service, selected);
-  if (password === null) return false;
-  const { label, root: envRoot } = selected;
-  const startedAt = Date.now();
-  try {
-    const count = await withElapsed(
-      { location: vscode.ProgressLocation.Notification, title: `Fetching system attributes from ${label}...`, cancellable: true },
-      async (_progress, token) => {
-        const controller = new AbortController();
-        token.onCancellationRequested(() => {
-          controller.abort();
-          options?.onCancel?.();
-        });
-        const attributes = parseSystemAttributes(await fetchSystemAttributes(selected.environment, password, controller.signal));
-        if (attributes.length === 0) throw new Error("The CPQ server returned no system attributes. The saved files were not changed.");
-        await saveSystemAttributes(envRoot, attributes);
-        const processes = selectedProcessesOf(selected.environment);
-        await countSystemAttributeUses(envRoot, collectScripts(envRoot, processes), processes);
-        return attributes.length;
-      },
-    );
-    log(output, `Fetched ${count} system attributes from ${label}`);
-    void vscode.window.showInformationMessage(withTook(`Saved ${count} system attributes for ${label}.`, startedAt));
-    return true;
-  } catch (error) {
-    log(output, `Fetch system attributes from ${label} failed`, error);
-    void vscode.window.showErrorMessage(`Fetch failed: ${error instanceof Error ? error.message : String(error)}`);
-    return false;
-  }
+  const { label, root } = selected;
+  return runFetch({ step: "fetchSystemAttributes", service, output, selected, options }, async ({ environment, password, ask, save }) => {
+    const attributes = await ask(`Fetching system attributes from ${label}...`, async ({ signal }) => parseSystemAttributes(await fetchSystemAttributes(environment, password, signal)));
+    if (attributes.length === 0) throw new Error("The CPQ server returned no system attributes.");
+    await save(`Saving the system attributes of ${label}...`, async () => {
+      await saveSystemAttributes(root, attributes);
+      const processes = selectedProcessesOf(environment);
+      await countSystemAttributeUses(root, collectScripts(root, processes), processes);
+    });
+    return `Saved ${attributes.length} system attributes for ${label}.`;
+  });
 }

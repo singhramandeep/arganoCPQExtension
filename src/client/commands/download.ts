@@ -5,15 +5,14 @@ import * as vscode from "vscode";
 import { counted } from "../../shared/counted.ts";
 import { ENV_MARKER, markerFor } from "../../shared/environments.ts";
 import { extractZip } from "../../shared/zip.ts";
-import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
+import { runFetch } from "../environment-fetch.ts";
+import { chooseEnvironment } from "../choose-environment.ts";
 import type { SelectedEnvironment } from "../choose-environment.ts";
 import { downloadAdminMeta } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { applyDownload } from "../apply-download.ts";
 import type { ApplyDeps, DownloadSummary } from "../apply-download.ts";
 import { log, writeTextFile } from "../files.ts";
-import { withElapsed } from "../progress.ts";
-import { tookText } from "../../shared/elapsed.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { selectedProcessesOf, splitDownload } from "../../shared/selected-processes.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
@@ -60,45 +59,25 @@ export async function downloadEnvironmentCode(
   if (selected === null) return false;
   const { label, root } = selected;
 
-  const password = await resolvePassword(service, selected);
-  if (password === null) return false;
-
-  const startedAt = Date.now();
-  try {
-    const { count, scripts, skipped, missing, summary } = await withElapsed(
-      { location: vscode.ProgressLocation.Notification, title: `Downloading BML from ${label}...`, cancellable: true },
-      async (progress, token) => {
-        const controller = new AbortController();
-        token.onCancellationRequested(() => {
-          controller.abort();
-          options?.onCancel?.();
-        });
-        progress.report({ message: "Fetching adminMeta zip..." });
-        const since = apply.versions.mark();
-        const zipBytes = await downloadAdminMeta(selected.environment, password, controller.signal);
-        progress.report({ message: "Extracting files..." });
-        return writeExtractedFiles(root, zipBytes, selected, apply, since, output);
-      },
-    );
-    const downloaded = [`Downloaded ${counted(scripts, "BML script")} (${counted(count, "file")}) from ${label} into ${root}.`, summaryText(summary)].filter((part) => part !== "").join(" ");
-    log(output, `${downloaded} ${tookText(startedAt)}`.trimEnd());
+  const isFetched = await runFetch({ step: "downloadEnvironment", service, output, selected, options }, async ({ environment, password, ask, save }) => {
+    const since = apply.versions.mark();
+    const zipBytes = await ask(`Downloading BML from ${label}...`, ({ signal }) => downloadAdminMeta(environment, password, signal));
+    const { count, scripts, skipped, missing, summary } = await save(`Saving the code of ${label}...`, () => writeExtractedFiles(root, zipBytes, selected, apply, since, output));
     if (skipped.length > 0) log(output, `Not saved, because these commerce processes are not selected: ${skipped.join(", ")}`);
-    const selectedProcesses = selectedProcessesOf(selected.environment);
+    const selectedProcesses = selectedProcessesOf(environment);
     await offerToDeleteUnselected(root, label, selectedProcesses, output, options === undefined ? undefined : (options.agreedFolders ?? []));
     await generateLibraryDirectory(root, label, output, selectedProcesses);
     // An earlier usage file can still name scripts of a process that is no longer selected.
     if (loadDataTableUsage(root, output, selectedProcesses) !== null) {
-      await withElapsed({ location: vscode.ProgressLocation.Notification, title: `Counting the queries on data tables of ${label}...` }, () => scanAndSaveDataTableUsage(root, output, false, selectedProcesses));
+      await save(`Counting the queries on data tables of ${label}...`, () => scanAndSaveDataTableUsage(root, output, false, selectedProcesses));
     }
-    if (missing.length > 0) void vscode.window.showWarningMessage(`The download from ${label} has no code for ${missing.map((process) => service.processTitle(selected.customer, selected.environment.name, process)).join(", ")}. Check the name in Manage Customer Environments, or the process may have no BML yet.`);
-    void vscode.window.showInformationMessage(`${downloaded}${skipped.length > 0 ? ` Left out ${skipped.length} commerce process${skipped.length === 1 ? "" : "es"} that ${skipped.length === 1 ? "is" : "are"} not selected.` : ""} ${tookText(startedAt)}`.trimEnd());
-    askAboutConflicts(selected, root, apply.versions);
-    const waiting = apply.versions.conflicts(root).length;
-    if (waiting > 0) options?.onNote?.(`${counted(waiting, "script")} ${waiting === 1 ? "needs" : "need"} your decision: right-click the environment and choose Resolve Conflicts with CPQ.`);
-    return true;
-  } catch (error) {
-    log(output, `Download from ${label} failed`, error);
-    void vscode.window.showErrorMessage(`Download failed: ${error instanceof Error ? error.message : String(error)}`);
-    return false;
-  }
+    if (missing.length > 0) void vscode.window.showWarningMessage(`The download from ${label} has no code for ${missing.map((process) => service.processTitle(selected.customer, environment.name, process)).join(", ")}. Check the name in Manage Customer Environments, or the process may have no BML yet.`);
+    const leftOut = skipped.length === 0 ? "" : `Left out ${skipped.length} commerce process${skipped.length === 1 ? "" : "es"} that ${skipped.length === 1 ? "is" : "are"} not selected.`;
+    return [`Downloaded ${counted(scripts, "BML script")} (${counted(count, "file")}) from ${label} into ${root}.`, summaryText(summary), leftOut].filter((part) => part !== "").join(" ");
+  });
+  if (!isFetched) return false;
+  askAboutConflicts(selected, root, apply.versions);
+  const waiting = apply.versions.conflicts(root).length;
+  if (waiting > 0) options?.onNote?.(`${counted(waiting, "script")} ${waiting === 1 ? "needs" : "need"} your decision: right-click the environment and choose Resolve Conflicts with CPQ.`);
+  return true;
 }

@@ -12,9 +12,9 @@ import type { CpqEnvRef } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, readTextFile, writeTextFile } from "../files.ts";
 import { withElapsed } from "../progress.ts";
-import { tookText } from "../../shared/elapsed.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { forEachRequest } from "../request-pool.ts";
+import { runFetch } from "../environment-fetch.ts";
 import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
 import type { SelectedEnvironment } from "../choose-environment.ts";
 import { environmentArgument } from "./get-all-code.ts";
@@ -162,58 +162,36 @@ async function readChosen(reading: Reading, link: string | null, families: reado
 export async function fetchConfigAttributesCommand(service: EnvironmentService, output: vscode.OutputChannel, source?: unknown, options?: StepOptions): Promise<boolean> {
   const selected = await chooseEnvironment(service, output, environmentArgument(source), "Open a workspace folder first; the attributes are saved inside it.");
   if (selected === null) return false;
-  const password = await resolvePassword(service, selected);
-  if (password === null) return false;
   const { label, root } = selected;
   const path = join(root, "metadata", CONFIG_ATTRIBUTES_JSON);
-  const controller = new AbortController();
-  const run = <T>(title: string, read: (reading: Reading) => Promise<T>): Promise<T> =>
-    Promise.resolve(
-      withElapsed({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, async (progress, token) => {
-        token.onCancellationRequested(() => {
-          controller.abort();
-          options?.onCancel?.();
-        });
-        return read({ env: selected.environment, password, signal: controller.signal, report: (message) => progress.report({ message }), onFailure, lost: 0, areSetsListed: true });
-      }),
-    );
-  const startedAt = Date.now();
-  let failures = 0;
-  const onFailure = (what: string, error: unknown): void => {
-    failures++;
-    log(output, `${what} could not be read`, error);
-  };
-
-  try {
-    const { items, first } = await run(`Reading the product families of ${label}...`, ({ env, signal }) => fetchProducts(env, password, [], signal));
+  return runFetch({ step: "fetchConfigAttributes", service, output, selected, options }, async ({ environment, password, ask, save }) => {
+    const { items, first } = await ask(`Reading the product families of ${label}...`, ({ signal }) => fetchProducts(environment, password, [], signal));
     const families = productsFrom(items);
     if (families.length === 0) {
       void vscode.window.showWarningMessage(`${label} has no product families, so there are no configuration attributes to read.`);
-      return false;
+      return null;
     }
     const earlier = parseConfigAttributesFile((await readTextFile(path)) ?? "");
     const wanted = options?.families;
     const chosen = wanted === undefined ? await chooseFamilies(families, earlier, label) : wanted === "last" ? lastFamilies(families, earlier) : wanted;
-    if (chosen === null) return false;
+    if (chosen === null) return null;
+
+    let failures = 0;
+    const onFailure = (what: string, error: unknown): void => {
+      failures++;
+      log(output, `${what} could not be read`, error);
+    };
+    const { products, isAllProductsKnown } = await ask(`Getting the configuration attributes of ${label}...`, (asking) =>
+      readChosen({ ...asking, env: environment, password, onFailure, lost: 0, areSetsListed: true }, allProductsLink(first), families.filter((f) => chosen.has(f.variableName))),
+    );
+    const file: ConfigAttributesFile = { fetchedAt: new Date().toISOString(), environment: environment.name, families: families.map((f) => ({ ...f, isChosen: chosen.has(f.variableName) })), isAllProductsKnown, products };
+    await save(`Saving the configuration attributes of ${label}...`, () => writeTextFile(path, `${JSON.stringify(file)}\n`));
+
     const added = wanted === "last" && earlier !== null ? families.filter((f) => !earlier.families.some((e) => e.variableName === f.variableName)) : [];
-    const { products, isAllProductsKnown } = await run(`Getting the configuration attributes of ${label}...`, (reading) => readChosen(reading, allProductsLink(first), families.filter((f) => chosen.has(f.variableName))));
-    const file: ConfigAttributesFile = { fetchedAt: new Date().toISOString(), environment: selected.environment.name, families: families.map((f) => ({ ...f, isChosen: chosen.has(f.variableName) })), isAllProductsKnown, products };
-    await writeTextFile(path, `${JSON.stringify(file)}\n`);
-    const total = products.reduce((sum, p) => sum + p.attributes.length, 0);
     const addedNote = added.length === 0 ? "" : `New product families, read too: ${added.map((f) => withVariableName(f.label, f.variableName)).join(", ")}.`;
     if (addedNote !== "") options?.onNote?.(addedNote);
+    const total = products.reduce((sum, p) => sum + p.attributes.length, 0);
     const notes = [addedNote, failures > 0 ? `${counted(failures, "list")} could not be read, see Output > Oracle CPQ BML Workbench.` : "", isAllProductsKnown ? "" : "The attributes of All Products are not known. They can be recognised only from three or more product families."].filter((note) => note !== "");
-    const message = [`Saved ${counted(total, "configuration attribute")} of ${counted(products.length, "product")} for ${label}.`, ...notes, tookText(startedAt)].join(" ").trimEnd();
-    log(output, message);
-    void vscode.window.showInformationMessage(message);
-    return true;
-  } catch (error) {
-    if (controller.signal.aborted) {
-      void vscode.window.showInformationMessage("Get Configuration Attributes was cancelled. No files were changed.");
-      return false;
-    }
-    log(output, `Get Configuration Attributes from ${label} failed`, error);
-    void vscode.window.showErrorMessage(`Get Configuration Attributes failed: ${error instanceof Error ? error.message : String(error)} No files were changed.`);
-    return false;
-  }
+    return [`Saved ${counted(total, "configuration attribute")} of ${counted(products.length, "product")} for ${label}.`, ...notes].join(" ");
+  });
 }

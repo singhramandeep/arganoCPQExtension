@@ -92,6 +92,14 @@ async function exportTable(
   }
 }
 
+/** Draws each open page again. */
+const openPages = new Set<() => void>();
+
+/** After a fetch, which can have changed any table. */
+export function refreshDataTablePages(): void {
+  for (const draw of openPages) draw();
+}
+
 export async function openDataTableCommand(
   service: EnvironmentService,
   output: vscode.OutputChannel,
@@ -117,20 +125,24 @@ export async function openDataTableCommand(
   let old: string[] = [];
   let closed = false;
   const render = () => {
-    const model = dataTableDetailViewModel(loadTable(args.envPath, args.tableName, output) ?? table, loadDataTableUsage(args.envPath, output, processes()));
+    const saved = loadTable(args.envPath, args.tableName, output);
+    const model = dataTableDetailViewModel(saved ?? table, loadDataTableUsage(args.envPath, output, processes()));
     const type = service.findEnvironment(args.customer, args.environmentName)?.environment.type;
     panel.webview.html = dataTableHtml({
       model,
       old,
+      isGone: saved === null,
       place: type === undefined ? null : { customer: args.customer, environment: args.environmentName, type },
       nonce: randomBytes(16).toString("hex"),
       cspSource: panel.webview.cspSource,
     });
   };
   render();
+  openPages.add(render);
   const settingChanges = vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argano.bml.customers") && render());
   panel.onDidDispose(() => {
     closed = true;
+    openPages.delete(render);
     settingChanges.dispose();
   });
 

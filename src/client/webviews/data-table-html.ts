@@ -12,6 +12,8 @@ export interface DataTableHtmlInput {
   model: DataTableDetailViewModel;
   /** The parts that the last Reanalyze table could not read again, with the reason. */
   old: readonly string[];
+  /** The table is not in the saved data tables any more. */
+  isGone?: boolean;
   /** Null when the environment is not in the settings any more. */
   place: EnvironmentPlace | null;
   nonce: string;
@@ -93,7 +95,7 @@ export function dataTableHtml(input: DataTableHtmlInput): string {
     `<p>${escapeHtml(model.description !== "" ? model.description : "Data table")}</p>`,
     `<button type="button" id="export-csv">Download CSV</button><button type="button" id="export-xlsx">Download Excel</button><button type="button" class="primary" id="reanalyze">Reanalyze table</button>`,
   )}
-${oldPartsNote(input.old)}
+${input.isGone === true ? note("<p><strong>This table is not in the last fetch.</strong> The page shows what was known before.</p>", "warning") : ""}${oldPartsNote(input.old)}
 ${missingIndexNote(model)}
 ${facts([
     ["Records", escapeHtml(recordCountText(model))],

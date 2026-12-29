@@ -6,27 +6,26 @@ import { buildDataTablesFile, carryRowCounts, parseDataTableItem, withNewerRowCo
 import { fetchDataTableFields, fetchDataTables } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
-import { withElapsed } from "../progress.ts";
 import type { StepOptions } from "../step-lock.ts";
-import { withTook } from "../../shared/elapsed.ts";
 import { updateRecordCounts } from "../record-counts.ts";
 import { forEachRequest } from "../request-pool.ts";
-import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
+import { runFetch } from "../environment-fetch.ts";
+import type { Asking } from "../environment-fetch.ts";
+import { chooseEnvironment } from "../choose-environment.ts";
 import { savedTables, updateSavedTables } from "../environment-metadata.ts";
 
 async function fetchFieldsForAllTables(
   env: { url: string; username: string },
   password: string,
   tableNames: readonly string[],
-  progress: vscode.Progress<{ message?: string; increment?: number }>,
-  signal: AbortSignal,
+  { signal, report }: Asking,
 ): Promise<Map<string, unknown[]>> {
   const fieldsByTable = new Map<string, unknown[]>();
   let completed = 0;
   await forEachRequest(tableNames, signal, async (tableName) => {
     fieldsByTable.set(tableName, await fetchDataTableFields(env, password, tableName, signal));
     completed++;
-    progress.report({ message: `Columns ${completed}/${tableNames.length}: ${tableName}` });
+    report(`Columns ${completed}/${tableNames.length}: ${tableName}`);
   });
   return fieldsByTable;
 }
@@ -39,56 +38,34 @@ export async function fetchDataTablesCommand(
 ): Promise<boolean> {
   const selected = await chooseEnvironment(service, output, preselected, "Open a workspace folder first; data tables metadata is saved inside it.");
   if (selected === null) return false;
-  const password = await resolvePassword(service, selected);
-  if (password === null) return false;
-  const { label, root: envRoot } = selected;
+  const { label, root } = selected;
+  return runFetch({ step: "fetchDataTables", service, output, selected, options }, async ({ environment, password, ask, askExtra, save }) => {
+    const title = `Fetching data tables from ${label}...`;
+    const fresh = await ask(title, async (asking) => {
+      asking.report("Listing data tables...");
+      const rawTables = await fetchDataTables(environment, password, asking.signal);
+      const tableNames = rawTables.flatMap((raw) => parseDataTableItem(raw)?.name ?? []);
+      return buildDataTablesFile(environment.name, rawTables, await fetchFieldsForAllTables(environment, password, tableNames, asking));
+    });
+    const names = fresh.tables.map((t) => t.name);
+    // The tables are complete without the counts, so a cancel here keeps them, with the earlier counts.
+    const { file, failed, isStopped } = await askExtra(title, async ({ signal, report }) => {
+      const previous = savedTables(root, output);
+      const result = await updateRecordCounts(environment, password, previous.status === "ok" ? carryRowCounts(previous.file, fresh) : fresh, names, {
+        signal,
+        onProgress: (done, name) => report(`Records ${done}/${names.length}: ${name}`),
+        onError: (name, error) => log(output, `Number of records of ${name} not read`, error),
+      });
+      return { ...result, isStopped: signal.aborted };
+    });
+    // Another command can have counted a table in the meantime.
+    await save(`Saving the data tables of ${label}...`, () => updateSavedTables(root, output, (saved) => (saved === null ? file : withNewerRowCounts(file, saved))));
 
-  const startedAt = Date.now();
-  try {
-    const summary = await withElapsed(
-      { location: vscode.ProgressLocation.Notification, title: `Fetching data tables from ${label}...`, cancellable: true },
-      async (progress, token) => {
-        const controller = new AbortController();
-        token.onCancellationRequested(() => {
-          controller.abort();
-          options?.onCancel?.();
-        });
-
-        progress.report({ message: "Listing data tables..." });
-        const rawTables = await fetchDataTables(selected.environment, password, controller.signal);
-        const tableNames = rawTables
-          .map(parseDataTableItem)
-          .filter((t): t is NonNullable<typeof t> => t !== null)
-          .map((t) => t.name);
-
-        const fieldsByTable = await fetchFieldsForAllTables(selected.environment, password, tableNames, progress, controller.signal);
-        // A cancel can end the workers between two requests; then the columns are not complete.
-        controller.signal.throwIfAborted();
-        const previous = savedTables(envRoot, output);
-        const fresh = buildDataTablesFile(selected.environment.name, rawTables, fieldsByTable);
-        const names = fresh.tables.map((t) => t.name);
-        const { file: parsed, failed } = await updateRecordCounts(selected.environment, password, previous.status === "ok" ? carryRowCounts(previous.file, fresh) : fresh, names, {
-          signal: controller.signal,
-          onProgress: (done, name) => progress.report({ message: `Records ${done}/${names.length}: ${name}` }),
-          onError: (name, error) => log(output, `Number of records of ${name} not read`, error),
-        });
-        // Another command can have counted a table in the meantime.
-        await updateSavedTables(envRoot, output, (saved) => (saved === null ? parsed : withNewerRowCounts(parsed, saved)));
-
-        const totalColumns = parsed.tables.reduce((sum, t) => sum + t.columns.length, 0);
-        const notes = [
-          ...(failed > 0 ? [`${counted(failed, "table")} could not be counted, see Output > Oracle CPQ BML Workbench`] : []),
-          ...(controller.signal.aborted ? ["Counting records was cancelled"] : []),
-        ];
-        return [`${parsed.tables.length} tables, ${totalColumns} columns`, ...notes].join(". ");
-      },
-    );
-    log(output, `Fetched data tables metadata from ${label}: ${summary}`);
-    void vscode.window.showInformationMessage(withTook(`Saved data tables metadata for ${label}: ${summary}.`, startedAt));
-    return true;
-  } catch (error) {
-    log(output, `Fetch data tables metadata from ${label} failed`, error);
-    void vscode.window.showErrorMessage(`Fetch failed: ${error instanceof Error ? error.message : String(error)}`);
-    return false;
-  }
+    const columns = file.tables.reduce((sum, t) => sum + t.columns.length, 0);
+    const notes = [
+      ...(failed > 0 ? [`${counted(failed, "table")} could not be counted, see Output > Oracle CPQ BML Workbench`] : []),
+      ...(isStopped ? ["Counting records was cancelled"] : []),
+    ];
+    return `Saved data tables metadata for ${label}: ${[`${file.tables.length} tables, ${columns} columns`, ...notes].join(". ")}.`;
+  });
 }

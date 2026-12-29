@@ -13,12 +13,12 @@ import { ALL_CODE_FOLDER } from "../../shared/pathing.ts";
 import { fetchAllScripts, fetchCommerceProcesses } from "../cpq-api.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
-import { withElapsed } from "../progress.ts";
-import { tookText } from "../../shared/elapsed.ts";
 import type { StepOptions } from "../step-lock.ts";
 import { copiesChanged } from "../open-workspace.ts";
-import { chooseEnvironment, resolvePassword } from "../choose-environment.ts";
-import type { SelectedEnvironment } from "../choose-environment.ts";
+import { runFetch } from "../environment-fetch.ts";
+import { chooseEnvironment } from "../choose-environment.ts";
+import type { ChosenEnvironment } from "../choose-environment.ts";
+import type { Environment } from "../../shared/environments.ts";
 
 /** The folders that a run is working on. A second run would delete the files of the first. */
 const running = new Set<string>();
@@ -45,7 +45,7 @@ async function writeAllCode(folder: string, { files, locations, deleted, without
 }
 
 /** The variable name of each commerce process. The scripts are useful without it, so after a failure the `known` names are used. */
-export async function processNames(environment: Target["selected"]["environment"], password: string, signal: AbortSignal, output: vscode.OutputChannel, known: ReadonlyMap<string, string> = new Map()): Promise<ReadonlyMap<string, string>> {
+export async function processNames(environment: Environment, password: string, signal: AbortSignal, output: vscode.OutputChannel, known: ReadonlyMap<string, string> = new Map()): Promise<ReadonlyMap<string, string>> {
   try {
     const { processes } = await fetchCommerceProcesses(environment, password, signal);
     return new Map(processes.map(({ name, variableName }) => [name, variableName]));
@@ -72,7 +72,7 @@ export async function getAllCodeCommand(service: EnvironmentService, output: vsc
   }
   running.add(folder);
   try {
-    const ok = await getAllCode(service, output, { selected, folder, label }, options);
+    const ok = await getAllCode(service, output, selected, folder, options);
     if (ok) copiesChanged(); // A copy can now have another CPQ version.
     return ok;
   } finally {
@@ -80,58 +80,25 @@ export async function getAllCodeCommand(service: EnvironmentService, output: vsc
   }
 }
 
-interface Target {
-  selected: SelectedEnvironment;
-  folder: string;
-  label: string;
-}
-
-async function getAllCode(service: EnvironmentService, output: vscode.OutputChannel, { selected, folder, label }: Target, options?: StepOptions): Promise<boolean> {
+async function getAllCode(service: EnvironmentService, output: vscode.OutputChannel, selected: ChosenEnvironment, folder: string, options?: StepOptions): Promise<boolean> {
+  const { label } = selected;
   if (options?.replaceAllCode !== true && !(await confirmOverwrite(folder, label))) return false;
-  const password = await resolvePassword(service, selected);
-  if (password === null) return false;
-
-  const startedAt = Date.now();
-  const controller = new AbortController();
-  let writing = false;
-  try {
-    const items = await withElapsed(
-      { location: vscode.ProgressLocation.Notification, title: `Getting all code of ${label}...`, cancellable: true },
-      async (progress, token) => {
-        token.onCancellationRequested(() => {
-          controller.abort();
-          options?.onCancel?.();
-        });
-        return fetchAllScripts(selected.environment, password, controller.signal, (count) => progress.report({ message: counted(count, "script") }));
-      },
-    );
-    const processes = await processNames(selected.environment, password, controller.signal, output, service.processNames(selected.customer, selected.environment.name));
-    controller.signal.throwIfAborted();
+  return runFetch({ step: "getAllCode", service, output, selected, options }, async ({ environment, password, ask, save }) => {
+    const { items, processes } = await ask(`Getting all code of ${label}...`, async ({ signal, report }) => ({
+      items: await fetchAllScripts(environment, password, signal, (count) => report(counted(count, "script"))),
+      processes: await processNames(environment, password, signal, output, service.processNames(selected.customer, environment.name)),
+    }));
     const plan = planAllCode(items);
     if (plan.files.length === 0) throw new Error("CPQ returned no scripts.");
-    writing = true;
-    // No Cancel here: stopping halfway would leave a mix of old and new files.
-    await withElapsed({ location: vscode.ProgressLocation.Notification, title: `Writing ${counted(plan.files.length, "script")} of ${label}...` }, () => writeAllCode(folder, plan, items.length, processes));
+    await save(`Writing ${counted(plan.files.length, "script")} of ${label}...`, () => writeAllCode(folder, plan, items.length, processes));
+    log(output, `The folder of All Code of ${label} is ${folder}`);
     const unknown = unknownTypesIn(plan.files.map((file) => file.segments));
     const notes = [
       plan.duplicates > 0 ? `${counted(plan.duplicates, "script")} marked as duplicate.` : "",
       plan.withoutCode > 0 ? `${counted(plan.withoutCode, "result")} without code left out.` : "",
       plan.deleted > 0 ? `${counted(plan.deleted, "deleted script")} left out.` : "",
       unknown.length > 0 ? `${counted(unknown.length, "unknown Script type")}, checked for syntax only: ${unknown.map(typeLabel).join(", ")}.` : "",
-      tookText(startedAt),
     ].filter((note) => note !== "");
-    const message = [`Got ${counted(plan.files.length, "script")} from ${label}. See BML > Global BML Workspace in the Explorer.`, ...notes].join(" ");
-    log(output, `${message} Folder: ${folder}`);
-    void vscode.window.showInformationMessage(message);
-    return true;
-  } catch (error) {
-    if (controller.signal.aborted && !writing) {
-      void vscode.window.showInformationMessage("Get All Code was cancelled. No files were changed.");
-      return false;
-    }
-    log(output, `Get All Code from ${label} failed`, error);
-    const outcome = writing ? "All Code is not complete: run it again." : "No files were changed.";
-    void vscode.window.showErrorMessage(`Get All Code failed: ${error instanceof Error ? error.message : String(error)} ${outcome}`);
-    return false;
-  }
+    return [`Got ${counted(plan.files.length, "script")} from ${label}. See BML > Global BML Workspace in the Explorer.`, ...notes].join(" ");
+  });
 }

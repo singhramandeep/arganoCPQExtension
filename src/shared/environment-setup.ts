@@ -44,6 +44,9 @@ const STEP_INPUT: Partial<Record<AnySetupStep, string>> = {
 export const setupStepInput = (action: AnySetupStep): string => STEP_INPUT[action] ?? "";
 export const setupStepPurpose = (action: AnySetupStep): string => [stepOf(action)[3], setupStepInput(action)].filter((text) => text !== "").join(" ");
 
+/** `Download Code`, for a message where the number says nothing. */
+export const setupStepName = (action: AnySetupStep): string => stepOf(action)[2];
+
 /** `Step 1: Download Code` */
 export function setupStepTitle(action: AnySetupStep): string {
   return `Step ${setupStepNumber(action)}: ${stepOf(action)[2]}`;
