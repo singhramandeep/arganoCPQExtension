@@ -4,6 +4,7 @@
 /** Command without `argano.bml.`: the guide page, and one sentence. */
 export const COMMAND_TEXTS: Record<string, readonly [page: string, does: string]> = {
   getStarted: ["user-guide/troubleshooting", "Shows the Welcome page and offers the next setup step."],
+  checkForUpdates: ["getting-started/upgrade", "Looks for a new version of the extension and offers to install it."],
   openUserGuide: ["find-your-way/explorer", "Opens these guides."],
   searchGuides: ["user-guide/commands", "Finds a guide page by its title or text."],
   manageEnvironments: ["find-your-way/manage-environments", "Adds customers and environments, and runs the setup steps."],

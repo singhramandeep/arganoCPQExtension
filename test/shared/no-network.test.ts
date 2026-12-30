@@ -11,7 +11,9 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const FORBIDDEN = [/\bfetch\s*\(/, /\bnode:https?\b/, /\bhttps?\.request\b/, /\bhttps?\.get\b/, /\bXMLHttpRequest\b/, /\bnew\s+WebSocket\b/];
 // The MCP stdio server and its bridge talk only to 127.0.0.1 (checked below).
 const LOOPBACK_ONLY = ["src/mcp/stdio.ts", "src/client/mcp-bridge.ts"];
-const ALLOWED = new Set(["src/client/cpq-api.ts", ...LOOPBACK_ONLY]);
+// Looks for a new version of the extension (ADR 0018); its addresses are in update-check.ts (checked below).
+const UPDATES = ["src/client/update-source.ts", "src/shared/update-check.ts"];
+const ALLOWED = new Set(["src/client/cpq-api.ts", UPDATES[0], ...LOOPBACK_ONLY]);
 
 function walkTs(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -39,4 +41,12 @@ test("the MCP server and bridge use only 127.0.0.1", () => {
     assert.match(text, /"127\.0\.0\.1"/, rel);
     assert.doesNotMatch(text, /https:|\bfetch\s*\(|0\.0\.0\.0|localhost/, rel);
   }
+});
+
+test("the update check knows only the three addresses of GitHub", () => {
+  const text = UPDATES.map((rel) => readFileSync(join(root, rel), "utf8")).join("\n");
+  const hosts = [...text.matchAll(/https?:\/\/([^/"'`\s]+)/g)].map((m) => m[1]);
+  const named = [...text.matchAll(/"((?:[a-z0-9-]+\.)+(?:com|net|org|io|co|dev|app))"/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set([...hosts, ...named])].sort(), ["api.github.com", "github.com", "release-assets.githubusercontent.com"]);
+  assert.doesNotMatch(text, /http:\/\/|process\.env|getConfiguration/);
 });

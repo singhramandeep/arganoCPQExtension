@@ -1,6 +1,8 @@
 // The guides for people who use the extension: their contents, links and search. Pure: the caller reads the files.
 // The pages are Markdown in resources/guide/<guide>/<page>.md, in the order of resources/guide/contents.json.
 
+import { REPO_URL } from "./update-check.ts";
+
 export interface GuideSection {
   title: string;
   /** File names without `.md`. */
@@ -29,7 +31,7 @@ export interface GuidePage {
 export const OPEN_GUIDE_PAGE = "argano.bml.openGuidePage";
 
 /** Links in CHANGELOG.md are complete, because the release notes on GitHub hold a copy of them. */
-export const GUIDE_URL = "https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/";
+export const GUIDE_URL = `${REPO_URL}/blob/main/resources/guide/`;
 
 /** The guide page behind Help on each page of the extension. */
 export const HELP = {
@@ -47,6 +49,7 @@ export const HELP = {
   scriptReview: "find-your-way/script-review",
   skippedChecks: "find-your-way/skipped-checks",
   tasks: "user-guide/tasks-and-operations",
+  update: "getting-started/upgrade",
 } as const;
 
 export const guidePageCommand = (ref: string, anchor = ""): string => `command:${OPEN_GUIDE_PAGE}?${encodeURIComponent(JSON.stringify([ref, anchor]))}`;

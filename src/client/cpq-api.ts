@@ -214,15 +214,16 @@ export async function cpqAuthHeader(env: CpqEnvRef, secret: string, signal?: Abo
   return basicAuthHeader(env.username, secret);
 }
 
-export async function readBoundedBytes(response: Response, maxBytes = MAX_ZIP_RESPONSE_BYTES): Promise<Uint8Array> {
+/** `source` names who answered, for the message when the answer is too large. */
+export async function readBoundedBytes(response: Response, maxBytes = MAX_ZIP_RESPONSE_BYTES, source = "CPQ API"): Promise<Uint8Array> {
   const declared = Number(response.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > maxBytes) {
     await response.body?.cancel().catch(() => undefined);
-    throw new Error(`CPQ API response exceeds maximum allowed size (${maxBytes} bytes).`);
+    throw new Error(`${source} response exceeds maximum allowed size (${maxBytes} bytes).`);
   }
   if (response.body === null) {
     const buf = new Uint8Array(await response.arrayBuffer());
-    if (buf.byteLength > maxBytes) throw new Error(`CPQ API response exceeds maximum allowed size (${maxBytes} bytes).`);
+    if (buf.byteLength > maxBytes) throw new Error(`${source} response exceeds maximum allowed size (${maxBytes} bytes).`);
     return buf;
   }
   const reader = response.body.getReader();
@@ -235,7 +236,7 @@ export async function readBoundedBytes(response: Response, maxBytes = MAX_ZIP_RE
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel().catch(() => undefined);
-        throw new Error(`CPQ API response exceeds maximum allowed size (${maxBytes} bytes).`);
+        throw new Error(`${source} response exceeds maximum allowed size (${maxBytes} bytes).`);
       }
       chunks.push(value);
     }

@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Oracle CPQ BML Workbench",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.126",
+  "version": "0.1.127",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -731,6 +731,11 @@
       {
         "command": "argano.bml.getStarted",
         "title": "Get Started",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.checkForUpdates",
+        "title": "Check for Updates",
         "category": "BML"
       },
       {
@@ -1992,6 +1997,12 @@
           "scope": "application",
           "default": false,
           "markdownDescription": "Shows **Cancel Task** and **Delete Tasks** on the CPQ Tasks page. They change the CPQ server and cannot be undone. Never available for a production environment."
+        },
+        "argano.bml.updates.checkAutomatically": {
+          "type": "boolean",
+          "scope": "application",
+          "default": true,
+          "markdownDescription": "Asks GitHub for a new version of the extension when a window opens and once a day, and shows a message when there is one. Nothing about you, a customer or an environment is sent. **BML: Check for Updates** works also when this is off."
         }
       }
     }

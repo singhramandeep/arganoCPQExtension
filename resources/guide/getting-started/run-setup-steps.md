@@ -29,7 +29,7 @@ You can also run one step with its own button. [Setup steps](../user-guide/setup
 
 ## When to run them again
 
-- After every [upgrade](upgrade.md) of the extension.
+- After every [update](upgrade.md) of the extension.
 - When somebody added attributes or data tables in CPQ: steps 3 to 7.
 - When others changed code in CPQ: step 1. It never replaces your changes without asking.
 

@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import * as vscode from "vscode";
 import { classifyLaunch, extractChangelogSince } from "../shared/onboarding-release.ts";
+import { RELEASES_URL, REPO_URL } from "../shared/update-check.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { hasEnvironmentFolder } from "./explorer-guide.ts";
 import { log } from "./files.ts";
@@ -15,7 +16,6 @@ import { PAGE_OPTIONS } from "./webviews/options.ts";
 
 const DISMISSED_KEY = "argano.bml.onboardingDismissed";
 const LAST_VERSION_KEY = "argano.bml.lastSeenVersion";
-const REPO_URL = "https://github.com/singhramandeep/arganoCPQExtension";
 const NOT_NOW = "Not now";
 const NEVER = "Don't show again";
 
@@ -60,6 +60,7 @@ function showWelcomePanel(
       if (msg?.type === "manageEnvironments") void vscode.commands.executeCommand("argano.bml.manageEnvironments");
       if (msg?.type === "openExplorer") void vscode.commands.executeCommand("argano.bml.openExplorer");
       if (msg?.type === "openRepo") void vscode.env.openExternal(vscode.Uri.parse(REPO_URL));
+      if (msg?.type === "openReleases") void vscode.env.openExternal(vscode.Uri.parse(RELEASES_URL));
     });
   } catch (error) {
     log(output, "Could not open Welcome / What's New panel", error);

@@ -1,8 +1,10 @@
 # Oracle CPQ BML Workbench
 
-> **[See all releases](https://github.com/singhramandeep/arganoCPQExtension/releases)**: every version with its `.vsix` file and what changed. Always use the newest one, marked **Latest**.
+**All releases:** [https://github.com/singhramandeep/arganoCPQExtension/releases](https://github.com/singhramandeep/arganoCPQExtension/releases)
 
-Write, check, validate and deploy Oracle CPQ BML (BigMachines Language) in VS Code and Cursor. The extension talks only to the Oracle CPQ sites you configure, over `https://`. AI features can use a VS Code language model or Claude Code, and they ask before code is sent.
+Every version with its `.vsix` file and what changed. Always use the newest one, marked **Latest**.
+
+Write, check, validate and deploy Oracle CPQ BML (BigMachines Language) in VS Code and Cursor. The extension talks only to the Oracle CPQ sites you configure and, to look for a new version of itself, to GitHub, over `https://`. AI features can use a VS Code language model or Claude Code, and they ask before code is sent.
 
 This extension was called **Argano Oracle CPQ BML Extension** until 0.1.119. It is the same extension: a new version replaces the old one, and your settings, passwords and files stay.
 
@@ -73,4 +75,4 @@ Every option of a script in one panel beside the editor, in tabs: metadata, CPQ,
    code --install-extension argano-oracle-cpq-bml-<version>.vsix --force
    ```
 3. Run **Developer: Reload Window**.
-4. After an upgrade, run the setup steps again: see [Upgrade](resources/guide/getting-started/upgrade.md). You do not have to uninstall the old version.
+4. After an update, run the setup steps again: see [Update to a new version](resources/guide/getting-started/upgrade.md). You do not have to uninstall the old version.

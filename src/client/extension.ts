@@ -38,6 +38,7 @@ import { COMMANDS } from "../shared/quick-fixes.ts";
 import { HOVER_COMMANDS, OPEN_SAVED_ATTRIBUTE_COMMAND, OPEN_SCRIPT_LINE_COMMAND } from "../shared/features/hover-commands.ts";
 import type { SavedAttributeArg, ScriptLineArg } from "../shared/features/hover-commands.ts";
 import { registerTopicsBrowser } from "./topics-tree-view.ts";
+import { registerUpdates } from "./update-notice.ts";
 import { registerCurrentFileProblems } from "./problems-view.ts";
 import { analyzeCodeCommand } from "./commands/analyze-code.ts";
 import { generateDataTablesReportCommand } from "./commands/data-tables-report.ts";
@@ -169,6 +170,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerMetadataEditor(context, output, linkDeps);
   registerScriptPanel(context, output, { ...conflictDeps, libraryUse, reviews: registerScriptReview(context, environments, output) });
   registerOnboarding(context, environments, output);
+  registerUpdates(context, output);
   registerLibrarySummaryHover(context, output);
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);

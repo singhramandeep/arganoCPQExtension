@@ -7,6 +7,7 @@ Press `Ctrl+Shift+P` and type `BML:` to start a command from the **Command Palet
 | Command | What it does | Where |
 | --- | --- | --- |
 | **BML: Get Started** | Shows the Welcome page and offers the next setup step. [Read more](../user-guide/troubleshooting.md) | Command Palette |
+| **BML: Check for Updates** | Looks for a new version of the extension and offers to install it. [Read more](../getting-started/upgrade.md) | Command Palette |
 | **BML: Open User Guide** | Opens these guides. [Read more](../find-your-way/explorer.md) | Command Palette; CPQ Explorer, title |
 | **BML: Search Guides** | Finds a guide page by its title or text. | Command Palette |
 | **BML: Manage Customer Environments** | Adds customers and environments, and runs the setup steps. [Read more](../find-your-way/manage-environments.md) | Command Palette; CPQ Explorer, on a row; CPQ Explorer, title |

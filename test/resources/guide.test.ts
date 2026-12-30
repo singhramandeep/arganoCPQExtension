@@ -116,7 +116,7 @@ test('a page says "run" only for a command that the Command Palette offers', () 
   assert.deepEqual(wrong, []);
 });
 
-test("the guides say where to get the extension and cover passwords, Settings Sync and upgrades", () => {
+test("the guides say where to get the extension and cover passwords, Settings Sync and updates", () => {
   const start = pages.filter(({ guide }) => guide === "Getting Started").map(({ text }) => text).join("\n");
   assert.match(start, /github\.com\/singhramandeep\/arganoCPQExtension\/releases/);
   assert.match(start, /Settings Sync/);
@@ -138,7 +138,7 @@ test("CHANGELOG.md documents the current package version", () => {
   assert.match(changelog, new RegExp(`^## ${manifest.version.replace(/\./g, "\\.")}\\b`, "m"), `CHANGELOG.md is missing a section for ${manifest.version}`);
 });
 
-test("the release notes and the upgrade page say to run every setup step again", () => {
+test("the release notes and the update page say to run every setup step again", () => {
   assert.ok(changelog.includes(upgradeInstruction()));
   assert.ok(byRef.get("getting-started/upgrade")?.text.includes(upgradeInstruction()));
 });

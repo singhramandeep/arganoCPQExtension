@@ -1,12 +1,12 @@
 # Troubleshooting
 
-## Install and upgrade
+## Install and update
 
 | Problem | What to do |
 | --- | --- |
 | "Not compatible with VS Code" | Update VS Code to 1.91 or newer |
 | `code` is not found in the terminal | Use **Extensions: Install from VSIX...** in VS Code |
-| New features are missing after an upgrade | Run **Developer: Reload Window**. Then look at the version in the Extensions view. |
+| New features are missing after an update | Run **Developer: Reload Window**. Then look at the version in the Extensions view. |
 | The old name still shows | You are in the other editor: [VS Code and Cursor](../getting-started/upgrade.md#vs-code-and-cursor) each need the new version |
 
 ## Editor

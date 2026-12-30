@@ -170,7 +170,7 @@ function syncIdeRules(context: vscode.ExtensionContext, resourcesPath: string, i
   }
 }
 
-/** Rewrites the Cursor skill / Antigravity rule from the installed version so upgrades do not leave a stale path. */
+/** Rewrites the Cursor skill / Antigravity rule from the installed version so updates do not leave a stale path. */
 export async function syncAiRulesCommand(context: vscode.ExtensionContext, output: vscode.OutputChannel): Promise<void> {
   const resourcesPath = context.asAbsolutePath("resources");
   const ide = detectIde(vscode.env.appName);

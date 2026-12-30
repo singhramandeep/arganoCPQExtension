@@ -19,6 +19,6 @@ Only files in your home folder, none in the workspace: `~/.claude.json`, `~/.cla
 
 ## Cursor and Antigravity
 
-They get the rules by themselves. When the assistant seems to use old rules after an upgrade, run **BML: Sync AI Rules**.
+They get the rules by themselves. When the assistant seems to use old rules after an update, run **BML: Sync AI Rules**.
 
 **All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

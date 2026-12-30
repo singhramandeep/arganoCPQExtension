@@ -46,7 +46,7 @@ function renderBulletBody(body: string): string {
   return `<ul>${items}</ul>`;
 }
 
-const ACTIONS = `<button type="button" class="primary" data-action="manageEnvironments">Open Manage Customer Environments</button><button type="button" data-action="openRepo">Open on GitHub</button>`;
+const ACTIONS = `<button type="button" class="primary" data-action="manageEnvironments">Open Manage Customer Environments</button><button type="button" data-action="openRepo">Open on GitHub</button><button type="button" data-action="openReleases">See All Releases</button>`;
 
 const FIRST_STEPS: readonly (readonly [title: string, purpose: string])[] = [
   ["Save the connection", "Add your customer, then the CPQ address, user name and password."],

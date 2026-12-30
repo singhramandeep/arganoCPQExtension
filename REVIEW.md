@@ -356,7 +356,7 @@ Severity: **High** means it does harm in normal use. **Medium** means wrong beha
 | S11 | **Quick fix "Ignore this warning"**, a view of unverified variables, and a summary of ignored diagnostics (all TODO.md). | Medium | S | TODO.md |
 | S12 | **Rename across files** for a script's `variableName`. The server already has references and call hierarchy. | Medium | M | TODO.md, [LSP rename](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_rename) |
 | S13 | **Pull diagnostics and workspace diagnostics** (`textDocument/diagnostic`, `workspace/diagnostic`) instead of re-pushing every open file on each keystroke. This lets the Problems panel cover closed files too. | Medium | M | [LSP 3.17 pull diagnostics](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_pullDiagnostics) |
-| S14 | **Publish to a release channel** (GitHub Releases now, a private Marketplace or Open VSX later) with an "update available" check. | Medium | S | TODO.md "Distribution", [Publishing extensions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension) |
+| S14 | **Publish to a release channel** (GitHub Releases now, a private Marketplace or Open VSX later) with an "update available" check (done in 0.1.127). | Medium | S | TODO.md "Distribution", [Publishing extensions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension) |
 | S15 | **Semantic token colour defaults** (`semanticTokenScopes`) so the 0.1.47 attribute, keyword and local tokens look the same in every theme. | Low | S | TODO.md, [Semantic highlight guide](https://code.visualstudio.com/api/language-extensions/semantic-highlight-guide) |
 
 ### Comparable tools

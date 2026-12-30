@@ -5,7 +5,8 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { answerForAcme } from "./acme-site.ts";
-import { clickInPage, clickRow, closeOtherLists, inWebview, isInPage, pointAt, pressEscape } from "./webview-text.ts";
+import { offerVersion } from "./github.ts";
+import { clickInMessage, clickInPage, clickRow, closeOtherLists, inWebview, isInPage, pointAt, pressEscape } from "./webview-text.ts";
 
 const signalDir = process.env.BML_SHOT_DIR ?? "";
 const workspaceRoot = process.env.BML_SHOT_WORKSPACE ?? "";
@@ -292,6 +293,18 @@ async function conflictShot(): Promise<void> {
 
 const scriptRow = (name: string): object => ({ kind: "script", path: library(name).fsPath });
 
+async function updateShots(): Promise<void> {
+  const takeAway = offerVersion("0.2.0");
+  try {
+    void cmd("argano.bml.checkForUpdates");
+    await shot("update-notice", { crop: [".notifications-toasts"], settle: 2500 });
+    await until("the message about a new version", () => clickInMessage("Install Update"));
+    await shot("update-page", { crop: [EDITOR], settle: 3000, width: PAGE_WIDTH });
+  } finally {
+    takeAway();
+  }
+}
+
 /** Every state, in order, with the pictures it gives. Each one starts with an empty window. */
 const STATES: [names: string[], show: () => Promise<void>][] = [
   [["install-from-vsix", "command-palette"], commandShots],
@@ -321,6 +334,7 @@ const STATES: [names: string[], show: () => Promise<void>][] = [
   [["legend"], () => pageShot("legend", "argano.bml.showLegend", [], { width: PAGE_WIDTH })],
   [["script-review"], async () => { await open(library("margin")); await pageShot("script-review", "argano.bml.showLastReview"); }],
   [["compare"], () => pageShot("compare", "argano.bml.compareSelected", [scriptRow("rates"), [scriptRow("rates"), scriptRow("margin")]], { height: 420 })],
+  [["update-notice", "update-page"], updateShots],
   [["guides"], () => pageShot("guides", "argano.bml.openGuidePage", ["how-to/validate", ""])],
   [["settings"], () => pageShot("settings", "workbench.action.openSettings", ["argano.bml"])],
   [["environments", "setup-steps", "choose-processes", "add-environment"], environmentShots],

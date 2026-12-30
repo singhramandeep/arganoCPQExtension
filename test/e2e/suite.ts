@@ -6,9 +6,10 @@ import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { hasClipboard } from "./clipboard.ts";
 import { cpqServerChecks } from "./cpq-server.ts";
-import { clickInPage, inWebview, webviewPages } from "./webview-text.ts";
+import { offerVersion } from "./github.ts";
+import { clickInMessage, clickInPage, inWebview, webviewPages } from "./webview-text.ts";
 
-const COMMANDS = ["restoreCpqVersion", "newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "saveDocumentAsPdf", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "openAttributesPanel", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews", "leaveOutOfChecks", "includeInChecks", "showSkippedChecks", "getLatestFromServer", "searchTasks", "clearTaskCache", "deployProcess", "repopulateColumnData", "resolveConflicts", "revertToFetched", "revertAllToFetched", "compareWithFetched", "restoreMyVersion", "deleteModifications", "deleteWorkspaceScript"].map((c) => `argano.bml.${c}`);
+const COMMANDS = ["checkForUpdates", "restoreCpqVersion", "newLibrary", "selectOccurrences", "commentUnusedVariables", "regenerateCode", "createDeveloperDocument", "saveDocumentAsPdf", "editMetadata", "generateMetadata", "regenerateMetadata", "generateOrUpdateMetadata", "showLegend", "openAttributesPanel", "copyVariableName", "copyName", "revealScript", "insertExample", "searchDocs", "manageEnvironments", "openUserGuide", "reviewScript", "showLastReview", "clearSavedReviews", "leaveOutOfChecks", "includeInChecks", "showSkippedChecks", "getLatestFromServer", "searchTasks", "clearTaskCache", "deployProcess", "repopulateColumnData", "resolveConflicts", "revertToFetched", "revertAllToFetched", "compareWithFetched", "restoreMyVersion", "deleteModifications", "deleteWorkspaceScript"].map((c) => `argano.bml.${c}`);
 
 async function until<T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs = 20000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -316,6 +317,20 @@ async function runChecks(): Promise<void> {
     }
   });
 
+  await check("Install Update opens the page with the steps by hand when GitHub does not give the file", async () => {
+    const takeAway = offerVersion("99.0.0");
+    try {
+      void vscode.commands.executeCommand("argano.bml.checkForUpdates");
+      await until("the message about a new version", () => clickInMessage("Install Update"));
+      const html = await until("the update page", async () => (await webviewPages()).find((page) => page.includes("99.0.0 could not be installed")));
+      assert.match(html, /GitHub could not be reached/);
+      assert.match(html, /argano-oracle-cpq-bml-99\.0\.0\.vsix/);
+      assert.deepEqual([...html.matchAll(/data-action="(\w+)"/g)].map((m) => m[1]), ["download", "chooseFile", "reload", "environments", "releases"]);
+    } finally {
+      takeAway();
+      await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+    }
+  });
   await check("the legend opens in one reused tab", async () => {
     const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith("argano.bml.legend"));
     await vscode.commands.executeCommand("argano.bml.showLegend");

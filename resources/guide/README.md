@@ -10,7 +10,7 @@ Install the extension, connect a CPQ site and deploy your first change. Read it 
 
 - [What you need](getting-started/requirements.md)
 - [Install the extension](getting-started/install.md)
-- [Upgrade to a new version](getting-started/upgrade.md)
+- [Update to a new version](getting-started/upgrade.md)
 - [Move to a new computer](getting-started/new-computer.md)
 
 **Connect**

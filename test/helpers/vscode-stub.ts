@@ -33,6 +33,8 @@ export interface OpenPage {
   shown: number;
   /** Another tab in front (`false`), this tab in front again, or only a change of focus (the same value again). */
   view: (visible: boolean) => Promise<void>;
+  /** The user closes the tab. */
+  close: () => void;
 }
 
 export const setting = (key: string): unknown => settings[key];
@@ -108,6 +110,7 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
           panel.visible = visible;
           for (const run of viewed) await run();
         },
+        close: () => panel.dispose(),
       };
       const panel = {
         title,
@@ -171,8 +174,8 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
     },
   },
   languages: { getDiagnostics: () => [] },
-  env: { clipboard: { writeText: async (text: string) => void (seen.clipboard = text) } },
-  Uri: { file: uri, joinPath: (u: { fsPath: string }, ...parts: string[]) => uri(join(u.fsPath, ...parts)) },
+  env: { appName: "Visual Studio Code", openExternal: async (target: string) => (seen.opened.push(target), true), clipboard: { writeText: async (text: string) => void (seen.clipboard = text) } },
+  Uri: { file: uri, parse: (text: string) => text, joinPath: (u: { fsPath: string }, ...parts: string[]) => uri(join(u.fsPath, ...parts)) },
   MarkdownString: class {
     value = "";
     appendText = (text: string): void => void (this.value += text);

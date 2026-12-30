@@ -61,6 +61,12 @@ export async function clickInPage(selector: string): Promise<void> {
   if ((await inWebview(selector, `doc.querySelector(${JSON.stringify(selector)}).click()`)) === undefined) throw new Error(`No open page has ${selector}`);
 }
 
+/** Clicks a button of a message in the corner. Undefined when it is not there yet. */
+export async function clickInMessage(label: string): Promise<true | undefined> {
+  const button = `[...document.querySelectorAll(".notifications-toasts .monaco-button")].find((b) => b.textContent === ${JSON.stringify(label)})`;
+  return (await evaluate(await workbench(), `(() => { const button = ${button}; button?.click(); return button ? "done" : ""; })()`)) === "done" ? true : undefined;
+}
+
 /** The text of the Explorer rows that are on the screen. */
 export async function workbenchText(): Promise<string> {
   return evaluate(await workbench(), `[...document.querySelectorAll(".pane-body .monaco-list-row")].map((r) => r.textContent).join("\\n")`);

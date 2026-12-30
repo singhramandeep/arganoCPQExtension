@@ -262,6 +262,16 @@ Shows **Cancel Task** and **Delete Tasks** on the CPQ Tasks page.
 - **Why change it:** Turn it on when you must stop or remove tasks on a test site.
 - **Effect:** Both change the CPQ server and cannot be undone. The page asks first. They are never available for production.
 
+## Updates
+
+### `argano.bml.updates.checkAutomatically`
+
+Asks GitHub for a new version of the extension when a window opens and once a day.
+
+- Default: on. Only in your user settings.
+- **Why change it:** Turn it off when your computer may not contact GitHub by itself.
+- **Effect:** No message about a new version. **BML: Check for Updates** still works.
+
 ## Settings of VS Code for BML
 
 For `.bml` files the extension uses tabs and does not format when you save. To change that:

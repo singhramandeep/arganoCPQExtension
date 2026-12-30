@@ -1,6 +1,6 @@
 # Install the extension
 
-The extension comes as a `.vsix` file, not from the Marketplace. If you already have an older version, read [Upgrade](upgrade.md) instead.
+The extension comes as a `.vsix` file, not from the Marketplace. If you already have an older version, read [Update to a new version](upgrade.md) instead.
 
 ## Install from VS Code
 

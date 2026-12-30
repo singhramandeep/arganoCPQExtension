@@ -112,8 +112,6 @@ Not in a batch for now. The numbers stay, so an item can be picked up again at a
 
 **#33 BML rules as a Copilot skill (A3).** Size S. Loaded only when needed, so requests get smaller.
 
-**#34 Update notice (S14).** Size S. "A newer version is available" inside VS Code, read from the latest GitHub release.
-
 **#8 Rename a library everywhere (S12).** Size M. Rename a script's `variableName` and every `util.` or `commerce.` call to it in the environment.
 
 **#28 BMLT unit tests (S2, `CAPABILITIES.md` D1).** Size L. Download the `.bmlt` files, show them in the Testing panel and run them.

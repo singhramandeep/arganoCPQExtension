@@ -47,7 +47,7 @@ To try changes quickly, press `F5` in VS Code (the **Run BML extension (F5)** la
 2. If the user-visible behavior changed, update its guide pages, and run `npm run screenshots -- <name>` for the pictures that changed.
 3. `npm test`, then `npm run e2e`.
 4. `npm run package` and check that it prints no forbidden files, missing files or possible leaks.
-5. Give people the `.vsix`. They upgrade as described in the guide page **Upgrade to a new version**.
+5. Give people the `.vsix`. People with 0.1.127 or newer hear of the release by themselves, others update as described in the guide page **Update to a new version**. The version number, the tag `v<version>` and the name of the `.vsix` must agree, or nobody can install it with one click.
 
 ## Reinstall your own copy
 

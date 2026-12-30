@@ -204,4 +204,14 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
       },
     },
   },
+  {
+    title: "Updates",
+    settings: {
+      "argano.bml.updates.checkAutomatically": {
+        what: "Asks GitHub for a new version of the extension when a window opens and once a day.",
+        why: "Turn it off when your computer may not contact GitHub by itself.",
+        effect: "No message about a new version. **BML: Check for Updates** still works.",
+      },
+    },
+  },
 ];

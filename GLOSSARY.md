@@ -311,6 +311,12 @@ _Avoid_: common function, system function
 A second creation of a variable's object (`dict()`, `json()`, `jsonarray()` or `stringbuilder()`) before the first object was used. BML has no declaration keyword, so a declaration is one of these calls assigned to a name. Reassigning a plain value is never a duplicate declaration.
 _Avoid_: redeclaration, double declaration
 
+## The extension itself
+
+**New version**:
+The newest release of the extension, when it is higher than the version that runs in this window. Installed but not yet running, it needs only a reload.
+_Avoid_: upgrade, patch
+
 ## Editor checks
 
 **Ignored warning**:

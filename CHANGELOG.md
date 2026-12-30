@@ -3,7 +3,14 @@
 All notable changes to the **Oracle CPQ BML Workbench** (until 0.1.119: Argano Oracle CPQ BML Extension) are documented here.
 `test/resources/guide.test.ts` enforces that every released version in `package.json` has an entry below.
 
-**After every upgrade, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
+**After every update, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
+
+## 0.1.127 (2026-12-30)
+
+- **Updates**: the extension tells you when a new version is available, and **Install Update** installs it. Turn the check off with `argano.bml.updates.checkAutomatically`. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/getting-started/upgrade.md#install-with-one-click)
+- **BML: Check for Updates** looks for a new version at once. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/getting-started/upgrade.md#install-with-one-click)
+- When an update cannot be installed, the page **Update to a New Version** says why and shows the steps to do it by hand. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/getting-started/upgrade.md#install-by-hand)
+- **See All Releases** on the Welcome page and in What's New, and the address of the releases at the top of the extension's page. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/getting-started/upgrade.md#install-by-hand)
 
 ## 0.1.126 (2026-12-30)
 

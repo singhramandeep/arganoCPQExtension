@@ -203,6 +203,8 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Deleting (0.1.119): `src/client/commands/delete-customer.ts` alone deletes a customer or an environment from the settings, for the Explorer and the page. The folder goes first, to the Recycle Bin; when that fails, the settings and the password stay.
 
+- Updates (0.1.127, ADR 0018): `src/shared/update-check.ts` alone decides which message is shown and whether a file may be installed; `src/client/update-source.ts` alone calls GitHub and sends nothing about the user or a customer. The automatic check only reads the redirect of the releases page. Never install or reload without a click (user decision, 2026-12-30). "Installed, needs a reload" counts only a folder that is newer than the window, because profiles share the folder. The addresses are fixed in the code: never add a setting for them.
+
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 
 ## Agent skills
