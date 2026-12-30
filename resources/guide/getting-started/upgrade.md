@@ -35,7 +35,7 @@ code --install-extension C:\Temp\argano-oracle-cpq-bml-<version>.vsix --force
 
 ## What is sent to GitHub
 
-The daily look asks one page of GitHub for the number of the newest version. Only after you select **Install Update** does the extension also ask for the checksum of the file and download it. The requests hold nothing about you, your customers, your environments or how you use the extension. GitHub sees your IP address, as every website does.
+Each look, at the start of a window, once a day or with **BML: Check for Updates**, asks one page of GitHub for the number of the newest version. Only after you select **Install Update** does the extension also ask for the checksum of the file and download it. The requests hold nothing about you, your customers, your environments or how you use the extension. GitHub sees your IP address, as every website does.
 
 The file is installed only when its checksum is the one that GitHub gives, and when it is this extension in the offered version. This shows that the file arrived complete and unchanged. It is no protection when somebody takes over the GitHub account, because the file and the checksum come from the same place.
 

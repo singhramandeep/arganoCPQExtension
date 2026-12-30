@@ -7,7 +7,7 @@ import { PAGE_OPTIONS } from "./webviews/options.ts";
 import { UPDATE_PAGE_TITLE, updatePageHtml } from "./webviews/update-html.ts";
 import type { FailedUpdate, UpdatePageAction } from "./webviews/update-html.ts";
 
-const openInBrowser = (url: string): Thenable<boolean> => vscode.env.openExternal(vscode.Uri.parse(url));
+export const openInBrowser = (url: string): Thenable<boolean> => vscode.env.openExternal(vscode.Uri.parse(url));
 
 const ACTIONS: Record<UpdatePageAction, (failed: FailedUpdate) => unknown> = {
   download: ({ version }) => openInBrowser(downloadUrl(version)),

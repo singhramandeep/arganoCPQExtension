@@ -52,7 +52,7 @@ test("the command says that nothing is new", () => {
 test("a window looks at its start and again after 24 hours, also when the computer slept", () => {
   assert.equal(isCheckDue(null, 0), true);
   assert.equal(isCheckDue(0, 23 * HOUR), false);
-  assert.equal(isCheckDue(0, 24 * HOUR), true);
+  assert.equal(isCheckDue(0, 24 * HOUR - 50), true, "a timer that is a moment early must not wait another hour");
   assert.equal(isCheckDue(0, 80 * HOUR), true);
 });
 

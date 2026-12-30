@@ -40,6 +40,7 @@ Read them here, or run **BML: Open User Guide** in the extension.
 - **[Tasks and commerce operations](resources/guide/user-guide/tasks-and-operations.md)**: exports, imports and migrations, and the deployment of a whole process.
 - **[Script review and developer documents](resources/guide/user-guide/ai-features.md)**: an AI model finds issues, suggests a rewrite, or explains a script with the libraries it calls, also as a PDF.
 - **[AI assistants](resources/guide/user-guide/ai-assistants.md)**: Copilot, Claude Code and Cursor get the BML rules and the names of your environment.
+- **[Updates](resources/guide/getting-started/upgrade.md)**: a message when a new version is available, and one click to install it.
 
 ## Screenshots
 

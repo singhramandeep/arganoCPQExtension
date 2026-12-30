@@ -134,6 +134,19 @@ test("windows that open together show one message, also when the minute changes 
   assert.equal(seen.messages.length, 2, "the command never looks at claims");
 });
 
+test("a window that is reloaded at once shows the message again, and another open window stays silent", async () => {
+  const first = windowOf();
+  const second = windowOf();
+  await first.checkWhenDue();
+  await second.checkWhenDue();
+  second.dispose();
+  await windowOf().checkWhenDue();
+  assert.equal(seen.messages.length, 1, "the window with the message is still open");
+  first.dispose();
+  await windowOf().checkWhenDue();
+  assert.equal(seen.messages.length, 2);
+});
+
 test("the message is shown when the claim cannot be written", async () => {
   writeFileSync(join(root, "storage"), "a file, not a folder");
   await windowOf().checkWhenDue();

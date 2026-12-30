@@ -112,8 +112,8 @@ export const nothingNewText = (kind: "current" | "ahead", running: string, newes
 const DAY_MS = 24 * 60 * 60_000;
 const MINUTE_MS = 60_000;
 
-/** Whether a window looks again. `last` is the time of its last attempt, also one that failed. */
-export const isCheckDue = (last: number | null, now: number): boolean => last === null || now - last >= DAY_MS;
+/** Whether a window looks again. `last` is the time of its last attempt, also one that failed. A minute early counts: the next look at the clock is an hour later. */
+export const isCheckDue = (last: number | null, now: number): boolean => last === null || now - last >= DAY_MS - MINUTE_MS;
 
 /** The file that a window creates to show a message, so that no other window shows it too. `before` is that of a window one minute earlier. */
 export function claimNames(version: string, now: number): { own: string; before: string } {

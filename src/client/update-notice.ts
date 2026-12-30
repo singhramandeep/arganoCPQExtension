@@ -1,5 +1,6 @@
 // Tells the user about a new version of the extension and installs it after a click (ADR 0018).
 
+import { rmSync } from "node:fs";
 import { access, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
@@ -9,7 +10,7 @@ import {
 import type { UpdateState } from "../shared/update-check.ts";
 import { log } from "./files.ts";
 import { withElapsed } from "./progress.ts";
-import { openUpdatePage } from "./update-page.ts";
+import { openInBrowser, openUpdatePage } from "./update-page.ts";
 import { githubReleases } from "./update-source.ts";
 import type { UpdateSource } from "./update-source.ts";
 
@@ -40,14 +41,14 @@ export interface UpdateNoticeParts {
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replace(/\s*[\r\n]+\s*/g, " ").replace(/\.$/, "");
 
-const openInBrowser = (url: string): Thenable<boolean> => vscode.env.openExternal(vscode.Uri.parse(url));
-
 const exists = (path: string): Promise<boolean> => access(path).then(() => true, () => false);
 
 export class UpdateNotice {
   private readonly parts: UpdateNoticeParts;
   private lastAttempt: number | null = null;
   private isInstalling = false;
+  /** The file that says this window shows the message. */
+  private ownClaim: string | null = null;
   /** Installed by this window. Its folder can be older than the window, when another profile had this version already. */
   private installedHere: string | null = null;
 
@@ -79,6 +80,11 @@ export class UpdateNotice {
     }
     if (state.kind === "available" || state.kind === "reload") await this.show(state);
     else void vscode.window.showInformationMessage(nothingNewText(state.kind, this.parts.running, state.newest));
+  }
+
+  /** The window closes: after a reload it may show the message again at once. Not async, because VS Code does not wait. */
+  dispose(): void {
+    if (this.ownClaim !== null) rmSync(this.ownClaim, { force: true });
   }
 
   /** Removes old claims and the files of versions that are not newer than this one. */
@@ -123,6 +129,7 @@ export class UpdateNotice {
     try {
       await mkdir(storage, { recursive: true });
       await writeFile(join(storage, own), "", { flag: "wx" });
+      this.ownClaim = join(storage, own);
       return true;
     } catch (error) {
       // Two messages are better than none.
@@ -224,7 +231,7 @@ export function registerUpdates(context: vscode.ExtensionContext, output: vscode
     output,
   });
   const failed = (error: unknown): void => log(output, `${PRODUCT} could not look for updates`, error);
-  context.subscriptions.push(vscode.commands.registerCommand("argano.bml.checkForUpdates", () => notice.checkNow()));
+  context.subscriptions.push(notice, vscode.commands.registerCommand("argano.bml.checkForUpdates", () => notice.checkNow()));
   notice.cleanUp().catch(failed);
   // While the extension is developed or tested, only the command calls GitHub.
   if (context.extensionMode !== vscode.ExtensionMode.Production) return;

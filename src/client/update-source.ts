@@ -13,8 +13,14 @@ export interface UpdateSource {
   download(version: string, signal: AbortSignal): Promise<Uint8Array>;
 }
 
-const SHORT_MS = 15_000;
-const DOWNLOAD_MS = 5 * 60_000;
+interface Limit {
+  timeoutMs: number;
+  /** What the user reads when it is over. */
+  tooLong: string;
+}
+
+const ANSWER: Limit = { timeoutMs: 15_000, tooLong: "GitHub did not answer within 15 seconds" };
+const DOWNLOAD: Limit = { timeoutMs: 5 * 60_000, tooLong: "the download took longer than 5 minutes" };
 const MAX_ANSWER_BYTES = 1024 * 1024;
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -30,13 +36,13 @@ const release = (response: Response): Promise<void> => response.body?.cancel().c
 
 /** `send` is replaced only by the tests, which use a server of their own. There is no setting for the address, because it decides which file is installed. */
 export function githubReleases(send: Send = (url, init) => fetch(url, init)): UpdateSource {
-  async function withTimeLimit<T>(timeoutMs: number, userSignal: AbortSignal | undefined, run: (get: (url: string) => Promise<Response>) => Promise<T>): Promise<T> {
+  async function withTimeLimit<T>({ timeoutMs, tooLong }: Limit, userSignal: AbortSignal | undefined, run: (get: (url: string) => Promise<Response>) => Promise<T>): Promise<T> {
     const timeout = AbortSignal.timeout(timeoutMs);
     const signal = userSignal === undefined ? timeout : AbortSignal.any([userSignal, timeout]);
     try {
       return await run((url) => send(url, { headers: HEADERS, redirect: "manual", credentials: "omit", signal }));
     } catch (error) {
-      if (timeout.aborted && userSignal?.aborted !== true) throw new Error(`GitHub did not answer within ${timeoutMs / 1000} seconds`, { cause: error });
+      if (timeout.aborted && userSignal?.aborted !== true) throw new Error(tooLong, { cause: error });
       // `fetch` says only "fetch failed"; what happened is in the cause.
       if (error instanceof TypeError) {
         const code = (error.cause as { code?: unknown } | undefined)?.code;
@@ -48,7 +54,7 @@ export function githubReleases(send: Send = (url, init) => fetch(url, init)): Up
 
   return {
     newestVersion: () =>
-      withTimeLimit(SHORT_MS, undefined, async (get) => {
+      withTimeLimit(ANSWER, undefined, async (get) => {
         const response = await get(LATEST_RELEASE_URL);
         await release(response);
         if (!isRedirect(response.status)) throw new Error(`GitHub answered with status ${response.status}`);
@@ -58,7 +64,7 @@ export function githubReleases(send: Send = (url, init) => fetch(url, init)): Up
       }),
 
     checksumOf: (version, userSignal) =>
-      withTimeLimit(SHORT_MS, userSignal, async (get) => {
+      withTimeLimit(ANSWER, userSignal, async (get) => {
         const response = await get(releaseApiUrl(version));
         if (response.status !== 200) {
           await release(response);
@@ -74,7 +80,7 @@ export function githubReleases(send: Send = (url, init) => fetch(url, init)): Up
       }),
 
     download: (version, userSignal) =>
-      withTimeLimit(DOWNLOAD_MS, userSignal, async (get) => {
+      withTimeLimit(DOWNLOAD, userSignal, async (get) => {
         let url = downloadUrl(version);
         for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
           if (!isDownloadAddress(url)) throw new Error("GitHub sent the download to an address that is not its own");

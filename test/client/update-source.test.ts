@@ -96,6 +96,12 @@ test("the download follows GitHub to its own file server, and nowhere else", asy
   }
 });
 
+test("a time limit says what took too long", async (t) => {
+  t.mock.method(AbortSignal, "timeout", () => AbortSignal.abort(new DOMException("x", "TimeoutError")));
+  await assert.rejects(source.newestVersion(), /did not answer within 15 seconds/);
+  await assert.rejects(source.download("0.1.127", live()), /the download took longer than 5 minutes/);
+});
+
 test("a cancelled download stops at once", async () => {
   const cancel = new AbortController();
   answers[FILE] = (r) => {
