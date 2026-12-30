@@ -58,7 +58,7 @@ export function asStep(action: AnySetupStep, task: (source: unknown, options?: S
     const options = stepOptionsOf(given);
     if (options !== undefined) return stepLock.inStep(() => task(source, options));
     const found = environmentIn(source);
-    const title = `${setupStepTitle(action)}${found === null ? "" : ` of ${found.customer} / ${found.name}`}`;
+    const title = `${setupStepTitle(action)}${found === null ? "" : ` of ${stepLock.labelOf(found.customer, found.name)}`}`;
     const place = found === null ? "" : environmentKey(found.customer, found.name);
     return stepLock.run({ action, title, place }, async () => {
       const ok = await task(source);
@@ -71,6 +71,8 @@ export function asStep(action: AnySetupStep, task: (source: unknown, options?: S
 
 export class StepLock implements vscode.Disposable {
   private current: RunningStep | null = null;
+  /** What the user sees for an environment that a command names. The extension gives the one of `EnvironmentService`. */
+  labelOf = (customer: string, name: string): string => `${customer} / ${name}`;
   /** What the notifications count from. They ask for it each time, because Run All Steps goes from step to step. */
   private readClock = (): Clock => ({ startedAt: 0 });
   private setClock = (_clock: Clock): void => undefined;

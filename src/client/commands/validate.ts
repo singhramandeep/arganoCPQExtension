@@ -1,6 +1,7 @@
 // "BML: Validate on CPQ Server" - zips the selected .bml + -meta.json and posts to /rest/v19/adminMeta/actions/validate.
 // Save and Deploy reuse the same upload and log handling through runServerAction with their own copy.
 
+import { environmentLabel, environmentTitle } from "../../shared/environment-tags.ts";
 import * as vscode from "vscode";
 import { workspaceScriptOf } from "../../shared/open-workspace.ts";
 import { normalizePath } from "../../shared/pathing.ts";
@@ -327,7 +328,7 @@ export async function runServerAction(
 
   deps.diagnostics.delete(uri);
   deps.statusBar.clearFor(uri.fsPath);
-  const label = `${selected.customer} / ${selected.environment.name}`;
+  const label = environmentLabel(selected.customer, selected.environment);
   try {
     const responseZip = await withElapsed(
       {
@@ -354,18 +355,18 @@ export async function runServerAction(
     await deps.tracker.recordResult({ action: STATUS_ACTION[action], bmlPath: uri.fsPath, bmlText: upload.bmlText, metaText: upload.metaText, envName: selected.environment.name, passed: result.valid, reason: result.errors[0]?.message });
     if (quiet) {
       // Background check: status bar and Problems only, never steal focus or pop a notification.
-      if (result.valid) deps.statusBar.showPass(uri.fsPath, selected.environment.name, copy.statusPass);
-      else deps.statusBar.showFail(uri.fsPath, selected.environment.name, result.errors.some((e) => e.line !== null), copy.statusFail);
+      if (result.valid) deps.statusBar.showPass(uri.fsPath, environmentTitle(selected.environment), copy.statusPass);
+      else deps.statusBar.showFail(uri.fsPath, environmentTitle(selected.environment), result.errors.some((e) => e.line !== null), copy.statusFail);
       return result.valid ? upload : null;
     }
     deps.output.show(true);
-    notifyValidationResult(result, label, selected.environment.name, uri, deps.output, deps.statusBar, copy);
+    notifyValidationResult(result, label, environmentTitle(selected.environment), uri, deps.output, deps.statusBar, copy);
     return result.valid ? upload : null;
   } catch (error) {
     log(deps.output, `CPQ ${copy.logName} on ${label} failed`, error);
     const message = error instanceof Error ? error.message : String(error);
     scriptResults.set(uri.fsPath, "server", { title: ACTION_TITLES[STATUS_ACTION[action]], place: label, passed: false, issues: [{ line: null, message, severity: "error" }], code: upload.bmlText });
-    deps.statusBar.showFail(uri.fsPath, selected.environment.name, false, copy.statusFail);
+    deps.statusBar.showFail(uri.fsPath, environmentTitle(selected.environment), false, copy.statusFail);
     if (quiet) return null;
     deps.output.show(true);
     void vscode.window.showErrorMessage(`${copy.errorPrefix}: ${message}`);
@@ -466,7 +467,7 @@ export async function validateForAgent(deps: ServerActionDeps, uri: vscode.Uri):
   await runServerAction("validate", VALIDATE_COPY, { uri, selected, password }, deps, { quiet: true });
   const status = await deps.tracker.statusForPath(uri.fsPath);
   const problems = (deps.diagnostics.get(uri) ?? []).map((d) => `line ${d.range.start.line + 1}: ${d.message}`);
-  const where = `${detected.customer.name} / ${detected.environment.name}`;
+  const where = environmentLabel(detected.customer.name, detected.environment);
   if (status === "clean") return `Validation passed on ${where}.`;
   return problems.length > 0
     ? `Validation failed on ${where}:\n${problems.join("\n")}`

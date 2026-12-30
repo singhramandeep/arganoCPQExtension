@@ -2,6 +2,7 @@
 
 import { readFile, stat } from "node:fs/promises";
 import * as vscode from "vscode";
+import { environmentTitle } from "../shared/environment-tags.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
 import type { LibraryText } from "../shared/latest-library.ts";
 import { normalizePath } from "../shared/pathing.ts";
@@ -184,7 +185,10 @@ export class ValidationTracker implements vscode.FileDecorationProvider, vscode.
     const record = this.records.get(normalizePath(bmlPath));
     if (record === undefined && !this.folderOf(bmlPath).known) return null;
     const status = await this.statusOf(bmlPath, record);
-    return status === null ? null : { ...presentStatus(status, record), undeployed: isUndeployed(status) };
+    if (status === null) return null;
+    const environment = this.service.detect(bmlPath)?.environment;
+    const title = environment !== undefined && environment.name === record?.envName ? environmentTitle(environment) : undefined;
+    return { ...presentStatus(status, record, title), undeployed: isUndeployed(status) };
   }
 
   async trackedDirtyFiles(): Promise<{ bmlPath: string; status: FileValidationStatus }[]> {

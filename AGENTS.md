@@ -205,6 +205,10 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Updates (0.1.127, ADR 0018): `src/shared/update-check.ts` alone decides which message is shown and whether a file may be installed; `src/client/update-source.ts` alone calls GitHub and sends nothing about the user or a customer. The automatic check only reads the redirect of the releases page. Never install or reload without a click (user decision, 2026-12-30). "Installed, needs a reload" counts only a folder that is newer than the window, because profiles share the folder. The addresses are fixed in the code: never add a setting for them.
 
+- Environment tag (0.1.128): `src/shared/environment-tags.ts` alone holds the list, the tag that a name says, the type of a tag and which tags are used. The name stays free text and is the folder, the key of the password and the key everywhere in the code; show `environmentTitle`, `environmentLabel` or `placeLabel`, in the client `service.labelOf` when only the name is known. Make a place with `placeFor`. The tag and the type change only when the user saves the connection, never by themselves (user decision, 2026-12-30). A feature that compares environments asks for a missing tag first.
+
+- Attribute IDs (0.1.128): `id` in `attributes.json` and `configuration-attributes.json` is missing when CPQ did not send it, never 0. `hasIds` says only that the version that saved the file keeps IDs. An ID never takes part in deciding what belongs to All Products.
+
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 
 ## Agent skills

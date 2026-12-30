@@ -6,6 +6,7 @@ import { attributeRows, copyAttributeNotes, describeAttribute, markAttribute, mo
 import type { AttributeLevel, AttributeNotes, CopiedNotes, Move } from "../../shared/attribute-notes.ts";
 import type { AttributeInPanelArg } from "../../shared/features/hover-commands.ts";
 import { counted } from "../../shared/counted.ts";
+import { environmentLabel, placeFor } from "../../shared/environment-tags.ts";
 import { commerceProcessesOf, defaultCommerceProcess } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { isSameProcess, selectedProcessesOf } from "../../shared/selected-processes.ts";
@@ -97,7 +98,7 @@ class AttributesPanel {
     if (target !== this.target || open !== this) return;
     this.shown.set(keyOf(target), target);
     this.panel.webview.html = attributesHtml({
-      place: { customer: target.customer, environment: target.environment.name, type: target.environment.type },
+      place: placeFor(target.customer, target.environment),
       processes: commerceProcessesOf(target.environment).map(({ processVarName: name }) => ({ name, title: this.service.processTitle(target.customer, target.environment.name, name) })),
       list: target.list,
       sections,
@@ -165,7 +166,7 @@ class AttributesPanel {
 
   private async copy(): Promise<void> {
     const { target } = this;
-    const items = this.otherEnvironments().map((from) => ({ label: `${from.customer} / ${from.environment.name}`, from }));
+    const items = this.otherEnvironments().map((from) => ({ label: environmentLabel(from.customer, from.environment), from }));
     const picked = await vscode.window.showQuickPick(items, { title: "Copy the attribute notes from", placeHolder: "Only what is empty here is filled" });
     if (picked === undefined) return;
     try {

@@ -72,6 +72,7 @@ function seedDev(root: string): void {
     processVarName: "oraclecpqo",
     transactionVarName: "transaction",
     transactionLineVarName: "transactionLine",
+    hasIds: true,
     transaction: [
       attribute("netPrice_t", "Net Price", "Currency", "Total net price of the quote"),
       attribute("discount_t", "Discount", "Float", "Discount of the quote in percent"),
@@ -99,6 +100,7 @@ function seedDev(root: string): void {
   writeUnder(dev, "metadata/configuration-attributes.json", {
     fetchedAt: now,
     environment: "DEV",
+    hasIds: true,
     families: [{ variableName: "pumps", label: "Pumps", isChosen: true }, { variableName: "valves", label: "Valves", isChosen: false }],
     isAllProductsKnown: true,
     products: [

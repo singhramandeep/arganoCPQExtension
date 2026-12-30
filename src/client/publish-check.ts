@@ -2,6 +2,7 @@
 // decided in src/shared/publish-check.ts. A Util library is read alone when that is certain enough; else the full download is
 // read, which also updates the other scripts by the rules of Download Code.
 
+import { environmentLabel } from "../shared/environment-tags.ts";
 import * as vscode from "vscode";
 import { libraryInDownload } from "../shared/latest-library.ts";
 import type { LibraryText } from "../shared/latest-library.ts";
@@ -97,7 +98,7 @@ export async function checkBeforeSending(target: ServerTarget, upload: LibraryTe
   const { service, tracker, versions, output } = deps;
   const { uri: { fsPath: path }, selected } = target;
   const name = scriptTargetOf(path)?.varName ?? path;
-  const label = `${selected.customer} / ${selected.environment.name}`;
+  const label = environmentLabel(selected.customer, selected.environment);
   const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
   let isCancelled = false;

@@ -137,6 +137,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const validationStatus = new ValidationStatusBar();
   setCpqRequestLogger((line) => output.appendLine(line));
   const environments = new EnvironmentService(context.secrets, output, (key) => parseSetupRecords(steadyState(context.globalState).get(SETUP_RECORD_STATE_KEY))[key]?.processes ?? []);
+  stepLock.labelOf = (customer, name) => environments.labelOf(customer, name);
   const validationTracker = new ValidationTracker(context.workspaceState, environments);
   const versions = new ScriptVersions((context.storageUri ?? context.globalStorageUri).fsPath);
   void versions.deleteOldBackups().catch((error: unknown) => log(output, "Deleting old backups failed", error));

@@ -1,6 +1,7 @@
 // "BML: Save to CPQ Server" and "BML: Deploy to CPQ Server" - posts to forceSave / deploy after the guardrails:
 // prod is blocked unless allowed, deploys and allowed prod publishes are confirmed, and dirty or failed files are flagged first.
 
+import { environmentLabel } from "../../shared/environment-tags.ts";
 import * as vscode from "vscode";
 import { cpqRelativePath } from "../../shared/validate.ts";
 import { isGlobalAllowProd, precheckDecision, publishGate } from "../../shared/publish-guard.ts";
@@ -96,7 +97,7 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
   const target = await resolveServerTarget(deps.service, targetArg);
   if (target === null) return;
   const { adminAction, copy, verb } = PUBLISH[publishAction];
-  const label = `${target.selected.customer} / ${target.selected.environment.name}`;
+  const label = environmentLabel(target.selected.customer, target.selected.environment);
 
   const gate = publishGate(target.selected.environment.type, publishAction, allowProdPublish());
   if (gate === "block") {

@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { environmentLabel, placeFor, placeLabel } from "../../shared/environment-tags.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
 import { SKIPPED_CHECKS_REQUEST } from "../../shared/skipped-checks.ts";
@@ -49,8 +50,8 @@ async function chooseTarget({ service, output }: SkippedChecksDeps, row: Environ
   if (selected === null) return null;
   const { customer, environment } = selected;
   const folder = service.environmentFolder(customer, environment.name);
-  if (folder !== null) return { folder, place: { customer, environment: environment.name, type: environment.type } };
-  void vscode.window.showWarningMessage(`There is no code of ${customer} / ${environment.name} in the open folder. Download it in BML: Manage Customer Environments first.`);
+  if (folder !== null) return { folder, place: placeFor(customer, environment) };
+  void vscode.window.showWarningMessage(`There is no code of ${environmentLabel(customer, environment)} in the open folder. Download it in BML: Manage Customer Environments first.`);
   return null;
 }
 
@@ -94,14 +95,14 @@ export function registerSkippedChecks(context: vscode.ExtensionContext, deps: Sk
   };
 
   const open = ({ folder, place }: Target, first: SkippedChecks): void => {
-    const panel = vscode.window.createWebviewPanel("argano.bml.skippedChecks", `Skipped checks: ${place.customer} / ${place.environment}`, vscode.ViewColumn.Beside, PAGE_OPTIONS);
+    const panel = vscode.window.createWebviewPanel("argano.bml.skippedChecks", `Skipped checks: ${placeLabel(place)}`, vscode.ViewColumn.Beside, PAGE_OPTIONS);
     let shown = first;
     let isClosed = false;
     const draw = (): void => {
       if (isClosed) return;
-      // The environment's type can change in the settings while the page is open.
-      const type = service.findEnvironment(place.customer, place.environment)?.environment.type ?? place.type;
-      panel.webview.html = skippedChecksHtml({ checks: shown, place: { ...place, type }, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
+      const now = service.placeNow(place);
+      panel.title = `Skipped checks: ${placeLabel(now)}`;
+      panel.webview.html = skippedChecksHtml({ checks: shown, place: now, nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
     };
     const refresh = async (): Promise<void> => {
       shown = (await read(folder)) ?? shown;

@@ -25,3 +25,9 @@ test("without an open script it says CPQ Workbench, and is hidden only without B
   }
   assert.equal(environmentBarItem({ open: null, hasBml: false, hasCustomers: false }), null);
 });
+
+test("the title of the environment is shown, and production is not said twice", () => {
+  const text = (place: object): string | undefined => environmentBarItem({ open: { ...dev, ...place }, hasBml: true, hasCustomers: true })?.text;
+  assert.equal(text({ environment: "DEV-FIX", title: "DEV-FIX (DEV)" }), "$(server-environment) Acme / DEV-FIX (DEV)");
+  assert.equal(text({ environment: "LIVE", title: "LIVE (PROD)", type: "prod" }), "$(server-environment) Acme / LIVE (PROD)");
+});

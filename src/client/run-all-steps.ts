@@ -6,6 +6,7 @@ import { ALL_SETUP_ACTIONS, isOptionalStep, setupStepPurpose, setupStepTitle } f
 import type { AnySetupStep } from "../shared/environment-setup.ts";
 import { counted } from "../shared/counted.ts";
 import { withTook } from "../shared/elapsed.ts";
+import { environmentLabel } from "../shared/environment-tags.ts";
 import { environmentKey, type Environment } from "../shared/environments.ts";
 import { parsePendingSteps, PENDING_STEPS_KEY, withPending } from "../shared/pending-steps.ts";
 import { selectedProcessesOf } from "../shared/selected-processes.ts";
@@ -74,7 +75,7 @@ async function withSystemAttributes(steps: AnySetupStep[], root: string | null, 
 
 export async function runAllSteps(deps: RunAllDeps, customer: string, env: Environment): Promise<void> {
   const { service, output, state, lock, runStep } = deps;
-  const label = `${customer} / ${env.name}`;
+  const label = environmentLabel(customer, env);
   const root = service.environmentFolder(customer, env.name);
   const ticked = await pickSteps(state, environmentKey(customer, env.name), label);
   const steps = ticked === null ? null : await withSystemAttributes(ticked, root, label);

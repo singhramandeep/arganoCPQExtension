@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { environmentLabel } from "../../shared/environment-tags.ts";
 import { libraryInDownload } from "../../shared/latest-library.ts";
 import { directoryKey } from "../../shared/library-directory.ts";
 import { normalizePath, scriptTargetOf } from "../../shared/pathing.ts";
@@ -48,7 +49,7 @@ function libraryOf(service: EnvironmentService, source: vscode.Uri | { path?: st
   const root = service.folderOf(target.codePath);
   if (detected === null || root === null) return null;
   const selected = { customer: detected.customer.name, environment: detected.environment };
-  return { name: target.varName, codePath: vscode.Uri.file(target.codePath).fsPath, root, label: `${selected.customer} / ${selected.environment.name}`, selected };
+  return { name: target.varName, codePath: vscode.Uri.file(target.codePath).fsPath, root, label: environmentLabel(selected.customer, selected.environment), selected };
 }
 
 /** The files that a download makes from the scripts. A problem here leaves the library as it is now: replaced. */

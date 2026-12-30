@@ -1,5 +1,6 @@
 // Customers and their CPQ environments (setting `argano.bml.customers`). Passwords are never part of this model.
 
+import { isEnvironmentTag } from "./environment-tags.ts";
 import { normalizePath } from "./pathing.ts";
 
 /** File that marks a folder as the root of one customer environment. */
@@ -27,7 +28,10 @@ export const DEFAULT_COMMERCE_PROCESS: CommerceProcessConfig = {
 };
 
 export interface Environment {
+  /** Free text of the user. It is the folder and the key of the password; show `environmentTitle` instead. */
   name: string;
+  /** One of `ENVIRONMENT_TAGS`. Missing until the connection is saved with it; ask `tagOf`. */
+  tag?: string;
   type: EnvironmentType;
   /** Defaults to "standalone" when omitted. */
   platform?: CpqPlatform;
@@ -46,6 +50,8 @@ export interface Environment {
 export interface EnvironmentPlace {
   customer: string;
   environment: string;
+  /** What is shown for the environment; its name when missing. */
+  title?: string;
   type: EnvironmentType;
 }
 
@@ -208,6 +214,7 @@ function readEnvironment(raw: unknown, customer: string, errors: string[]): Envi
     url: String(raw.url),
     username: typeof raw.username === "string" ? raw.username : "",
   };
+  if (isEnvironmentTag(raw.tag)) env.tag = raw.tag;
   if (platform === "fusion") {
     env.platform = "fusion";
     env.oauthTokenUrl = String(raw.oauthTokenUrl).trim();

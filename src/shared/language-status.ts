@@ -1,5 +1,7 @@
 // Text and command shown next to the BML language label.
 
+import { withProdMark } from "./environment-tags.ts";
+
 export const MANAGE_ENVIRONMENTS_COMMAND = "argano.bml.manageEnvironments";
 export const MOVE_TO_LIBRARY_COMMAND = "argano.bml.moveToLibrary";
 
@@ -18,6 +20,5 @@ export interface LanguageStatus {
 export function languageStatusFor(input: LanguageStatusInput): LanguageStatus {
   const checks = input.isLeftOut ? ` · ${NOT_CHECKED}` : "";
   if (input.placement === "loose") return { text: `Move to CPQ library${checks}`, command: MOVE_TO_LIBRARY_COMMAND };
-  const prod = input.prod ? " (PROD)" : "";
-  return { text: `${input.customer} / ${input.environment}${prod}${checks}`, command: MANAGE_ENVIRONMENTS_COMMAND };
+  return { text: `${input.customer} / ${withProdMark(input.environment, input.prod)}${checks}`, command: MANAGE_ENVIRONMENTS_COMMAND };
 }

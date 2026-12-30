@@ -2,6 +2,7 @@
 // sends the server's errors back to the model for a fix, up to argano.bml.ai.maxValidateRetries times.
 // Read-only: it only calls validate (never save or deploy), never on production, and never prompts for a password.
 
+import { environmentLabel } from "../shared/environment-tags.ts";
 import * as vscode from "vscode";
 import { parseCodeReply } from "../shared/script-review.ts";
 import { buildFixPrompt } from "../shared/script-review-prompt.ts";
@@ -36,7 +37,7 @@ export async function compileTargetFor(service: EnvironmentService, filePath: st
   if (detected.environment.type === "prod") return { reason: "production environments are never checked automatically" };
   const password = await service.getPassword(detected.customer.name, detected.environment.name);
   if (password === undefined || password === "") return { reason: "no saved password for this environment (run BML: Validate on Server once)" };
-  return { target: { relBml, environment: detected.environment, password, label: `${detected.customer.name} / ${detected.environment.name}` } };
+  return { target: { relBml, environment: detected.environment, password, label: environmentLabel(detected.customer.name, detected.environment) } };
 }
 
 export interface CompileInput {

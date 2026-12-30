@@ -19,7 +19,7 @@ import { processFolders } from "./pick-process.ts";
 import { join } from "node:path";
 
 export interface DeleteFolderDeps {
-  service: Pick<EnvironmentService, "environmentFolder">;
+  service: Pick<EnvironmentService, "environmentFolder" | "labelOf">;
   tracker: Pick<ValidationTracker, "countUndeployed">;
   versions: Pick<ScriptVersions, "forgetFolder">;
   state: State;
@@ -37,8 +37,8 @@ export async function folderToDelete({ service, tracker }: Pick<DeleteFolderDeps
 }
 
 /** Moves the folder to the Recycle Bin and forgets what was remembered about it. False when it could not be deleted. */
-export async function trashFolder({ versions, state, output }: Pick<DeleteFolderDeps, "versions" | "state" | "output">, root: string, customer: string, environment: string): Promise<boolean> {
-  const label = `${customer} / ${environment}`;
+export async function trashFolder({ service, versions, state, output }: Pick<DeleteFolderDeps, "service" | "versions" | "state" | "output">, root: string, customer: string, environment: string): Promise<boolean> {
+  const label = service.labelOf(customer, environment);
   try {
     await vscode.workspace.fs.delete(vscode.Uri.file(root), { recursive: true, useTrash: true });
   } catch (error) {
@@ -75,7 +75,7 @@ export async function deleteEnvironmentFolder(deps: DeleteFolderDeps, row?: { cu
     void vscode.window.showInformationMessage("Right-click an environment in the CPQ Explorer to delete its folder.");
     return false;
   }
-  const label = `${customer} / ${environment}`;
+  const label = service.labelOf(customer, environment);
   return lock.run({ action: null, title: `Delete Environment Folder of ${label}`, place: environmentKey(customer, environment) }, async () => {
     const root = service.environmentFolder(customer, environment);
     if (root === null) {

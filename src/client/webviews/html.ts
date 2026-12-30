@@ -1,5 +1,6 @@
 // Shared pieces for the extension's webview pages. Build pages from these; the look is in theme.ts (see docs/UI-GUIDE.md).
 
+import { placeTitle } from "../../shared/environment-tags.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { guidePageCommand } from "../../shared/guides.ts";
 import { THEME } from "./theme.ts";
@@ -42,7 +43,7 @@ export const PLACE_KIND: Record<EnvironmentPlace["type"], string> = { prod: "Pro
 
 function placeNote(place: EnvironmentPlace | null | undefined): string {
   if (place === null || place === undefined) return "";
-  return `${place.customer} / ${place.environment}, ${PLACE_KIND[place.type].toLowerCase()}`;
+  return `${place.customer} / ${placeTitle(place)}, ${PLACE_KIND[place.type].toLowerCase()}`;
 }
 
 function bandHtml({ title, place, note = placeNote(place), controls: ownControls = "" }: Band, help: string | null): string {

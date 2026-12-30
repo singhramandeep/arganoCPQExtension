@@ -363,7 +363,7 @@ async function runChecks(): Promise<void> {
       // Both in turn, so neither the first environment nor the one used last can pass for the clicked one.
       for (const environmentName of ["dev", "test"]) {
         await vscode.commands.executeCommand("argano.bml.manageEnvironments", { customerName: "acme", environmentName });
-        await until(`acme / ${environmentName} on the page`, async () => (await webviewPages()).find((html) => html.includes(`<h1>acme / ${environmentName}</h1>`)));
+        await until(`acme / ${environmentName} on the page`, async () => (await webviewPages()).find((html) => html.includes(`<h1>acme / ${environmentName.toUpperCase()}</h1>`)));
       }
     } finally {
       await settings.update("customers", undefined, vscode.ConfigurationTarget.Global);
@@ -423,7 +423,7 @@ async function runChecks(): Promise<void> {
       await vscode.commands.executeCommand("argano.bml.showSkippedChecks");
       const html = await until("the unsaved comment on the page", shows('skipped/skipped.bml" data-line="1"'));
       assert.match(html, /class="band prod"/);
-      assert.match(html, /acme \/ dev, production/);
+      assert.match(html, /acme \/ DEV, production/);
 
       await insertAtTop("\n\n");
       await clickInPage("#refresh");

@@ -197,11 +197,12 @@ export function isUndeployed(status: ScriptStatus): boolean {
   return status.stage !== "unknown" && status.origin !== "unchanged";
 }
 
-export function presentStatus(status: ScriptStatus, record: ScriptRecord | undefined): StatusPresentation {
+/** `environment` is what the user sees for the environment of the record. */
+export function presentStatus(status: ScriptStatus, record: ScriptRecord | undefined, environment = record?.envName ?? ""): StatusPresentation {
   const { stage, origin, failure } = status;
   const { suffix, color } = STAGES[stage];
   const words = failure === undefined ? STAGES[stage].words : FAILED_WORDS[failure.action];
-  return { mark: `${ORIGINS[origin].mark}${suffix}`, color, words, tooltip: tooltipOf(status, words, record) };
+  return { mark: `${ORIGINS[origin].mark}${suffix}`, color, words, tooltip: tooltipOf(status, words, record, environment) };
 }
 
 export interface StatusLegendRow {
@@ -228,11 +229,11 @@ export function markLegend(): { mark: string; meaning: string }[] {
   return [...origins, ...Object.entries(SUFFIXES).map(([mark, meaning]) => ({ mark, meaning }))];
 }
 
-function tooltipOf(status: ScriptStatus, words: string, record: ScriptRecord | undefined): string {
+function tooltipOf(status: ScriptStatus, words: string, record: ScriptRecord | undefined, environment: string): string {
   if (status.stage === "unknown") return `${words}. Run ${setupStepTitle("downloadEnvironment")} in BML: Manage Customer Environments.`;
   const lines = [`${ORIGINS[status.origin].words}${words}`];
   if (record === undefined) return lines[0];
-  const on = (part: Confirmed): string => `${record.envName} on ${formatTimestamp(part.at)}`;
+  const on = (part: Confirmed): string => `${environment} on ${formatTimestamp(part.at)}`;
   const { saved, server, validated } = record;
   const { failure } = status;
   if (failure !== undefined) lines.push(`Tried on ${on(failure)}${failure.reason === "" ? "" : `: ${failure.reason}`}`);

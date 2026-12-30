@@ -4,6 +4,7 @@
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import * as vscode from "vscode";
+import { placeLabel } from "../../shared/environment-tags.ts";
 import { safeFileName } from "../../shared/cpq-tasks.ts";
 import { isDocumentPath } from "../../shared/developer-document.ts";
 import { markdownPdf } from "../../shared/markdown-pdf.ts";
@@ -40,7 +41,7 @@ export async function saveDocumentAsPdfCommand({ service, output }: { service: E
     });
     if (target === undefined) return;
     const place = service.placeOf(uri.fsPath);
-    await vscode.workspace.fs.writeFile(target, markdownPdf(markdown, { fallbackTitle: name, place: place === null ? "" : `${place.customer} / ${place.environment}` }));
+    await vscode.workspace.fs.writeFile(target, markdownPdf(markdown, { fallbackTitle: name, place: place === null ? "" : placeLabel(place) }));
     await sayWhereSaved([target]);
   } catch (error) {
     log(output, "The developer document could not be saved as a PDF", error);

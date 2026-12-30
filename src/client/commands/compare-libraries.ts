@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { isDeletedScript } from "../../shared/all-code-tree.ts";
+import { environmentTitle, placeFor } from "../../shared/environment-tags.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { pairLibraries } from "../../shared/library-match.ts";
 import type { LibraryPair, NamedCode } from "../../shared/library-match.ts";
@@ -103,8 +104,8 @@ export async function compareLibrariesCommand({ service, statuses, state }: Comp
     const endedAt = runs[stepRunKey(customer, environment.name, step)]?.endedAt;
     return endedAt === undefined ? "date not known" : new Date(endedAt).toLocaleString();
   };
-  const place: EnvironmentPlace = { customer, environment: environment.name, type: environment.type };
-  const panel = vscode.window.createWebviewPanel("argano.bml.compareLibraries", `Compare Libraries: ${environment.name}`, vscode.ViewColumn.Active, PAGE_OPTIONS);
+  const place: EnvironmentPlace = placeFor(customer, environment);
+  const panel = vscode.window.createWebviewPanel("argano.bml.compareLibraries", `Compare Libraries: ${environmentTitle(environment)}`, vscode.ViewColumn.Active, PAGE_OPTIONS);
   panel.webview.onDidReceiveMessage(async ({ type, key }: { type?: unknown; key?: unknown }) => {
     const [folder, index] = String(key).split("/").map(Number);
     const pair = folders[folder]?.pairs[index];

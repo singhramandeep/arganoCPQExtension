@@ -12,6 +12,8 @@ export interface ParsedMenuItem {
 }
 
 export interface ParsedAttribute {
+  /** The primary key in CPQ. Missing in files that a version before 0.1.128 saved, and when CPQ does not send it. */
+  id?: number;
   label: string;
   description: string;
   userDefault: string | null;
@@ -30,6 +32,8 @@ export interface ProcessAttributesFile {
   transactionLineVarName: string;
   transaction: ParsedAttribute[];
   transactionLine: ParsedAttribute[];
+  /** Saved by a version that keeps the IDs. It says nothing about whether CPQ sent them. */
+  hasIds?: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -77,6 +81,7 @@ export function parseAttributeItem(raw: unknown): ParsedAttribute | null {
     usageType: displayValueOf(raw.usageType),
     dateModified: optionalString(raw.dateModified),
   };
+  if (typeof raw.id === "number" && Number.isInteger(raw.id)) item.id = raw.id;
   if (typeof raw.required === "boolean") item.required = raw.required;
   if (Array.isArray(raw.menuItems)) {
     item.menuItems = raw.menuItems
@@ -103,13 +108,14 @@ export function parseProcessAttributesJson(text: string): ProcessAttributesFile 
   ) {
     return null;
   }
-  return buildProcessAttributes(
+  const file = buildProcessAttributes(
     raw.processVarName,
     raw.transactionVarName,
     raw.transactionLineVarName,
     raw.transaction,
     raw.transactionLine,
   );
+  return raw.hasIds === true ? { ...file, hasIds: true } : file;
 }
 
 /**

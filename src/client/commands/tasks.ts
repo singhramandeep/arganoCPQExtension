@@ -10,6 +10,7 @@ import { counted } from "../../shared/counted.ts";
 import { isFinished, safeFileName } from "../../shared/cpq-tasks.ts";
 import type { CpqTask } from "../../shared/cpq-tasks.ts";
 import { withTook } from "../../shared/elapsed.ts";
+import { environmentLabel, environmentTitle, placeFor } from "../../shared/environment-tags.ts";
 import { commerceProcessesOf } from "../../shared/environments.ts";
 import { canCopy, sizeText, taskFileContent, textOf } from "../../shared/task-files.ts";
 import type { TaskFileContent } from "../../shared/task-files.ts";
@@ -77,7 +78,7 @@ function withProgress<T>(title: string, run: (signal: AbortSignal) => Promise<T>
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-const labelOf = ({ customer, environment }: SelectedEnvironment): string => `${customer} / ${environment.name}`;
+const labelOf = ({ customer, environment }: SelectedEnvironment): string => environmentLabel(customer, environment);
 
 const resolveRow = (deps: TaskDeps, row: TaskRow | undefined): Promise<SelectedEnvironment | null> =>
   resolveSelectedEnvironment(deps.service, deps.output, row?.customerName === undefined ? undefined : { customer: row.customerName, environmentName: row.environmentName });
@@ -170,7 +171,7 @@ export class TaskPages implements vscode.Disposable {
   private create(id: string, selected: SelectedEnvironment): OpenPage {
     const { service, tasks, output } = this.deps;
     const { customer, environment } = selected;
-    const panel = vscode.window.createWebviewPanel("argano.bml.tasks", `CPQ Tasks: ${environment.name}`, vscode.ViewColumn.Active, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true });
+    const panel = vscode.window.createWebviewPanel("argano.bml.tasks", `CPQ Tasks: ${environmentTitle(environment)}`, vscode.ViewColumn.Active, { enableScripts: true, enableFindWidget: true, retainContextWhenHidden: true });
     const contents = new Map<string, TaskFileContent>();
     /** The files whose text is on the page, by `partKey`. */
     const shownParts = new Set<string>();
@@ -438,8 +439,8 @@ export class TaskPages implements vscode.Disposable {
     const listeners = [tasks.onDidChange(() => void draw()), this.watcher.onDidChange(() => void draw()), vscode.workspace.onDidChangeConfiguration((event) => {
       if (!event.affectsConfiguration("argano")) return;
       const now = service.findEnvironment(customer, environment.name);
-      // Another address, login or type: this page is about a site that is not there any more.
-      if (now === null || ownerKey(now) !== id || now.environment.type !== environment.type) panel.dispose();
+      // Another address, login or type: this page is about a site that is not there any more. With another tag its title is wrong.
+      if (now === null || ownerKey(now) !== id || now.environment.type !== environment.type || environmentTitle(now.environment) !== environmentTitle(environment)) panel.dispose();
       else void draw();
     })];
     panel.onDidDispose(() => {
@@ -500,7 +501,7 @@ export class TaskPages implements vscode.Disposable {
       }
     });
 
-    panel.webview.html = tasksHtml({ place: { customer, environment: environment.name, type: environment.type }, criteria: criteria(), view: view(), nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
+    panel.webview.html = tasksHtml({ place: placeFor(customer, environment), criteria: criteria(), view: view(), nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
     return { panel, open: openTask, openFile: (key, name) => useFile("openFile", key, name, undefined) };
   }
 }

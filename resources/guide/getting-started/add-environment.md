@@ -20,8 +20,9 @@ The extension makes a folder for each customer and environment inside it. Always
 
    | Field | What to enter |
    | --- | --- |
-   | **Name** | A short name such as `DEV`. It is also the name of the folder. |
-   | **Type** | `non-prod` for a test site, `prod` for the live site. For `prod`, [Save and Deploy are off](../user-guide/publishing.md#production) until you turn them on. |
+   | **Environment** | Which environment this is, such as `DEV`, `TEST1` or `PROD`. A customer can have each one once. |
+   | **Name** | Your own name for it, or empty to use the same. It is also the name of the folder. |
+   | **Type** | Follows from **Environment**: `prod` for `PROD` and `PRODFIX`, otherwise `non-prod`. For `prod`, [Save and Deploy are off](../user-guide/publishing.md#production) until you turn them on. |
    | **Platform** | **Standalone CPQ** with a user name and password, or **Fusion CPQ** with OAuth 2.0 and a client secret. |
    | **URL** | The address of the site, starting with `https://`. |
    | **User name** and **Password** | Your CPQ user. It needs the rights to read and change BML. |

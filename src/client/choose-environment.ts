@@ -1,6 +1,7 @@
 // Which environment a command works on, where its folder is, and its password.
 
 import * as vscode from "vscode";
+import { environmentLabel } from "../shared/environment-tags.ts";
 import { environmentKey, resolvePreselectedEnvironment } from "../shared/environments.ts";
 import type { Environment } from "../shared/environments.ts";
 import type { ScriptEnvironmentArg } from "../shared/features/hover-commands.ts";
@@ -20,7 +21,7 @@ export async function pickEnvironment(
 ): Promise<SelectedEnvironment | null> {
   const items = service.customers().flatMap((c) =>
     c.environments.map((e) => ({
-      label: `${c.name} / ${e.name}`,
+      label: environmentLabel(c.name, e),
       description: e.type === "prod" ? "PROD" : e.type,
       detail: e.url,
       customer: c.name,
@@ -63,7 +64,7 @@ export async function resolvePassword(service: EnvironmentService, selected: Sel
   const saved = await service.getPassword(selected.customer, selected.environment.name);
   if (saved !== undefined && saved !== "") return saved;
   const entered = await vscode.window.showInputBox({
-    prompt: `Password for ${selected.environment.username} (${selected.customer} / ${selected.environment.name})`,
+    prompt: `Password for ${selected.environment.username} (${environmentLabel(selected.customer, selected.environment)})`,
     password: true,
     ignoreFocusOut: true,
   });
@@ -93,5 +94,5 @@ export async function chooseEnvironment(
   const selected = await resolveSelectedEnvironment(service, output, preselected);
   if (selected === null) return null;
   const root = service.folderOrNew(selected.customer, selected.environment.name);
-  return root === null ? null : { ...selected, label: `${selected.customer} / ${selected.environment.name}`, root };
+  return root === null ? null : { ...selected, label: environmentLabel(selected.customer, selected.environment), root };
 }

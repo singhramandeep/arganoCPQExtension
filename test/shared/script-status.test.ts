@@ -98,6 +98,7 @@ test("in an environment never downloaded here, a result shows without saying new
 test("the hover says what was last saved or deployed after another change", () => {
   const record = ran(ran(undefined, "save", V1), "deploy", V2);
   const text = presentStatus(scriptStatus(record, V3, true), record).tooltip;
+  assert.match(presentStatus(scriptStatus(record, V3, true), record, "DEV-FIX (DEV)").tooltip, /DEV-FIX \(DEV\) on /);
   assert.match(text, /Not validated/);
   assert.match(text, /Last deployed to DEV on 2026-12-2\d \d{2}:\d{2}/);
 });

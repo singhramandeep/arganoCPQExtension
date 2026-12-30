@@ -2,6 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
+import { environmentLabel, placeFor } from "../../shared/environment-tags.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { libraryFiles, newLibraryProblem, readNewLibraryForm, suggestVariableName } from "../../shared/new-library.ts";
 import type { NewLibraryForm, NewLibraryPreset, NewLibraryProblem } from "../../shared/new-library.ts";
@@ -30,7 +31,7 @@ export interface NewLibraryDeps {
 }
 
 function environmentFolders(service: EnvironmentService): EnvironmentFolder[] {
-  return service.existingFolders().map(({ customer, environment: env, path }) => ({ label: `${customer} / ${env.name}`, customer, path, env }));
+  return service.existingFolders().map(({ customer, environment: env, path }) => ({ label: environmentLabel(customer, env), customer, path, env }));
 }
 
 class NewLibraryPage {
@@ -50,7 +51,7 @@ class NewLibraryPage {
 
   /** Fills in what the Explorer group already says and keeps everything that is typed. */
   start(preset: NewLibraryPreset | undefined): void {
-    if (preset !== undefined) this.form = { ...this.form, kind: preset.kind, environment: `${preset.customerName} / ${preset.environmentName}`, process: preset.process ?? "" };
+    if (preset !== undefined) this.form = { ...this.form, kind: preset.kind, environment: this.deps.service.labelOf(preset.customerName, preset.environmentName), process: preset.process ?? "" };
     this.render(null, "name");
   }
 
@@ -73,7 +74,7 @@ class NewLibraryPage {
       form: this.form,
       environments: environmentFolders(this.deps.service).map((f) => f.label),
       processes,
-      place: folder === undefined ? null : { customer: folder.customer, environment: folder.env.name, type: folder.env.type },
+      place: folder === undefined ? null : placeFor(folder.customer, folder.env),
       problem,
       focus,
       nonce: randomBytes(16).toString("hex"),

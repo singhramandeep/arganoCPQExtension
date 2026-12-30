@@ -155,7 +155,11 @@ _Avoid_: concat string, commerce output string
 A client of Argano. Has any number of **Environments**, also none.
 
 **Environment**:
-A CPQ site of a **Customer**, with a name (for example DEV or TEST1), a type (`non-prod` or `prod`), a platform (**Standalone CPQ** or **Fusion CPQ**), a URL and credentials (username/password for Standalone, or OAuth 2.0 client credentials for Fusion). Secrets are stored in OS secure storage, never in settings.
+A CPQ site of a **Customer**, with a name, an **Environment tag**, a type (`non-prod` or `prod`), a platform (**Standalone CPQ** or **Fusion CPQ**), a URL and credentials (username/password for Standalone, or OAuth 2.0 client credentials for Fusion). Secrets are stored in OS secure storage, never in settings.
+
+**Environment tag**:
+Which environment an **Environment** is, from a fixed list such as DEV, TEST1 or PROD. A **Customer** has each tag once, and the tag decides the type. The name of the **Environment** is free text and can say something else, as in DEV-FIX (DEV).
+_Avoid_: environment name, label
 
 **Commerce process**:
 A quoting flow defined on a CPQ site, such as `oraclecpqo`, with one main document (the transaction) and a sub-document (the transaction line). An **Environment** uses one or more, and one of them is its default.

@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
+import { environmentTitle, placeFor } from "../shared/environment-tags.ts";
 import { ENV_MARKER, detectEnvironment, environmentFolderName, environmentKey, parseCustomers, parseMarker } from "../shared/environments.ts";
 import type { Customer, DetectedEnvironment, Environment, EnvironmentPlace } from "../shared/environments.ts";
 import { isInUnselectedProcess, selectedProcessesOf } from "../shared/selected-processes.ts";
@@ -68,6 +69,21 @@ export class EnvironmentService {
   processTitle(customer: string, environmentName: string, processVarName: string): string {
     const label = this.findEnvironment(customer, environmentName)?.environment.commerceProcesses?.find((p) => p.processVarName === processVarName)?.label;
     return processTitle(processVarName, [...this.processNames(customer, environmentName)], label);
+  }
+
+  /** "Acme / DEV-FIX (DEV)" for an environment that is known by its name; the plain name when it is no longer in the settings. */
+  labelOf(customer: string, environmentName: string): string {
+    return `${customer} / ${this.titleOf(customer, environmentName)}`;
+  }
+
+  /** The place with the title and type that the settings give now, because they can change while a page is open. */
+  placeNow(place: EnvironmentPlace): EnvironmentPlace {
+    const environment = this.findEnvironment(place.customer, place.environment)?.environment;
+    return environment === undefined ? place : placeFor(place.customer, environment);
+  }
+
+  titleOf(customer: string, environmentName: string): string {
+    return environmentTitle(this.findEnvironment(customer, environmentName)?.environment ?? { name: environmentName });
   }
 
   async saveCustomers(customers: readonly Customer[]): Promise<void> {
@@ -170,7 +186,7 @@ export class EnvironmentService {
   /** The environment a path is in, for the band of a page. */
   placeOf(path: string): EnvironmentPlace | null {
     const found = this.detect(path);
-    return found === null ? null : { customer: found.customer.name, environment: found.environment.name, type: found.environment.type };
+    return found === null ? null : placeFor(found.customer.name, found.environment);
   }
 
   /** The selected commerce processes of the environment a path is in; null means every process is used. */
@@ -212,7 +228,7 @@ export function registerEnvironmentStatusBar(context: vscode.ExtensionContext, s
     const document = vscode.window.activeTextEditor?.document;
     const isBml = document?.languageId === "bml";
     const detected = document !== undefined && isBml ? service.detect(document.uri.fsPath) : null;
-    const open = detected === null ? null : { customer: detected.customer.name, environment: detected.environment.name, type: detected.environment.type, url: detected.environment.url };
+    const open = detected === null ? null : { ...placeFor(detected.customer.name, detected.environment), url: detected.environment.url };
     const shown = environmentBarItem({ open, hasBml: hasBml || isBml, hasCustomers: service.customers().length > 0 });
     if (shown === null) {
       item.hide();

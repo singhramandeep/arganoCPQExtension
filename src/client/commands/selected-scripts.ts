@@ -2,6 +2,7 @@
 
 import { dirname } from "node:path";
 import * as vscode from "vscode";
+import { placeTitle } from "../../shared/environment-tags.ts";
 import { exportFoldersOf, LIBRARY_FOLDER, UTIL_LIBRARY } from "../../shared/all-code-tree.ts";
 import { breather } from "../../shared/breathe.ts";
 import { counted } from "../../shared/counted.ts";
@@ -135,7 +136,7 @@ export class SelectedScripts {
     const code = textAt(row.path);
     if (code === null) return null;
     const place = this.service.placeOf(row.path);
-    const shared = { environment: place === null ? "" : `${place.customer} - ${place.environment}`, code, uri: vscode.Uri.file(row.path), ...(row.isNumbered === true && { number: row.label }) };
+    const shared = { environment: place === null ? "" : `${place.customer} - ${placeTitle(place)}`, code, uri: vscode.Uri.file(row.path), ...(row.isNumbered === true && { number: row.label }) };
     const script = workspaceScriptOf(row.path);
     if (script !== null) {
       const chosen = script.area === "openWorkspace" ? (readChosenTypes(script.root).get(typeKey(script.segments)) ?? null) : null;
@@ -158,7 +159,7 @@ export class SelectedScripts {
     const localCode = localPath === undefined ? null : textAt(localPath);
     return {
       name: nameIn(result.segments),
-      environment: `${customerName} - ${environmentName}`,
+      environment: `${customerName} - ${this.service.titleOf(customerName, environmentName)}`,
       area: "BML Search",
       folders: exportFoldersOf(result.segments),
       code: localCode ?? result.code,

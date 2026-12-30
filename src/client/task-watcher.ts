@@ -166,7 +166,7 @@ export class TaskWatcher implements vscode.Disposable {
     const buttons = ["Show Task", ...(file === undefined ? [] : ["Open File"])];
     const show = hasFailed ? vscode.window.showErrorMessage : vscode.window.showInformationMessage;
     // Not awaited: the notification can stay open for hours.
-    void show(endText(watch, task), ...buttons).then(async (answer) => {
+    void show(endText(this.deps.service.labelOf(watch.customer, watch.environment), task), ...buttons).then(async (answer) => {
       if (answer === "Show Task") await this.look(watch);
       if (answer === "Open File" && file !== undefined) {
         this.seen(watch.customer, watch.environment, watch.key);
@@ -177,14 +177,14 @@ export class TaskWatcher implements vscode.Disposable {
 
   private giveUp(watch: WatchedTask, why: string): void {
     this.stop(watch);
-    void vscode.window.showWarningMessage(`${watch.name} on ${watch.customer} / ${watch.environment} is no longer watched. ${why}`);
+    void vscode.window.showWarningMessage(`${watch.name} on ${this.deps.service.labelOf(watch.customer, watch.environment)} is no longer watched. ${why}`);
   }
 
   /** All tasks of one environment, with one message. */
   private giveUpAll({ customer, environment }: WatchedTask, why: string): void {
     const mine = this.running.filter(({ watch }) => watch.customer === customer && watch.environment === environment);
     for (const { watch } of mine) this.stop(watch);
-    void vscode.window.showWarningMessage(`${mine.map(({ watch }) => watch.name).join(", ")} on ${customer} / ${environment}: no longer watched. ${why}`);
+    void vscode.window.showWarningMessage(`${mine.map(({ watch }) => watch.name).join(", ")} on ${this.deps.service.labelOf(customer, environment)}: no longer watched. ${why}`);
   }
 
   private changed(): void {

@@ -63,7 +63,7 @@ In `caller.bml`, click `x` and press `F2`. Type `result` and press `Enter`: ever
 
 ## See the production warning
 
-In **BML: Manage Customer Environments**, add the customer `Acme` with the environment `DEV` (`https://acme-dev.example.com`, `non-prod`) and `PROD` (`https://acme.example.com`, `prod`). Open a script below `Acme/PROD`: the bottom bar turns red.
+In **BML: Manage Customer Environments**, add the customer `Acme` and two environments: choose `DEV` with the URL `https://acme-dev.example.com`, and `PROD` with `https://acme.example.com`. Open a script below `Acme/PROD`: the bottom bar turns red.
 
 ![Red badge for a production environment](../images/status-bar-prod.webp)
 

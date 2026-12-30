@@ -79,7 +79,7 @@ const markup = (): string => webview.html.split("<script")[0];
 /** Without the optional steps, which are always there. */
 const steps = (): number => [...markup().matchAll(/>Step \d: [^<]*<\/strong>/g)].length;
 const processesSaved = (): { processVarName: string; transactionVarName: string }[] => (settings.customers as { environments: { commerceProcesses?: [] }[] }[])[0].environments[0].commerceProcesses ?? [];
-const CONNECTION = { name: "DEV", type: "non-prod", url: "https://dev.example.com", username: "u" };
+const CONNECTION = { name: "DEV", tag: "DEV", type: "non-prod", url: "https://dev.example.com", username: "u" };
 const ROW = { processVarName: "oraclecpqo", label: "Oracle Quote", transactionVarName: "transaction", transactionLineVarName: "transactionLine", isDefault: true };
 const about = { customer: "Acme", name: "DEV" };
 
@@ -162,7 +162,7 @@ test("from a new customer to the setup steps, and back to the first step after a
 
 test("the page opens on the environment that was right-clicked, not on the last one used", async () => {
   await openPanel();
-  settings.customers = [{ name: "Acme", environments: [CONNECTION, { ...CONNECTION, name: "TEST" }] }];
+  settings.customers = [{ name: "Acme", environments: [CONNECTION, { ...CONNECTION, name: "TEST", tag: "TEST" }] }];
   const context = { globalState: { get: () => undefined, update: async () => undefined }, subscriptions: [] };
   const service = new EnvironmentService({ get: async () => undefined } as never, { appendLine: () => undefined } as never);
   await manageEnvironments(context as never, service, {} as never);
@@ -414,4 +414,88 @@ test("another site does not take over the version, and an environment is saved w
   assert.match(shownVersion(), /^v19, .*not confirmed/);
   assert.match(markup(), /The login failed \(HTTP 401\)/);
   assert.match(markup(), /https:\/\/new\.example\.com/);
+});
+
+const inSettings = (): { name: string; tag?: string; type: string }[] => (settings.customers as { environments: { name: string; tag?: string; type: string }[] }[])[0].environments;
+const optionOf = (tag: string): string => new RegExp(`<option value="${tag}"[^>]*>[^<]*`).exec(markup())?.[0] ?? "";
+
+test("a new environment needs a free tag; its type follows from the tag and an empty name becomes the tag", async () => {
+  serve();
+  await openPanel();
+  await send({ type: "addCustomer", name: "Acme" });
+  await send({ type: "saveEnvironment", customer: "Acme", environment: { ...CONNECTION, tag: "" }, password: "secret" });
+  assert.match(errors.pop() ?? "", /^Choose which environment/);
+  await send({ type: "saveEnvironment", customer: "Acme", environment: { ...CONNECTION, name: " ", tag: "PRODFIX", type: "non-prod" }, password: "secret" });
+  assert.deepEqual(inSettings().map(({ name, tag, type }) => [name, tag, type]), [["PRODFIX", "PRODFIX", "prod"]]);
+  await send({ type: "startAdd" });
+  assert.match(optionOf("PRODFIX"), / disabled>PRODFIX - used by PRODFIX$/);
+  assert.doesNotMatch(optionOf("DEV"), /disabled/);
+  await send({ type: "saveEnvironment", customer: "Acme", environment: { ...CONNECTION, name: "Other", tag: "PRODFIX" }, password: "secret" });
+  assert.match(errors.pop() ?? "", /already has a PRODFIX environment/);
+  assert.equal(inSettings().length, 1);
+});
+
+test("an older environment asks for its tag on Edit, and keeps its name, processes and steps", async () => {
+  serve();
+  const service = await openPanel();
+  await send({ type: "addCustomer", name: "Acme" });
+  const { tag: _, ...older } = CONNECTION;
+  settings.customers = [{ name: "Acme", environments: [{ ...older, name: "DEV-FIX", commerceProcesses: [ROW] }, { ...older, name: "Test" }] }];
+  await service.setPassword("Acme", "DEV-FIX", "secret");
+  const at = { customer: "Acme", name: "DEV-FIX" };
+  await send({ type: "selectEnvironment", ...at });
+  assert.match(markup(), /Not chosen\. Select Edit/);
+  await send({ type: "editConnection", ...at });
+  assert.match(markup(), /Choose which environment <strong>DEV-FIX<\/strong> is/);
+  assert.match(markup(), /<option value="" selected disabled>/);
+  assert.match(optionOf("TEST"), /used by TEST$/);
+  await send({ type: "saveEnvironment", ...at, environment: { ...older, name: "DEV-FIX", tag: "" }, password: "" });
+  assert.match(errors.pop() ?? "", /^Choose which environment/);
+  await send({ type: "saveEnvironment", ...at, environment: { ...older, name: "DEV-FIX", tag: "DEV" }, password: "" });
+  assert.deepEqual(inSettings().map(({ name, tag }) => [name, tag]), [["DEV-FIX", "DEV"], ["Test", undefined]]);
+  assert.match(markup(), /<h1>Acme \/ DEV-FIX \(DEV\)<\/h1>/);
+  assert.equal(processesSaved()[0].processVarName, "oraclecpqo");
+  assert.equal(await service.getPassword("Acme", "DEV-FIX"), "secret");
+  assert.deepEqual(service.placeNow({ customer: "Acme", environment: "DEV-FIX", title: "DEV-FIX", type: "prod" }), { customer: "Acme", environment: "DEV-FIX", title: "DEV-FIX (DEV)", type: "non-prod" }, "an open page follows the settings");
+  assert.equal(service.labelOf("Acme", "Gone"), "Acme / Gone");
+  await send({ type: "selectEnvironment", customer: "Acme", name: "Test" });
+  await send({ type: "editConnection", customer: "Acme", name: "Test" });
+  assert.match(optionOf("TEST"), / selected>TEST$/, "a name on the list needs no choice");
+});
+
+test("an environment whose tag changes its type says so before it is saved", async () => {
+  serve();
+  await openPanel();
+  await send({ type: "addCustomer", name: "Acme" });
+  settings.customers = [{ name: "Acme", environments: [{ ...CONNECTION, name: "PROD", tag: undefined }, CONNECTION] }];
+  for (const [name, isShown] of [["PROD", true], ["DEV", false]] as const) {
+    await send({ type: "selectEnvironment", customer: "Acme", name });
+    await send({ type: "editConnection", customer: "Acme", name });
+    const warning = /<div data-type-warning="prod"([^>]*)>.*?Save and Deploy are then blocked/.exec(markup());
+    assert.equal(warning?.[1] === "", isShown, name);
+    await send({ type: "cancelEdit", customer: "Acme", name });
+  }
+  assert.equal(inSettings()[0].type, "non-prod", "nothing changes without a save");
+});
+
+test("a step says when an older version saved its attributes without IDs", async () => {
+  serve();
+  const service = await openPanel();
+  await send({ type: "addCustomer", name: "Acme" });
+  await service.setPassword("Acme", "DEV", "secret");
+  downloaded();
+  const metadata = join(root, "Acme", "DEV", "metadata");
+  mkdirSync(join(metadata, "oraclecpqo"), { recursive: true });
+  const file = { processVarName: "oraclecpqo", transactionVarName: "transaction", transactionLineVarName: "transactionLine", transaction: [], transactionLine: [] };
+  const configuration = { fetchedAt: "", environment: "DEV", families: [], isAllProductsKnown: false, products: [] };
+  const count = async (hasIds: object): Promise<number> => {
+    writeFileSync(join(metadata, "oraclecpqo", "attributes.json"), JSON.stringify({ ...file, ...hasIds }));
+    writeFileSync(join(metadata, "configuration-attributes.json"), JSON.stringify({ ...configuration, ...hasIds }));
+    writeFileSync(join(metadata, "system-attributes.json"), JSON.stringify({ systemAttributes: [{ variableName: "_system_date", label: "Date", type: "Date" }] }));
+    settings.customers = [{ name: "Acme", environments: [{ ...CONNECTION, commerceProcesses: [ROW] }] }];
+    await send({ type: "cancelEdit" });
+    return markup().split("The IDs of the attributes are not saved yet").length - 1;
+  };
+  assert.equal(await count({}), 2, "commerce and configuration");
+  assert.equal(await count({ hasIds: true }), 0);
 });

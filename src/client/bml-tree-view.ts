@@ -34,6 +34,7 @@ import type { CpqTask } from "../shared/cpq-tasks.ts";
 import { countsOf, isOpen, taskKey } from "../shared/task-table.ts";
 import type { CpqTaskStore, TaskOwner } from "./cpq-tasks.ts";
 import { loadDataTableUsage } from "./data-table-usage-store.ts";
+import { environmentTitle } from "../shared/environment-tags.ts";
 import { commerceProcessesOf, environmentFolderName } from "../shared/environments.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import { isOpenWorkspacePath, NOT_IN_CPQ, originPathOf, pathIn, processVarNameOf, workspaceScriptOf } from "../shared/open-workspace.ts";
@@ -952,7 +953,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       if (customer === undefined) return [];
       return customer.environments.map((e) => ({
         kind: "environment",
-        label: e.name,
+        label: environmentTitle(e),
         description: e.type === "prod" ? "PROD" : e.type,
         customerName: customer.name,
         environmentName: e.name,

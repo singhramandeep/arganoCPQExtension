@@ -34,8 +34,8 @@ export function parseWatched(raw: unknown): WatchedTask[] {
 }
 
 /** `✓ Export Prices succeeded on Acme / DEV after 2 min 10 s.` */
-export function endText({ customer, environment }: Pick<WatchedTask, "customer" | "environment">, task: CpqTask): string {
+export function endText(place: string, task: CpqTask): string {
   const time = taskDuration(task);
   const how = task.outcome === "succeeded" ? "✓" : "✗";
-  return `${how} ${task.name} (task ${task.id}) on ${customer} / ${environment}: ${task.status}${time === null ? "" : ` after ${elapsedText(time)}`}.`;
+  return `${how} ${task.name} (task ${task.id}) on ${place}: ${task.status}${time === null ? "" : ` after ${elapsedText(time)}`}.`;
 }

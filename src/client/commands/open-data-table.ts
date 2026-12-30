@@ -3,6 +3,7 @@
 import { join, relative } from "node:path";
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
+import { placeFor } from "../../shared/environment-tags.ts";
 import { dataTableDetailViewModel } from "../../shared/data-tables-explorer.ts";
 import { withTook } from "../../shared/elapsed.ts";
 import { csvToXlsx } from "../../shared/xlsx-writer.ts";
@@ -127,13 +128,13 @@ export async function openDataTableCommand(
   const render = () => {
     const saved = loadTable(args.envPath, args.tableName, output);
     const model = dataTableDetailViewModel(saved ?? table, loadDataTableUsage(args.envPath, output, processes()));
-    const type = service.findEnvironment(args.customer, args.environmentName)?.environment.type;
+    const environment = service.findEnvironment(args.customer, args.environmentName)?.environment;
     panel.webview.html = dataTableHtml({
       model,
       old,
       // A damaged or missing file says nothing about this table.
       isGone: saved === null && savedTables(args.envPath).status === "ok",
-      place: type === undefined ? null : { customer: args.customer, environment: args.environmentName, type },
+      place: environment === undefined ? null : placeFor(args.customer, environment),
       nonce: randomBytes(16).toString("hex"),
       cspSource: panel.webview.cspSource,
     });

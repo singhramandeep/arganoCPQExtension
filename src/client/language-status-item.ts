@@ -1,5 +1,6 @@
 // Language status next to the BML label, plus a one-time prompt for a loose script.
 
+import { environmentTitle } from "../shared/environment-tags.ts";
 import { workspaceScriptOf } from "../shared/open-workspace.ts";
 import * as vscode from "vscode";
 import { languageStatusFor, MOVE_TO_LIBRARY_COMMAND } from "../shared/language-status.ts";
@@ -18,7 +19,7 @@ function statusInput(path: string, isLeftOut: boolean, service: EnvironmentServi
   return {
     placement: "script",
     customer: detected.customer.name,
-    environment: detected.environment.name,
+    environment: environmentTitle(detected.environment),
     prod: detected.environment.type === "prod",
     isLeftOut,
   };

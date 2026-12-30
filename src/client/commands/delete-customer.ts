@@ -4,6 +4,7 @@
 import * as vscode from "vscode";
 import { counted } from "../../shared/counted.ts";
 import { parseSetupRecords, SETUP_RECORD_STATE_KEY, withoutStepRuns } from "../../shared/environment-setup.ts";
+import { environmentLabel, environmentTitle } from "../../shared/environment-tags.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import { parsePendingSteps, PENDING_STEPS_KEY } from "../../shared/pending-steps.ts";
 import type { Environment } from "../../shared/environments.ts";
@@ -19,7 +20,7 @@ const DELETE_ALL = "Delete Everything";
 const KEEP_FOLDERS = "Delete, but Keep the Files";
 
 export interface DeleteDeps extends DeleteFolderDeps {
-  service: Pick<EnvironmentService, "environmentFolder" | "customers" | "saveCustomers" | "deletePassword">;
+  service: Pick<EnvironmentService, "environmentFolder" | "labelOf" | "customers" | "saveCustomers" | "deletePassword">;
   /** Deletes what the Task cache has of an environment. */
   forgetTasks: (customer: string, environment: string) => Promise<void>;
 }
@@ -43,7 +44,7 @@ async function forgetEnvironment({ service, state, forgetTasks, output }: Delete
 function warningOf(doomed: readonly Doomed[]): string {
   const lines = doomed.map(({ environment, folder }) => {
     const files = folder === null ? "no files on this computer" : folder === "open" ? "its folder is open in VS Code, so the files stay" : folder.losses;
-    return `${environment.name}${environment.type === "prod" ? " (PRODUCTION)" : ""}: ${files}`;
+    return `${environmentTitle(environment)}${environment.type === "prod" ? " (PRODUCTION)" : ""}: ${files}`;
   });
   const hasFolder = doomed.some(({ folder }) => folder !== null && folder !== "open");
   return [
@@ -68,7 +69,7 @@ export async function deleteFromSettings(deps: DeleteDeps, row?: { customerName?
     return false;
   }
   const isCustomer = row?.environmentName === undefined;
-  const label = isCustomer ? customer.name : `${customer.name} / ${environments[0].name}`;
+  const label = isCustomer ? customer.name : environmentLabel(customer.name, environments[0]);
   const what = isCustomer ? `customer ${label}${environments.length === 0 ? "" : ` and ${counted(environments.length, "environment")}`}` : label;
   const place = isCustomer ? "" : environmentKey(customer.name, environments[0].name);
   return lock.run({ action: null, title: `Delete ${label}`, place }, async () => {
@@ -82,14 +83,14 @@ export async function deleteFromSettings(deps: DeleteDeps, row?: { customerName?
     const kept: string[] = [];
     for (const { environment, folder } of doomed) {
       if (answer === DELETE_ALL && folder !== null && folder !== "open" && !(await trashFolder(deps, folder.root, customer.name, environment.name))) {
-        kept.push(environment.name);
+        kept.push(environmentLabel(customer.name, environment));
         continue;
       }
       await removeSettings(service, customer.name, environment.name);
       await forgetEnvironment(deps, customer.name, environment.name);
     }
     if (kept.length > 0) {
-      void vscode.window.showWarningMessage(`${kept.map((name) => `${customer.name} / ${name}`).join(", ")} ${kept.length === 1 ? "is" : "are"} not deleted, because the folder could not be deleted. The settings and the password are still there.`);
+      void vscode.window.showWarningMessage(`${kept.join(", ")} ${kept.length === 1 ? "is" : "are"} not deleted, because the folder could not be deleted. The settings and the password are still there.`);
       return kept.length < doomed.length;
     }
     if (isCustomer) await service.saveCustomers(service.customers().filter((c) => c.name !== customer.name));

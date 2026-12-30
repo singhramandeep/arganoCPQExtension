@@ -13,6 +13,8 @@ export const CONFIG_ATTRIBUTES_JSON = "configuration-attributes.json";
 export const CONFIG_ATTRIBUTE_USES_JSON = "configuration-attribute-uses.json";
 
 export interface ConfigAttribute {
+  /** The primary key in CPQ. Missing in files that a version before 0.1.128 saved, and when CPQ does not send it. */
+  id?: number;
   variableName: string;
   label: string;
   description: string;
@@ -50,6 +52,8 @@ export interface ConfigAttributesFile {
   /** False when CPQ did not give the attributes of All Products. */
   isAllProductsKnown: boolean;
   products: ProductAttributes[];
+  /** Saved by a version that keeps the IDs. It says nothing about whether CPQ sent them. */
+  hasIds?: boolean;
 }
 
 export interface Product {
@@ -77,6 +81,7 @@ export function parseArraySet(raw: unknown): ArraySet | null {
 export function parseConfigAttribute(raw: unknown, arraySet: string | null = null): ConfigAttribute | null {
   if (!isRecord(raw) || textOf(raw.variableName) === "") return null;
   return {
+    ...(typeof raw.id === "number" && Number.isInteger(raw.id) ? { id: raw.id } : {}),
     variableName: textOf(raw.variableName),
     label: textOf(raw.name) || textOf(raw.label),
     description: textOf(raw.description),
@@ -117,6 +122,15 @@ export function withoutInherited(products: readonly ProductAttributes[]): Produc
 const MIN_FAMILIES = 3;
 const MIN_SHARED = 20;
 
+/** Without the ID, so that a list with IDs is judged as one without them. */
+const detailsOf = ({ id: _, ...details }: ConfigAttribute): string => JSON.stringify(details);
+
+/** An ID that is not the same in every family is not the ID of the attribute of All Products. */
+function withSharedId(attribute: ConfigAttribute, families: readonly ReadonlyMap<string, number | undefined>[]): ConfigAttribute {
+  const { id, ...rest } = attribute;
+  return id === undefined || families.some((ids) => ids.get(attribute.variableName) !== id) ? rest : attribute;
+}
+
 /**
  * CPQ can repeat the attributes of All Products in every family, without saying where they belong. What all families
  * that were read have, with the same details, is of All Products. One family must have nothing else: that shows that
@@ -126,8 +140,9 @@ export function withAllProducts<T extends Pick<ConfigAttributesFile, "products" 
   const families = file.products.filter((p) => p.path.length === 1);
   if (file.products.some((p) => p.path.length === 0) || families.length < MIN_FAMILIES || !families.every((p) => p.isComplete)) return file;
   const [first, ...others] = families;
-  const details = others.map((p) => new Set(p.attributes.map((a) => JSON.stringify(a))));
-  const attributes = first.attributes.filter((a) => details.every((known) => known.has(JSON.stringify(a))));
+  const details = others.map((p) => new Set(p.attributes.map(detailsOf)));
+  const ids = others.map((p) => new Map(p.attributes.map((a) => [a.variableName, a.id])));
+  const attributes = first.attributes.filter((a) => details.every((known) => known.has(detailsOf(a)))).map((a) => withSharedId(a, ids));
   if (attributes.length < MIN_SHARED || !families.some((p) => p.attributes.length === attributes.length)) return file;
   const setNames = new Set(attributes.map((a) => a.arraySet));
   const all: ProductAttributes = { path: [], label: "All Products", attributes, arraySets: first.arraySets.filter((s) => setNames.has(s.variableName)), isComplete: true };

@@ -15,6 +15,7 @@ import { formatTimestamp } from "../../shared/script-status.ts";
 import { librarySummaryMode } from "../../shared/library-directory.ts";
 import { applySelection, cleanName, isSameDraft, parsePairs, parseQuery, selectionOf, usableFilters } from "../../shared/saved-searches.ts";
 import type { SavedSearch, SavedSelection, SearchDraft } from "../../shared/saved-searches.ts";
+import { environmentLabel, placeFor, placeLabel, placeTitle } from "../../shared/environment-tags.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { countLines } from "../../shared/script-size.ts";
@@ -153,7 +154,7 @@ export class BmlSearches implements vscode.Disposable {
     if (selected === null) return false;
     const { customer, environment } = selected;
     const key = environmentKey(customer, environment.name);
-    const page = this.pages.get(key) ?? this.create(key, { customer, environment: environment.name, type: environment.type });
+    const page = this.pages.get(key) ?? this.create(key, placeFor(customer, environment));
     page.panel.reveal();
     return true;
   }
@@ -167,7 +168,7 @@ export class BmlSearches implements vscode.Disposable {
     if (password === null) return null;
     const requests = requestsFor(query);
     const items = await withElapsed(
-      { location: vscode.ProgressLocation.Notification, title: `Searching the BML of ${place.customer} / ${place.environment}...`, cancellable: true },
+      { location: vscode.ProgressLocation.Notification, title: `Searching the BML of ${environmentLabel(place.customer, environment)}...`, cancellable: true },
       async (progress, token) => {
         token.onCancellationRequested(() => controller.abort());
         const answers: unknown[][] = [];
@@ -226,7 +227,7 @@ export class BmlSearches implements vscode.Disposable {
   }
 
   private create(key: string, place: EnvironmentPlace): OpenPage {
-    const panel = vscode.window.createWebviewPanel("argano.bml.search", `BML Search: ${place.environment}`, vscode.ViewColumn.Active, { ...PAGE_OPTIONS, enableFindWidget: true, retainContextWhenHidden: true });
+    const panel = vscode.window.createWebviewPanel("argano.bml.search", `BML Search: ${placeTitle(place)}`, vscode.ViewColumn.Active, { ...PAGE_OPTIONS, enableFindWidget: true, retainContextWhenHidden: true });
     const last = (): BmlSearch | undefined => this.of(place.customer, place.environment);
     const { query: lastQuery } = this.searches.get(key) ?? { query: undefined };
     const emptyDraft = (): SearchDraft => ({ name: "", description: "", callToAction: "", query: { all: [], any: [], none: [], newestFirst: false, alsoLocal: this.alsoLocal(key) }, filters: NO_FILTERS, sort: null, pairs: [], selection: null });
@@ -279,7 +280,9 @@ export class BmlSearches implements vscode.Disposable {
         view = { ...view, filters: usable.filters, sort: draft.sort, ...(ticks === null ? {} : { selected: applySelection(ticks, paths()).selected }), ...(saved === null ? {} : { fresh: applySelection(saved, paths()).fresh }) };
       }
       if (state.kind !== "searching") suggestion = null;
-      panel.webview.html = bmlSearchHtml({ query: draft.query, search: search ?? null, state, place, versionOf, rows, view, saved: savedPart(), nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
+      const now = this.service.placeNow(place);
+      panel.title = `BML Search: ${placeTitle(now)}`;
+      panel.webview.html = bmlSearchHtml({ query: draft.query, search: search ?? null, state, place: now, versionOf, rows, view, saved: savedPart(), nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
     };
     const changeView = async (next: TableView): Promise<void> => {
       view = next;
@@ -303,7 +306,7 @@ export class BmlSearches implements vscode.Disposable {
       } catch (error) {
         if (!controller.signal.aborted) {
           // The text of the search is not logged: it can be customer code.
-          log(this.output, `BML Search in ${place.customer} / ${place.environment} failed`, error);
+          log(this.output, `BML Search in ${placeLabel(place)} failed`, error);
           state = { kind: "failed", message: error instanceof Error ? error.message : String(error) };
         }
       }
@@ -408,7 +411,7 @@ export class BmlSearches implements vscode.Disposable {
     const requestOf = (search: BmlSearch, chosen: readonly ResultRow[], at: number): ChangeRequest => ({
       title: draft.name === "" ? "BML change request" : draft.name,
       customer: place.customer,
-      environment: place.environment,
+      environment: this.service.titleOf(place.customer, place.environment),
       author: authorName(),
       createdAt: formatTimestamp(new Date().toISOString()),
       searchedAt: formatTimestamp(new Date(at).toISOString()),

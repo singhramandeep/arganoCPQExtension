@@ -6,12 +6,23 @@ You add and change them in **BML: Manage Customer Environments**. [Add a custome
 
 | Field | Details |
 | --- | --- |
-| **Type** | `non-prod` or `prod`. Production has a red band and badge, and [Save and Deploy are blocked](publishing.md#production) by default. |
+| **Environment** | One of a fixed list: `DEV`, `SIT`, `TEST`, `UAT`, `QA`, `STAGE`, `TRAIN` and `PRODFIX`, each also with 1, 2 or 3, and `PROD`. See [Environment and name](#environment-and-name). |
+| **Name** | Free text. It is the name of the folder and cannot be changed later. |
+| **Type** | `non-prod` or `prod`. It follows from **Environment**: `PROD` and every `PRODFIX` are production. Production has a red band and badge, and [Save and Deploy are blocked](publishing.md#production) by default. |
 | **Platform** | **Standalone CPQ** signs in with user name and password. **Fusion CPQ** gets a token with OAuth 2.0 client credentials, and its addresses start with `/cpq/rest`. |
 | **URL** | Must be `https`. Plain `http` is accepted only for `localhost`. |
 | **REST version** | Found by the extension when it loads the commerce processes: `v19` first, then `v18` to `v14`, then `v20` to `v24`. **Refresh list** tests it again. |
 
-Changing the address or the processes starts the setup steps again from Step 1. Downloaded files stay. Changing only the password keeps the finished steps.
+Changing the address, the type or the processes starts the setup steps again from Step 1. Downloaded files stay. Changing only the password keeps the finished steps.
+
+## Environment and name
+
+When the name says something else than the environment, you see both: an environment with the name `DEV-FIX` that is `DEV` is shown as `DEV-FIX (DEV)`. When they are the same, also in other capitals, you see only `DEV`.
+
+- A customer can have each environment once. One that is in use is grey in the list and shows which one uses it.
+- An environment that you added before 0.1.128 keeps working. When its name is not in the list, the page says **Not chosen**: select **Edit** and choose one. The connection cannot be saved without it.
+- You can choose another one later. The name, the folder and the password stay the same.
+- When your choice changes the type, the page says so before you save. The setup steps then start again.
 
 ## Passwords
 

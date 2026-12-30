@@ -7,6 +7,7 @@ import { knownCommerceAttributesFrom } from "../../shared/attribute-lists.ts";
 import type { KnownCommerceAttributes } from "../../shared/attribute-lists.ts";
 import { classifyBmlSource } from "../../shared/classify-bml.ts";
 import type { BmlClassification } from "../../shared/classify-bml.ts";
+import { environmentLabel } from "../../shared/environment-tags.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { parseMeta } from "../../shared/meta.ts";
 import { withLibraryHeader } from "../../shared/library-header.ts";
@@ -35,7 +36,7 @@ interface EnvFolderOption {
 function environmentFolders(service: EnvironmentService): EnvFolderOption[] {
   return service.existingFolders().map(({ customer, environment: env, path }) => ({
     customer,
-    label: `${customer} / ${env.name}`,
+    label: environmentLabel(customer, env),
     description: env.type === "prod" ? "PROD" : "",
     path,
     env,

@@ -255,7 +255,7 @@ test("Delete Environment Folder says what is lost, deletes only after a yes, and
 
 test("the folder that is open in VS Code is never deleted", async () => {
   answers = { "Delete the folder of": "Delete Folder" };
-  const deps = { service: { environmentFolder: () => root }, versions: { forgetFolder: async () => undefined }, tracker: { countUndeployed: async () => 0 }, state: state as never, lock: new StepLock(), output };
+  const deps = { service: { environmentFolder: () => root, labelOf: () => "Acme / DEV" }, versions: { forgetFolder: async () => undefined }, tracker: { countUndeployed: async () => 0 }, state: state as never, lock: new StepLock(), output };
   assert.equal(await deleteEnvironmentFolder(deps, ROW), false);
   assert.deepEqual(asked, []);
   assert.ok(existsSync(root));

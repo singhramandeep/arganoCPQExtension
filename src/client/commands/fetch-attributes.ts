@@ -35,7 +35,7 @@ export async function fetchCommerceAttributesCommand(
         const rawHeader = await fetchCommerceAttributes(environment, password, processVarName, transactionVarName, signal);
         report(`${titleOf(processVarName)}: fetching ${transactionLineVarName}...`);
         const rawLine = await fetchCommerceAttributes(environment, password, processVarName, transactionLineVarName, signal);
-        read.push(buildProcessAttributes(processVarName, transactionVarName, transactionLineVarName, rawHeader, rawLine));
+        read.push({ ...buildProcessAttributes(processVarName, transactionVarName, transactionLineVarName, rawHeader, rawLine), hasIds: true });
       }
       return read;
     });

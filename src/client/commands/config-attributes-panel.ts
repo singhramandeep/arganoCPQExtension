@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { usableAttributes } from "../../shared/config-attributes.ts";
+import { placeFor, placeLabel, placeTitle } from "../../shared/environment-tags.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { readConfigAttributes, readConfigUses } from "../config-attributes.ts";
@@ -48,10 +49,10 @@ export class ConfigAttributesPages implements vscode.Disposable {
   async open(row?: Row): Promise<boolean> {
     const selected = await resolveSelectedEnvironment(this.service, this.output, environmentArgument(row));
     if (selected === null) return false;
-    const place: EnvironmentPlace = { customer: selected.customer, environment: selected.environment.name, type: selected.environment.type };
+    const place: EnvironmentPlace = placeFor(selected.customer, selected.environment);
     const key = environmentKey(place.customer, place.environment);
     if (this.read(place) === null) {
-      void vscode.window.showInformationMessage(`The configuration attributes of ${place.customer} / ${place.environment} are not fetched yet.`);
+      void vscode.window.showInformationMessage(`The configuration attributes of ${placeLabel(place)} are not fetched yet.`);
       return false;
     }
     const page = this.pages.get(key) ?? this.create(key, place);
@@ -72,13 +73,15 @@ export class ConfigAttributesPages implements vscode.Disposable {
   }
 
   private create(key: string, place: EnvironmentPlace): { panel: vscode.WebviewPanel; show: (path?: string[]) => void } {
-    const panel = vscode.window.createWebviewPanel("argano.bml.configAttributes", `Configuration Attributes: ${place.environment}`, vscode.ViewColumn.Active, PAGE_OPTIONS);
+    const panel = vscode.window.createWebviewPanel("argano.bml.configAttributes", `Configuration Attributes: ${placeTitle(place)}`, vscode.ViewColumn.Active, PAGE_OPTIONS);
     let current: string[] = [];
     const show = (path?: string[]): void => {
       const known = this.read(place);
       if (known === null) return;
       current = path ?? current;
-      panel.webview.html = configAttributesHtml({ place, file: known.file, path: current, usable: usableAttributes(known.file, current, readConfigUses(known.root)), nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
+      const now = this.service.placeNow(place);
+      panel.title = `Configuration Attributes: ${placeTitle(now)}`;
+      panel.webview.html = configAttributesHtml({ place: now, file: known.file, path: current, usable: usableAttributes(known.file, current, readConfigUses(known.root)), nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
     };
     panel.onDidDispose(() => this.pages.delete(key));
     panel.webview.onDidReceiveMessage(async ({ type, path, name }: PageMessage) => {

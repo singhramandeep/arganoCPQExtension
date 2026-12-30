@@ -7,13 +7,15 @@ import * as vscode from "vscode";
 import { applyProcessSelection, validateProcessRows } from "../../shared/commerce-process-options.ts";
 import type { ProcessDocuments } from "../../shared/commerce-process-options.ts";
 import { parseSetupRecords, SETUP_RECORD_STATE_KEY, visibleSetupSteps, withoutStepRuns } from "../../shared/environment-setup.ts";
-import type { EnvironmentSetupProgress, SetupRecord, SetupRecordMap, SetupStepAction, VisibleSetupStep } from "../../shared/environment-setup.ts";
+import type { AnySetupStep, EnvironmentSetupProgress, SetupRecord, SetupRecordMap, SetupStepAction, VisibleSetupStep } from "../../shared/environment-setup.ts";
+import { environmentLabel, tagProblem, typeOfTag } from "../../shared/environment-tags.ts";
 import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, environmentPlatform, markerFor, restVersionOf, validateEnvironment, withRestVersion } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
 import { GUIDE_CLOSED_KEY, isGuideDue } from "../../shared/explorer-guide.ts";
 import { parsePendingSteps, PENDING_STEPS_KEY, withoutPending } from "../../shared/pending-steps.ts";
 import { parseStepRunMap, recordStepRun, STEP_RUN_STATE_KEY, stepRunKey } from "../../shared/step-run.ts";
 import type { StepRunMap } from "../../shared/step-run.ts";
+import { readConfigAttributes } from "../config-attributes.ts";
 import { fetchCommerceProcesses, fetchProcessDocuments } from "../cpq-api.ts";
 import { ENVIRONMENT_ACTION_COMMANDS } from "../environment-actions.ts";
 import type { EnvironmentAction } from "../environment-actions.ts";
@@ -226,6 +228,18 @@ class EnvironmentsPanel {
     if (this.isOpen && drawing === this.drawings) await this.panel.webview.postMessage({ type: "steps", html });
   }
 
+  /** Steps whose saved files have no attribute IDs, because an older version saved them. */
+  private stepsWithoutIds(customer: string, env: Environment): AnySetupStep[] {
+    const root = this.service.environmentFolder(customer, env.name);
+    if (root === null) return [];
+    const isOldCommerce = commerceProcessesOf(env).some((p) => {
+      const saved = savedAttributes(root, p.processVarName);
+      return saved.status === "ok" && saved.file.hasIds !== true;
+    });
+    const configuration = readConfigAttributes(root);
+    return [...(isOldCommerce ? (["fetchAttributes"] as const) : []), ...(configuration !== null && configuration.hasIds !== true ? (["fetchConfigAttributes"] as const) : [])];
+  }
+
   private async pageInput(): Promise<EnvironmentsPageInput> {
     const customers = this.service.customers();
     // An environment that was deleted, here or in the Explorer, leaves nothing for a new one with the same name.
@@ -255,6 +269,7 @@ class EnvironmentsPanel {
       view: this.view,
       savedProcesses,
       visibleSteps,
+      stepsWithoutIds: current === null ? [] : this.stepsWithoutIds(current.customer, current.env),
       listError: current === null ? undefined : this.listErrors.get(environmentKey(current.customer, current.env.name)),
       isVersionConfirmed: current !== null && this.confirmedVersions.has(environmentKey(current.customer, current.env.name)),
       busy: this.busy,
@@ -373,7 +388,7 @@ class EnvironmentsPanel {
         return !this.isEditing();
       case "runAllSteps": {
         const { service, output, state } = this;
-        const label = `${customer.name} / ${env.name}`;
+        const label = environmentLabel(customer.name, env);
         await stepLock.run({ action: null, title: `Run All Steps for ${label}`, place: environmentKey(customer.name, env.name) }, () =>
           runAllSteps({ service, output, state, lock: stepLock, runStep: (step, options) => this.runStep(customer.name, env, step, options) }, customer.name, env),
         );
@@ -405,13 +420,18 @@ class EnvironmentsPanel {
   }
 
   private async saveConnection(customers: Customer[], message: Message): Promise<boolean> {
-    const problems = validateEnvironment(message.environment ?? {});
     const customer = customers.find((c) => c.name === message.customer);
+    const { tag, name = "", ...rest } = message.environment ?? {};
+    const own = this.view.addingTo === null ? name : null;
+    const wrongTag = customer === undefined ? "Customer missing." : tagProblem(customer, own, tag);
+    // The page sends no type: it always follows from the tag.
+    const form = { ...rest, name: name.trim() || tag, tag, type: typeOfTag(tag ?? "") };
+    const problems = wrongTag === null ? validateEnvironment(form) : [wrongTag];
     if (problems.length > 0 || customer === undefined) {
-      void vscode.window.showErrorMessage(problems.join(" ") || "Customer missing.");
+      void vscode.window.showErrorMessage(problems.join(" "));
       return false;
     }
-    const entered = message.environment as Environment;
+    const entered = form as Environment;
     const existing = customer.environments.find((e) => e.name.toLowerCase() === entered.name.toLowerCase());
     if (this.view.addingTo !== null && existing !== undefined) {
       void vscode.window.showErrorMessage(`${customer.name} already has an environment named ${existing.name}.`);
@@ -441,14 +461,14 @@ class EnvironmentsPanel {
     const password = await this.service.getPassword(customer, env.name);
     if (password === undefined) return;
     try {
-      const { restVersion, processes } = await withCancel(`Loading commerce processes from ${customer} / ${env.name}...`, (signal) => fetchCommerceProcesses(env, password, signal));
+      const { restVersion, processes } = await withCancel(`Loading commerce processes from ${environmentLabel(customer, env)}...`, (signal) => fetchCommerceProcesses(env, password, signal));
       await this.keepRestVersion(customer, env.name, restVersion);
       this.confirmedVersions.add(environmentKey(customer, env.name));
       if (processes.length === 0) throw new Error("The CPQ server returned no commerce processes.");
       await this.updateRecord(customer, env.name, { processes });
       this.listErrors.delete(environmentKey(customer, env.name));
     } catch (error) {
-      log(this.output, `Loading commerce processes from ${customer} / ${env.name} failed`, error);
+      log(this.output, `Loading commerce processes from ${environmentLabel(customer, env)} failed`, error);
       this.listErrors.set(environmentKey(customer, env.name), error instanceof Error ? error.message : String(error));
     }
   }

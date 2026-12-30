@@ -102,3 +102,12 @@ test("parseProcessAttributesJson parses valid attributes.json including menuItem
   assert.equal(parseProcessAttributesJson("{bad"), null);
   assert.equal(parseProcessAttributesJson(JSON.stringify({ transaction: [] })), null);
 });
+
+test("the ID of CPQ is kept, also when the saved file is read again, and a file of an older version says it has none", () => {
+  const withId = { ...buildProcessAttributes("oraclecpqo", "transaction", "transactionLine", [{ id: 41, variableName: "region" }, { variableName: "noId" }, { id: "x", variableName: "textId" }], []), hasIds: true };
+  const read = parseProcessAttributesJson(JSON.stringify(withId));
+  assert.deepEqual(read?.transaction.map((a) => a.id), [41, undefined, undefined]);
+  assert.equal(read?.hasIds, true);
+  const { hasIds: _, ...older } = withId;
+  assert.equal(parseProcessAttributesJson(JSON.stringify(older))?.hasIds, undefined);
+});

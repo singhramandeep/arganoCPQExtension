@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 import { allProductsLink, CONFIG_ATTRIBUTES_JSON, mergeAttributes, parseArraySet, parseConfigAttribute, parseConfigAttributesFile, parseProduct, withAllProducts, withoutInherited } from "../../shared/config-attributes.ts";
 import type { ArraySet, ConfigAttribute, ConfigAttributesFile, Product, ProductAttributes } from "../../shared/config-attributes.ts";
 import { counted } from "../../shared/counted.ts";
+import { environmentLabel } from "../../shared/environment-tags.ts";
 import { withVariableName } from "../../shared/cpq-names.ts";
 import { CpqHttpError, fetchArraySetAttributes, fetchArraySets, fetchConfigAttributes, fetchLinkedConfigAttributes, fetchProducts } from "../cpq-api.ts";
 import type { CpqEnvRef } from "../cpq-api.ts";
@@ -102,7 +103,7 @@ async function readAllProducts(reading: Reading, link: string | null, family: Pr
 
 /** Before Run All Steps: "last" when there is an answer of the last time, else the choice of the user, null after a cancel. */
 export async function askFamilies(service: EnvironmentService, output: vscode.OutputChannel, selected: SelectedEnvironment): Promise<ReadonlySet<string> | "last" | "failed" | null> {
-  const label = `${selected.customer} / ${selected.environment.name}`;
+  const label = environmentLabel(selected.customer, selected.environment);
   const root = service.environmentFolder(selected.customer, selected.environment.name);
   const earlier = root === null ? null : parseConfigAttributesFile((await readTextFile(join(root, "metadata", CONFIG_ATTRIBUTES_JSON))) ?? "");
   if (earlier !== null && earlier.families.some((f) => f.isChosen)) return "last";
@@ -184,7 +185,7 @@ export async function fetchConfigAttributesCommand(service: EnvironmentService, 
     const { products, isAllProductsKnown } = await ask(`Getting the configuration attributes of ${label}...`, (asking) =>
       readChosen({ ...asking, env: environment, password, onFailure, lost: 0, areSetsListed: true }, allProductsLink(first), families.filter((f) => chosen.has(f.variableName))),
     );
-    const file: ConfigAttributesFile = { fetchedAt: new Date().toISOString(), environment: environment.name, families: families.map((f) => ({ ...f, isChosen: chosen.has(f.variableName) })), isAllProductsKnown, products };
+    const file: ConfigAttributesFile = { fetchedAt: new Date().toISOString(), environment: environment.name, families: families.map((f) => ({ ...f, isChosen: chosen.has(f.variableName) })), isAllProductsKnown, products, hasIds: true };
     await save(`Saving the configuration attributes of ${label}...`, () => writeTextFile(path, `${JSON.stringify(file)}\n`));
 
     const added = wanted === "last" && earlier !== null ? families.filter((f) => !earlier.families.some((e) => e.variableName === f.variableName)) : [];

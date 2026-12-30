@@ -5,6 +5,13 @@ All notable changes to the **Oracle CPQ BML Workbench** (until 0.1.119: Argano O
 
 **After every update, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
 
+## 0.1.128 (2026-12-30)
+
+- **Environment** is now a list in **BML: Manage Customer Environments**: DEV, SIT, TEST, UAT, QA, STAGE, TRAIN, PRODFIX and PROD, most also with 1 to 3. A customer can have each one once. The name stays your own text, and both are shown, such as `DEV-FIX (DEV)`. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/environments.md#environment-and-name)
+- An environment from an earlier version keeps working. When its name is not in the list, **Edit** asks you to choose before you can save the connection. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/environments.md#environment-and-name)
+- The type follows from the environment: PROD and PRODFIX are production, all others are test sites. The page warns you when saving changes the type of an environment. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/environments.md#connection)
+- **Fetch Commerce Attributes** and **Get Configuration Attributes** also save the ID that CPQ gives each attribute. The setup step says when yours were saved without them. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/find-your-way/manage-environments.md#setup-steps)
+
 ## 0.1.127 (2026-12-30)
 
 - **Updates**: the extension tells you when a new version is available, and **Install Update** installs it. Turn the check off with `argano.bml.updates.checkAutomatically`. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/getting-started/upgrade.md#install-with-one-click)

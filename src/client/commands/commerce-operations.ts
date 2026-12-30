@@ -1,6 +1,7 @@
 // "Deploy Process..." and "Repopulate Column Data..." of a commerce process row. Each one runs alone, after one
 // question, and never on production. The result is followed through the task that CPQ starts.
 
+import { environmentLabel } from "../../shared/environment-tags.ts";
 import * as vscode from "vscode";
 import { canRunCommerceOperation, COMMERCE_OPERATIONS, NOT_ON_PRODUCTION, withTaskState } from "../../shared/commerce-operations.ts";
 import type { CommerceOperation, LastDeployment } from "../../shared/commerce-operations.ts";
@@ -125,7 +126,7 @@ export async function commerceOperationCommand(operation: CommerceOperation, dep
     void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
     return;
   }
-  const label = `${customer} / ${environment.name}`;
+  const label = environmentLabel(customer, environment);
   const texts = COMMERCE_OPERATIONS[operation];
   const title = service.processTitle(customer, environment.name, process);
   if ((await vscode.window.showWarningMessage(texts.question(title, label), { modal: true, detail: texts.detail }, texts.button)) !== texts.button) return;

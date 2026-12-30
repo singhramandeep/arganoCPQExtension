@@ -1,6 +1,7 @@
 // The link that opens a library's page on the CPQ server. It is built from the settings and the script's folder; nothing here calls CPQ.
 
 import { setupStepTitle } from "./environment-setup.ts";
+import { environmentTitle } from "./environment-tags.ts";
 import { commerceProcessesOf, DEFAULT_COMMERCE_PROCESS, environmentPlatform, isSecureCpqUrl } from "./environments.ts";
 import type { Environment } from "./environments.ts";
 import type { ScriptTarget } from "./pathing.ts";
@@ -32,5 +33,5 @@ export function serverLink(environment: Environment, target: ScriptTarget, prese
   if (presence === "unknown") return { reason: `Not known whether this is on CPQ. Run ${setupStepTitle("downloadEnvironment")}.` };
   const url = serverPageUrl(environment, target);
   if (url === null) return { reason: "No link: the environment's URL must start with https://." };
-  return { url, label: `Open on CPQ Server (${environment.name}${environment.type === "prod" ? ", production" : ""})` };
+  return { url, label: `Open on CPQ Server (${environmentTitle(environment)}${environment.type === "prod" ? ", production" : ""})` };
 }

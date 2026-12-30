@@ -93,3 +93,17 @@ test("CPQ's names for lines and models are read, and inherited attributes stay a
   const cleaned = withoutInherited([product(["lamps"], ["colour"]), product(["lamps", "desk"], ["colour", "height"])]);
   assert.deepEqual(cleaned[1].attributes.map((a) => a.variableName), ["height"]);
 });
+
+test("the ID of CPQ is kept, and does not change what belongs to All Products", () => {
+  assert.equal(parseConfigAttribute({ id: 7, variableName: "colour" })?.id, 7);
+  assert.ok(!("id" in (parseConfigAttribute({ variableName: "colour" }) ?? {})));
+  const names = Array.from({ length: 20 }, (_, i) => `shared${i}`);
+  // The first one has another ID in one family, so none of them is certainly the ID in All Products.
+  const products = [0, 1, 2].map((family) => {
+    const made = product([`f${family}`], names);
+    return { ...made, attributes: made.attributes.map((a, i) => ({ ...a, id: i === 0 ? family : 100 + i })) };
+  });
+  const [all] = withAllProducts({ ...file(false), products }).products;
+  assert.deepEqual(all.path, []);
+  assert.deepEqual(all.attributes.slice(0, 3).map((a) => a.id), [undefined, 101, 102]);
+});
