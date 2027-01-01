@@ -363,6 +363,26 @@ _Avoid_: usage (used for data tables and attributes), telemetry, log
 One AI answer from a button, or one chat request that changed at least one **Script**.
 _Avoid_: AI call, prompt
 
+**Dashboard**:
+The first page of the **Console**, with the figures of a period for everyone together. It never ranks people.
+_Avoid_: overview, report
+
+**Inbox**:
+What a **Super admin** has to look at or decide, on a page of the **Console**.
+_Avoid_: warnings, alerts
+
+**Active person**:
+A **Person** who did at least one action or changed a **Script** in the period. Opening the editor does not count.
+_Avoid_: online, logged in
+
+**Path to CPQ**:
+How many libraries were changed, validated, saved and deployed in a period, and where the others stopped.
+_Avoid_: path to production, funnel, pipeline
+
+**First-time pass**:
+A **Script** whose first validation after a change succeeds.
+_Avoid_: success rate
+
 ## Editor checks
 
 **Ignored warning**:
