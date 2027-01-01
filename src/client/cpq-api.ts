@@ -2,6 +2,8 @@
 
 import { commerceProcessesFromMigrationResources, parseProcessDocuments } from "../shared/commerce-process-options.ts";
 import type { CommerceProcessOption, ProcessDocuments } from "../shared/commerce-process-options.ts";
+import { isAllowedIn } from "../shared/cpq-calls.ts";
+import type { CpqCall } from "../shared/cpq-calls.ts";
 import { cpqRestBase, environmentPlatform, isSecureCpqUrl, REST_VERSIONS_TO_TRY, sameOriginUrl } from "../shared/environments.ts";
 import type { RestSite } from "../shared/environments.ts";
 import { formatDurationMs } from "../shared/step-run.ts";
@@ -44,12 +46,32 @@ export const JSON_TIMEOUT_MS = 60_000;
 /** Time allowed for a zip download or an adminMeta action (validate, save, deploy), including reading the body. */
 export const ZIP_TIMEOUT_MS = 10 * 60_000;
 
+/** What a request does, and on which environment. */
+export interface CallTarget {
+  call: CpqCall;
+  env: Pick<RestSite, "url" | "mode">;
+}
+
+/** The environment is read-only in this extension, so nothing was sent. */
+export class ReadOnlyEnvironmentError extends Error {
+  constructor(url: string) {
+    super(`Not sent: ${url} is read-only in this extension. You can change the mode in Manage Customer Environments.`);
+    this.name = "ReadOnlyEnvironmentError";
+  }
+}
+
+/** The safety net behind the check of each command. Runs before a login token is asked for. */
+function refuseWriteOnReadOnly({ call, env }: CallTarget): void {
+  if (!isAllowedIn(env, call)) throw new ReadOnlyEnvironmentError(env.url);
+}
+
 /**
  * Sends one CPQ request and reads its body, with a time limit (REVIEW.md B10).
  * Every request carries Basic auth, so anything but https (or http to localhost) is refused first (REVIEW.md B7).
  * The caller's signal (the Cancel button) still works; a timeout reports a clear message instead of an abort error.
  */
-export async function cpqRequest<T>(url: string, init: RequestInit, timeoutMs: number, read: (response: Response) => Promise<T>): Promise<T> {
+export async function cpqRequest<T>(target: CallTarget, url: string, init: RequestInit, timeoutMs: number, read: (response: Response) => Promise<T>): Promise<T> {
+  refuseWriteOnReadOnly(target);
   if (!isSecureCpqUrl(url)) {
     throw new Error(`Refusing to send CPQ credentials to ${url}: the environment URL must use https://. Fix it in BML: Manage Customer Environments.`);
   }
@@ -102,14 +124,15 @@ export async function readBoundedJson(response: Response, maxBytes = MAX_JSON_RE
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
-async function getJson(url: string, headers: Record<string, string>, signal?: AbortSignal): Promise<unknown> {
-  return cpqRequest(url, { method: "GET", headers, signal }, JSON_TIMEOUT_MS, async (response) => {
+async function getJson(target: CallTarget, url: string, headers: Record<string, string>, signal?: AbortSignal): Promise<unknown> {
+  return cpqRequest(target, url, { method: "GET", headers, signal }, JSON_TIMEOUT_MS, async (response) => {
     await failOnHttpError(response, url);
     return readBoundedJson(response);
   });
 }
 
 interface AuthedRequest<T> {
+  call: CpqCall;
   url: string;
   accept: string;
   /** Sent as JSON with POST, or with `method`; without it the request is a GET. */
@@ -121,11 +144,12 @@ interface AuthedRequest<T> {
 }
 
 /** One request with environment auth. A GET refreshes a Fusion Bearer token once on HTTP 401; an action gets a new one at once, so that it is never sent twice. */
-async function requestAuthed<T>(env: CpqEnvRef, secret: string, { url, accept, body, method = "POST", timeoutMs, read, signal }: AuthedRequest<T>): Promise<T> {
+async function requestAuthed<T>(env: CpqEnvRef, secret: string, { call, url, accept, body, method = "POST", timeoutMs, read, signal }: AuthedRequest<T>): Promise<T> {
+  refuseWriteOnReadOnly({ call, env });
   const run = async (forceRefresh: boolean): Promise<T> => {
     const headers = { Authorization: await cpqAuthHeader(env, secret, signal, forceRefresh), Accept: accept, ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
     const init = { method: body === undefined ? "GET" : method, headers, signal, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
-    return cpqRequest(url, init, timeoutMs, async (response) => {
+    return cpqRequest({ call, env }, url, init, timeoutMs, async (response) => {
       if (response.status === 401 && !forceRefresh && environmentPlatform(env) === "fusion") {
         await response.body?.cancel().catch(() => undefined);
         return run(true);
@@ -137,12 +161,12 @@ async function requestAuthed<T>(env: CpqEnvRef, secret: string, { url, accept, b
 }
 
 /** GET JSON with environment auth. */
-async function getJsonAuthed(env: CpqEnvRef, secret: string, url: string, signal?: AbortSignal): Promise<unknown> {
+async function getJsonAuthed(call: CpqCall, env: CpqEnvRef, secret: string, url: string, signal?: AbortSignal): Promise<unknown> {
   const read = async (response: Response): Promise<unknown> => {
     await failOnHttpError(response, url);
     return readBoundedJson(response);
   };
-  return requestAuthed(env, secret, { url, accept: "application/json", timeoutMs: JSON_TIMEOUT_MS, read, signal });
+  return requestAuthed(env, secret, { call, url, accept: "application/json", timeoutMs: JSON_TIMEOUT_MS, read, signal });
 }
 
 export function adminMetaUrl(site: RestSite): string {
@@ -193,7 +217,7 @@ export async function fetchOAuthBearerToken(
     body,
     signal,
   };
-  const payload = await cpqRequest(tokenUrl, init, JSON_TIMEOUT_MS, async (response) => {
+  const payload = await cpqRequest({ call: "fetchOAuthBearerToken", env }, tokenUrl, init, JSON_TIMEOUT_MS, async (response) => {
     await failOnHttpError(response, tokenUrl);
     return readBoundedJson(response);
   });
@@ -261,7 +285,7 @@ export async function downloadAdminMeta(
   const run = async (forceRefresh: boolean): Promise<Uint8Array> => {
     const auth = await cpqAuthHeader(env, password, signal, forceRefresh);
     const init = { method: "GET", headers: { Authorization: auth, Accept: "application/zip" }, signal };
-    return cpqRequest(url, init, ZIP_TIMEOUT_MS, async (response) => {
+    return cpqRequest({ call: "downloadAdminMeta", env }, url, init, ZIP_TIMEOUT_MS, async (response) => {
       if (response.status === 401 && !forceRefresh && environmentPlatform(env) === "fusion") {
         await response.body?.cancel().catch(() => undefined);
         return run(true);
@@ -296,7 +320,7 @@ export function scriptSearchUrl(site: RestSite, { text, ignoreCase = false, newe
 
 /** One Util library as CPQ has it now, also when it is saved and not deployed. The answer is not a Meta file. */
 export const fetchUtilLibrary = (env: CpqEnvRef, password: string, variableName: string, signal?: AbortSignal): Promise<unknown> =>
-  getJsonAuthed(env, password, `${cpqRestBase(env)}/bml/library/functions/${encodeURIComponent(variableName)}`, signal);
+  getJsonAuthed("fetchUtilLibrary", env, password, `${cpqRestBase(env)}/bml/library/functions/${encodeURIComponent(variableName)}`, signal);
 
 /** Whole scripts are large, so a page is smaller than for other lists. */
 const SCRIPTS_PER_PAGE = 200;
@@ -307,7 +331,7 @@ export const fetchAllScripts = (env: CpqEnvRef, password: string, signal?: Abort
 
 export async function searchScripts(env: CpqEnvRef, password: string, search: ScriptSearch, signal?: AbortSignal, onProgress?: (count: number) => void): Promise<unknown[]> {
   return fetchAllPages(async (offset, limit) => {
-    const page = (await getJsonAuthed(env, password, scriptSearchUrl(env, search, offset, limit), signal)) as PaginatedResponse;
+    const page = (await getJsonAuthed("searchScripts", env, password, scriptSearchUrl(env, search, offset, limit), signal)) as PaginatedResponse;
     // Without this check a broken page would look like the end of the list.
     if (!Array.isArray(page.items) || (page.hasMore === true && page.items.length === 0)) throw new Error("CPQ sent an incomplete page of scripts.");
     onProgress?.(offset + page.items.length);
@@ -371,7 +395,7 @@ export async function fetchCommerceAttributes(
 ): Promise<unknown[]> {
   return fetchAllPages(async (offset, limit) => {
     const url = commerceAttributesUrl(env, processVarName, docVarName, offset, limit);
-    return (await getJsonAuthed(env, password, url, signal)) as PaginatedResponse;
+    return (await getJsonAuthed("fetchCommerceAttributes", env, password, url, signal)) as PaginatedResponse;
   });
 }
 
@@ -391,7 +415,7 @@ const STOP_STATUSES: ReadonlySet<number> = new Set([401, 403, 407, 429, 502, 503
 /** Reads the COMMERCE category of every migration resource; Oracle documents no filter and no paging. Null when this version does not work on the site; throws when trying another version makes no sense. */
 async function processesOfVersion(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<CommerceProcessOption[] | null> {
   try {
-    return commerceProcessesFromMigrationResources(await getJsonAuthed(env, password, migrationResourcesUrl(env), signal));
+    return commerceProcessesFromMigrationResources(await getJsonAuthed("fetchCommerceProcesses", env, password, migrationResourcesUrl(env), signal));
   } catch (error) {
     if (error instanceof SyntaxError) return null; // A web page instead of JSON.
     if (!(error instanceof CpqHttpError) || STOP_STATUSES.has(error.status)) throw error;
@@ -423,7 +447,7 @@ export function commerceDocumentsUrl(site: RestSite, processVarName: string): st
 }
 
 export async function fetchProcessDocuments(env: CpqEnvRef, password: string, processVarName: string, signal?: AbortSignal): Promise<ProcessDocuments> {
-  return parseProcessDocuments(await getJsonAuthed(env, password, commerceDocumentsUrl(env, processVarName), signal));
+  return parseProcessDocuments(await getJsonAuthed("fetchProcessDocuments", env, password, commerceDocumentsUrl(env, processVarName), signal));
 }
 
 export function systemAttributesUrl(site: RestSite): string {
@@ -434,7 +458,7 @@ export function systemAttributesUrl(site: RestSite): string {
 export async function fetchSystemAttributes(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<unknown[]> {
   const url = systemAttributesUrl(env);
   return fetchAllPages(async (offset) => {
-    const page = systemAttributesPage(await getJsonAuthed(env, password, offset === 0 ? url : `${url}?offset=${offset}`, signal));
+    const page = systemAttributesPage(await getJsonAuthed("fetchSystemAttributes", env, password, offset === 0 ? url : `${url}?offset=${offset}`, signal));
     if (page === null) throw new Error(`Unexpected response from ${url}: expected a list of system attributes.`);
     return page;
   });
@@ -450,7 +474,7 @@ export async function fetchCommerceAttributeMenuItems(
 ): Promise<unknown[]> {
   return fetchAllPages(async (offset, limit) => {
     const url = commerceAttributeMenuItemsUrl(env, processVarName, docVarName, attributeVarName, offset, limit);
-    return (await getJsonAuthed(env, password, url, signal)) as PaginatedResponse;
+    return (await getJsonAuthed("fetchCommerceAttributeMenuItems", env, password, url, signal)) as PaginatedResponse;
   });
 }
 
@@ -462,20 +486,12 @@ export function dataTableFieldsUrl(site: RestSite, tableName: string, offset: nu
   return `${cpqRestBase(site)}/datatables/${encodeURIComponent(tableName)}/fields?offset=${offset}&limit=${limit}`;
 }
 
-async function fetchJsonPage(
-  url: string,
-  headers: Record<string, string>,
-  signal?: AbortSignal,
-): Promise<PaginatedResponse> {
-  return (await getJson(url, headers, signal)) as PaginatedResponse;
-}
-
 export async function fetchDataTables(
   env: CpqEnvRef,
   password: string,
   signal?: AbortSignal,
 ): Promise<unknown[]> {
-  return fetchAllPages(async (offset, limit) => (await getJsonAuthed(env, password, dataTablesUrl(env, offset, limit), signal)) as PaginatedResponse);
+  return fetchAllPages(async (offset, limit) => (await getJsonAuthed("fetchDataTables", env, password, dataTablesUrl(env, offset, limit), signal)) as PaginatedResponse);
 }
 
 export async function fetchDataTableFields(
@@ -484,7 +500,7 @@ export async function fetchDataTableFields(
   tableName: string,
   signal?: AbortSignal,
 ): Promise<unknown[]> {
-  return fetchAllPages(async (offset, limit) => (await getJsonAuthed(env, password, dataTableFieldsUrl(env, tableName, offset, limit), signal)) as PaginatedResponse);
+  return fetchAllPages(async (offset, limit) => (await getJsonAuthed("fetchDataTableFields", env, password, dataTableFieldsUrl(env, tableName, offset, limit), signal)) as PaginatedResponse);
 }
 
 /** Row-count probe: one row from adminCustom{TableName} with totalResults. */
@@ -505,7 +521,7 @@ export async function fetchDataTableRowCount(
   signal?: AbortSignal,
 ): Promise<number> {
   const url = dataTableRowCountUrl(env, tableName);
-  const count = parseDataTableRowCount(await getJsonAuthed(env, password, url, signal));
+  const count = parseDataTableRowCount(await getJsonAuthed("fetchDataTableRowCount", env, password, url, signal));
   if (count === null) throw new Error(`CPQ API response for ${url} did not include a numeric totalResults`);
   return count;
 }
@@ -538,11 +554,13 @@ export async function exportDataTableCsv(
   onProgress?: (msg: string) => void,
   signal?: AbortSignal,
 ): Promise<string> {
+  const target: CallTarget = { call: "exportDataTableCsv", env };
   const auth = await cpqAuthHeader(env, password, signal);
   const jsonHeaders = { Authorization: auth, Accept: "application/json", "Content-Type": "application/json" };
 
   onProgress?.(`Starting export for ${tableName}...`);
   const startResp = await cpqRequest(
+    target,
     dataTableExportUrl(env),
     { method: "POST", headers: jsonHeaders, body: JSON.stringify({ selections: [tableName] }), signal },
     JSON_TIMEOUT_MS,
@@ -558,7 +576,7 @@ export async function exportDataTableCsv(
   let completed = false;
   while (Date.now() < deadline) {
     await sleep(1500, signal);
-    const task = (await getJson(taskStatusUrl(env, taskId), { Authorization: auth, Accept: "application/json" }, signal)) as { status?: string; result?: string };
+    const task = (await getJson(target, taskStatusUrl(env, taskId), { Authorization: auth, Accept: "application/json" }, signal)) as { status?: string; result?: string };
     const status = (task.status ?? "").toLowerCase();
     onProgress?.(`Export task #${taskId}: ${task.status ?? "Running"}...`);
     if (status === "completed") { completed = true; break; }
@@ -568,7 +586,7 @@ export async function exportDataTableCsv(
   }
   if (!completed) throw new Error(`CPQ export task #${taskId} did not complete within ${Math.round(ZIP_TIMEOUT_MS / 1000)} seconds`);
 
-  const filesResp = (await getJson(taskFilesUrl(env, taskId), { Authorization: auth, Accept: "application/json" }, signal)) as {
+  const filesResp = (await getJson(target, taskFilesUrl(env, taskId), { Authorization: auth, Accept: "application/json" }, signal)) as {
     items?: { name?: string; links?: { rel?: string; href?: string }[] }[];
   };
   const firstFile = filesResp.items?.[0];
@@ -581,6 +599,7 @@ export async function exportDataTableCsv(
 
   onProgress?.(`Downloading exported archive for ${tableName}...`);
   const zipBytes = await cpqRequest(
+    target,
     downloadUrl,
     { method: "GET", headers: { Authorization: auth, Accept: "application/zip, application/octet-stream" }, signal },
     ZIP_TIMEOUT_MS,
@@ -604,6 +623,7 @@ export async function postAdminMetaAction(
   zipBytes: Uint8Array,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
+  refuseWriteOnReadOnly({ call: action, env });
   const url = adminMetaActionUrl(env, action);
   const run = async (forceRefresh: boolean): Promise<Uint8Array> => {
     const form = new FormData();
@@ -613,7 +633,7 @@ export async function postAdminMetaAction(
 
     const auth = await cpqAuthHeader(env, password, signal, forceRefresh);
     const init = { method: "POST", headers: { Authorization: auth, Accept: "application/zip" }, body: form, signal };
-    return cpqRequest(url, init, ZIP_TIMEOUT_MS, async (response) => {
+    return cpqRequest({ call: action, env }, url, init, ZIP_TIMEOUT_MS, async (response) => {
       if (response.status === 401 && !forceRefresh && environmentPlatform(env) === "fusion") {
         await response.body?.cancel().catch(() => undefined);
         return run(true);
@@ -651,19 +671,19 @@ function taskPage(raw: unknown, url: string, parse: (item: unknown) => CpqTask |
 /** The tasks this user can see. Oracle documents no paging, so `offset` is sent only when the server says there is more. */
 export async function fetchTasks(env: CpqEnvRef, password: string, signal?: AbortSignal, categories?: readonly number[]): Promise<CpqTask[]> {
   const url = tasksUrl(env, categories);
-  return fetchAllPages(async (offset) => taskPage(await getJsonAuthed(env, password, offset === 0 ? url : `${url}&offset=${offset}`, signal), url, parseTask));
+  return fetchAllPages(async (offset) => taskPage(await getJsonAuthed("fetchTasks", env, password, offset === 0 ? url : `${url}&offset=${offset}`, signal), url, parseTask));
 }
 
 export async function fetchMigrationTasks(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<CpqTask[]> {
   return fetchAllPages(async (offset, limit) => {
     const url = migrationTasksUrl(env, offset, limit);
-    return taskPage(await getJsonAuthed(env, password, url, signal), url, parseMigrationTask);
+    return taskPage(await getJsonAuthed("fetchMigrationTasks", env, password, url, signal), url, parseMigrationTask);
   }, 200);
 }
 
 export async function fetchTask(env: CpqEnvRef, password: string, taskId: number, signal?: AbortSignal): Promise<CpqTask> {
   const url = taskStatusUrl(env, taskId);
-  const task = parseTask(await getJsonAuthed(env, password, url, signal));
+  const task = parseTask(await getJsonAuthed("fetchTask", env, password, url, signal));
   if (task === null) throw new Error(`Unexpected response from ${url}: expected a task.`);
   return task;
 }
@@ -674,12 +694,12 @@ export async function downloadTaskFile(env: CpqEnvRef, password: string, taskId:
     await failOnHttpError(response, url);
     return { contentType: response.headers.get("content-type") ?? "", data: await readBoundedBytes(response) };
   };
-  return requestAuthed(env, password, { url, accept: "text/plain, application/zip, application/octet-stream", timeoutMs: ZIP_TIMEOUT_MS, read, signal });
+  return requestAuthed(env, password, { call: "downloadTaskFile", url, accept: "text/plain, application/zip, application/octet-stream", timeoutMs: ZIP_TIMEOUT_MS, read, signal });
 }
 
 export async function fetchMigrationTask(env: CpqEnvRef, password: string, taskId: number, signal?: AbortSignal): Promise<CpqTask> {
   const url = `${cpqRestBase(env)}/migrationTasks/${taskId}?expand=categories`;
-  const task = parseMigrationTask(await getJsonAuthed(env, password, url, signal));
+  const task = parseMigrationTask(await getJsonAuthed("fetchMigrationTask", env, password, url, signal));
   if (task === null) throw new Error(`Unexpected response from ${url}: expected a migration task.`);
   return task;
 }
@@ -687,7 +707,7 @@ export async function fetchMigrationTask(env: CpqEnvRef, password: string, taskI
 /** The files that a task has now. */
 export async function fetchTaskFiles(env: CpqEnvRef, password: string, taskId: number, signal?: AbortSignal): Promise<CpqTaskFile[]> {
   const url = taskFilesUrl(env, taskId);
-  const files = parseTaskFiles(await getJsonAuthed(env, password, url, signal));
+  const files = parseTaskFiles(await getJsonAuthed("fetchTaskFiles", env, password, url, signal));
   if (files === null) throw new Error(`Unexpected response from ${url}: expected a list of files.`);
   return files;
 }
@@ -695,12 +715,12 @@ export async function fetchTaskFiles(env: CpqEnvRef, password: string, taskId: n
 /** Asks CPQ to stop a task. CPQ can take a while, and refuses it for a task that has ended (409). */
 export async function cancelTask(env: CpqEnvRef, password: string, taskId: number): Promise<void> {
   const read = (response: Response): Promise<void> => failWithDetail(response, "CPQ Cancel Task API");
-  await requestAuthed(env, password, { url: taskStatusUrl(env, taskId), accept: "application/json", method: "PATCH", body: { status: "Cancellation Requested" }, timeoutMs: JSON_TIMEOUT_MS, read });
+  await requestAuthed(env, password, { call: "cancelTask", url: taskStatusUrl(env, taskId), accept: "application/json", method: "PATCH", body: { status: "Cancellation Requested" }, timeoutMs: JSON_TIMEOUT_MS, read });
 }
 
 export async function deleteTasks(env: CpqEnvRef, password: string, taskIds: readonly number[]): Promise<void> {
   const read = (response: Response): Promise<void> => failWithDetail(response, "CPQ Delete Tasks API");
-  await requestAuthed(env, password, { url: `${cpqRestBase(env)}/tasks/actions/deleteTasks`, accept: "application/json", body: { selections: taskIds }, timeoutMs: JSON_TIMEOUT_MS, read });
+  await requestAuthed(env, password, { call: "deleteTasks", url: `${cpqRestBase(env)}/tasks/actions/deleteTasks`, accept: "application/json", body: { selections: taskIds }, timeoutMs: JSON_TIMEOUT_MS, read });
 }
 
 /** Starts an action of CPQ's Deployment Center now, without an email. Returns the number of its task, or null when CPQ gives none. */
@@ -709,7 +729,7 @@ export async function startCommerceOperation(env: CpqEnvRef, password: string, p
     await failWithDetail(response, "CPQ Deployment Center API");
     return taskIdOf(new TextDecoder().decode(await readBoundedBytes(response, 64 * 1024)));
   };
-  return requestAuthed(env, password, { url: commerceOperationUrl(env, processVarName), accept: "application/json", body: { category, sendEmail: false }, timeoutMs: JSON_TIMEOUT_MS, read });
+  return requestAuthed(env, password, { call: "startCommerceOperation", url: commerceOperationUrl(env, processVarName), accept: "application/json", body: { category, sendEmail: false }, timeoutMs: JSON_TIMEOUT_MS, read });
 }
 
 const PRODUCT_COLLECTIONS = ["productFamilies", "productLines", "models"] as const;
@@ -725,10 +745,10 @@ export function productsUrl(site: RestSite, path: readonly string[]): string {
 }
 
 /** Oracle documents no paging for these lists, so an offset is sent only after an answer that says there is more. */
-async function fetchConfigList(env: CpqEnvRef, password: string, url: string, signal?: AbortSignal): Promise<{ items: unknown[]; first: unknown }> {
+async function fetchConfigList(call: CpqCall, env: CpqEnvRef, password: string, url: string, signal?: AbortSignal): Promise<{ items: unknown[]; first: unknown }> {
   let first: unknown;
   const items = await fetchAllPages(async (offset) => {
-    const page = await getJsonAuthed(env, password, offset === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}offset=${offset}`, signal);
+    const page = await getJsonAuthed(call, env, password, offset === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}offset=${offset}`, signal);
     first ??= page;
     if (!Array.isArray((page as PaginatedResponse | null)?.items)) throw new Error("CPQ sent an answer without a list.");
     return page as PaginatedResponse;
@@ -738,30 +758,30 @@ async function fetchConfigList(env: CpqEnvRef, password: string, url: string, si
 
 /** `first` is the whole first answer, because its links can point to the attributes of All Products. */
 export async function fetchProducts(env: CpqEnvRef, password: string, path: readonly string[], signal?: AbortSignal): Promise<{ items: unknown[]; first: unknown }> {
-  return fetchConfigList(env, password, productsUrl(env, path), signal);
+  return fetchConfigList("fetchProducts", env, password, productsUrl(env, path), signal);
 }
 
 export async function fetchConfigAttributes(env: CpqEnvRef, password: string, path: readonly string[], withParents: boolean, signal?: AbortSignal): Promise<unknown[]> {
-  return (await fetchConfigList(env, password, `${productUrl(env, path)}/attributes${withParents ? "?showParentAttrs=true" : ""}`, signal)).items;
+  return (await fetchConfigList("fetchConfigAttributes", env, password, `${productUrl(env, path)}/attributes${withParents ? "?showParentAttrs=true" : ""}`, signal)).items;
 }
 
 /** Follows a link that CPQ sent, only on the same site. */
 export async function fetchLinkedConfigAttributes(env: CpqEnvRef, password: string, href: string, signal?: AbortSignal): Promise<unknown[]> {
   const url = sameOriginUrl(env.url, href);
   if (url === null) throw new Error("CPQ sent a link to another site.");
-  return (await fetchConfigList(env, password, url, signal)).items;
+  return (await fetchConfigList("fetchLinkedConfigAttributes", env, password, url, signal)).items;
 }
 
 export async function fetchArraySets(env: CpqEnvRef, password: string, path: readonly string[], signal?: AbortSignal): Promise<unknown[]> {
-  return (await fetchConfigList(env, password, `${productUrl(env, path)}/arraySets`, signal)).items;
+  return (await fetchConfigList("fetchArraySets", env, password, `${productUrl(env, path)}/arraySets`, signal)).items;
 }
 
 export async function fetchArraySetAttributes(env: CpqEnvRef, password: string, path: readonly string[], arraySet: string, signal?: AbortSignal): Promise<unknown[]> {
-  return (await fetchConfigList(env, password, `${productUrl(env, path)}/arraySets/${encodeURIComponent(arraySet)}/attributes`, signal)).items;
+  return (await fetchConfigList("fetchArraySetAttributes", env, password, `${productUrl(env, path)}/arraySets/${encodeURIComponent(arraySet)}/attributes`, signal)).items;
 }
 
 /** The options of one menu attribute, read only when the user asks. */
 export async function fetchConfigMenuItems(env: CpqEnvRef, password: string, path: readonly string[], attribute: { variableName: string; arraySet: string | null }, signal?: AbortSignal): Promise<unknown[]> {
   const inSet = attribute.arraySet === null ? "" : `/arraySets/${encodeURIComponent(attribute.arraySet)}`;
-  return (await fetchConfigList(env, password, `${productUrl(env, path)}${inSet}/attributes/${encodeURIComponent(attribute.variableName)}/menuItems`, signal)).items;
+  return (await fetchConfigList("fetchConfigMenuItems", env, password, `${productUrl(env, path)}${inSet}/attributes/${encodeURIComponent(attribute.variableName)}/menuItems`, signal)).items;
 }

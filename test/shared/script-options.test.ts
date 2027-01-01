@@ -8,7 +8,7 @@ const { contributes } = JSON.parse(readFileSync(new URL("../../package.json", im
   contributes: { commands: { command: string }[]; menus: Record<string, { command?: string; when?: string }[]> };
 };
 const NO_CODE = codeFacts("x = 1; return x;", null);
-const facts = (over: Partial<ScriptFacts> = {}): ScriptFacts => ({ area: "library", kind: "util", isUnselected: false, isLeftOut: false, noServerPage: null, hasConflict: false, fetched: "same", code: NO_CODE, ...over });
+const facts = (over: Partial<ScriptFacts> = {}): ScriptFacts => ({ area: "library", kind: "util", isUnselected: false, isLeftOut: false, isReadOnlySite: false, noServerPage: null, hasConflict: false, fetched: "same", code: NO_CODE, ...over });
 
 test("every script option of the menus is in the panel, or on the list with the reason why not", () => {
   const { menus } = contributes;
@@ -90,4 +90,10 @@ test("a script of a process that is not selected can only be named and found", (
     if (id === "copyVariableName" || id === "revealScript") assert.equal(reason, null);
     else assert.match(reason ?? "", /not selected/);
   }
+});
+
+test("on a read-only environment Save and Deploy are grey with the reason, and Validate is not", () => {
+  const readOnly = facts({ isReadOnlySite: true });
+  for (const id of ["saveToServer", "deployToServer"]) assert.match(whyNot(id, readOnly) ?? "", /read-only/);
+  assert.equal(whyNot("validateOnServer", readOnly), null);
 });

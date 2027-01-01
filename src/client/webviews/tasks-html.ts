@@ -11,6 +11,7 @@ import { canCopy, SHOW_LIMIT, sizeText, textOf } from "../../shared/task-files.t
 import type { TaskFileContent, TaskFilePart } from "../../shared/task-files.ts";
 import { canCancel, canDelete, categoryChoices, CRITERIA, isOpen, OUTCOME_WORDS, taskDuration, taskKey, visibleTasks } from "../../shared/task-table.ts";
 import type { TaskColumn, TaskList, TaskRecord, TaskView } from "../../shared/task-table.ts";
+import { READ_ONLY_TASKS } from "../../shared/read-only.ts";
 import { escapeHtml, facts, note, page, part } from "./html.ts";
 
 /** Above this the page would become slow. The filters still look at every task. */
@@ -29,6 +30,8 @@ export interface TasksPageState {
   isFresh: boolean;
   updates: "off" | "on" | "stopped";
   mayChange: boolean;
+  /** The mode of the environment is why tasks cannot be changed. */
+  isReadOnly: boolean;
   isProduction: boolean;
   cacheBytes: number;
   isWatched: (key: string) => boolean;
@@ -228,7 +231,8 @@ export function tasksTableHtml(state: TasksPageState): string {
   return `<p class="soft" role="status">${words}. Select a name for details and files.</p><div class="scroll"><table><thead><tr>${mayChange ? `<th><span class="soft">Delete</span></th>` : ""}${head.join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 
-export function removeHtml({ mayChange, view, records }: TasksPageState): string {
+export function removeHtml({ mayChange, isReadOnly, view, records }: TasksPageState): string {
+  if (isReadOnly) return `<p class="soft">${READ_ONLY_TASKS}</p>`;
   if (!mayChange) return "";
   const count = records.filter((record) => view.selected.has(taskKey(record.task)) && canDelete(record)).length;
   return part("Remove", `<p>Deletes the ticked tasks on the CPQ server. This cannot be undone.</p><button type="button" class="danger" data-act="deleteTasks"${count === 0 ? " disabled" : ""}>Delete ${counted(count, "Task")}</button>`);

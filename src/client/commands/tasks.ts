@@ -11,7 +11,8 @@ import { isFinished, safeFileName } from "../../shared/cpq-tasks.ts";
 import type { CpqTask } from "../../shared/cpq-tasks.ts";
 import { withTook } from "../../shared/elapsed.ts";
 import { environmentLabel, environmentTitle, placeFor } from "../../shared/environment-tags.ts";
-import { commerceProcessesOf } from "../../shared/environments.ts";
+import { commerceProcessesOf, isReadOnly } from "../../shared/environments.ts";
+import type { Environment } from "../../shared/environments.ts";
 import { canCopy, sizeText, taskFileContent, textOf } from "../../shared/task-files.ts";
 import type { TaskFileContent } from "../../shared/task-files.ts";
 import { ALL_CRITERIA, canCancel, canDelete, categoriesOf, isOpen, mayChangeTasks, NO_TASK_FILTERS, OTHER_MIGRATIONS, parseCriteria, parseTaskFilters, TASK_COLUMNS, taskKey, visibleTasks, withTaskSort, withTaskTick } from "../../shared/task-table.ts";
@@ -189,7 +190,14 @@ export class TaskPages implements vscode.Disposable {
     const records = (): TaskRecord[] => tasks.recordsOf(selected);
     const view = (): TaskView => tasks.viewOf(selected);
     /** Read each time, because the user can change the setting or the type while the page is open. */
-    const mayChange = (): boolean => mayChangeTasks(vscode.workspace.getConfiguration("argano").get<boolean>(ALLOW_SETTING) === true, service.findEnvironment(customer, environment.name)?.environment.type ?? "");
+    const settingsNow = (): { isAllowed: boolean; current: Environment | undefined } =>
+      ({ isAllowed: vscode.workspace.getConfiguration("argano").get<boolean>(ALLOW_SETTING) === true, current: service.findEnvironment(customer, environment.name)?.environment });
+    const mayChange = (): boolean => mayChangeTasks(settingsNow().isAllowed, settingsNow().current);
+    /** Said only to someone who would otherwise see Cancel and Delete. */
+    const isOnlyReadable = (): boolean => {
+      const { isAllowed, current } = settingsNow();
+      return current !== undefined && isReadOnly(current) && mayChangeTasks(isAllowed, { type: current.type });
+    };
     /** The watcher reads the others. */
     const openTasks = (): TaskRecord[] => records().filter((record) => isOpen(record) && !this.watcher.isWatched(customer, environment.name, taskKey(record.task))).slice(0, UPDATE_TASKS);
     const updates = (): TasksPageState["updates"] => (openTasks().length === 0 ? "off" : isStopped || Date.now() > updateUntil ? "stopped" : "on");
@@ -212,6 +220,7 @@ export class TaskPages implements vscode.Disposable {
         isFresh,
         updates: updates(),
         mayChange: mayChange(),
+        isReadOnly: isOnlyReadable(),
         isProduction: environment.type === "prod",
         cacheBytes: tasks.cacheSize(selected),
         isWatched: (key) => this.watcher.isWatched(customer, environment.name, key),
@@ -365,6 +374,7 @@ export class TaskPages implements vscode.Disposable {
         }
         // From here on nobody can take it back.
         signal.throwIfAborted();
+        if (!mayChange()) throw new Error("Nothing was sent. The settings of this environment changed, and no longer allow it.");
         try {
           await send(password);
         } catch (error) {

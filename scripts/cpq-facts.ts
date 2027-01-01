@@ -33,7 +33,7 @@ const isObject = (value: unknown): value is Json => typeof value === "object" &&
 
 async function get(env: Environment, password: string, path: string): Promise<unknown> {
   const headers = { Authorization: await cpqAuthHeader(env, password), Accept: "application/json" };
-  return cpqRequest(`${cpqRestBase(env)}${path}`, { method: "GET", headers }, JSON_TIMEOUT_MS, async (response) => {
+  return cpqRequest({ call: "searchScripts", env }, `${cpqRestBase(env)}${path}`, { method: "GET", headers }, JSON_TIMEOUT_MS, async (response) => {
     if (!response.ok) throw new CpqHttpError("The request failed", response.status);
     return readBoundedJson(response);
   });

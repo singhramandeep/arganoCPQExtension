@@ -1,6 +1,7 @@
 // "Deploy Process..." and "Repopulate Column Data..." of a commerce process row. Each one runs alone, after one
 // question, and never on production. The result is followed through the task that CPQ starts.
 
+import { stopForReadOnly } from "../read-only-notice.ts";
 import { environmentLabel } from "../../shared/environment-tags.ts";
 import * as vscode from "vscode";
 import { canRunCommerceOperation, COMMERCE_OPERATIONS, NOT_ON_PRODUCTION, withTaskState } from "../../shared/commerce-operations.ts";
@@ -122,6 +123,8 @@ export async function commerceOperationCommand(operation: CommerceOperation, dep
     void vscode.window.showErrorMessage(NOT_ON_PRODUCTION);
     return;
   }
+  const isStopped = (): boolean => stopForReadOnly(service, customer, environment.name);
+  if (isStopped()) return;
   if (!isProcessSelected(process, selectedProcessesOf(environment))) {
     void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
     return;
@@ -131,7 +134,7 @@ export async function commerceOperationCommand(operation: CommerceOperation, dep
   const title = service.processTitle(customer, environment.name, process);
   if ((await vscode.window.showWarningMessage(texts.question(title, label), { modal: true, detail: texts.detail }, texts.button)) !== texts.button) return;
   const password = await resolvePassword(service, selected);
-  if (password === null) return;
+  if (password === null || isStopped()) return;
 
   const run: OperationRun = { operation, process, title, label, selected, password };
   const startedAt = Date.now();

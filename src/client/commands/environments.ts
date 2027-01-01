@@ -440,7 +440,7 @@ class EnvironmentsPanel {
     // Also writes down the default process of an environment downloaded before 0.1.91, which this save would otherwise hide.
     const kept = existing === undefined ? [] : await this.savedProcesses(customer.name, existing);
     const isSameSite = existing !== undefined && existing.url === entered.url && environmentPlatform(existing) === environmentPlatform(entered);
-    const env = withRestVersion({ ...entered, ...(kept.length === 0 ? {} : { commerceProcesses: kept }) }, isSameSite ? existing.restVersion : undefined);
+    const env = withRestVersion({ ...entered, ...(kept.length === 0 ? {} : { commerceProcesses: kept }), ...(existing?.mode === undefined ? {} : { mode: existing.mode }) }, isSameSite ? existing.restVersion : undefined);
     const password = message.password ?? "";
     // A new password alone is the same site, so the finished steps still count.
     const changed = existing === undefined || connectionOf(existing) !== connectionOf(env);

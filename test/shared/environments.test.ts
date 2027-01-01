@@ -1,3 +1,4 @@
+import { isReadOnly } from "../../src/shared/environments.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Environment } from "../../src/shared/environments.ts";
@@ -108,4 +109,15 @@ test("the REST version is read from the settings, and an unusable one is ignored
     parseCustomers([{ name: "Acme", environments: [{ name: "DEV", type: "non-prod", url: "https://x.example.com", username: "u", restVersion }] }]).customers[0].environments[0].restVersion;
   assert.equal(read(18), 18);
   for (const bad of ["18", 18.5, 0, -1, null, undefined]) assert.equal(read(bad), undefined);
+});
+
+test("the mode is read from the settings, and anything but read-write makes the environment read-only", () => {
+  const read = (mode?: unknown) => parseCustomers([{ name: "Acme", environments: [{ name: "DEV", type: "non-prod", url: "https://x.example.com", username: "u", ...(mode === undefined ? {} : { mode }) }] }]);
+  const isLocked = (mode?: unknown): boolean => isReadOnly(read(mode).customers[0].environments[0]);
+  assert.deepEqual([isLocked(), isLocked("read-write"), isLocked("read-only")], [false, false, true]);
+  assert.deepEqual([read().errors, read("read-write").errors, read("read-only").errors], [[], [], []]);
+  for (const typo of ["readonly", "Read-Write", "", null, true]) {
+    assert.equal(isLocked(typo), true, String(typo));
+    assert.match(read(typo).errors[0], /is read-only/);
+  }
 });

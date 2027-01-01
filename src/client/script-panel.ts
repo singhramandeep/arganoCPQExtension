@@ -1,6 +1,7 @@
 // The Script panel: one panel beside the editor that follows the active script, with every option of the script in tabs.
 // It holds no logic of its own: an option runs the command of the menus, with all its checks and questions.
 
+import { isReadOnly } from "../shared/environments.ts";
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import * as vscode from "vscode";
@@ -487,6 +488,7 @@ class ScriptPanel implements vscode.Disposable {
         kind: library?.kind ?? null,
         isUnselected: service.isUnselected(uri.fsPath),
         isLeftOut: uri.scheme === "file" && scriptRules(uri.fsPath, this.output).isLeftOut,
+        isReadOnlySite: isReadOnly(service.detect(uri.fsPath)?.environment ?? {}),
         noServerPage: link === null ? "Only for a library of an environment in the settings." : "reason" in link ? link.reason : null,
         hasConflict: library !== null && versions.conflict(uri.fsPath) !== undefined,
         fetched: fetched === null || local === null ? "unknown" : isUnchanged(local, fetched) ? "same" : "changed",

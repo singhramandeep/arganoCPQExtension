@@ -1808,6 +1808,11 @@
                       "minimum": 1,
                       "description": "CPQ REST API version of this site, for example 18. Found by Manage Customer Environments; when missing, v19 is used."
                     },
+                    "mode": {
+                      "type": "string",
+                      "enum": ["read-write", "read-only"],
+                      "description": "read-only: the extension changes nothing on this site, so Save to CPQ, Deploy and other changes are refused. Files on this computer are not locked. When missing, read-write is used."
+                    },
                     "commerceProcesses": {
                       "type": "array",
                       "description": "Commerce processes configured for this environment, with optional friendly tag and default flag.",

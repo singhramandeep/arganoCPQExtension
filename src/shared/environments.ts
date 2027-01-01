@@ -8,6 +8,8 @@ export const ENV_MARKER = ".bmlenv.json";
 
 export type EnvironmentType = "non-prod" | "prod";
 export type CpqPlatform = "standalone" | "fusion";
+/** Whether the extension may change the site. It locks no files on this computer. */
+export type EnvironmentMode = "read-write" | "read-only";
 
 export interface CommerceProcessConfig {
   processVarName: string;
@@ -44,6 +46,8 @@ export interface Environment {
   /** The CPQ REST version that works on this site, found by the extension. Missing means `DEFAULT_REST_VERSION`. */
   restVersion?: number;
   commerceProcesses?: CommerceProcessConfig[];
+  /** Missing means read and write. Ask `isReadOnly`. */
+  mode?: EnvironmentMode;
 }
 
 /** Which environment something belongs to, as shown on a page. */
@@ -69,7 +73,10 @@ export interface RestSite {
   url: string;
   platform?: CpqPlatform;
   restVersion?: number;
+  mode?: EnvironmentMode;
 }
+
+export const isReadOnly = (environment: { mode?: EnvironmentMode }): boolean => environment.mode === "read-only";
 
 export function restVersionOf(env: { restVersion?: number }): number {
   return env.restVersion ?? DEFAULT_REST_VERSION;
@@ -223,6 +230,11 @@ function readEnvironment(raw: unknown, customer: string, errors: string[]): Envi
   }
   if (typeof raw.restVersion === "number" && Number.isInteger(raw.restVersion) && raw.restVersion > 0) env.restVersion = raw.restVersion;
   if (commerceProcesses !== undefined) env.commerceProcesses = commerceProcesses;
+  // A typing mistake must not open a site for changes, so everything but "read-write" is read-only.
+  if (raw.mode !== undefined) env.mode = raw.mode === "read-write" ? "read-write" : "read-only";
+  if (raw.mode !== undefined && raw.mode !== "read-write" && raw.mode !== "read-only") {
+    errors.push(`Customer "${customer}", environment "${env.name}": the mode ${JSON.stringify(raw.mode)} is not known, so the environment is read-only.`);
+  }
   return env;
 }
 

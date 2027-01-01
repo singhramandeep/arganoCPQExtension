@@ -69,10 +69,12 @@ test("a duration needs both times and an end", () => {
 });
 
 test("cancel and delete need the setting, a test site and the right state", () => {
-  assert.equal(mayChangeTasks(true, "non-prod"), true);
-  assert.equal(mayChangeTasks(true, "prod"), false);
-  assert.equal(mayChangeTasks(true, "anything"), false);
-  assert.equal(mayChangeTasks(false, "non-prod"), false);
+  assert.equal(mayChangeTasks(true, { type: "non-prod" }), true);
+  assert.equal(mayChangeTasks(true, { type: "prod" }), false);
+  assert.equal(mayChangeTasks(true, { type: "anything" }), false);
+  assert.equal(mayChangeTasks(false, { type: "non-prod" }), false);
+  assert.equal(mayChangeTasks(true, { type: "non-prod", mode: "read-only" }), false);
+  assert.equal(mayChangeTasks(true, undefined), false, "an environment that is not in the settings any more");
   const [running, done] = [record(task(1, { status: "In Progress" })), record(task(2))];
   assert.deepEqual([canCancel(running), canDelete(running), canCancel(done), canDelete(done)], [true, false, false, true]);
   assert.equal(canDelete({ ...done, goneAt: 1 }), false);

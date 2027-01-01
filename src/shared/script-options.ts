@@ -6,6 +6,7 @@ import { activePrints } from "./debug-prints.ts";
 import { canConvertStringConcatAt, commentUnusedVariables, hasConvertibleStringConcats } from "./code-transforms.ts";
 import { symbolAt, variableOccurrences } from "./symbols.ts";
 import { hasVerifyTagOnLine } from "./verify-tag.ts";
+import { READ_ONLY_REASON } from "./read-only.ts";
 import type { ScriptKind } from "./pathing.ts";
 
 export const PANEL_TABS = ["metadata", "cpq", "code", "review", "document", "versions"] as const;
@@ -132,6 +133,8 @@ export interface ScriptFacts {
   /** The script belongs to a commerce process that is not selected in the settings. */
   isUnselected: boolean;
   isLeftOut: boolean;
+  /** The mode of the environment is Read-only. */
+  isReadOnlySite: boolean;
   /** Why there is no page on the CPQ server; null when there is one. */
   noServerPage: string | null;
   hasConflict: boolean;
@@ -143,14 +146,18 @@ export interface ScriptFacts {
 const CHANGES_CODE: ReadonlySet<string> = new Set(["convertSelectionToStringBuilder", "convertAllStringConcats", "commentAllPrints", "commentUnusedVariables", "regenerateCode", "markVariableVerified"]);
 const FOR_ANY_SCRIPT: ReadonlySet<string> = new Set(["copyVariableName", "revealScript"]);
 
+function needsWritableSite(facts: ScriptFacts): string | null {
+  return needsLibrary(facts) ?? (facts.isReadOnlySite ? READ_ONLY_REASON : null);
+}
+
 const REASONS: Readonly<Record<string, (facts: ScriptFacts) => string | null>> = {
   copyVariableName: ({ area }) => (area === "library" ? null : area === "loose" ? "A file outside a library has no variable name." : "CPQ gives no variable name for this script."),
   deleteModifications: ({ area }) => (area === "copy" ? null : "Only for a copy in the Open Workspace."),
   revealScript: ({ area }) => (area === "result" ? "This search result is only in memory." : null),
   exportZip: ({ area }) => (area === "result" ? "Export a search result from the CPQ Explorer." : null),
   validateOnServer: needsLibrary,
-  saveToServer: needsLibrary,
-  deployToServer: needsLibrary,
+  saveToServer: needsWritableSite,
+  deployToServer: needsWritableSite,
   prePublishCheck: ({ area, isLeftOut }) => isOfWorkspace(area) ? NOT_RECEIVED : (isLeftOut ? "The script is left out of the checks." : null),
   getLatestFromServer: ({ area, kind }) => (isOfWorkspace(area) ? "Run Get All Code for the newest version." : area === "loose" ? "Only for a library." : kind === "util" ? null : "Only for Util libraries. For Commerce, run Download Code."),
   openOnServer: ({ noServerPage }) => noServerPage,

@@ -1,6 +1,8 @@
 // The CPQ Tasks page: what CPQ is asked, which tasks are known, and what the filters, the ticks and the order do with them.
 // CPQ can choose tasks only by category, so every other filter works on tasks that are fetched already. Pure.
 
+import { isReadOnly } from "./environments.ts";
+import type { EnvironmentMode } from "./environments.ts";
 import { isFinished, newestFirst, TASK_CATEGORIES, taskTime } from "./cpq-tasks.ts";
 import type { CpqTask, TaskOutcome } from "./cpq-tasks.ts";
 
@@ -201,7 +203,8 @@ export function withTaskTick(view: TaskView, keys: readonly string[], isOn: bool
 }
 
 /** Never on production, and only when the user turned it on (user decision, 2026-12-28). */
-export const mayChangeTasks = (isAllowed: boolean, type: string): boolean => isAllowed && type === "non-prod";
+export const mayChangeTasks = (isAllowed: boolean, environment: { type: string; mode?: EnvironmentMode } | undefined): boolean =>
+  isAllowed && environment?.type === "non-prod" && !isReadOnly(environment);
 
 /** For a migration, CPQ itself must say that it can be done. */
 export const canCancel = (record: TaskRecord): boolean => isOpen(record) && (!record.task.isMigration || record.task.canCancel === true);

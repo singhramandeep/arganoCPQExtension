@@ -11,6 +11,7 @@ import type { AdminMetaAction } from "../cpq-api.ts";
 import { log, metaPathOf } from "../files.ts";
 import { metadataSynced } from "../metadata-sync.ts";
 import { checkBeforeSending, readBack } from "../publish-check.ts";
+import { stopForReadOnly } from "../read-only-notice.ts";
 import type { ScriptVersions } from "../script-versions.ts";
 import { DEPLOY_COPY, SAVE_COPY, resolveServerTarget, runServerAction, validateBmlCommand, whilePublishing } from "./validate.ts";
 import type { ActionCopy, ScriptUpload, ServerActionDeps, ServerTarget } from "./validate.ts";
@@ -99,6 +100,8 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
   const { adminAction, copy, verb } = PUBLISH[publishAction];
   const label = environmentLabel(target.selected.customer, target.selected.environment);
 
+  const isStopped = (): boolean => stopForReadOnly(deps.service, target.selected.customer, target.selected.environment.name);
+  if (isStopped()) return;
   const gate = publishGate(target.selected.environment.type, publishAction, allowProdPublish());
   if (gate === "block") {
     await offerProdBlocked(verb);
@@ -118,7 +121,8 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
     // Before the script is read: what a download changes from now on is not in the text that is sent.
     const since = deps.versions.mark();
     const beforeSend = async ({ bmlText: bml, metaText: meta }: ScriptUpload): Promise<boolean> => {
-      if (!(await checkBeforeSending(target, { bml, meta }, since, verb, deps)) || stopForConflict(target, verb, deps)) return false;
+      if (isStopped()) return false;
+      if (!(await checkBeforeSending(target, { bml, meta }, since, verb, deps)) || stopForConflict(target, verb, deps) || isStopped()) return false;
       if (deps.service.detect(target.uri.fsPath) === null) return true;
       try {
         await deps.versions.setSent(target.uri.fsPath, { bml, meta });
