@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { Auth, isServiceUrl, qrImageOf } from "../../console/src/auth.ts";
 import { html } from "../../console/src/html.ts";
+import { KEEP_MS, type SavedSession, type SessionStore } from "../../console/src/session-store.ts";
 import {
   accessOf, aiShare, daysCsv, decidedBy, EVERYONE, eventsCsv, gridRow, isInRange, isMatch, limitOf, logText, peopleWithOtherAccess, peopleWithOtherLimit, personTitle, sumBy, toCsv, warningsOf, withLimit, withRule,
   type ConsoleData, type DayRow, type PersonRecord, type RuleRecord, type StateRecord,
@@ -139,6 +140,44 @@ test("the token is renewed before it ends, once for calls at the same time, and 
   [now, isOver] = [9_000_000, true];
   await assert.rejects(auth.headers(), /signed out/);
   await assert.rejects(auth.headers(), /signed out/);
+});
+
+test("the sign-in is kept for 7 days from the code, and two tabs share each renewal", async () => {
+  let now = 0;
+  let saved: SavedSession | null = null;
+  const store: SessionStore = { read: () => saved && { ...saved }, write: (next) => void (saved = next), alone: (work) => work() };
+  let valid = "";
+  let isDown = false;
+  let made = 0;
+  globalThis.fetch = (async (url: URL, init: RequestInit) => {
+    if (isDown) throw new TypeError("no network");
+    const session = (): Response => Response.json({ access_token: `a${(made += 1)}`, refresh_token: (valid = `r${made}`), expires_in: 3600 });
+    if (url.search.includes("refresh_token")) return (JSON.parse(String(init.body)) as { refresh_token: string }).refresh_token === valid ? session() : new Response("{}", { status: 400 });
+    return url.pathname.endsWith("/challenge") ? Response.json({ id: "c" }) : url.pathname.endsWith("/verify") ? session() : new Response(null, { status: 204 });
+  }) as typeof fetch;
+  const site = { url: "https://x.example.com", publishableKey: "k" };
+  const tab = (): Auth => new Auth(site, () => now, store);
+  assert.equal(await tab().resume(), false);
+  const first = tab();
+  await first.enterCode("f", "123456");
+  const second = tab();
+  assert.equal(await second.resume(), true);
+  now = 3 * 3_600_000;
+  await first.headers();
+  now += 3 * 3_600_000;
+  await second.headers();
+  await first.headers();
+  assert.equal(await new Auth({ ...site, url: "https://other.example.com" }, () => now, store).resume(), false, "another service gets nothing");
+
+  isDown = true;
+  await assert.rejects(tab().resume(), /could not be reached/);
+  assert.notEqual(saved, null, "without a network the sign-in stays");
+  isDown = false;
+  now = KEEP_MS;
+  await assert.rejects(tab().resume(), /7 days/);
+  assert.equal(saved, null);
+  now += 3_600_000;
+  await assert.rejects(first.headers(), /7 days|signed out/);
 });
 
 test("an authenticator that was never finished is set up again", async () => {

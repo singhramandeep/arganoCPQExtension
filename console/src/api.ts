@@ -4,10 +4,13 @@ import { SignInError, type Auth, type ServiceSite } from "./auth.ts";
 import type { ConsoleData, DayRow, EventRow, LogRow, PersonRecord, StateRecord } from "./model.ts";
 
 const TIME_LIMIT_MS = 30_000;
+const NOT_SET_UP = "You are signed in, but the setup of the database is not finished. Run: npm run service:setup. Then reload this page.";
 
 /** What the database says, in words. Its own text is never a text of a user. */
 const PROBLEMS: readonly (readonly [part: string, text: string])[] = [
-  ["not_super_admin", "This account is not a super admin. Another super admin can add it; see service/README.md."],
+  ["not_super_admin", "You are signed in, but this account is not a super admin. Run: npm run service:setup, with this email. Then reload this page."],
+  // The Data API does not know the function.
+  ["PGRST202", NOT_SET_UP],
   ["authenticator_needed", "Sign in again and enter the code of your authenticator."],
   ["only_computer", "This person has only one computer, so there is nothing to split off."],
   ["not_found", "This was changed or deleted in the meantime. The page now shows the current state."],
@@ -55,6 +58,7 @@ export class Api {
     const text = await response.text();
     if (response.ok) return (text === "" ? undefined : JSON.parse(text)) as T;
     if (response.status === 401) throw new SignInError("You are signed out. Sign in again.");
+    if (response.status === 404 && !text.includes("PGRST202")) throw new Error("There is no access service at this address. Check the project URL.");
     const known = PROBLEMS.find(([part]) => text.includes(part));
     throw new Error(known?.[1] ?? `The access service refused this (${response.status}). Check what you entered.`);
   }

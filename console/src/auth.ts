@@ -1,5 +1,7 @@
 // Sign-in of a super admin: email and password, then the code of the authenticator. Supabase Auth checks both; the database
-// refuses every console function without them. The tokens stay in memory, so closing the page signs out.
+// refuses every console function without them. The sign-in is kept for 7 days (session-store.ts).
+
+import { KEEP_MS, type SessionStore } from "./session-store.ts";
 
 export interface ServiceSite {
   url: string;
@@ -40,14 +42,28 @@ export const isServiceUrl = (url: string): boolean => {
 export class Auth {
   private readonly site: ServiceSite;
   private readonly now: () => number;
+  private readonly store: SessionStore | undefined;
+  /** When the password and the code are needed again. */
+  private until = Infinity;
   private session: Session | undefined;
   private renewing: Promise<void> | undefined;
 
-  constructor(site: ServiceSite, now: () => number = Date.now) {
+  constructor(site: ServiceSite, now: () => number = Date.now, store?: SessionStore) {
     if (!isServiceUrl(site.url)) throw new SignInError("The address of the service must start with https://.");
     if (/^sb_secret_|service_role/.test(site.publishableKey)) throw new SignInError("This is a secret key. Use the publishable key, and replace the secret key in Supabase if anyone else saw it.");
     this.site = site;
     this.now = now;
+    this.store = store;
+  }
+
+  /** Goes on with the sign-in that is kept on this computer. False when there is none. Throws when it ended or the service gives no answer. */
+  async resume(): Promise<boolean> {
+    const saved = this.store?.read() ?? null;
+    if (saved === null || saved.url !== this.site.url) return false;
+    this.session = { accessToken: "", refreshToken: saved.refreshToken, expiresAt: 0 };
+    this.until = saved.until;
+    await this.headers();
+    return true;
   }
 
   /** The first step. Says whether the authenticator has to be set up or only asked. */
@@ -66,7 +82,9 @@ export class Auth {
 
   async enterCode(factorId: string, code: string): Promise<void> {
     const challenge = await this.call("POST", `factors/${factorId}/challenge`, {}, "The authenticator could not be asked.");
-    this.keep(await this.call("POST", `factors/${factorId}/verify`, { challenge_id: textOf(challenge, "id"), code: code.replace(/\s/g, "") }, "The code is not right. Wait for the next one and try again."));
+    this.keep(await this.call("POST", `factors/${factorId}/verify`, { challenge_id: textOf(challenge, "id"), code: code.replace(/\s/g, "") }, "The code is not right. Use the newest entry for this console in your app, and check that the phone sets its time by itself."));
+    this.until = this.now() + KEEP_MS;
+    this.save();
   }
 
   async signOut(): Promise<void> {
@@ -75,23 +93,48 @@ export class Auth {
     } catch {
       // The tokens go anyway, and the service ends them by itself.
     } finally {
-      this.session = undefined;
+      this.forget();
     }
   }
 
   /** For a call of the database. */
   async headers(): Promise<Record<string, string>> {
     if (this.session === undefined) throw new SignInError("You are signed out. Sign in again.");
+    if (this.now() >= this.until) {
+      await this.signOut();
+      throw new SignInError("You were signed in for 7 days. Sign in again.");
+    }
     if (this.session.expiresAt - this.now() < RENEW_BEFORE_MS) await (this.renewing ??= this.renew().finally(() => (this.renewing = undefined)));
     return { apikey: this.site.publishableKey, authorization: `Bearer ${this.session.accessToken}` };
   }
 
-  private async renew(): Promise<void> {
+  private forget(): void {
+    this.session = undefined;
+    this.store?.write(null);
+  }
+
+  private save(): void {
+    if (this.session !== undefined) this.store?.write({ url: this.site.url, refreshToken: this.session.refreshToken, until: this.until });
+  }
+
+  private renew = (): Promise<void> => (this.store === undefined ? this.renewNow() : this.store.alone(() => this.renewNow()));
+
+  private async renewNow(): Promise<void> {
+    if (this.store !== undefined && this.session !== undefined) {
+      // Another tab can have renewed it, or signed out.
+      const saved = this.store.read();
+      if (saved === null || saved.url !== this.site.url) {
+        this.session = undefined;
+        throw new SignInError("You are signed out. Sign in again.");
+      }
+      this.session.refreshToken = saved.refreshToken;
+    }
     try {
       this.keep(await this.call("POST", "token?grant_type=refresh_token", { refresh_token: this.session?.refreshToken }, "You are signed out. Sign in again."));
+      this.save();
     } catch (error) {
       // No answer: the old token may still work for a moment, and the next call tries again.
-      if (error instanceof SignInError) this.session = undefined;
+      if (error instanceof SignInError) this.forget();
       throw error;
     }
   }

@@ -221,7 +221,7 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Messages and My Access (0.1.129): a message of the administrator is only text: show it through `notificationText` and `escapeHtml`. `src/shared/my-access.ts` takes every reason from `access.ts`.
 
-- Access console (0.1.129): `console/` and `service/` are never in the `.vsix`. The console uses `access.ts`, so nothing it imports may need Node. Make HTML only with `html` from `console/src/html.ts`. The migrations in `service/migrations/` can already be in use: add a file, never change one. Test with `npm test` and `npm run test:console` in `service/`.
+- Access console (0.1.129): `console/` and `service/` are never in the `.vsix`. The console uses `access.ts`, so nothing it imports may need Node. Make HTML only with `html` from `console/src/html.ts`. The migrations in `service/migrations/` can already be in use: add a file, never change one. Test with `npm test` and `npm run test:console` in `service/`. A new migration also gets a row in `STEPS` in `service/setup.ts` (a test checks). The sign-in is kept for 7 days from the code (user decision, 2027-01-01), only through `console/src/session-store.ts`.
 
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 

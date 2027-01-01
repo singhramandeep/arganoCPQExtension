@@ -61,14 +61,14 @@ export function targetOfKey(key: string): Target {
 
 // ---- Sign-in
 
-export function signInPage(step: NextStep | null, site: { url: string; publishableKey: string } | null, problem: string): Html {
+export function signInPage(step: NextStep | null, site: { url: string; publishableKey: string } | null, problem: string, email = ""): Html {
   const warning = problem !== "" && html`<p class="notice error" role="alert">${problem}</p>`;
   if (step !== null) {
-    const enrol = step.kind === "enrol" && html`<p>Scan this code with an authenticator app on your phone. You need the app at every sign-in.</p><img class="qr" alt="QR code for the authenticator app" src="${step.qrImage}"><p>Without a camera, enter this key in the app: <code>${step.secret}</code></p>`;
+    const enrol = step.kind === "enrol" && html`<p>Scan this code with an authenticator app on your phone. Delete older entries for this console in the app first: only the newest code works. You need the app about once a week.</p><img class="qr" alt="QR code for the authenticator app" src="${step.qrImage}"><p>Without a camera, enter this key in the app: <code>${step.secret}</code></p>`;
     return html`<main class="sign-in"><h1>Access console</h1>${warning}${enrol}<form data-form="code"><label>Code of your authenticator app<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus></label><button class="primary">Continue</button><button type="button" data-do="signOut">Cancel</button></form></main>`;
   }
   const address = site === null && html`<label>Project URL of the access service<input name="url" type="url" placeholder="https://abcdefgh.supabase.co" required></label><label>Publishable key<input name="key" placeholder="sb_publishable_…" required></label>`;
-  return html`<main class="sign-in"><h1>Access console</h1><p class="soft">For super admins of Oracle CPQ BML Workbench.</p>${warning}<form data-form="signIn">${address}<label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Sign in</button>${site !== null && html`<button type="button" data-do="otherService">Use another service</button>`}</form></main>`;
+  return html`<main class="sign-in"><h1>Access console</h1><p class="soft">For super admins of Oracle CPQ BML Workbench.</p>${warning}<form data-form="signIn">${address}<label>Email<input name="email" type="email" autocomplete="username" value="${email}" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><p class="soft">You stay signed in on this computer for 7 days. Use Sign out on a computer that others use.</p><button class="primary">Sign in</button>${site !== null && html`<button type="button" data-do="otherService">Use another service</button>`}</form></main>`;
 }
 
 // ---- Overview

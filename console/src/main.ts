@@ -6,6 +6,7 @@ import { parseHost, PERMISSIONS, type AccessLevel, type PermissionId } from "../
 import { Api } from "./api.ts";
 import { Auth, SignInError, type NextStep, type ServiceSite } from "./auth.ts";
 import { html } from "./html.ts";
+import { browserStore } from "./session-store.ts";
 import {
   audienceOf, daysCsv, eventsCsv, EVERYONE, isInRange, isOlder, isVersion, peopleWithOtherAccess, peopleWithOtherLimit, peopleWithVersion, personTitle, targetName, withLimit, withRule,
   type ConsoleData, type EventRow, type LimitRecord, type RuleRecord, type Target,
@@ -20,6 +21,7 @@ const EVENTS_IN_ONE_CALL = 500;
 const CHANGES_IN_ONE_CALL = 100;
 const MAX_CSV_CALLS = 100;
 const SITE = "access-console-site";
+const EMAIL = "access-console-email";
 
 const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
@@ -42,7 +44,7 @@ function savedSite(): ServiceSite | null {
 
 function draw(problem = "", notice: { text: string; isError: boolean } | null = null): void {
   const focused = document.activeElement?.id;
-  root.innerHTML = (view === undefined ? signInPage(step, site, problem) : consolePage(view, notice)).text;
+  root.innerHTML = (view === undefined ? signInPage(step, site, problem, localStorage.getItem(EMAIL) ?? "") : consolePage(view, notice)).text;
   if (focused !== undefined && focused !== "") document.getElementById(focused)?.focus();
 }
 
@@ -139,6 +141,7 @@ const BUTTONS: Readonly<Record<string, (data: Data) => Promise<string | void>>> 
   signOut: () => signOut(),
   otherService: async () => {
     localStorage.removeItem(SITE);
+    browserStore.write(null);
     site = SERVICE_ADDRESS;
   },
   reload: () => load(),
@@ -211,8 +214,9 @@ async function saveRule(rule: RuleRecord): Promise<string | void> {
 const FORMS: Readonly<Record<string, (fields: (name: string) => string, data: Data) => Promise<string | void>>> = {
   signIn: async (field) => {
     const wanted = site ?? { url: field("url").replace(/\/+$/, ""), publishableKey: field("key") };
-    auth = new Auth(wanted);
+    auth = new Auth(wanted, Date.now, browserStore);
     step = await auth.signIn(field("email"), field("password"));
+    localStorage.setItem(EMAIL, field("email"));
     if (SERVICE_ADDRESS === null) localStorage.setItem(SITE, JSON.stringify(wanted));
     site = wanted;
   },
@@ -297,5 +301,14 @@ root.addEventListener("submit", (event) => {
   if (action !== undefined) void run(() => action((name) => String(values.get(name) ?? "").trim(), { ...form.dataset }));
 });
 
+/** With a sign-in that is kept on this computer, the pages open at once. */
+async function start(): Promise<void> {
+  if (site === null) return;
+  const kept = new Auth(site, Date.now, browserStore);
+  if (!(await kept.resume())) return;
+  [auth, api] = [kept, new Api(site, kept)];
+  await load();
+}
+
 root.innerHTML = html`<p>Loading…</p>`.text;
-draw();
+void run(start);

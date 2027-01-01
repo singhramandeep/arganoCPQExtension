@@ -226,10 +226,26 @@ try {
     await picture("change-log");
   });
 
+  await check("after a reload the sign-in is still there, each renewal works once, and a database without functions says what to run", async () => {
+    for (let times = 0; times < 2; times += 1) {
+      await run("document.body.dataset.old = 1");
+      await send("Page.reload");
+      await until("the new page", async () => ((await run("document.body?.dataset.old === undefined")) ? true : undefined));
+      await shows("people in total");
+    }
+    assert.doesNotMatch(await run("JSON.stringify(localStorage)"), /correct horse/);
+    supabase.isSetUp = false;
+    await click("Refresh");
+    await shows("npm run service:setup");
+    supabase.isSetUp = true;
+  });
   await check("signing out forgets everything", async () => {
     await click("Sign out");
     await shows("Password");
-    assert.equal(await run(`JSON.stringify(Object.keys(localStorage)) + sessionStorage.length`), `["access-console-site"]0`);
+    assert.equal(await run(`JSON.stringify(Object.keys(localStorage).sort()) + sessionStorage.length`), `["access-console-email","access-console-site"]0`);
+    await send("Page.reload");
+    await shows("Password");
+    assert.equal(await run(`document.querySelector("[name=email]").value`), "admin@example.com");
     assert.doesNotMatch(await run(`localStorage.getItem("access-console-site")`), /token|password/i);
   });
   assert.deepEqual(problems, [], "nothing went wrong in the page, also not with its security policy");

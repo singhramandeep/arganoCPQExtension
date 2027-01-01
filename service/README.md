@@ -54,9 +54,9 @@ Everything a computer sends belongs to an **installation** (one computer key); i
 
 ## Set up a project
 
-1. Run the files of `migrations/` in order in the SQL Editor of Supabase.
-2. Authentication: switch registering off, and the authenticator app (TOTP) on.
-3. Add yourself as a user there, then: `insert into access.super_admins (user_id, email) select id, email from auth.users where email = '<your email>';`
+1. Authentication: switch registering off, and the authenticator app (TOTP) on.
+2. Authentication > Users: add yourself, with **Auto Confirm User**.
+3. Run `npm run service:setup` in the main folder. It runs the files of `migrations/` that are missing, makes you super admin and checks the result. It asks for an access token of your Supabase account, which is never saved; delete it afterwards. Run it again after an update that adds a file. Run it once more with another email for a second super admin.
 4. Check that the schema `access` is not in the exposed schemas of the Data API.
 
 ## Functions for the extension
@@ -92,7 +92,7 @@ Each asks `access.require_admin()` first and writes to the change log. Payloads 
 `npm run console` in the main folder builds `console/` and opens it at `http://127.0.0.1:4178/`, on your computer only. At the first start it asks for the project URL and the **publishable** key, until `src/shared/service-address.ts` has them. At the first sign-in it shows a QR code for your authenticator app.
 
 - It holds no secret. The database refuses every console function without a super admin and the authenticator.
-- The sign-in stays in memory, so closing or reloading the page signs out.
+- The sign-in is kept in the browser for 7 days from the code of the authenticator, never the password. Until then, anyone who can use your unlocked Windows account can open the console; **Sign out** ends it at once.
 - `console/src/model.ts` uses `src/shared/access.ts`, the same code as the extension, so the grid shows what really counts.
 - Names, machines and scripts come from users: HTML is made only with `html` from `console/src/html.ts`, which makes text of every value.
 - The extension refuses a whole answer when one text in it does not fit the contract. So a new field that a super admin can fill in needs its limit in the database too (`0005_console_pages.sql`).

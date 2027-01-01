@@ -2072,6 +2072,7 @@
     "build": "node scripts/build.mjs",
     "e2e": "node --use-system-ca scripts/e2e.mjs",
     "console": "node scripts/console.mjs",
+    "service:setup": "node --use-system-ca --no-warnings service/setup.ts",
     "screenshots": "node --use-system-ca scripts/screenshots.mjs",
     "package": "npm run build && vsce package --no-dependencies --allow-missing-repository && node scripts/check-vsix.ts"
   },
