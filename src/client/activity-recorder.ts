@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import { actionEvent, aiEvent, scriptOfPath, type ActionNotes, type EventPlace, type EventScript, type EventSource } from "../shared/activity.ts";
 import { workspaceScriptOf } from "../shared/open-workspace.ts";
 import { isToolAction, usesActiveScript, type ActionId } from "../shared/permissions.ts";
-import type { ActivityEvent } from "../shared/service-contract.ts";
+import { hostOf, type ActivityEvent } from "../shared/service-contract.ts";
 import type { ActivitySink, FinishedAction } from "./action-scope.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { chosenTypeOf } from "./script-type-commands.ts";
@@ -17,8 +17,6 @@ export interface RecorderDeps {
   used: () => void;
   now: () => number;
 }
-
-const hostOf = (url: string): string | null => (URL.canParse(url) ? new URL(url).hostname.toLowerCase() : null);
 
 export class ActivityRecorder implements ActivitySink {
   private readonly deps: RecorderDeps;
@@ -55,7 +53,7 @@ export class ActivityRecorder implements ActivitySink {
   }
 
   /** The site that was asked decides. The names come from the settings: those of the script or the row, when they are of that site. */
-  private placeOf({ url, path, named }: ActionNotes): EventPlace | null {
+  placeOf({ url, path, named }: ActionNotes): EventPlace | null {
     const { environments } = this.deps;
     const detected = path === undefined ? null : environments.detect(path);
     const chosen = named === undefined ? null : environments.findEnvironment(named.customer, named.environment);

@@ -8,7 +8,7 @@ const { contributes } = JSON.parse(readFileSync(new URL("../../package.json", im
   contributes: { commands: { command: string }[]; menus: Record<string, { command?: string; when?: string }[]> };
 };
 const NO_CODE = codeFacts("x = 1; return x;", null);
-const facts = (over: Partial<ScriptFacts> = {}): ScriptFacts => ({ area: "library", kind: "util", isUnselected: false, isLeftOut: false, isReadOnlySite: false, noServerPage: null, hasConflict: false, fetched: "same", code: NO_CODE, ...over });
+const facts = (over: Partial<ScriptFacts> = {}): ScriptFacts => ({ area: "library", kind: "util", isUnselected: false, isLeftOut: false, isReadOnlySite: false, access: { site: null, permissions: {} }, noServerPage: null, hasConflict: false, fetched: "same", code: NO_CODE, ...over });
 
 test("every script option of the menus is in the panel, or on the list with the reason why not", () => {
   const { menus } = contributes;
@@ -96,4 +96,15 @@ test("on a read-only environment Save and Deploy are grey with the reason, and V
   const readOnly = facts({ isReadOnlySite: true });
   for (const id of ["saveToServer", "deployToServer"]) assert.match(whyNot(id, readOnly) ?? "", /read-only/);
   assert.equal(whyNot("validateOnServer", readOnly), null);
+});
+
+test("what the administrator does not allow is grey with that reason", () => {
+  const denied = facts({ access: { site: null, permissions: { deploy: "No deploy.", aiExtension: "No AI." } } });
+  assert.equal(whyNot("deployToServer", denied), "No deploy.");
+  assert.equal(whyNot("reviewScript", denied), "No AI.");
+  for (const id of ["saveToServer", "validateOnServer", "copyVariableName"]) assert.equal(whyNot(id, denied), null, id);
+  const noAccess = facts({ access: { site: "No access.", permissions: {} } });
+  for (const id of ["validateOnServer", "getLatestFromServer", "saveToServer", "deployToServer"]) assert.equal(whyNot(id, noAccess), "No access.", id);
+  assert.equal(whyNot("revealScript", noAccess), null);
+  assert.match(whyNot("saveToServer", { ...noAccess, isReadOnlySite: true }) ?? "", /read-only/, "the mode comes first");
 });

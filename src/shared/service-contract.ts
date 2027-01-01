@@ -127,6 +127,13 @@ export function parseHost(raw: unknown, path = "host"): ContractResult<string> {
   return text;
 }
 
+/** The host that the rules and the events use for an address of a CPQ site; null when it is not a usable one. */
+export function hostOf(url: string | undefined): string | null {
+  if (url === undefined || !URL.canParse(url)) return null;
+  const host = parseHost(new URL(url).hostname);
+  return host.ok ? host.value : null;
+}
+
 function parseComputerKey(raw: unknown, path = "computerKey"): ContractResult<string> {
   const text = asString(raw, path, KEY_LENGTH);
   if (!text.ok) return text;

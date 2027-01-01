@@ -12,7 +12,7 @@ import type { ActionEvent, RegisterRequest, SyncRequest } from "../../src/shared
 const { AccessFolder } = await import("../../src/client/access-folder.ts");
 const { AccessService, askForPerson } = await import("../../src/client/access-service.ts");
 const { serviceApi, ServiceError } = await import("../../src/client/service-api.ts");
-const { parseRegisterRequest, parseSyncRequest } = await import("../../src/shared/service-contract.ts");
+const { parseCheckWriteRequest, parseRegisterRequest, parseSyncRequest } = await import("../../src/shared/service-contract.ts");
 
 type Context = { after: (run: () => void) => void };
 const NOW = Date.parse("2027-01-10T12:00:00.000Z");
@@ -26,7 +26,7 @@ const event = (): ActionEvent => ({
 function setUp(t: Context, existing?: string) {
   const path = existing ?? mkdtempSync(join(tmpdir(), "bml-access-"));
   if (existing === undefined) t.after(() => rmSync(path, { recursive: true, force: true }));
-  const calls: { registered: RegisterRequest[]; synced: SyncRequest[]; reports: string[] } = { registered: [], synced: [], reports: [] };
+  const calls: { registered: RegisterRequest[]; synced: SyncRequest[]; checked: (number | undefined)[]; reports: string[] } = { registered: [], synced: [], checked: [], reports: [] };
   const server = { problem: undefined as string | undefined, known: false, access: accessSnapshot, clock: NOW };
   const answer = (): void => {
     if (server.problem !== undefined) throw new ServiceError(server.problem);
@@ -47,11 +47,17 @@ function setUp(t: Context, existing?: string) {
       const changed = request.knownRevision !== server.access.revision;
       return { contract: 1, changed, access: changed ? server.access : null, refusedEvents: [] };
     },
+    checkWrite: async (request, timeLimitMs) => {
+      answer();
+      assert.ok(parseCheckWriteRequest(request).ok);
+      calls.checked.push(timeLimitMs);
+      return { contract: 1, access: server.access };
+    },
   };
   const folder = new AccessFolder(path);
   const service = new AccessService({ api, folder, computer: () => COMPUTER, now: () => server.clock, report: (message) => calls.reports.push(message) });
   t.after(() => service.dispose());
-  return { path, folder, service, server, calls };
+  return { api, path, folder, service, server, calls };
 }
 
 test("a new computer registers by itself, then asks only for changes", async (t) => {
@@ -164,4 +170,39 @@ test("the client refuses an address without https and hides what a proxy answers
     globalThis.fetch = async () => answer();
     assert.equal(await codeOf(), code);
   }
+});
+
+test("just before a change the access of this moment is asked, and without an answer the last one stays", async (t) => {
+  const { service, calls, server } = setUp(t);
+  await service.askNow();
+  assert.deepEqual(calls.checked, [], "a computer that never reached the service has nothing to check");
+  await service.sync();
+  server.access = { ...accessSnapshot, revision: "e".repeat(32), accessForNew: "noAccess" };
+  await service.askNow();
+  assert.equal(service.current.access?.accessForNew, "noAccess");
+  assert.deepEqual(calls.checked, [5_000]);
+  server.problem = "no_connection";
+  server.access = accessSnapshot;
+  await service.askNow();
+  assert.equal(service.current.access?.accessForNew, "noAccess");
+});
+
+test("an answer to an older question never replaces a newer access", async (t) => {
+  const { service, api, server } = setUp(t);
+  await service.sync();
+  const { sync } = api;
+  const old = { ...accessSnapshot, revision: "a".repeat(32) };
+  let release = (): void => undefined;
+  api.sync = async (...request) => {
+    const answer = await sync(...request);
+    await new Promise<void>((done) => (release = done));
+    return { ...answer, changed: true, access: old };
+  };
+  const slow = service.sync();
+  await new Promise((done) => setImmediate(done));
+  server.access = { ...accessSnapshot, revision: "b".repeat(32) };
+  await service.askNow();
+  release();
+  await slow;
+  assert.equal(service.current.access?.revision, "b".repeat(32));
 });

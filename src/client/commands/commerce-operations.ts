@@ -2,7 +2,8 @@
 // question, and never on production. The result is followed through the task that CPQ starts.
 
 import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
-import { stopForReadOnly } from "../read-only-notice.ts";
+import { askAccessNow } from "../access-gate.ts";
+import { stopForChange } from "../change-check.ts";
 import { environmentLabel } from "../../shared/environment-tags.ts";
 import * as vscode from "vscode";
 import { canRunCommerceOperation, COMMERCE_OPERATIONS, NOT_ON_PRODUCTION, withTaskState } from "../../shared/commerce-operations.ts";
@@ -125,7 +126,7 @@ export async function commerceOperationCommand(operation: CommerceOperation, dep
     void showErrorMessage(NOT_ON_PRODUCTION);
     return;
   }
-  const isStopped = (): boolean => stopForReadOnly(service, customer, environment.name);
+  const isStopped = (): boolean => stopForChange(service, customer, environment.name, () => ["commerceOperations"]);
   if (isStopped()) return;
   if (!isProcessSelected(process, selectedProcessesOf(environment))) {
     void showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
@@ -136,7 +137,9 @@ export async function commerceOperationCommand(operation: CommerceOperation, dep
   const title = service.processTitle(customer, environment.name, process);
   if ((await showWarningMessage(texts.question(title, label), { modal: true, detail: texts.detail }, texts.button)) !== texts.button) return;
   const password = await resolvePassword(service, selected);
-  if (password === null || isStopped()) return;
+  if (password === null) return;
+  await askAccessNow();
+  if (isStopped()) return;
 
   const run: OperationRun = { operation, process, title, label, selected, password };
   const startedAt = Date.now();

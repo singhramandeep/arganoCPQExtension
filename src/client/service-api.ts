@@ -2,7 +2,7 @@
 
 import { isSecureCpqUrl } from "../shared/environments.ts";
 import type { ServiceAddress } from "../shared/service-address.ts";
-import { parseRegisterResponse, parseSyncResponse, type ContractResult, type RegisterRequest, type RegisterResponse, type SyncRequest, type SyncResponse } from "../shared/service-contract.ts";
+import { parseCheckWriteResponse, parseRegisterResponse, parseSyncResponse, type CheckWriteRequest, type CheckWriteResponse, type ContractResult, type RegisterRequest, type RegisterResponse, type SyncRequest, type SyncResponse } from "../shared/service-contract.ts";
 import { readBoundedBytes } from "./cpq-api.ts";
 
 const TIME_LIMIT_MS = 15_000;
@@ -20,6 +20,7 @@ export class ServiceError extends Error {
 export interface ServiceApi {
   register(request: RegisterRequest): Promise<RegisterResponse>;
   sync(request: SyncRequest, timeLimitMs?: number): Promise<SyncResponse>;
+  checkWrite(request: CheckWriteRequest, timeLimitMs?: number): Promise<CheckWriteResponse>;
 }
 
 /** The words that the functions of the service use. Anything else in an answer can be a text of a proxy, and is not passed on. */
@@ -64,5 +65,6 @@ export function serviceApi({ url, publishableKey }: ServiceAddress): ServiceApi 
   return {
     register: (request) => call("ext_register", request, parseRegisterResponse),
     sync: (request, timeLimitMs) => call("ext_sync", request, parseSyncResponse, timeLimitMs),
+    checkWrite: (request, timeLimitMs) => call("ext_check_write", request, parseCheckWriteResponse, timeLimitMs),
   };
 }

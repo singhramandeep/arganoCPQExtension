@@ -9,6 +9,8 @@ import { EventQueue } from "../shared/event-queue.ts";
 import { SERVICE_ADDRESS, type ServiceAddress } from "../shared/service-address.ts";
 import { CONTRACT_VERSION, EDITORS, type AccessSnapshot, type ActivityEvent, type EditorId } from "../shared/service-contract.ts";
 import { AccessFolder, type PersonDetails, type SavedAccess } from "./access-folder.ts";
+import { accessChanged, checkAccessWith } from "./access-gate.ts";
+import { AccessGuard } from "./access-guard.ts";
 import { recordActivityWith } from "./action-scope.ts";
 import { ActivityRecorder } from "./activity-recorder.ts";
 import { authorName } from "./author.ts";
@@ -23,6 +25,8 @@ const SYNC_EVERY_MS = 60_000;
 /** Changing between windows must not send a call each time. */
 const FOCUS_GAP_MS = 10_000;
 const SAVE_AFTER_MS = 2_000;
+/** Save and Deploy wait for this, so it is short. */
+const ASK_NOW_MS = 5_000;
 /** VS Code gives an extension only a few seconds when a window closes. */
 const LAST_CALL_MS = 2_000;
 const MAX_CALLS = 20;
@@ -54,6 +58,9 @@ export class AccessService implements vscode.Disposable {
   private saveTimer: NodeJS.Timeout | undefined;
   private lastSyncAt = Number.NEGATIVE_INFINITY;
   private hasFailed = false;
+  private asked = 0;
+  /** The question whose answer is used now. */
+  private answered = 0;
   private isClosed = false;
 
   /** Runs first when the window closes, for activity that is still being added up. */
@@ -100,6 +107,18 @@ export class AccessService implements vscode.Disposable {
     return this.running;
   }
 
+  /** Just before a change on CPQ: gets the access of this moment. Never throws, and without an answer the last access stays. */
+  async askNow(): Promise<void> {
+    if (this.saved.access === null) return;
+    const question = (this.asked += 1);
+    try {
+      const { access } = await this.deps.api.checkWrite({ contract: CONTRACT_VERSION, computerKey: this.deps.folder.computerKey() }, ASK_NOW_MS);
+      this.arrived(access, question);
+    } catch (error) {
+      this.deps.report("The access could not be checked before a change; the last access is used", error);
+    }
+  }
+
   /** The window closes: what cannot be sent now is sent by the next one. */
   async close(): Promise<void> {
     if (this.isClosed) return;
@@ -132,22 +151,25 @@ export class AccessService implements vscode.Disposable {
   }
 
   private async register(): Promise<void> {
+    const question = (this.asked += 1);
     const { access } = await this.deps.api.register(this.details());
-    this.arrived(access);
+    this.arrived(access, question);
   }
 
   private async send(timeLimitMs: number | undefined): Promise<void> {
     const events = this.queue.batch(this.deps.now());
     const droppedEvents = this.queue.dropped;
+    let question = (this.asked += 1);
     const request = () => ({ ...this.details(), droppedEvents, knownRevision: this.saved.access?.revision ?? null, seenMessages: [], events });
     try {
       const answer = await this.deps.api.sync(request(), timeLimitMs).catch(async (error: unknown) => {
         if (!(error instanceof ServiceError) || error.code !== "unknown_computer") throw error;
         await this.register();
+        question = this.asked += 1;
         return this.deps.api.sync(request(), timeLimitMs);
       });
       this.queue.sent(events, answer.refusedEvents, droppedEvents);
-      this.arrived(answer.access ?? this.saved.access);
+      this.arrived(answer.access ?? this.saved.access, question);
     } catch (error) {
       if (error instanceof ServiceError && error.code === "invalid_request") this.queue.refusedWhole(events);
       throw error;
@@ -159,7 +181,10 @@ export class AccessService implements vscode.Disposable {
     return { contract: CONTRACT_VERSION, computerKey: this.deps.folder.computerKey(), name, email, ...this.deps.computer() };
   }
 
-  private arrived(access: AccessSnapshot | null): void {
+  /** Two questions can be open at once. An answer to the older one never replaces a newer access. */
+  private arrived(access: AccessSnapshot | null, question: number): void {
+    if (question < this.answered) return;
+    this.answered = question;
     const isOther = access?.revision !== this.saved.access?.revision;
     this.saved = { ...this.saved, access, lastContactAt: new Date(this.deps.now()).toISOString() };
     this.attempt("The access could not be saved", () => this.deps.folder.saveAccess(this.saved));
@@ -244,6 +269,7 @@ export function registerAccessService(context: vscode.ExtensionContext, output: 
   const record = (event: ActivityEvent): void => service.record(event);
   const activity = new ActivityRecorder({ record, environments, source, used: () => lines.used(), now: Date.now });
   const lines = new LineRecorder({ record, whereIs: (path) => activity.whereIs(path), source, now: Date.now });
+  checkAccessWith(new AccessGuard({ access: service, environments, siteOf: (notes) => activity.placeOf(notes)?.url, version: computer.extensionVersion, now: Date.now }));
   recordActivityWith(activity);
   recordScriptsWith(lines);
   service.beforeClose = () => lines.tellAll();
@@ -254,10 +280,12 @@ export function registerAccessService(context: vscode.ExtensionContext, output: 
   const timer = setInterval(tick, SYNC_EVERY_MS);
   context.subscriptions.push(
     service,
+    service.onDidChange(accessChanged),
     { dispose: () => clearInterval(timer) },
     followScripts(lines, (error) => report("The changed lines could not be counted", error)),
     {
       dispose: () => {
+        checkAccessWith(null);
         recordActivityWith(null);
         recordScriptsWith(null);
       },

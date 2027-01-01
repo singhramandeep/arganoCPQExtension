@@ -13,13 +13,16 @@ import { withTook } from "../../shared/elapsed.ts";
 import { environmentLabel, environmentTitle, placeFor } from "../../shared/environment-tags.ts";
 import { commerceProcessesOf, isReadOnly } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
+import { READ_ONLY_TASKS } from "../../shared/read-only.ts";
+import type { ReasonCode } from "../../shared/service-contract.ts";
 import { canCopy, sizeText, taskFileContent, textOf } from "../../shared/task-files.ts";
 import type { TaskFileContent } from "../../shared/task-files.ts";
 import { ALL_CRITERIA, canCancel, canDelete, categoriesOf, isOpen, mayChangeTasks, NO_TASK_FILTERS, OTHER_MIGRATIONS, parseCriteria, parseTaskFilters, TASK_COLUMNS, taskKey, visibleTasks, withTaskSort, withTaskTick } from "../../shared/task-table.ts";
 import type { TaskRecord, TaskView } from "../../shared/task-table.ts";
 import { UPDATE_LIMIT_MS, UPDATE_TASKS, WATCH_EVERY_MS } from "../../shared/task-watch.ts";
 import type { WatchedTask } from "../../shared/task-watch.ts";
-import { onPage } from "../action-scope.ts";
+import { accessRefusal, askAccessNow, onDidChangeAccess } from "../access-gate.ts";
+import { noteRefused, onPage } from "../action-scope.ts";
 import { cancelTask, CpqHttpError, deleteTasks, downloadTaskFile, fetchMigrationTasks, fetchTask, fetchTasks } from "../cpq-api.ts";
 import { ownerKey } from "../cpq-tasks.ts";
 import type { CpqTaskStore } from "../cpq-tasks.ts";
@@ -195,12 +198,14 @@ export class TaskPages implements vscode.Disposable {
     /** Read each time, because the user can change the setting or the type while the page is open. */
     const settingsNow = (): { isAllowed: boolean; current: Environment | undefined } =>
       ({ isAllowed: vscode.workspace.getConfiguration("argano").get<boolean>(ALLOW_SETTING) === true, current: service.findEnvironment(customer, environment.name)?.environment });
-    const mayChange = (): boolean => mayChangeTasks(settingsNow().isAllowed, settingsNow().current);
-    /** Said only to someone who would otherwise see Cancel and Delete. */
-    const isOnlyReadable = (): boolean => {
+    /** Why this person cannot cancel or delete here, for someone who would otherwise see it; null when it is allowed. */
+    const refusalNow = (): { reason: ReasonCode; text: string } | null => {
       const { isAllowed, current } = settingsNow();
-      return current !== undefined && isReadOnly(current) && mayChangeTasks(isAllowed, { type: current.type });
+      if (current === undefined || !mayChangeTasks(isAllowed, { type: current.type })) return null;
+      if (isReadOnly(current)) return { reason: "environmentReadOnly", text: READ_ONLY_TASKS };
+      return accessRefusal({ needs: ["cancelDeleteTasks"], does: "write", url: current.url });
     };
+    const mayChange = (): boolean => mayChangeTasks(settingsNow().isAllowed, settingsNow().current) && refusalNow() === null;
     /** The watcher reads the others. */
     const openTasks = (): TaskRecord[] => records().filter((record) => isOpen(record) && !this.watcher.isWatched(customer, environment.name, taskKey(record.task))).slice(0, UPDATE_TASKS);
     const updates = (): TasksPageState["updates"] => (openTasks().length === 0 ? "off" : isStopped || Date.now() > updateUntil ? "stopped" : "on");
@@ -223,7 +228,7 @@ export class TaskPages implements vscode.Disposable {
         isFresh,
         updates: updates(),
         mayChange: mayChange(),
-        isReadOnly: isOnlyReadable(),
+        whyNoChange: refusalNow()?.text ?? null,
         isProduction: environment.type === "prod",
         cacheBytes: tasks.cacheSize(selected),
         isWatched: (key) => this.watcher.isWatched(customer, environment.name, key),
@@ -377,7 +382,12 @@ export class TaskPages implements vscode.Disposable {
         }
         // From here on nobody can take it back.
         signal.throwIfAborted();
-        if (!mayChange()) throw new Error("Nothing was sent. The settings of this environment changed, and no longer allow it.");
+        await askAccessNow();
+        if (!mayChange()) {
+          const refusal = refusalNow();
+          if (refusal !== null) noteRefused(refusal.reason);
+          throw new Error(`Nothing was sent. ${refusal?.text ?? "The settings of this environment changed, and no longer allow it."}`);
+        }
         try {
           await send(password);
         } catch (error) {
@@ -449,7 +459,7 @@ export class TaskPages implements vscode.Disposable {
       });
     }, WATCH_EVERY_MS);
 
-    const listeners = [tasks.onDidChange(() => void draw()), this.watcher.onDidChange(() => void draw()), vscode.workspace.onDidChangeConfiguration((event) => {
+    const listeners = [tasks.onDidChange(() => void draw()), this.watcher.onDidChange(() => void draw()), onDidChangeAccess(() => void draw()), vscode.workspace.onDidChangeConfiguration((event) => {
       if (!event.affectsConfiguration("argano")) return;
       const now = service.findEnvironment(customer, environment.name);
       // Another address, login or type: this page is about a site that is not there any more. With another tag its title is wrong.

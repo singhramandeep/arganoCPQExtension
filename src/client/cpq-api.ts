@@ -3,8 +3,8 @@
 import { requestProblem } from "../shared/activity.ts";
 import { commerceProcessesFromMigrationResources, parseProcessDocuments } from "../shared/commerce-process-options.ts";
 import type { CommerceProcessOption, ProcessDocuments } from "../shared/commerce-process-options.ts";
-import { isAllowedIn } from "../shared/cpq-calls.ts";
-import type { CpqCall } from "../shared/cpq-calls.ts";
+import { isAllowedIn, isWriteCall } from "../shared/cpq-calls.ts";
+import type { CpqCall, CpqWriteCall } from "../shared/cpq-calls.ts";
 import { cpqRestBase, environmentPlatform, isSecureCpqUrl, REST_VERSIONS_TO_TRY, sameOriginUrl } from "../shared/environments.ts";
 import type { RestSite } from "../shared/environments.ts";
 import { formatDurationMs } from "../shared/step-run.ts";
@@ -12,8 +12,10 @@ import { parseMigrationTask, parseTask, parseTaskFiles, parseTaskPage, TASK_CATE
 import type { CpqTask, CpqTaskFile } from "../shared/cpq-tasks.ts";
 import { EVERY_SCRIPT } from "../shared/search-request.ts";
 import { systemAttributesPage } from "../shared/system-attributes.ts";
+import type { PermissionId } from "../shared/service-contract.ts";
 import { extractZip } from "../shared/zip.ts";
-import { noteRefused, noteRequest, noteRequestFailed } from "./action-scope.ts";
+import { accessRefusal, AccessRefusedError } from "./access-gate.ts";
+import { neededInScope, noteRefused, noteRequest, noteRequestFailed } from "./action-scope.ts";
 
 export type CpqRequestLogger = (line: string) => void;
 let requestLogger: CpqRequestLogger | undefined;
@@ -62,11 +64,26 @@ export class ReadOnlyEnvironmentError extends Error {
   }
 }
 
+const WRITE_NEEDS: Readonly<Record<CpqWriteCall, PermissionId>> = {
+  forceSave: "save",
+  deploy: "deploy",
+  forceDeploy: "deploy",
+  startCommerceOperation: "commerceOperations",
+  cancelTask: "cancelDeleteTasks",
+  deleteTasks: "cancelDeleteTasks",
+};
+
 /** The safety net behind the check of each command. Runs before a login token is asked for. */
-function refuseWriteOnReadOnly({ call, env }: CallTarget): void {
-  if (isAllowedIn(env, call)) return;
-  noteRefused("environmentReadOnly");
-  throw new ReadOnlyEnvironmentError(env.url);
+function refuseWhatIsNotAllowed({ call, env }: CallTarget): void {
+  if (!isAllowedIn(env, call)) {
+    noteRefused("environmentReadOnly");
+    throw new ReadOnlyEnvironmentError(env.url);
+  }
+  const needs = [...(isWriteCall(call) ? [WRITE_NEEDS[call]] : []), ...neededInScope()];
+  const refusal = accessRefusal({ needs, does: isWriteCall(call) ? "write" : "read", url: env.url });
+  if (refusal === null) return;
+  noteRefused(refusal.reason);
+  throw new AccessRefusedError(refusal);
 }
 
 /**
@@ -76,7 +93,7 @@ function refuseWriteOnReadOnly({ call, env }: CallTarget): void {
  */
 export async function cpqRequest<T>(target: CallTarget, url: string, init: RequestInit, timeoutMs: number, read: (response: Response) => Promise<T>): Promise<T> {
   noteRequest(target.env.url);
-  refuseWriteOnReadOnly(target);
+  refuseWhatIsNotAllowed(target);
   if (!isSecureCpqUrl(url)) {
     throw new Error(`Refusing to send CPQ credentials to ${url}: the environment URL must use https://. Fix it in BML: Manage Customer Environments.`);
   }
@@ -152,7 +169,7 @@ interface AuthedRequest<T> {
 
 /** One request with environment auth. A GET refreshes a Fusion Bearer token once on HTTP 401; an action gets a new one at once, so that it is never sent twice. */
 async function requestAuthed<T>(env: CpqEnvRef, secret: string, { call, url, accept, body, method = "POST", timeoutMs, read, signal }: AuthedRequest<T>): Promise<T> {
-  refuseWriteOnReadOnly({ call, env });
+  refuseWhatIsNotAllowed({ call, env });
   const run = async (forceRefresh: boolean): Promise<T> => {
     const headers = { Authorization: await cpqAuthHeader(env, secret, signal, forceRefresh), Accept: accept, ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
     const init = { method: body === undefined ? "GET" : method, headers, signal, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
@@ -630,7 +647,7 @@ export async function postAdminMetaAction(
   zipBytes: Uint8Array,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  refuseWriteOnReadOnly({ call: action, env });
+  refuseWhatIsNotAllowed({ call: action, env });
   const url = adminMetaActionUrl(env, action);
   const run = async (forceRefresh: boolean): Promise<Uint8Array> => {
     const form = new FormData();

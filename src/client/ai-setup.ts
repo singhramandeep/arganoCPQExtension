@@ -14,6 +14,7 @@ import type { TopicFile } from "../shared/ai-knowledge.ts";
 import { createCatalog } from "../shared/catalog.ts";
 import type { Catalog } from "../shared/catalog.ts";
 import { PROCESS_NOT_SELECTED_FOR_AI } from "../shared/selected-processes.ts";
+import { refusalForAssistant } from "../shared/access.ts";
 import { runTool } from "./action-scope.ts";
 import { showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
@@ -112,7 +113,7 @@ function registerVsCodeTools(context: vscode.ExtensionContext, service: Environm
   let catalog: Catalog | null = null;
   const textResult = (text: string): unknown => new ToolResult([new TextPart(text)]);
   const registerTool = (name: ToolAction, invoke: (input: ToolInput | undefined) => Promise<unknown>): vscode.Disposable =>
-    register(name, { invoke: ({ input }) => runTool(name, () => invoke(input)) });
+    register(name, { invoke: ({ input }) => runTool(name, () => invoke(input), async (refusal) => textResult(refusalForAssistant(refusal))) });
 
   try {
     context.subscriptions.push(

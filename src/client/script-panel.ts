@@ -13,7 +13,11 @@ import type { ScriptTarget } from "../shared/pathing.ts";
 import type { LibraryUse, LibraryUseParams, LibraryUser, LibraryUsers } from "../shared/library-users.ts";
 import { historyRow } from "../shared/script-history.ts";
 import { codeFacts, optionById, PANEL_TABS, shownTab, tabsOf, whyNot } from "../shared/script-options.ts";
-import type { PanelTab, ScriptArea, ScriptFacts, ScriptOption } from "../shared/script-options.ts";
+import { changesSite, publishNeeds } from "../shared/access.ts";
+import type { Environment } from "../shared/environments.ts";
+import { PERMISSIONS, type PermissionId } from "../shared/service-contract.ts";
+import { accessRefusal, onDidChangeAccess } from "./access-gate.ts";
+import type { AccessFacts, PanelTab, ScriptArea, ScriptFacts, ScriptOption } from "../shared/script-options.ts";
 import { latchClosedByUserAfterDispose } from "../shared/script-panel-policy.ts";
 import { countLines } from "../shared/script-size.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../shared/selected-processes.ts";
@@ -480,6 +484,7 @@ class ScriptPanel implements vscode.Disposable {
     const shown = library === null ? null : await tracker.shownStatus(uri.fsPath);
     const cursor = this.cursors.get(target.codePath);
     const offset = cursor === undefined ? null : offsetIn(code, cursor);
+    const environment = service.detect(uri.fsPath)?.environment;
     return {
       code,
       link,
@@ -490,7 +495,8 @@ class ScriptPanel implements vscode.Disposable {
         kind: library?.kind ?? null,
         isUnselected: service.isUnselected(uri.fsPath),
         isLeftOut: uri.scheme === "file" && scriptRules(uri.fsPath, this.output).isLeftOut,
-        isReadOnlySite: isReadOnly(service.detect(uri.fsPath)?.environment ?? {}),
+        isReadOnlySite: environment !== undefined && isReadOnly(environment),
+        access: accessFacts(environment),
         noServerPage: link === null ? "Only for a library of an environment in the settings." : "reason" in link ? link.reason : null,
         hasConflict: library !== null && versions.conflict(uri.fsPath) !== undefined,
         fetched: fetched === null || local === null ? "unknown" : isUnchanged(local, fetched) ? "same" : "changed",
@@ -578,6 +584,19 @@ class ScriptPanel implements vscode.Disposable {
 }
 
 /** The place of a cursor in the text; the text can be shorter by now. */
+/** With the same questions that Save, Deploy and the other commands ask when they run. */
+function accessFacts(environment: Environment | undefined): AccessFacts {
+  const url = environment?.url;
+  const reasonFor = (permission: PermissionId): string | undefined => {
+    const needs = environment !== undefined && (permission === "save" || permission === "deploy") ? publishNeeds(permission, environment.type) : [permission];
+    return accessRefusal({ needs, does: changesSite(permission) ? "write" : undefined, url })?.text;
+  };
+  return {
+    site: url === undefined ? null : (accessRefusal({ needs: [], does: "read", url })?.text ?? null),
+    permissions: Object.fromEntries(PERMISSIONS.map((permission) => [permission, reasonFor(permission)]).filter(([, reason]) => reason !== undefined)),
+  };
+}
+
 function offsetIn(code: string, { line, character }: vscode.Position): number {
   const starts = code.split("\n");
   const before = starts.slice(0, line).reduce((sum, text) => sum + text.length + 1, 0);
@@ -618,6 +637,7 @@ export function registerScriptPanel(context: vscode.ExtensionContext, output: vs
     scriptResults.onDidChange(refresh),
     deps.reviews.onDidChange((uri) => panel.scheduleRender(uri)),
     onDidChangeRulesFiles(refresh),
+    onDidChangeAccess(refresh),
     watcher.onDidCreate(refresh),
     watcher.onDidDelete(refresh),
     watcher.onDidChange(refresh),

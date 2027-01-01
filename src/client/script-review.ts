@@ -24,7 +24,8 @@ import type { EnvironmentService } from "./environment-service.ts";
 import { log, metaPathOf } from "./files.ts";
 import { withElapsed } from "./progress.ts";
 import { chooseModel } from "./lm-models.ts";
-import type { LmChatModel } from "./lm-models.ts";
+import type { LmChatModel, NoModelReason } from "./lm-models.ts";
+import { tellRefusal } from "./access-gate.ts";
 import { registerCommand } from "./register-command.ts";
 import { compileRewrite, compileTargetFor } from "./script-review-compile.ts";
 import { loadReviewKnowledge, requestFindings, requestRewrite } from "./script-review-model.ts";
@@ -275,8 +276,9 @@ export class ScriptReviewer implements vscode.Disposable {
     return choice.model;
   }
 
-  private async explainNoModel(reason: "never" | "no-models" | "declined", prompt: string): Promise<void> {
-    if (reason === "never") {
+  private async explainNoModel(reason: NoModelReason, prompt: string): Promise<void> {
+    if (typeof reason === "object") tellRefusal(reason);
+    else if (reason === "never") {
       const open = await vscode.window.showInformationMessage(`Script review is turned off (argano.bml.${SCRIPT_REVIEW_SETTING} is "never").`, "Open Setting");
       if (open === "Open Setting") void vscode.commands.executeCommand("workbench.action.openSettings", `argano.bml.${SCRIPT_REVIEW_SETTING}`);
     } else if (reason === "no-models") {

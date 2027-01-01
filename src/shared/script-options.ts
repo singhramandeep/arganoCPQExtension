@@ -6,7 +6,9 @@ import { activePrints } from "./debug-prints.ts";
 import { canConvertStringConcatAt, commentUnusedVariables, hasConvertibleStringConcats } from "./code-transforms.ts";
 import { symbolAt, variableOccurrences } from "./symbols.ts";
 import { hasVerifyTagOnLine } from "./verify-tag.ts";
+import { COMMAND_ACTIONS, permissionOf, type CommandAction } from "./permissions.ts";
 import { READ_ONLY_REASON } from "./read-only.ts";
+import type { PermissionId } from "./service-contract.ts";
 import type { ScriptKind } from "./pathing.ts";
 
 export const PANEL_TABS = ["metadata", "cpq", "code", "review", "document", "versions"] as const;
@@ -127,6 +129,13 @@ export function codeFacts(code: string, offset: number | null): CodeFacts {
   return { prints: activePrints(program).length, unusedVariables: commentUnusedVariables(code).count, hasConcats: hasConvertibleStringConcats(code), cursor };
 }
 
+/** What the administrator does not allow for this script, with the reason. */
+export interface AccessFacts {
+  /** Why nothing may be asked from the CPQ site. */
+  site: string | null;
+  permissions: Partial<Record<PermissionId, string>>;
+}
+
 export interface ScriptFacts {
   area: ScriptArea;
   kind: ScriptKind | null;
@@ -135,6 +144,7 @@ export interface ScriptFacts {
   isLeftOut: boolean;
   /** The mode of the environment is Read-only. */
   isReadOnlySite: boolean;
+  access: AccessFacts;
   /** Why there is no page on the CPQ server; null when there is one. */
   noServerPage: string | null;
   hasConflict: boolean;
@@ -143,6 +153,8 @@ export interface ScriptFacts {
   code: CodeFacts;
 }
 
+/** They ask CPQ, and need no permission of their own or only for a part of the work. */
+const ASKS_CPQ: ReadonlySet<string> = new Set(["validateOnServer", "saveToServer", "deployToServer", "getLatestFromServer"]);
 const CHANGES_CODE: ReadonlySet<string> = new Set(["convertSelectionToStringBuilder", "convertAllStringConcats", "commentAllPrints", "commentUnusedVariables", "regenerateCode", "markVariableVerified"]);
 const FOR_ANY_SCRIPT: ReadonlySet<string> = new Set(["copyVariableName", "revealScript"]);
 
@@ -192,7 +204,12 @@ function fetchedReason({ fetched }: ScriptFacts): string | null {
 export function whyNot(id: string, facts: ScriptFacts): string | null {
   if (facts.isUnselected && !FOR_ANY_SCRIPT.has(id)) return "The commerce process of this script is not selected.";
   if (CHANGES_CODE.has(id) && (facts.area === "readOnly" || facts.area === "result")) return "This script is read-only.";
-  return REASONS[id]?.(facts) ?? null;
+  return REASONS[id]?.(facts) ?? notAllowed(id, facts.access);
+}
+
+function notAllowed(id: string, { site, permissions }: AccessFacts): string | null {
+  const permission = Object.hasOwn(COMMAND_ACTIONS, id) ? permissionOf(id as CommandAction) : null;
+  return (permission === null ? undefined : permissions[permission]) ?? (ASKS_CPQ.has(id) ? site : null);
 }
 
 /** The label, with the number or the variable it is about. */

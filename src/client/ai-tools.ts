@@ -6,6 +6,8 @@ import * as vscode from "vscode";
 import { productPathOf, usableAttributes } from "../shared/config-attributes.ts";
 import type { ToolAction } from "../shared/permissions.ts";
 import { workspaceScriptOf } from "../shared/open-workspace.ts";
+import { refusalForAssistant } from "../shared/access.ts";
+import { messageForAssistant } from "./access-gate.ts";
 import { noteFailed, runTool } from "./action-scope.ts";
 import { readConfigAttributes, readConfigUses } from "./config-attributes.ts";
 import { dirname, resolve } from "node:path";
@@ -261,9 +263,9 @@ export function registerAiTools(context: vscode.ExtensionContext, deps: ServerAc
     } catch (error) {
       noteFailed();
       deps.output.appendLine(`AI tool failed: ${error instanceof Error ? error.message : String(error)}`);
-      return result(`The tool failed: ${error instanceof Error ? error.message : String(error)}`);
+      return result(`The tool failed: ${messageForAssistant(error)}`);
     }
-  });
+  }, async (refusal) => result(refusalForAssistant(refusal)));
 
   context.subscriptions.push(
     lm.registerTool("argano_bml_find_attribute", { invoke: safe("argano_bml_find_attribute", (input) => attributeTool(deps.service, input)) }),

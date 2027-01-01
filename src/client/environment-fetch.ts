@@ -6,6 +6,8 @@ import type { Environment } from "../shared/environments.ts";
 import { withTook } from "../shared/elapsed.ts";
 import { setupStepName } from "../shared/environment-setup.ts";
 import type { AnySetupStep } from "../shared/environment-setup.ts";
+import { accessRefusal, tellRefusal } from "./access-gate.ts";
+import { neededInScope, noteRefused } from "./action-scope.ts";
 import { resolvePassword } from "./choose-environment.ts";
 import type { ChosenEnvironment } from "./choose-environment.ts";
 import { showErrorMessage } from "./dialogs.ts";
@@ -63,6 +65,12 @@ function leftBehind(isSaving: boolean, parts: readonly string[]): string {
  */
 export async function runFetch({ step, service, output, selected, options }: FetchContext, work: (run: FetchRun) => Promise<string | null>): Promise<boolean> {
   const { label, root, environment } = selected;
+  const refusal = accessRefusal({ needs: neededInScope(), does: "read", url: environment.url });
+  if (refusal !== null) {
+    noteRefused(refusal.reason);
+    tellRefusal(refusal);
+    return false;
+  }
   const password = await resolvePassword(service, selected);
   if (password === null) return false;
 

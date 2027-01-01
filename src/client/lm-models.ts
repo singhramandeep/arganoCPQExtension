@@ -7,7 +7,9 @@ import { CLAUDE_CLI_MODEL_ID, claudeCliCandidates, findClaudeCli, runClaudePromp
 import { defaultSummaryModel, orderSummaryModels } from "../shared/library-directory.ts";
 import type { LibrarySummaryMode, SummaryModelInfo } from "../shared/library-directory.ts";
 import { showQuickPick } from "./dialogs.ts";
-import { noteGeneration } from "./action-scope.ts";
+import type { AccessRefusal } from "../shared/access.ts";
+import { accessRefusal, tellRefusal } from "./access-gate.ts";
+import { noteGeneration, siteOfScope } from "./action-scope.ts";
 import { log } from "./files.ts";
 
 export interface LmChatModel extends SummaryModelInfo {
@@ -90,9 +92,10 @@ export interface ChooseModelOptions {
   output: vscode.OutputChannel;
 }
 
-export type ModelChoice = { model: LmChatModel } | { model: null; reason: "never" | "no-models" | "declined" };
+export type NoModelReason = "never" | "no-models" | "declined" | AccessRefusal;
+export type ModelChoice = { model: LmChatModel } | { model: null; reason: NoModelReason };
 
-const none = (reason: "never" | "no-models" | "declined"): ModelChoice => ({ model: null, reason });
+const none = (reason: NoModelReason): ModelChoice => ({ model: null, reason });
 
 /** Picks the model that may read the code, or says why none was picked. The picker names how much will be sent. */
 export async function chooseModel(options: ChooseModelOptions): Promise<ModelChoice> {
@@ -100,6 +103,11 @@ export async function chooseModel(options: ChooseModelOptions): Promise<ModelCho
   if (mode === "never") {
     log(output, `${subject} is off (argano.bml.${options.settingName} = never); ${fallback}.`);
     return none("never");
+  }
+  const refusal = accessRefusal({ needs: ["aiExtension"], url: siteOfScope() });
+  if (refusal !== null) {
+    log(output, `${subject}: ${refusal.text} So ${fallback}.`);
+    return none(refusal);
   }
   const models = await listLmModels(output);
   if (models.length === 0) {
@@ -142,8 +150,9 @@ async function pickModel(models: LmChatModel[], lastId: string | undefined, opti
 }
 
 /** Says why no model was used. Declining needs no message. */
-export async function explainNoModel(reason: "never" | "no-models" | "declined", settingName: string): Promise<void> {
-  if (reason === "never") {
+export async function explainNoModel(reason: NoModelReason, settingName: string): Promise<void> {
+  if (typeof reason === "object") tellRefusal(reason);
+  else if (reason === "never") {
     const open = await vscode.window.showInformationMessage(`AI script features are turned off (argano.bml.${settingName} is "never").`, "Open Setting");
     if (open === "Open Setting") void vscode.commands.executeCommand("workbench.action.openSettings", `argano.bml.${settingName}`);
   } else if (reason === "no-models") {

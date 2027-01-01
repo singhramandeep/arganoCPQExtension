@@ -16,7 +16,7 @@ import { clickInPage, clickRow, closeOtherLists, inWebview, isInPage, menuOfRow,
 type Check = (name: string, run: () => Promise<void>) => Promise<void>;
 type Until = <T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs?: number) => Promise<T>;
 
-const PASSWORD = "e2e-only";
+export const PASSWORD = "e2e-only";
 const REST = "/rest/v18";
 const LIBRARIES = "developerTools/bmlLibrary";
 const RULE_PATH = "Commerce Process : Quote : Access Rule Action : Check";
@@ -24,10 +24,10 @@ const RULE_CODE = 'x = util.tax();\nif (oddName == "a") {\n  x = 2;\n}\nreturn x
 /** Different in every run, because VS Code keeps the last deployment between runs. */
 const FIRST_TASK = Math.floor(Date.now() / 1000);
 
-const libraryMeta = (name: string): string => JSON.stringify({ name, variableName: name, description: "From CPQ.", libraryFunctions: [], returnType: "String", parameters: [] });
+export const libraryMeta = (name: string): string => JSON.stringify({ name, variableName: name, description: "From CPQ.", libraryFunctions: [], returnType: "String", parameters: [] });
 
 /** A site that knows only `v18`. It refuses other versions with 404 and other passwords with 401, like CPQ. */
-class FakeCpq {
+export class FakeCpq {
   readonly requests: string[] = [];
   readonly posts: { path: string; body: unknown }[] = [];
   code = 'return "one";\n';
@@ -118,7 +118,7 @@ class FakeCpq {
 const titleOf = (button: unknown): string => (typeof button === "string" ? button : ((button as { title?: string } | undefined)?.title ?? ""));
 
 /** Answers the questions of the extension from `answers`, in order, and keeps every message. */
-function answerDialogs() {
+export function answerDialogs() {
   const { showWarningMessage, showInformationMessage, showErrorMessage } = vscode.window;
   const said = { messages: [] as string[], questions: [] as string[], answers: [] as (string | Promise<string>)[] };
   const say = async (text: string, ...rest: unknown[]): Promise<unknown> => {

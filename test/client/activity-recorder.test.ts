@@ -60,7 +60,7 @@ test("a failing command still fails the same way", async () => {
   const fail = (): never => {
     throw problem;
   };
-  await assert.rejects(runAction("getAllCode", async () => fail()), problem);
+  await assert.rejects(async () => runAction("getAllCode", async () => fail()), problem);
   assert.throws(() => runAction("getAllCode", fail), problem);
   await new Promise((done) => setImmediate(done));
   assert.deepEqual(actions().map((e) => e.result), ["failed", "failed"]);
@@ -81,8 +81,8 @@ test("a page records what the user starts, not each change of its view; tools co
   const handled: string[] = [];
   const listener = onPage("bmlSearch", (message: { type: string }) => handled.push(message.type));
   for (const type of ["search", "filter", "tick"]) listener({ type });
-  runTool("argano_bml_search_docs", () => "answer");
-  runTool("another_tool", () => "answer");
+  runTool("argano_bml_search_docs", () => "answer", () => "refused");
+  runTool("another_tool", () => "answer", () => "refused");
   assert.deepEqual(handled, ["search", "filter", "tick"]);
   assert.deepEqual(actions().map((e) => e.action), ["bmlSearch.search", "argano_bml_search_docs"]);
 });

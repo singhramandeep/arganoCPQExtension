@@ -2,11 +2,12 @@
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import * as vscode from "vscode";
-import { parseRegisterRequest, parseSyncRequest, type AccessSnapshot, type RegisterRequest, type SyncRequest } from "../../src/shared/service-contract.ts";
+import { parseCheckWriteRequest, parseRegisterRequest, parseSyncRequest, type AccessRule, type AccessSnapshot, type RegisterRequest, type SyncRequest } from "../../src/shared/service-contract.ts";
+import { answerDialogs, FakeCpq, libraryMeta, PASSWORD } from "./cpq-server.ts";
 import { inputBoxText, pressEscape } from "./webview-text.ts";
 
 type Check = (name: string, run: () => Promise<void>) => Promise<void>;
@@ -16,11 +17,17 @@ class FakeAccessService {
   readonly registered: RegisterRequest[] = [];
   readonly synced: SyncRequest[] = [];
   readonly problems: string[] = [];
-  readonly access: AccessSnapshot = {
+  checks = 0;
+  access: AccessSnapshot = {
     revision: "1".repeat(32), reviewed: false, differentKey: false, accessForNew: "readWrite", rules: [], switches: [], minimumVersion: null, messages: [],
     limits: { day: null, month: null, usedDay: 0, usedMonth: 0 }, lastContactAt: new Date().toISOString(),
   };
   private readonly server = createServer((request, response) => void this.answer(request, response));
+
+  /** What the super admin changes in the console. */
+  change(next: Partial<AccessSnapshot>): void {
+    this.access = { ...this.access, ...next, revision: (BigInt(`0x${this.access.revision}`) + 1n).toString(16).padStart(32, "0") };
+  }
 
   async start(url: string): Promise<void> {
     this.server.listen(Number(new URL(url).port), "127.0.0.1");
@@ -55,6 +62,12 @@ class FakeAccessService {
       this.synced.push(parsed.value);
       const changed = parsed.value.knownRevision !== this.access.revision;
       return send(200, { contract: 1, changed, access: changed ? this.access : null, refusedEvents: [] });
+    }
+    if (request.url === "/rest/v1/rpc/ext_check_write") {
+      const parsed = parseCheckWriteRequest(payload);
+      if (!parsed.ok) return refuse(parsed.problem);
+      this.checks += 1;
+      return send(200, { contract: 1, access: this.access });
     }
     return refuse(`unknown path ${request.url}`);
   }
@@ -112,7 +125,78 @@ export async function accessServiceChecks(root: string, check: Check, until: Unt
       assert.ok(sent().some((e) => e.type === "active"));
       assert.deepEqual(service.problems, []);
     });
+
+    await rulesChecks(root, folder, service, check, until);
   } finally {
     service.stop();
+  }
+}
+
+async function rulesChecks(root: string, folder: string, service: FakeAccessService, check: Check, until: Until): Promise<void> {
+  const cpq = new FakeCpq();
+  const url = await cpq.start();
+  const bml = vscode.workspace.getConfiguration("argano.bml");
+  const { said, restore } = answerDialogs();
+  const { showInputBox } = vscode.window;
+  Object.assign(vscode.window, { showInputBox: async () => PASSWORD });
+  const script = (environment: string): vscode.Uri => vscode.Uri.file(join(root, "rules", environment, "developerTools/bmlLibrary/other/other.bml"));
+  // Three hosts: this computer has two names, and nothing may ever be sent to the third.
+  const urls = { writes: url, reads: url.replace("localhost", "127.0.0.1"), nothing: "https://nobody.example.com" };
+  const environments = Object.entries(urls).map(([name, address]) => ({ name, type: "non-prod", url: address, username: "tester", restVersion: 18 }));
+  for (const { name } of environments) {
+    const path = script(name).fsPath;
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, cpq.otherCode);
+    writeFileSync(path.replace(/\.bml$/, "-meta.json"), libraryMeta("other"));
+  }
+  const rule = (host: string, level: AccessRule["level"]): AccessRule => ({ who: "person", host, level });
+  /** Runs a command that asks nothing but whether the script should be validated first. */
+  const saidBy = async (command: string, environment: string): Promise<string> => {
+    const from = said.messages.length;
+    said.answers.splice(0, said.answers.length, "Continue Anyway");
+    await vscode.commands.executeCommand(`argano.bml.${command}`, script(environment));
+    return said.messages.slice(from).join("\n");
+  };
+  const savedRevision = (): string => (JSON.parse(readFileSync(join(folder, "access.json"), "utf8")) as { access: AccessSnapshot }).access.revision;
+  try {
+    await bml.update("customers", [{ name: "rules", environments }], vscode.ConfigurationTarget.Global);
+
+    await check("Save asks for the access of this moment first, and then sends", async () => {
+      const text = await saidBy("saveToServer", "writes");
+      assert.equal(cpq.posts.length, 1, text);
+      assert.equal(service.checks, 1);
+      // After a Save the extension reads the script back.
+      await until("the script that is read back", () => (cpq.requests.at(-1)?.startsWith("GET") ? true : undefined));
+    });
+
+    await check("after Read-only is chosen the next Save and Deploy are refused at once, and nothing is sent to CPQ", async () => {
+      service.change({ rules: [rule("localhost", "readOnly")] });
+      const requests = cpq.requests.length;
+      assert.match(await saidBy("saveToServer", "writes"), /Your access to rules \/ writes is read-only/);
+      assert.match(await saidBy("deployToServer", "writes"), /Your access to rules \/ writes is read-only/);
+      assert.equal(cpq.requests.length, requests);
+      assert.equal(service.checks, 2, "the second one was refused before the question");
+    });
+
+    await check("one person can write on one site, only read on another and do nothing on a third, in one window", async () => {
+      service.change({ rules: [rule("localhost", "readWrite"), rule("127.0.0.1", "readOnly"), rule("nobody.example.com", "noAccess")] });
+      // Arrives with the next sync, in this open window.
+      await until("the changed access", () => (savedRevision() === service.access.revision ? true : undefined), 70_000);
+      const posts = cpq.posts.length;
+      await saidBy("saveToServer", "writes");
+      assert.equal(cpq.posts.length, posts + 1);
+      assert.match(await saidBy("saveToServer", "reads"), /rules \/ reads is read-only/);
+      assert.match(await saidBy("validateOnServer", "reads"), /pass/i);
+      assert.match(await saidBy("validateOnServer", "nothing"), /You have no access to rules \/ nothing/);
+      assert.match(await saidBy("saveToServer", "nothing"), /You have no access to rules \/ nothing/);
+      assert.equal(cpq.posts.length, posts + 1);
+      assert.equal(readFileSync(script("nothing").fsPath, "utf8"), 'return "other on CPQ";\n', "the local file stays");
+      assert.deepEqual(service.problems, []);
+    });
+  } finally {
+    Object.assign(vscode.window, { showInputBox });
+    restore();
+    cpq.stop();
+    await bml.update("customers", undefined, vscode.ConfigurationTarget.Global);
   }
 }

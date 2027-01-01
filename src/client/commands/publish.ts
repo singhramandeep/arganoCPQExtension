@@ -13,7 +13,9 @@ import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import { log, metaPathOf } from "../files.ts";
 import { metadataSynced } from "../metadata-sync.ts";
 import { checkBeforeSending, readBack } from "../publish-check.ts";
-import { stopForReadOnly } from "../read-only-notice.ts";
+import { publishNeeds } from "../../shared/access.ts";
+import { askAccessNow } from "../access-gate.ts";
+import { stopForChange } from "../change-check.ts";
 import type { ScriptVersions } from "../script-versions.ts";
 import { DEPLOY_COPY, SAVE_COPY, resolveServerTarget, runServerAction, validateBmlCommand, whilePublishing } from "./validate.ts";
 import type { ActionCopy, ScriptUpload, ServerActionDeps, ServerTarget } from "./validate.ts";
@@ -104,7 +106,7 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
   const { adminAction, copy, verb } = PUBLISH[publishAction];
   const label = environmentLabel(target.selected.customer, target.selected.environment);
 
-  const isStopped = (): boolean => stopForReadOnly(deps.service, target.selected.customer, target.selected.environment.name);
+  const isStopped = (): boolean => stopForChange(deps.service, target.selected.customer, target.selected.environment.name, (type) => publishNeeds(publishAction, type));
   if (isStopped()) return;
   const gate = publishGate(target.selected.environment.type, publishAction, allowProdPublish());
   if (gate === "block") {
@@ -126,6 +128,8 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
     // Before the script is read: what a download changes from now on is not in the text that is sent.
     const since = deps.versions.mark();
     const beforeSend = async ({ bmlText: bml, metaText: meta }: ScriptUpload): Promise<boolean> => {
+      // Before the check of CPQ, because nothing may come between that check and the upload.
+      await askAccessNow();
       if (isStopped()) return false;
       if (!(await checkBeforeSending(target, { bml, meta }, since, verb, deps)) || stopForConflict(target, verb, deps) || isStopped()) return false;
       if (deps.service.detect(target.uri.fsPath) === null) return true;

@@ -8,7 +8,7 @@ import type { LineCounts, LineGroup } from "./line-origin.ts";
 import { workspaceScriptOf } from "./open-workspace.ts";
 import type { ActionId } from "./permissions.ts";
 import { typeLabel, type FoundScriptType } from "./script-types.ts";
-import { EVENT_SCRIPT_TYPES, parseActivityEvent, parseHost, type ActionEvent, type ActionResult, type ActiveEvent, type AiEvent, type EditorId, type LinesEvent, type ReasonCode } from "./service-contract.ts";
+import { EVENT_SCRIPT_TYPES, hostOf, parseActivityEvent, type ActionEvent, type ActionResult, type ActiveEvent, type AiEvent, type EditorId, type LinesEvent, type ReasonCode } from "./service-contract.ts";
 import { cpqRelativePath } from "./validate.ts";
 
 /** Both are in EVENT_SCRIPT_TYPES. */
@@ -97,12 +97,6 @@ export interface EndedAction {
   reason: ReasonCode | null;
   place: EventPlace | null;
   script: EventScript | null;
-}
-
-function hostOf(url: string | undefined): string | null {
-  if (url === undefined || !URL.canParse(url)) return null;
-  const host = parseHost(new URL(url).hostname);
-  return host.ok ? host.value : null;
 }
 
 /** A type of this site that the extension does not know can hold a name of the customer, so it is sent as "Unknown". */

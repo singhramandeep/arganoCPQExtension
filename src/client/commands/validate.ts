@@ -11,7 +11,9 @@ import type { ServerAction } from "../../shared/script-status.ts";
 import { createZip, extractZip } from "../../shared/zip.ts";
 import { autoValidateDecision } from "../../shared/auto-validate.ts";
 import type { ZipFileEntry } from "../../shared/zip.ts";
-import { noteFailed, noteScript, runAction } from "../action-scope.ts";
+import type { AccessRefusal } from "../../shared/access.ts";
+import { accessRefusal, AccessRefusedError, tellRefusal } from "../access-gate.ts";
+import { noteFailed, noteRefused, noteScript, runAction } from "../action-scope.ts";
 import { postAdminMetaAction } from "../cpq-api.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
 import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
@@ -316,6 +318,12 @@ export async function runServerAction(
 ): Promise<ScriptUpload | null> {
   const quiet = options.quiet === true;
   const { uri, selected, password } = target;
+  const refusal = accessRefusal({ needs: [], does: "read", url: selected.environment.url });
+  if (refusal !== null) {
+    noteRefused(refusal.reason);
+    if (!quiet) tellRefusal(refusal);
+    return null;
+  }
   const relBml = cpqRelativePath(uri.fsPath);
   if (relBml === null) {
     void showErrorMessage(OUTSIDE_LAYOUT_MESSAGE);
@@ -448,6 +456,8 @@ export async function autoValidateBmlFile(deps: ServerActionDeps, uri: vscode.Ur
     status: await deps.tracker.statusForPath(uri.fsPath),
   });
   if (decision !== "run" || detected === null || password === undefined) return;
+  // Saving a file is always allowed, so it must not count as a refused action each time.
+  if (accessRefusal({ needs: [], does: "read", url: detected.environment.url }) !== null) return;
   const selected = { customer: detected.customer.name, environment: detected.environment };
   await runAction("autoValidate", () => {
     noteScript(uri.fsPath);
@@ -468,6 +478,8 @@ export async function validateForAgent(deps: ServerActionDeps, uri: vscode.Uri):
   if (detected.environment.type === "prod") return "Not validated: the AI tool never sends code to a production environment. Ask the user to validate it themselves.";
   const password = await deps.service.getPassword(detected.customer.name, detected.environment.name);
   if (password === undefined || password === "") return "Not validated: no saved password for this environment. Ask the user to run BML: Validate on Server once from the editor.";
+  const refusal = accessRefusal({ needs: [], does: "read", url: detected.environment.url });
+  if (refusal !== null) throw new AccessRefusedError(refusal);
   const open = vscode.workspace.textDocuments.find((doc) => doc.uri.fsPath === uri.fsPath);
   if (open?.isDirty === true && !(await open.save())) return "Not validated: could not save the file first.";
   const selected = { customer: detected.customer.name, environment: detected.environment };
@@ -490,6 +502,7 @@ export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<v
 
   let passed = 0;
   let failed = 0;
+  let refusal = null as AccessRefusal | null;
   const passwords = new Map<string, string>();
   // One controller for the whole run: Cancel aborts the request in flight and stops the loop (REVIEW.md B11).
   const controller = new AbortController();
@@ -508,6 +521,11 @@ export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<v
 
           const selected = await resolveEnvironment(deps.service, bmlPath);
           if (selected === null) continue;
+          const siteRefusal = accessRefusal({ needs: [], does: "read", url: selected.environment.url });
+          if (siteRefusal !== null) {
+            refusal = siteRefusal;
+            continue;
+          }
           const envKey = `${selected.customer}/${selected.environment.name}`;
           let password = passwords.get(envKey);
           if (password === undefined) {
@@ -544,6 +562,11 @@ export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<v
   );
 
   deps.statusBar.clear();
+  if (refusal !== null) {
+    noteRefused(refusal.reason);
+    tellRefusal(refusal);
+  }
+  if (refusal !== null && passed + failed === 0) return;
   if (failed === 0) {
     void vscode.window.showInformationMessage(withTook(`Validated ${passed} modified BML file(s): all passed.`, startedAt));
   } else {
