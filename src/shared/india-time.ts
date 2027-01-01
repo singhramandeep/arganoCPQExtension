@@ -5,6 +5,9 @@ const OFFSET_MS = 5.5 * 3_600_000;
 /** "2027-01-31" for a moment. India has no daylight saving. */
 export const indiaDay = (moment: number | string): string => new Date(new Date(moment).getTime() + OFFSET_MS).toISOString().slice(0, 10);
 
+/** "2027-01-31 14:05:00" in India, as a spreadsheet reads it. */
+export const indiaSheetTime = (iso: string): string => new Date(Date.parse(iso) + OFFSET_MS).toISOString().slice(0, 19).replace("T", " ");
+
 /** The moment at which a day starts in India. */
 export const indiaDayStart = (day: string): number => Date.parse(`${day}T00:00:00Z`) - OFFSET_MS;
 

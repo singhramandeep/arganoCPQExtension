@@ -89,6 +89,8 @@ export class Auth {
 
   async signOut(): Promise<void> {
     try {
+      // The service refuses an old token, and the sign-in would stay open there.
+      if (this.session !== undefined) await this.freshen();
       if (this.session !== undefined) await this.call("POST", "logout?scope=local", undefined, "");
     } catch {
       // The tokens go anyway, and the service ends them by itself.
@@ -104,8 +106,12 @@ export class Auth {
       await this.signOut();
       throw new SignInError("You were signed in for 7 days. Sign in again.");
     }
-    if (this.session.expiresAt - this.now() < RENEW_BEFORE_MS) await (this.renewing ??= this.renew().finally(() => (this.renewing = undefined)));
+    await this.freshen();
     return { apikey: this.site.publishableKey, authorization: `Bearer ${this.session.accessToken}` };
+  }
+
+  private async freshen(): Promise<void> {
+    if (this.session !== undefined && this.session.expiresAt - this.now() < RENEW_BEFORE_MS) await (this.renewing ??= this.renew().finally(() => (this.renewing = undefined)));
   }
 
   private forget(): void {

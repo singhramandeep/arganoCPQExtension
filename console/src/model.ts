@@ -2,10 +2,10 @@
 
 import { levelDecision, permissionDecision, PERMISSION_NAMES, type Decision } from "../../src/shared/access.ts";
 import { eventWords, reasonWords, type ActionTitles } from "../../src/shared/activity-words.ts";
-import { indiaDay } from "../../src/shared/india-time.ts";
+import { indiaDay, indiaSheetTime } from "../../src/shared/india-time.ts";
 import { PERMISSIONS, type AccessLevel, type AccessRule, type ActivityEvent, type DayTotal, type EditorId, type PermissionId, type ReasonCode, type RuleWho } from "../../src/shared/service-contract.ts";
 import { compareVersions } from "../../src/shared/versions.ts";
-import type { Assumptions } from "./figures.ts";
+import { percent, type Assumptions } from "./figures.ts";
 
 export interface HistoryRecord {
   field: "machineName" | "windowsUser" | "name" | "email" | "ip";
@@ -149,9 +149,6 @@ const DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", 
 export const timeText = (iso: string): string => `${TIME.format(new Date(iso))} IST`;
 /** A day such as 2027-01-31, which is one in India already. */
 export const dayText = (day: string): string => DAY.format(new Date(`${day}T00:00:00Z`));
-
-/** As a spreadsheet reads it, in India time. */
-const sheetTime = (iso: string): string => new Date(Date.parse(iso) + 5.5 * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
 
 export const siteOf = ({ state }: ConsoleData, host: string): SiteRecord => state.sites.find((site) => site.host === host) ?? { host, customer: host, type: null, isSet: false };
 
@@ -343,7 +340,7 @@ export function inboxOf(data: ConsoleData, now: number): InboxItem[] {
     ...state.used.flatMap(({ personId, day, month }): InboxItem[] => {
       const limit = limitOf(data, personId);
       const near = ([["today", day, limit?.day], ["this month", month, limit?.month]] as const).find(([, used, most]) => typeof most === "number" && most > 0 && used >= most * NEARLY);
-      return near === undefined ? [] : [{ kind: "limit", isBad: false, title: `${titleOf(personId)} used ${Math.round((near[1] / Number(near[2])) * 100)}% of the AI limit`, text: `${near[1]} of ${near[2]} generations ${near[0]}. It starts again at midnight IST${near[0] === "today" ? "" : " on the first day of the month"}.`, actions: [{ label: "Change limit", does: "panel", data: { panel: "limit", target: `person:${personId}` } }] }];
+      return near === undefined ? [] : [{ kind: "limit", isBad: false, title: `${titleOf(personId)} used ${percent(near[1], Number(near[2]))}% of the AI limit`, text: `${near[1]} of ${near[2]} generations ${near[0]}. It starts again at midnight IST${near[0] === "today" ? "" : " on the first day of the month"}.`, actions: [{ label: "Change limit", does: "panel", data: { panel: "limit", target: `person:${personId}` } }] }];
     }),
     ...people.flatMap((person): InboxItem[] => {
       const dropped = installationsOf(person).reduce((sum, { droppedEvents }) => sum + droppedEvents, 0);
@@ -377,8 +374,8 @@ export function sumBy(days: readonly DayRow[], key: "personId" | "day"): (Counts
 
 /** AI / (Typed + AI + Large insert), as text; empty when there are no lines. It is an estimate. */
 export function aiShare({ typedLines, aiLines, largeInsertLines }: Pick<Counts, "typedLines" | "aiLines" | "largeInsertLines">): string {
-  const all = typedLines + aiLines + largeInsertLines;
-  return all === 0 ? "" : `${Math.round((aiLines / all) * 100)}%`;
+  const share = percent(aiLines, typedLines + aiLines + largeInsertLines);
+  return share === null ? "" : `${share}%`;
 }
 
 // ---- CSV
@@ -405,7 +402,7 @@ export const eventsCsv = (rows: readonly EventRow[], people: readonly PersonReco
       if (words === null) return [];
       const host = "host" in event ? event.host ?? "" : "";
       const seconds = event.type === "action" && event.durationMs !== null ? Math.round(event.durationMs / 100) / 10 : "";
-      return [[sheetTime(event.at), personName(people.find(({ id }) => id === personId)), machineName, words.what, words.result, words.script, words.where, host, seconds, event.editor, event.version]];
+      return [[indiaSheetTime(event.at), personName(people.find(({ id }) => id === personId)), machineName, words.what, words.result, words.script, words.where, host, seconds, event.editor, event.version]];
     }),
   ]);
 

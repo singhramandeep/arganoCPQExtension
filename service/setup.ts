@@ -29,6 +29,7 @@ export const STEPS: readonly Step[] = [
   { file: "0005_console_pages.sql", isDone: has("public.admin_events(jsonb)") },
   { file: "0006_unconfirmed_computers.sql", isDone: "select exists (select 1 from pg_proc where proname = 'ext_return_generation' and prosrc like '%limits_for%') as yes" },
   { file: "0007_dashboard.sql", isDone: has("public.admin_inbox()") },
+  { file: "0008_dashboard_corrections.sql", isDone: "select exists (select 1 from pg_proc where proname = 'admin_dashboard' and prosrc like '%not v.solved%') as yes" },
 ];
 
 const CONSOLE_FUNCTIONS = ["admin_people()", "admin_state()", "admin_days(jsonb)", "admin_events(jsonb)", "admin_change_log(jsonb)", "admin_dashboard(jsonb)", "admin_inbox()"];

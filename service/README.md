@@ -39,6 +39,7 @@ Traffic estimate from the trial: a plain RPC answer was about 77 bytes of header
 | `migrations/0005_console_pages.sql` | What the pages of the console read, and limits that keep the access readable for the extension |
 | `migrations/0006_unconfirmed_computers.sql` | A computer with a **Different key** uses up nobody's AI limit and hides nobody's messages |
 | `migrations/0007_dashboard.sql` | The dashboard and the Inbox, customer and type of each site, daily totals for 2 years, and days in India time |
+| `migrations/0008_dashboard_corrections.sql` | Corrections of the dashboard: repeated searches, the reasons where libraries stopped, and a clean-up that no site name can stop |
 | `test/` | `npm test` in this folder. A real Postgres inside Node (PGlite) with the roles and default rights of Supabase, so Docker is not needed. `npm run test:console` opens the console in Edge or Chrome, without a window, against the same database |
 
 PGlite has one connection, so the tests cannot start two calls at the same moment. The lock in `ext_take_generation` has to be tried once on Supabase.

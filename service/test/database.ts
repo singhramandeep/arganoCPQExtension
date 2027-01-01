@@ -12,7 +12,7 @@ export const SUPABASE = `
   create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt() ->> 'sub')::uuid $$;
 `;
 // 0004 needs pg_cron, which only Supabase has.
-const MIGRATIONS = ["0001_tables.sql", "0002_extension_functions.sql", "0003_console_functions.sql", "0005_console_pages.sql", "0006_unconfirmed_computers.sql", "0007_dashboard.sql"];
+const MIGRATIONS = ["0001_tables.sql", "0002_extension_functions.sql", "0003_console_functions.sql", "0005_console_pages.sql", "0006_unconfirmed_computers.sql", "0007_dashboard.sql", "0008_dashboard_corrections.sql"];
 
 export const ADMIN = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 

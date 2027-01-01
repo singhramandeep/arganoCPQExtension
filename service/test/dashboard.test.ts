@@ -183,3 +183,20 @@ test("sites and assumptions are checked, logged and only for a super admin", asy
 test("bad periods are refused", async () => {
   for (const bad of [{ from: dayOf(0), to: dayOf(3) }, { step: "month" }, { from: dayOf(900) }, { more: 1 }]) await assert.rejects(figures(bad), /invalid_request|unknown/i);
 });
+
+test("a site name that does not fit never stops the clean-up", async () => {
+  await act({ action: "validateOnServer", when: at(100, "10:00"), host: "a_b.example.com" });
+  await t.db.exec("select access.clean_up()");
+  assert.equal(((await t.db.query("select count(*)::integer as count from access.events")).rows[0] as { count: number }).count, 0);
+});
+
+test("a search on two sites counts once, and a reason that was solved later is not shown", async () => {
+  await act({ action: "bmlSearch.search", when: at(1, "10:00"), script: null });
+  await act({ action: "bmlSearch.search", when: at(1, "10:02"), script: null, host: "test.example.com" });
+  await change({ when: at(3, "10:30"), typed: 1, script: "a" });
+  await act({ action: "validateOnServer", when: at(3, "11:40"), script: "a", result: "failed", reason: "validationFailed" });
+  await act({ action: "validateOnServer", when: at(3, "11:45"), script: "a" });
+  const answer = await figures();
+  assert.equal(answer.actions.find((a: any) => a.action === "bmlSearch.search").counted, 1);
+  assert.deepEqual(answer.stopped, [{ step: 1, reason: null, count: 1 }]);
+});

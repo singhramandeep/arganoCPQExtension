@@ -98,6 +98,9 @@ export function measuredPace({ lines, minutes }: Dashboard["pace"]): { minutes: 
   return { minutes: Math.round(Math.min(3, Math.max(0.2, minutes / lines)) * 100) / 100, isMeasured: true };
 }
 
+/** The estimate is shown as a range: from half to the full amount. */
+export const lowestOf = (total: number): number => total / 2;
+
 export interface Estimate {
   rows: { key: AssumptionKey; name: string; count: number; hours: number }[];
   aiLines: number;
