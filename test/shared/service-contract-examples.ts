@@ -23,7 +23,7 @@ const GEN_ID = "22222222-2222-4222-8222-222222222222";
 export const accessSnapshot: AccessSnapshot = {
   reviewed: false,
   differentKey: false,
-  maybeKnown: false,
+  revision: "0123456789abcdef0123456789abcdef",
   accessForNew: "readWrite",
   rules: [
     { who: "everyone", host: null, level: "readWrite" },
@@ -39,6 +39,7 @@ export const accessSnapshot: AccessSnapshot = {
       text: "Plain text only",
       link: "https://example.com/help",
       endsAt: "2027-12-31T00:00:00.000Z",
+      seen: false,
     },
   ],
   limits: { day: null, month: null, usedDay: 0, usedMonth: 0 },
@@ -73,6 +74,7 @@ export const syncRequest: SyncRequest = {
   extensionVersion: "0.1.128",
   osVersion: "Windows 10.0.26100",
   droppedEvents: 0,
+  knownRevision: null,
   seenMessages: ["33333333-3333-4333-8333-333333333333"],
   events: [
     {
@@ -147,14 +149,10 @@ export const syncResponse: SyncResponse = {
 export const checkWriteRequest: CheckWriteRequest = {
   contract: 1,
   computerKey: KEY,
-  host: "cpq.example.com",
-  permission: "save",
 };
 
 export const checkWriteResponse: CheckWriteResponse = {
   contract: 1,
-  allowed: false,
-  reason: "readOnly",
   access: accessSnapshot,
 };
 
@@ -162,12 +160,12 @@ export const takeGenerationRequest: TakeGenerationRequest = {
   contract: 1,
   computerKey: KEY,
   generationId: GEN_ID,
+  alreadyDone: false,
 };
 
 export const takeGenerationResponse: TakeGenerationResponse = {
   contract: 1,
   taken: true,
-  reason: null,
   limits: { day: null, month: null, usedDay: 1, usedMonth: 1 },
 };
 
@@ -200,6 +198,23 @@ export const myActivityResponse: MyActivityResponse = {
       extensionVersion: "0.1.128",
       firstSeenAt: "2027-01-01T09:00:00.000Z",
       lastSeenAt: "2027-01-01T09:02:00.000Z",
+    },
+  ],
+  days: [
+    {
+      day: "2027-01-01",
+      activeMinutes: 42,
+      actions: 9,
+      failed: 1,
+      refused: 0,
+      typedLines: 30,
+      aiLines: 12,
+      largeInsertLines: 40,
+      deletedLines: 5,
+      created: 1,
+      edited: 2,
+      deleted: 0,
+      generations: 1,
     },
   ],
   events: [

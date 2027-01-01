@@ -47,7 +47,7 @@ export const REASON_CODES = [
 export type ReasonCode = (typeof REASON_CODES)[number];
 
 /** What the service or the check before sending says about one event that it does not take. */
-export const EVENT_PROBLEMS = ["invalid", "tooOld"] as const;
+export const EVENT_PROBLEMS = ["invalid", "tooOld", "tooMany"] as const;
 export type EventProblem = (typeof EVENT_PROBLEMS)[number];
 
 /** Every script type that may be sent. A type that this version does not know is sent as "Unknown". */
@@ -68,6 +68,7 @@ const KEY_LENGTH = 64;
 const ID_LENGTH = 36;
 const MAX_HOST = 253;
 const MAX_COMPUTERS = 50;
+const MAX_DAYS = 800;
 /** More lines than anyone changes in one hour of one script: a mistake of ours, not work. */
 const MAX_LINES = 1_000_000;
 const MAX_DURATION_MS = 24 * 60 * 60_000;
@@ -217,6 +218,8 @@ export interface AccessMessage {
   text: string;
   link: string | null;
   endsAt: string | null;
+  /** Seen by this person, also on another computer. */
+  seen: boolean;
 }
 
 export interface GenerationLimits {
@@ -227,9 +230,10 @@ export interface GenerationLimits {
 }
 
 export interface AccessSnapshot {
+  /** Changes with everything below except `lastContactAt`. */
+  revision: string;
   reviewed: boolean;
   differentKey: boolean;
-  maybeKnown: boolean;
   accessForNew: AccessLevel;
   rules: readonly AccessRule[];
   switches: readonly AccessSwitch[];
@@ -338,6 +342,8 @@ export interface SyncRequest {
   extensionVersion: string;
   osVersion: string;
   droppedEvents: number;
+  /** `revision` of the last access that arrived, or null. The answer has the access only when it is another one. */
+  knownRevision: string | null;
   /** IDs of messages that the user has seen since the last answer. */
   seenMessages: readonly string[];
   events: readonly ActivityEvent[];
@@ -354,14 +360,11 @@ export interface SyncResponse {
 export interface CheckWriteRequest {
   contract: typeof CONTRACT_VERSION;
   computerKey: string;
-  host: string;
-  permission: PermissionId;
 }
 
+/** The access of this moment. `access.ts` decides from it, so that the service never gives a second opinion. */
 export interface CheckWriteResponse {
   contract: typeof CONTRACT_VERSION;
-  allowed: boolean;
-  reason: ReasonCode | null;
   access: AccessSnapshot;
 }
 
@@ -369,12 +372,14 @@ export interface TakeGenerationRequest {
   contract: typeof CONTRACT_VERSION;
   computerKey: string;
   generationId: string;
+  /** The work was done while the service could not be reached: count it, also above the limit. */
+  alreadyDone: boolean;
 }
 
 export interface TakeGenerationResponse {
   contract: typeof CONTRACT_VERSION;
+  /** False only when a limit is reached. */
   taken: boolean;
-  reason: ReasonCode | null;
   limits: GenerationLimits;
 }
 
@@ -405,11 +410,19 @@ export interface OwnComputer {
   lastSeenAt: string;
 }
 
+const DAY_COUNTS = [
+  "activeMinutes", "actions", "failed", "refused", "typedLines", "aiLines", "largeInsertLines", "deletedLines", "created", "edited", "deleted", "generations",
+] as const;
+/** What a person did on one day (UTC). The lines are added lines, and estimates. */
+export type DayTotal = { day: string } & Record<(typeof DAY_COUNTS)[number], number>;
+
 export interface MyActivityResponse {
   contract: typeof CONTRACT_VERSION;
   /** True while "Different key" is open. Then there are no computers and no events. */
   blocked: boolean;
   computers: readonly OwnComputer[];
+  days: readonly DayTotal[];
+  /** The newest ones of the last 90 days; active minutes are only in `days`. */
   events: readonly ActivityEvent[];
 }
 
@@ -473,7 +486,7 @@ function parseSwitch(raw: unknown, path: string): ContractResult<AccessSwitch> {
 
 function parseMessage(raw: unknown, path: string): ContractResult<AccessMessage> {
   if (!isRecord(raw)) return fail(`${path}: must be an object`);
-  const keys = onlyKeys(raw, ["id", "kind", "title", "text", "link", "endsAt"], path);
+  const keys = onlyKeys(raw, ["id", "kind", "title", "text", "link", "endsAt", "seen"], path);
   if (!keys.ok) return keys;
   const id = parseId(raw.id, `${path}.id`);
   if (!id.ok) return id;
@@ -500,7 +513,9 @@ function parseMessage(raw: unknown, path: string): ContractResult<AccessMessage>
   } else if (raw.endsAt === undefined) {
     return fail(`${path}.endsAt: must be a string or null`);
   }
-  return { ok: true, value: { id: id.value, kind: kind.value, title: title.value, text: text.value, link, endsAt } };
+  const seen = asBool(raw.seen, `${path}.seen`);
+  if (!seen.ok) return seen;
+  return { ok: true, value: { id: id.value, kind: kind.value, title: title.value, text: text.value, link, endsAt, seen: seen.value } };
 }
 
 function parseLimits(raw: unknown, path: string): ContractResult<GenerationLimits> {
@@ -534,7 +549,7 @@ export function parseAccessSnapshot(raw: unknown, path = "access"): ContractResu
   if (!isRecord(raw)) return fail(`${path}: must be an object`);
   const keys = onlyKeys(
     raw,
-    ["reviewed", "differentKey", "maybeKnown", "accessForNew", "rules", "switches", "minimumVersion", "messages", "limits", "lastContactAt"],
+    ["revision", "reviewed", "differentKey", "accessForNew", "rules", "switches", "minimumVersion", "messages", "limits", "lastContactAt"],
     path,
   );
   if (!keys.ok) return keys;
@@ -542,8 +557,8 @@ export function parseAccessSnapshot(raw: unknown, path = "access"): ContractResu
   if (!reviewed.ok) return reviewed;
   const differentKey = asBool(raw.differentKey, `${path}.differentKey`);
   if (!differentKey.ok) return differentKey;
-  const maybeKnown = asBool(raw.maybeKnown, `${path}.maybeKnown`);
-  if (!maybeKnown.ok) return maybeKnown;
+  const revision = parseIdentifier(raw.revision, `${path}.revision`);
+  if (!revision.ok) return revision;
   const accessForNew = asEnum(raw.accessForNew, ACCESS_LEVELS, `${path}.accessForNew`);
   if (!accessForNew.ok) return accessForNew;
   const rules = parseList(raw.rules, `${path}.rules`, MAX_RULES, parseRule);
@@ -563,7 +578,7 @@ export function parseAccessSnapshot(raw: unknown, path = "access"): ContractResu
     value: {
       reviewed: reviewed.value,
       differentKey: differentKey.value,
-      maybeKnown: maybeKnown.value,
+      revision: revision.value,
       accessForNew: accessForNew.value,
       rules: rules.value,
       switches: switches.value,
@@ -810,7 +825,7 @@ export function parseSyncRequest(raw: unknown): ContractResult<SyncRequest> {
   if (!forbidden.ok) return forbidden;
   const keys = onlyKeys(
     raw,
-    ["contract", "computerKey", "machineName", "windowsUser", "name", "email", "editor", "extensionVersion", "osVersion", "droppedEvents", "seenMessages", "events"],
+    ["contract", "computerKey", "machineName", "windowsUser", "name", "email", "editor", "extensionVersion", "osVersion", "droppedEvents", "knownRevision", "seenMessages", "events"],
     "sync",
   );
   if (!keys.ok) return keys;
@@ -834,6 +849,8 @@ export function parseSyncRequest(raw: unknown): ContractResult<SyncRequest> {
   if (!osVersion.ok) return osVersion;
   const droppedEvents = asInt(raw.droppedEvents, "sync.droppedEvents", { min: 0 });
   if (!droppedEvents.ok) return droppedEvents;
+  const knownRevision = raw.knownRevision === null ? { ok: true as const, value: null } : parseIdentifier(raw.knownRevision, "sync.knownRevision");
+  if (!knownRevision.ok) return knownRevision;
   const seenMessages = parseList(raw.seenMessages, "sync.seenMessages", MAX_MESSAGES, parseId);
   if (!seenMessages.ok) return seenMessages;
   const events = parseEventList(raw.events, "sync.events");
@@ -851,6 +868,7 @@ export function parseSyncRequest(raw: unknown): ContractResult<SyncRequest> {
       extensionVersion: extensionVersion.value,
       osVersion: osVersion.value,
       droppedEvents: droppedEvents.value,
+      knownRevision: knownRevision.value,
       seenMessages: seenMessages.value,
       events: events.value,
     },
@@ -895,39 +913,31 @@ export function parseCheckWriteRequest(raw: unknown): ContractResult<CheckWriteR
   if (!isRecord(raw)) return fail("checkWrite: must be an object");
   const forbidden = rejectForbidden(raw, "checkWrite");
   if (!forbidden.ok) return forbidden;
-  const keys = onlyKeys(raw, ["contract", "computerKey", "host", "permission"], "checkWrite");
+  const keys = onlyKeys(raw, ["contract", "computerKey"], "checkWrite");
   if (!keys.ok) return keys;
   const contract = parseContract(raw.contract, "checkWrite.contract");
   if (!contract.ok) return contract;
   const computerKey = parseComputerKey(raw.computerKey, "checkWrite.computerKey");
   if (!computerKey.ok) return computerKey;
-  const host = parseHost(raw.host, "checkWrite.host");
-  if (!host.ok) return host;
-  const permission = asEnum(raw.permission, PERMISSIONS, "checkWrite.permission");
-  if (!permission.ok) return permission;
-  return { ok: true, value: { contract: contract.value, computerKey: computerKey.value, host: host.value, permission: permission.value } };
+  return { ok: true, value: { contract: contract.value, computerKey: computerKey.value } };
 }
 
 export function parseCheckWriteResponse(raw: unknown): ContractResult<CheckWriteResponse> {
   if (!isRecord(raw)) return fail("checkWriteResponse: must be an object");
-  const keys = onlyKeys(raw, ["contract", "allowed", "reason", "access"], "checkWriteResponse");
+  const keys = onlyKeys(raw, ["contract", "access"], "checkWriteResponse");
   if (!keys.ok) return keys;
   const contract = parseContract(raw.contract, "checkWriteResponse.contract");
   if (!contract.ok) return contract;
-  const allowed = asBool(raw.allowed, "checkWriteResponse.allowed");
-  if (!allowed.ok) return allowed;
-  const reason = parseReason(raw.reason, "checkWriteResponse.reason");
-  if (!reason.ok) return reason;
   const access = parseAccessSnapshot(raw.access, "checkWriteResponse.access");
   if (!access.ok) return access;
-  return { ok: true, value: { contract: contract.value, allowed: allowed.value, reason: reason.value, access: access.value } };
+  return { ok: true, value: { contract: contract.value, access: access.value } };
 }
 
 export function parseTakeGenerationRequest(raw: unknown): ContractResult<TakeGenerationRequest> {
   if (!isRecord(raw)) return fail("takeGeneration: must be an object");
   const forbidden = rejectForbidden(raw, "takeGeneration");
   if (!forbidden.ok) return forbidden;
-  const keys = onlyKeys(raw, ["contract", "computerKey", "generationId"], "takeGeneration");
+  const keys = onlyKeys(raw, ["contract", "computerKey", "generationId", "alreadyDone"], "takeGeneration");
   if (!keys.ok) return keys;
   const contract = parseContract(raw.contract, "takeGeneration.contract");
   if (!contract.ok) return contract;
@@ -935,22 +945,22 @@ export function parseTakeGenerationRequest(raw: unknown): ContractResult<TakeGen
   if (!computerKey.ok) return computerKey;
   const generationId = parseId(raw.generationId, "takeGeneration.generationId");
   if (!generationId.ok) return generationId;
-  return { ok: true, value: { contract: contract.value, computerKey: computerKey.value, generationId: generationId.value } };
+  const alreadyDone = asBool(raw.alreadyDone, "takeGeneration.alreadyDone");
+  if (!alreadyDone.ok) return alreadyDone;
+  return { ok: true, value: { contract: contract.value, computerKey: computerKey.value, generationId: generationId.value, alreadyDone: alreadyDone.value } };
 }
 
 export function parseTakeGenerationResponse(raw: unknown): ContractResult<TakeGenerationResponse> {
   if (!isRecord(raw)) return fail("takeGenerationResponse: must be an object");
-  const keys = onlyKeys(raw, ["contract", "taken", "reason", "limits"], "takeGenerationResponse");
+  const keys = onlyKeys(raw, ["contract", "taken", "limits"], "takeGenerationResponse");
   if (!keys.ok) return keys;
   const contract = parseContract(raw.contract, "takeGenerationResponse.contract");
   if (!contract.ok) return contract;
   const taken = asBool(raw.taken, "takeGenerationResponse.taken");
   if (!taken.ok) return taken;
-  const reason = parseReason(raw.reason, "takeGenerationResponse.reason");
-  if (!reason.ok) return reason;
   const limits = parseLimits(raw.limits, "takeGenerationResponse.limits");
   if (!limits.ok) return limits;
-  return { ok: true, value: { contract: contract.value, taken: taken.value, reason: reason.value, limits: limits.value } };
+  return { ok: true, value: { contract: contract.value, taken: taken.value, limits: limits.value } };
 }
 
 export function parseReturnGenerationRequest(raw: unknown): ContractResult<ReturnGenerationRequest> {
@@ -999,6 +1009,20 @@ export function parseMyActivityRequest(raw: unknown): ContractResult<MyActivityR
   return { ok: true, value: { contract: contract.value, computerKey: computerKey.value, from: from.value, to: to.value } };
 }
 
+function parseDayTotal(raw: unknown, path: string): ContractResult<DayTotal> {
+  if (!isRecord(raw)) return fail(`${path}: must be an object`);
+  const keys = onlyKeys(raw, ["day", ...DAY_COUNTS], path);
+  if (!keys.ok) return keys;
+  if (typeof raw.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw.day)) return fail(`${path}.day: must be a date`);
+  const total = { day: raw.day } as DayTotal;
+  for (const field of DAY_COUNTS) {
+    const count = asInt(raw[field], `${path}.${field}`);
+    if (!count.ok) return count;
+    total[field] = count.value;
+  }
+  return { ok: true, value: total };
+}
+
 function parseOwnComputer(raw: unknown, path: string): ContractResult<OwnComputer> {
   if (!isRecord(raw)) return fail(`${path}: must be an object`);
   const keys = onlyKeys(raw, ["machineName", "editor", "extensionVersion", "firstSeenAt", "lastSeenAt"], path);
@@ -1024,7 +1048,7 @@ function parseOwnComputer(raw: unknown, path: string): ContractResult<OwnCompute
 
 export function parseMyActivityResponse(raw: unknown): ContractResult<MyActivityResponse> {
   if (!isRecord(raw)) return fail("myActivityResponse: must be an object");
-  const keys = onlyKeys(raw, ["contract", "blocked", "computers", "events"], "myActivityResponse");
+  const keys = onlyKeys(raw, ["contract", "blocked", "computers", "days", "events"], "myActivityResponse");
   if (!keys.ok) return keys;
   const contract = parseContract(raw.contract, "myActivityResponse.contract");
   if (!contract.ok) return contract;
@@ -1032,8 +1056,10 @@ export function parseMyActivityResponse(raw: unknown): ContractResult<MyActivity
   if (!blocked.ok) return blocked;
   const computers = parseList(raw.computers, "myActivityResponse.computers", MAX_COMPUTERS, parseOwnComputer);
   if (!computers.ok) return computers;
+  const days = parseList(raw.days, "myActivityResponse.days", MAX_DAYS, parseDayTotal);
+  if (!days.ok) return days;
   const events = parseEventList(raw.events, "myActivityResponse.events");
   if (!events.ok) return events;
-  if (blocked.value && (computers.value.length > 0 || events.value.length > 0)) return fail("myActivityResponse: must be empty while blocked");
-  return { ok: true, value: { contract: contract.value, blocked: blocked.value, computers: computers.value, events: events.value } };
+  if (blocked.value && (computers.value.length > 0 || days.value.length > 0 || events.value.length > 0)) return fail("myActivityResponse: must be empty while blocked");
+  return { ok: true, value: { contract: contract.value, blocked: blocked.value, computers: computers.value, days: days.value, events: events.value } };
 }

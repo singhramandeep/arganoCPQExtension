@@ -1,0 +1,12 @@
+{
+  "name": "argano-bml-access-service",
+  "private": true,
+  "type": "module",
+  "description": "Database of the access service. Not part of the .vsix.",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4"
+  }
+}

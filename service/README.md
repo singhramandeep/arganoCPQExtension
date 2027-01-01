@@ -28,41 +28,47 @@ Traffic estimate from the trial: a plain RPC answer was about 77 bytes of header
 - Console functions check the super admin and authenticator (`aal2`) in the database.
 - The IP address is read only from `cf-connecting-ip` (see Trial below). Never from a field the extension sends, and never from the first element of `x-forwarded-for`.
 
-## Tables (ticket 02)
+## Files
 
-| Table | Purpose | Kept |
-| --- | --- | --- |
-| people | Person, group, reviewed flag | While the person exists |
-| computers | Machine name, key hash, Windows user, typed name, email, editor, versions, first/last seen | While the computer exists |
-| computer_history | Earlier values of name, email, Windows user, machine name, with dates | 90 days for IP; other history with the computer |
-| ip_history | IP per computer, with dates | 90 days |
-| groups | Group names | While the group exists |
-| access_rules | Level and permissions for person, group or everyone, optional host | Until removed |
-| access_for_new | Level for New people | One row |
-| switches | Permission off for everyone or a version range, with reason | Until removed |
-| minimum_version | Lowest allowed extension version | One row |
-| messages | Title, text, optional https link, end date, audience | Until removed or past end |
-| message_seen | Who has seen a message | With the message |
-| activity_events | Detailed events (idempotent by client id) | 90 days |
-| activity_totals | Totals per person and day | 2 years |
-| generation_uses | Taken generations for the day/month | Current periods |
-| change_log | Every console change | Forever (append only) |
-| super_admins | Console sign-in subjects | While appointed |
+| File | Holds |
+| --- | --- |
+| `migrations/0001_tables.sql` | Tables, in the schema `access` that the Data API does not expose |
+| `migrations/0002_extension_functions.sql` | `ext_` functions for the extension, and the clean-up |
+| `migrations/0003_console_functions.sql` | `admin_` functions for the console |
+| `migrations/0004_daily_job.sql` | The clean-up each night (`pg_cron`) |
+| `test/` | `npm test` in this folder. A real Postgres inside Node (PGlite) with the roles and default rights of Supabase, so Docker is not needed |
 
-Exact columns land in the migrations of ticket 02.
+PGlite has one connection, so the tests cannot start two calls at the same moment. The lock in `ext_take_generation` has to be tried once on Supabase.
+
+## How it is kept
+
+Everything a computer sends belongs to an **installation** (one computer key); installation -> computer -> person. A merge or a split moves only that link, so activity is never changed or lost.
+
+- A machine name that is known but comes with another key makes an installation that is not confirmed. It gets the access, but it changes no details of the computer, sees no activity, and its own activity is not shown to the person.
+- Active minutes are 60 bits for each hour, and lines are added up for each script and hour. A row for each minute would fill the 500 MB.
+- After 90 days, whole days become totals, which stay 2 years. IP addresses go after 90 days.
+- Limits of use: 200 new installations an hour for one address, and 20,000 events an hour for one installation.
+
+## Set up a project
+
+1. Run the files of `migrations/` in order in the SQL Editor of Supabase.
+2. Authentication: switch registering off, and the authenticator app (TOTP) on.
+3. Add yourself as a user there, then: `insert into access.super_admins (user_id, email) select id, email from auth.users where email = '<your email>';`
+4. Check that the schema `access` is not in the exposed schemas of the Data API.
 
 ## Functions for the extension
 
-| Function | Does | Execute |
-| --- | --- | --- |
-| `ext_register` | Machine name, Windows user, name, email, new key. Returns state and access | `anon` (publishable key) with rate limits |
-| `ext_sync` | Accepts events; returns access and messages when something changed | same |
-| `ext_check_write` | Live answer for one host and permission; includes the rules for this person | same |
-| `ext_take_generation` | Reserve one generation | same |
-| `ext_return_generation` | Give a generation back when there was no answer | same |
-| `ext_my_activity` | Own activity; empty while **Different key** is open | same |
+Called as `POST /rest/v1/rpc/<name>` with `{"payload": {...}}` and the publishable key.
 
-Every request and answer uses `contract: 1` from `service-contract.ts`. The service returns the **rules** that concern this person; `src/shared/access.ts` (ticket 07) alone decides allow/deny from them.
+| Function | Does |
+| --- | --- |
+| `ext_register` | Makes or finds the installation. Returns the access |
+| `ext_sync` | Stores details, events and seen messages. Returns the access when `knownRevision` is not the current one |
+| `ext_check_write` | Returns the access of this moment. `access.ts` decides from it |
+| `ext_take_generation`, `ext_return_generation` | Take one generation, or give it back within an hour |
+| `ext_my_activity` | Own computers, totals for each day, and the newest 500 events |
+
+Errors have one of these messages: `unknown_computer` (register again), `unsupported_contract`, `invalid_request`, `too_many_requests`.
 
 ### Rules of the contract
 
@@ -76,11 +82,11 @@ Every request and answer uses `contract: 1` from `service-contract.ts`. The serv
 
 ## Functions for the console
 
-Named in tickets 11–12. Each checks `aal2`. Registering new super admins stays off.
+Each asks `access.require_admin()` first and writes to the change log. Payloads are described above each function in `0003_console_functions.sql`. Reading functions for the pages Overview and Activity come with ticket 11.
 
 ## Daily job
 
-A scheduled request keeps the free project from pausing, and writes an encrypted copy of the database (no automatic backups on the free plan). Ticket 02 builds this.
+`0004_daily_job.sql` cleans up each night. Still open: an encrypted copy of the database, because the free plan has no backups. It must not run in this public repository, where its result would be public too.
 
 ## Trial result (ticket 01)
 
