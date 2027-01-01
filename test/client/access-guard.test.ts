@@ -5,7 +5,7 @@ import { accessSnapshot } from "../shared/service-contract-examples.ts";
 import type { ActionEvent, AccessRule, AccessSnapshot } from "../../src/shared/service-contract.ts";
 import type { CpqCall } from "../../src/shared/cpq-calls.ts";
 
-const { checkAccessWith, messageForAssistant, AccessRefusedError } = await import("../../src/client/access-gate.ts");
+const { askAccessForAssistant, checkAccessWith, messageForAssistant, AccessRefusedError } = await import("../../src/client/access-gate.ts");
 const { AccessGuard } = await import("../../src/client/access-guard.ts");
 const { onPage, recordActivityWith, runAction, runTool } = await import("../../src/client/action-scope.ts");
 const { ActivityRecorder } = await import("../../src/client/activity-recorder.ts");
@@ -203,6 +203,20 @@ test("one request to an assistant that changes three scripts is one generation, 
   assert.deepEqual(added, [["claudeCode", 1, 2], ["claudeCode", 0, 2], ["claudeCode", 0, 2]]);
   const { refusal } = await claude("before", script("alpha", "wfour"), { request: "r2" });
   assert.match(refusal ?? "", /AI limit is reached[^]*Do not try/);
+});
+
+test("an assistant gets the access of this moment, and several tools share one question", async () => {
+  let asked = 0;
+  const gate = { refusalOf: () => null, siteOf: () => undefined, tell: () => undefined, askNow: async () => void (asked += 1), takeGeneration: async () => true, returnGeneration: async () => undefined };
+  checkAccessWith(gate);
+  const at = Date.now();
+  await Promise.all([askAccessForAssistant(at), askAccessForAssistant(at + 9_000)]);
+  assert.equal(asked, 1);
+  await askAccessForAssistant(at + 10_000);
+  assert.equal(asked, 2);
+  checkAccessWith(null);
+  await askAccessForAssistant(at + 99_000);
+  assert.equal(asked, 2, "without an access service nothing is asked");
 });
 
 test("one write of several scripts needs the permission for each environment", async () => {

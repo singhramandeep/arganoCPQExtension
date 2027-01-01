@@ -11,7 +11,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { refusalForAssistant } from "../shared/access.ts";
-import { messageForAssistant } from "./access-gate.ts";
+import { askAccessForAssistant, messageForAssistant } from "./access-gate.ts";
 import { runTool } from "./action-scope.ts";
 import { assistantWrite } from "./assistant-writes.ts";
 
@@ -57,6 +57,7 @@ export function startMcpBridge(context: vscode.ExtensionContext, handlers: ToolH
     if (!sameToken(req.headers.authorization, token)) return reply(401, "Unauthorized");
     readBody(req)
       .then(async (body) => {
+        await askAccessForAssistant();
         if (route === "/assistant-write") return reply(200, JSON.stringify(await assistantWrite(JSON.parse(body))));
         const { name, input } = JSON.parse(body) as { name?: unknown; input?: unknown };
         const handler = typeof name === "string" ? handlers[name] : undefined;

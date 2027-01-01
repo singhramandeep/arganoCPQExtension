@@ -69,3 +69,17 @@ export const accessChanged = (): void => listeners.forEach((listener) => listene
 
 /** Just before something on a CPQ site changes. Ask `accessRefusal` after it. */
 export const askAccessNow = async (): Promise<void> => gate?.askNow();
+
+/** An assistant uses many tools in a row; they share one question. */
+const ASSISTANT_GAP_MS = 10_000;
+let lastAsked: { at: number; gate: AccessGate; answer: Promise<void> } | undefined;
+
+/**
+ * Before an assistant gets an answer. It often works while the window is in the background, and such a window does not
+ * ask each minute, so without this a change of the administrator would not count there.
+ */
+export function askAccessForAssistant(now = Date.now()): Promise<void> {
+  if (gate === undefined) return Promise.resolve();
+  if (lastAsked?.gate !== gate || now - lastAsked.at >= ASSISTANT_GAP_MS) lastAsked = { at: now, gate, answer: gate.askNow() };
+  return lastAsked.answer;
+}

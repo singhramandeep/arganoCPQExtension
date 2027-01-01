@@ -2,8 +2,9 @@
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { parseCheckWriteRequest, parseMyActivityRequest, parseRegisterRequest, parseSyncRequest, type AccessRule, type AccessSnapshot, type RegisterRequest, type SyncRequest } from "../../src/shared/service-contract.ts";
@@ -198,6 +199,21 @@ async function rulesChecks(root: string, folder: string, service: FakeAccessServ
       assert.equal(cpq.posts.length, posts + 1);
       assert.equal(readFileSync(script("nothing").fsPath, "utf8"), 'return "other on CPQ";\n', "the local file stays");
       assert.deepEqual(service.problems, []);
+    });
+
+    await check("AI tools that are switched off and on again follow at once, also when nobody uses the window", async () => {
+      const bridges = join(homedir(), ".argano-bml", "bridges");
+      const own = readdirSync(bridges).map((name) => JSON.parse(readFileSync(join(bridges, name), "utf8")) as { pid: number; port: number; token: string }).find(({ pid }) => pid === process.pid);
+      assert.ok(own);
+      const ask = async (): Promise<string> =>
+        (await fetch(`http://127.0.0.1:${own.port}/call`, { method: "POST", headers: { authorization: `Bearer ${own.token}` }, body: JSON.stringify({ name: "argano_bml_get_settings", input: {} }) })).text();
+      const { rules } = service.access;
+      service.change({ rules: [...rules, { who: "person", host: null, permissions: { aiTools: false } }] });
+      assert.match(await ask(), /^Refused: BML tools for AI assistants: not allowed/);
+      service.change({ rules });
+      // Tools that are used in the same 10 seconds share one question.
+      await new Promise((done) => setTimeout(done, 10_500));
+      assert.match(await ask(), /maxValidateRetries/);
     });
 
     await check("an Important message is one notification and a row in the Explorer; My Access shows the message, the levels and the activity", async () => {
