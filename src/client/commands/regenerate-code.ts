@@ -120,7 +120,7 @@ async function previewAndApply(
   const action = await vscode.window.showInformationMessage([`Regenerated ${fileName}${warning}.`, took, "Apply to file (unsaved)?"].filter((part) => part !== "").join(" "), "Apply to file (unsaved)", "Discard");
   if (action === "Apply to file (unsaved)") {
     const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(doc.uri));
-    await replaceActiveBml(editor, withLogLine(result.rewritten, "Rewritten by Regenerate Code"));
+    await replaceActiveBml(editor, withLogLine(result.rewritten, "Rewritten by Regenerate Code"), "ai");
     log(output, `Applied regenerated code (unsaved) to ${doc.uri.fsPath}`);
   }
   provider.delete(previewUri);

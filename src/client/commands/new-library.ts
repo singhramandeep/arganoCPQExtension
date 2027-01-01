@@ -13,6 +13,7 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { noteCreatedScript } from "../apply-download.ts";
 import { fileExists, log, onShownAgain, writeTextFile } from "../files.ts";
 import type { ScriptVersions } from "../script-versions.ts";
+import { writesAs } from "../script-writes.ts";
 import { newLibraryHtml } from "../webviews/new-library-html.ts";
 import { processOptions } from "./pick-process.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
@@ -114,7 +115,7 @@ class NewLibraryPage {
     const files = libraryFiles({ kind, root, varName: varName.trim(), displayName: name.trim(), description: description.trim(), authorName: author.trim(), process });
     if (await fileExists(vscode.Uri.file(files.codePath))) return { field: "varName", message: "A library with this variable name already exists in this environment." };
     await writeTextFile(files.metaPath, files.metaText);
-    await writeTextFile(files.codePath, files.codeText);
+    await writesAs(files.codePath, "typed", () => writeTextFile(files.codePath, files.codeText));
     await noteCreatedScript(files.codePath, this.deps.versions);
     if (aiDescription) await this.deps.aiDescriptions.remember(files.codePath);
     if (author.trim() !== authorName()) await vscode.workspace.getConfiguration("argano.bml").update("authorName", author.trim(), vscode.ConfigurationTarget.Global);

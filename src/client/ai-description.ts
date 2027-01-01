@@ -19,6 +19,7 @@ import { chooseModel, completeWithModel } from "./lm-models.ts";
 import { trackMetadataSync } from "./metadata-sync.ts";
 import { ensureDescriptionFile } from "./open-workspace.ts";
 import { SCRIPT_REVIEW_MODEL_KEY, SCRIPT_REVIEW_SETTING } from "./script-review.ts";
+import { writesAs } from "./script-writes.ts";
 
 const PENDING_KEY = "argano.bml.aiDescriptionPending";
 const USE = "Use This Description";
@@ -112,7 +113,7 @@ export class AiDescriptions {
     const code = await readTextFile(codePath);
     if (code !== null) {
       const updated = setHeaderDescription(code, description);
-      if (updated !== code) await replaceTextFile(codePath, updated);
+      if (updated !== code) await writesAs(codePath, "ai", () => replaceTextFile(codePath, updated));
     }
     await trackMetadataSync(codePath, async () => {
       const metaPath = metaPathOf(codePath);

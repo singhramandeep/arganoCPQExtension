@@ -4,10 +4,11 @@
 import { randomUUID } from "node:crypto";
 import { categoryOf } from "./all-code-tree.ts";
 import { isBmlPath } from "./file-kinds.ts";
+import type { LineCounts, LineGroup } from "./line-origin.ts";
 import { workspaceScriptOf } from "./open-workspace.ts";
 import type { ActionId } from "./permissions.ts";
 import { typeLabel, type FoundScriptType } from "./script-types.ts";
-import { EVENT_SCRIPT_TYPES, parseActivityEvent, parseHost, type ActionEvent, type ActionResult, type AiEvent, type EditorId, type ReasonCode } from "./service-contract.ts";
+import { EVENT_SCRIPT_TYPES, parseActivityEvent, parseHost, type ActionEvent, type ActionResult, type ActiveEvent, type AiEvent, type EditorId, type LinesEvent, type ReasonCode } from "./service-contract.ts";
 import { cpqRelativePath } from "./validate.ts";
 
 /** Both are in EVENT_SCRIPT_TYPES. */
@@ -156,3 +157,50 @@ export function scriptOfPath(path: string, chosen: FoundScriptType | null = null
 }
 
 const nameOfFile = (path: string): string => (path.split(/[\\/]/).at(-1) ?? "").replace(/\.bml$/i, "");
+
+export interface ChangedLines {
+  /** Start of the hour in which the changes began. */
+  hour: number;
+  now: number;
+  counts: LineCounts;
+  created: boolean;
+  deleted: boolean;
+  place: EventPlace | null;
+  script: EventScript;
+}
+
+const MAX_LINES = 1_000_000;
+
+/** Null for a script whose name the contract does not take, because the service adds up by name. */
+export function linesEvent({ hour, now, counts, created, deleted, place, script }: ChangedLines, { version, editor }: EventSource): LinesEvent | null {
+  const added = (group: LineGroup): number => Math.min(counts[group].added, MAX_LINES);
+  const removed = (group: LineGroup): number => Math.min(counts[group].deleted, MAX_LINES);
+  const event: LinesEvent = {
+    id: randomUUID(),
+    type: "lines",
+    at: new Date(now).toISOString(),
+    hour: new Date(hour).toISOString(),
+    ...whereOf(place, script),
+    scriptName: script.name,
+    typedAdded: added("typed"),
+    typedDeleted: removed("typed"),
+    aiAdded: added("ai"),
+    aiDeleted: removed("ai"),
+    largeInsertAdded: added("largeInsert"),
+    largeInsertDeleted: removed("largeInsert"),
+    downloadedAdded: added("downloaded"),
+    downloadedDeleted: removed("downloaded"),
+    created,
+    edited: (["typed", "ai", "largeInsert"] as const).some((group) => counts[group].added + counts[group].deleted > 0),
+    deleted,
+    version,
+    editor,
+  };
+  if (parseActivityEvent(event).ok) return event;
+  const withoutNames = { ...event, customer: null, environment: null };
+  return parseActivityEvent(withoutNames).ok ? withoutNames : null;
+}
+
+export function activeEvent(minute: number, now: number, { version, editor }: EventSource): ActiveEvent {
+  return { id: randomUUID(), type: "active", at: new Date(now).toISOString(), minute: new Date(minute).toISOString(), version, editor };
+}

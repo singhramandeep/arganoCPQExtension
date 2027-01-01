@@ -19,6 +19,7 @@ import { productNamesOf } from "./config-attributes.ts";
 import { showErrorMessage, showInputBox, showQuickPick } from "./dialogs.ts";
 import { log } from "./files.ts";
 import { chooseType, readChosenTypes, scriptFilesIn, writeScript } from "./open-workspace.ts";
+import { writesAs } from "./script-writes.ts";
 import { readAllCodeIndex } from "./workspace-target.ts";
 
 export function chosenTypeOf({ area, root, segments }: WorkspaceScript): FoundScriptType | null {
@@ -113,7 +114,7 @@ export async function newWorkspaceScript(root: string, selected: SelectedProcess
   const segments = segmentsFor(name.trim());
   const path = pathIn("openWorkspace", { root, segments });
   try {
-    await writeScript(root, segments, startOf(value), output);
+    await writesAs(path, "typed", () => writeScript(root, segments, startOf(value), output));
   } catch (error) {
     log(output, "A new script could not be written", error);
     void showErrorMessage(`The script could not be made: ${error instanceof Error ? error.message : String(error)}`);

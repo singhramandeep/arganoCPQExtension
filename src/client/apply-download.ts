@@ -17,6 +17,7 @@ import { whilePublishing } from "./commands/validate.ts";
 import { log, metaPathOf, replaceTextFile } from "./files.ts";
 import { metadataSynced } from "./metadata-sync.ts";
 import type { ScriptVersions } from "./script-versions.ts";
+import { writesAs } from "./script-writes.ts";
 import type { ValidationTracker } from "./validation-tracker.ts";
 
 export interface ApplyDeps {
@@ -79,6 +80,10 @@ async function writeFiles(files: readonly NewFile[]): Promise<void> {
 
 /** Replaces the files of one script. Back up first what the user would miss. False, and nothing is written, when `mayWrite` says so at the last moment. */
 export async function writeScriptFiles(codePath: string, files: readonly NewFile[], mayWrite: () => Promise<boolean> = async () => true): Promise<boolean> {
+  return writesAs(codePath, "downloaded", () => replaceScriptFiles(codePath, files, mayWrite));
+}
+
+async function replaceScriptFiles(codePath: string, files: readonly NewFile[], mayWrite: () => Promise<boolean>): Promise<boolean> {
   if (!files.some(({ path }) => openDocument(path) !== undefined)) {
     if (!(await mayWrite())) return false;
     await writeFiles(files);

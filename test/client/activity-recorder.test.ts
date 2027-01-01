@@ -23,7 +23,7 @@ beforeEach(() => {
     assert.ok(parseActivityEvent(event).ok);
     events.push(event);
   };
-  recordActivityWith(new ActivityRecorder({ record, environments, source: { version: "0.1.129", editor: "vscode" }, now: Date.now }));
+  recordActivityWith(new ActivityRecorder({ record, environments, source: { version: "0.1.129", editor: "vscode" }, used: () => undefined, now: Date.now }));
 });
 
 test("a command is recorded with its script and environment, and gives back what it gave before", async () => {
@@ -91,4 +91,19 @@ test("a generation says the action and the model", () => {
   runAction("reviewScript", () => noteGeneration("claude-haiku"));
   const ai = events.find((event) => event.type === "ai");
   assert.deepEqual([ai?.tool, ai?.model, ai?.generations], ["reviewScript", "claude-haiku", 1]);
+});
+
+test("nothing that is secret leaves with an event, whatever the command gets, gives back or fails with", async () => {
+  const SECRET = "made-up-secret";
+  registerCommand("argano.bml.searchCode", async () => {
+    noteRequest(`https://${SECRET}:${SECRET}@dev.example.com/${SECRET}?q=${SECRET}`);
+    void showErrorMessage(`if (${SECRET} == 1) { return ""; }`);
+    throw new Error(SECRET);
+  });
+  const inputs: unknown[] = [SECRET, `C:\\${SECRET}\\notes.txt`, { query: SECRET, password: SECRET, prompt: SECRET, path: SECRET }, { customerName: SECRET, environmentName: SECRET }, null];
+  for (const input of inputs) await assert.rejects(async () => commands.executeCommand("argano.bml.searchCode", input, SECRET));
+  runAction("reviewScript", () => noteGeneration(`${SECRET} with a prompt`));
+  await new Promise((done) => setImmediate(done));
+  assert.equal(events.length, inputs.length + 2, "each command, the review and its AI answer");
+  assert.doesNotMatch(JSON.stringify(events), new RegExp(SECRET));
 });

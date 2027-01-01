@@ -1,6 +1,7 @@
 // File helpers over the VS Code API, so unsaved editor content is respected and edits can be undone.
 
 import * as vscode from "vscode";
+import { writesAs } from "./script-writes.ts";
 
 export function log(channel: vscode.OutputChannel, message: string, error?: unknown): void {
   const detail = error === undefined ? "" : `: ${error instanceof Error ? error.message : String(error)}`;
@@ -34,8 +35,10 @@ export async function replaceTextFile(path: string, text: string): Promise<void>
   const document = await vscode.workspace.openTextDocument(vscode.Uri.file(path));
   const edit = new vscode.WorkspaceEdit();
   edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), text);
-  if (!(await vscode.workspace.applyEdit(edit))) throw new Error(`Could not edit ${path}`);
-  await document.save();
+  await writesAs(path, "typed", async () => {
+    if (!(await vscode.workspace.applyEdit(edit))) throw new Error(`Could not edit ${path}`);
+    await document.save();
+  });
 }
 
 /** VS Code loads a page again, as it was last drawn, when its hidden tab is shown. Runs `draw` then, but not when only the focus changes. */

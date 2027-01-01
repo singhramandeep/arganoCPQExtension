@@ -100,6 +100,18 @@ export async function accessServiceChecks(root: string, check: Check, until: Unt
       assert.doesNotMatch(JSON.stringify(service.synced), new RegExp(JSON.stringify(root).slice(1, -1).replaceAll("\\", "\\\\"), "i"));
       assert.deepEqual(service.problems, []);
     });
+
+    await check("a new script and the minute of work arrive as activity", async () => {
+      const made = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/made/made.bml"));
+      const edit = new vscode.WorkspaceEdit();
+      edit.createFile(made);
+      assert.ok(await vscode.workspace.applyEdit(edit));
+      const sent = () => service.synced.flatMap((request) => request.events);
+      const event = await until("the new script", () => sent().find((e) => e.type === "lines" && e.created), 70_000);
+      assert.deepEqual(event.type === "lines" && [event.scriptName, event.scriptType], ["made", "Util Library"]);
+      assert.ok(sent().some((e) => e.type === "active"));
+      assert.deepEqual(service.problems, []);
+    });
   } finally {
     service.stop();
   }

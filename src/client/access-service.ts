@@ -15,6 +15,8 @@ import { authorName } from "./author.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { showInputBox } from "./dialogs.ts";
 import { log } from "./files.ts";
+import { followScripts, LineRecorder } from "./line-recorder.ts";
+import { recordScriptsWith } from "./script-writes.ts";
 import { serviceApi, ServiceError, type ServiceApi } from "./service-api.ts";
 
 const SYNC_EVERY_MS = 60_000;
@@ -53,6 +55,9 @@ export class AccessService implements vscode.Disposable {
   private lastSyncAt = Number.NEGATIVE_INFINITY;
   private hasFailed = false;
   private isClosed = false;
+
+  /** Runs first when the window closes, for activity that is still being added up. */
+  beforeClose: (() => void) | undefined;
 
   /** After an access that differs from the last one. */
   readonly onDidChange = this.changed.event;
@@ -99,6 +104,7 @@ export class AccessService implements vscode.Disposable {
   async close(): Promise<void> {
     if (this.isClosed) return;
     this.isClosed = true;
+    this.attempt("The last activity could not be recorded", () => this.beforeClose?.());
     this.saveWaiting();
     if (this.running === undefined && this.queue.size > 0 && this.saved.access !== null) await this.exchange(1, LAST_CALL_MS);
   }
@@ -235,13 +241,27 @@ export function registerAccessService(context: vscode.ExtensionContext, output: 
   const report = (message: string, error: unknown): void => log(output, message, error);
   const service = new AccessService({ api: serviceApi(setup.address), folder, computer: () => computer, now: Date.now, report });
   const source = { version: computer.extensionVersion, editor: computer.editor };
-  recordActivityWith(new ActivityRecorder({ record: (event) => service.record(event), environments, source, now: Date.now }));
-  const tick = (): void => void service.tick(vscode.window.state.focused);
+  const record = (event: ActivityEvent): void => service.record(event);
+  const activity = new ActivityRecorder({ record, environments, source, used: () => lines.used(), now: Date.now });
+  const lines = new LineRecorder({ record, whereIs: (path) => activity.whereIs(path), source, now: Date.now });
+  recordActivityWith(activity);
+  recordScriptsWith(lines);
+  service.beforeClose = () => lines.tellAll();
+  const tick = (): void => {
+    lines.tick();
+    void service.tick(vscode.window.state.focused);
+  };
   const timer = setInterval(tick, SYNC_EVERY_MS);
   context.subscriptions.push(
     service,
     { dispose: () => clearInterval(timer) },
-    { dispose: () => recordActivityWith(null) },
+    followScripts(lines, (error) => report("The changed lines could not be counted", error)),
+    {
+      dispose: () => {
+        recordActivityWith(null);
+        recordScriptsWith(null);
+      },
+    },
     vscode.window.onDidChangeWindowState((state) => {
       if (state.focused) void service.focused();
     }),

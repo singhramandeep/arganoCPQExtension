@@ -23,6 +23,7 @@ import { showErrorMessage, showWarningMessage } from "./dialogs.ts";
 import { metaPathOf, replaceTextFile, writeTextFile } from "./files.ts";
 import { loadKnownCommerceAttributes } from "./meta-context.ts";
 import { trackMetadataSync } from "./metadata-sync.ts";
+import { scriptDeleted, writesAs } from "./script-writes.ts";
 import { configTargetOf, nameOf, processOfScript, readAllCodeIndex, readOrigin, textAt, workspaceTargetOf } from "./workspace-target.ts";
 
 const changedCopies = new vscode.EventEmitter<void>();
@@ -102,7 +103,7 @@ export async function copyToOpenWorkspace(source: CopySource, output: vscode.Out
   const inAllCode = textAt(pathIn("allCode", script));
   const process = processVarNameOf(categoryOfFile(segments).process, readAllCodeIndex(root).processes);
   await writeTextFile(originPathOf(path), serializeOrigin({ code, location, added, modified, process, seen: inAllCode }));
-  await writeScript(root, [...segments], code, output);
+  await writesAs(pathIn("openWorkspace", { root, segments: [...segments] }), "downloaded", () => writeScript(root, [...segments], code, output));
   return path;
 }
 
@@ -126,7 +127,7 @@ export async function resetCopy(codePath: string, output: vscode.OutputChannel):
   if (copy === null || script === null) throw new Error("the CPQ version of this copy is not known");
   const code = cpqVersion(copy.origin, copy.latest);
   const dates = copy.state.changedInCpq ? readAllCodeIndex(script.root).files.get(script.segments.join("/")) : undefined;
-  await replaceTextFile(codePath, code);
+  await writesAs(codePath, "downloaded", () => replaceTextFile(codePath, code));
   await writeTextFile(originPathOf(codePath), serializeOrigin({ ...copy.origin, ...dates, code, seen: copy.latest }));
   changedCopies.fire();
   if (configTargetOf(codePath) !== null) return trackMetadataSync(codePath, () => syncConfigMeta(codePath, code));
@@ -148,6 +149,7 @@ export async function deleteCopy(codePath: string): Promise<void> {
   for (const path of [codePath, metaPathOf(codePath), originPathOf(codePath)]) {
     if (existsSync(path)) await vscode.workspace.fs.delete(vscode.Uri.file(path), { useTrash: true });
   }
+  scriptDeleted(codePath);
   await keepChosenType(script.root, script.segments, null);
   const top = join(script.root, OPEN_WORKSPACE_FOLDER);
   for (let folder = dirname(codePath); folder.length > top.length && readdirSync(folder).length === 0; folder = dirname(folder)) rmdirSync(folder);

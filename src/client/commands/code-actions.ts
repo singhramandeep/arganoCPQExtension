@@ -2,6 +2,7 @@
 
 import * as vscode from "vscode";
 import { workspaceScriptOf } from "../../shared/open-workspace.ts";
+import type { LineGroup } from "../../shared/line-origin.ts";
 import { showErrorMessage, showQuickPick } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import {
@@ -20,6 +21,7 @@ import { hasVerifyTagOnLine, removeVerifyTagOnLine } from "../../shared/verify-t
 import { log, replaceTextFile } from "../files.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
 import { registerCommand } from "../register-command.ts";
+import { writesAs } from "../script-writes.ts";
 
 const CTX_CAN_CONVERT = "argano.bml.canConvertStringBuilder";
 const CTX_CAN_CONVERT_ALL = "argano.bml.canConvertAllStringConcats";
@@ -53,11 +55,9 @@ async function markVariableVerifiedCommand(output: vscode.OutputChannel, path?: 
   refreshMenuContext(editor);
 }
 
-export async function replaceActiveBml(editor: vscode.TextEditor, updated: string): Promise<void> {
+export async function replaceActiveBml(editor: vscode.TextEditor, updated: string, group: LineGroup = "typed"): Promise<void> {
   const full = new vscode.Range(editor.document.positionAt(0), editor.document.positionAt(editor.document.getText().length));
-  await editor.edit((edit) => {
-    edit.replace(full, updated);
-  });
+  await writesAs(editor.document.uri.fsPath, group, async () => editor.edit((edit) => edit.replace(full, updated)));
 }
 
 export async function convertSelectionToStringBuilderCommand(output: vscode.OutputChannel): Promise<void> {

@@ -3,7 +3,7 @@
 import * as vscode from "vscode";
 import { actionEvent, aiEvent, scriptOfPath, type ActionNotes, type EventPlace, type EventScript, type EventSource } from "../shared/activity.ts";
 import { workspaceScriptOf } from "../shared/open-workspace.ts";
-import { usesActiveScript, type ActionId } from "../shared/permissions.ts";
+import { isToolAction, usesActiveScript, type ActionId } from "../shared/permissions.ts";
 import type { ActivityEvent } from "../shared/service-contract.ts";
 import type { ActivitySink, FinishedAction } from "./action-scope.ts";
 import type { EnvironmentService } from "./environment-service.ts";
@@ -13,6 +13,8 @@ export interface RecorderDeps {
   record: (event: ActivityEvent) => void;
   environments: EnvironmentService;
   source: EventSource;
+  /** The user works now. */
+  used: () => void;
   now: () => number;
 }
 
@@ -26,6 +28,7 @@ export class ActivityRecorder implements ActivitySink {
   }
 
   started(action: ActionId, notes: ActionNotes): void {
+    if (action !== "autoValidate" && !isToolAction(action)) this.deps.used();
     // Read at the start: the command can open another file.
     const active = usesActiveScript(action) ? vscode.window.activeTextEditor?.document.uri : undefined;
     if (active?.scheme === "file") notes.path = active.fsPath.replace(/-meta\.json$/i, ".bml");
@@ -38,6 +41,12 @@ export class ActivityRecorder implements ActivitySink {
 
   generated(action: ActionId | "other", model: string): void {
     this.deps.record(aiEvent(action, model, this.deps.now(), this.deps.source));
+  }
+
+  whereIs(path: string): { place: EventPlace | null; script: EventScript | null } {
+    const detected = this.deps.environments.detect(path);
+    const place = detected === null ? null : { url: detected.environment.url, customer: detected.customer.name, environment: detected.environment.name };
+    return { place, script: this.scriptOf(path) };
   }
 
   private scriptOf(path: string): EventScript | null {

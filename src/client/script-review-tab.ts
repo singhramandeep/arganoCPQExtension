@@ -12,6 +12,7 @@ import { readLiveOrDiskText } from "./commands/validate.ts";
 import { withLogLine } from "./author.ts";
 import { showWarningMessage } from "./dialogs.ts";
 import { writeSavedReview } from "./script-review-store-io.ts";
+import { writesAs } from "./script-writes.ts";
 import { reviewHtml } from "./webviews/script-review-html.ts";
 import type { RewriteStatus } from "./webviews/script-review-html.ts";
 
@@ -144,6 +145,6 @@ export class ScriptReviewTab implements vscode.Disposable {
     const document = await vscode.workspace.openTextDocument(uri);
     const edit = new vscode.WorkspaceEdit();
     edit.replace(uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), code);
-    if (!(await vscode.workspace.applyEdit(edit))) throw new Error(`Could not edit ${uri.fsPath}`);
+    if (!(await writesAs(uri.fsPath, "ai", async () => vscode.workspace.applyEdit(edit)))) throw new Error(`Could not edit ${uri.fsPath}`);
   }
 }

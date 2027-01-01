@@ -25,6 +25,7 @@ import { isBmlPath } from "../../shared/file-kinds.ts";
 import { isProcessSelected, selectedProcessesOf } from "../../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../../shared/selected-processes.ts";
 import { pickProcess } from "./pick-process.ts";
+import { scriptCreated } from "../script-writes.ts";
 
 interface EnvFolderOption {
   customer: string;
@@ -144,6 +145,8 @@ export async function moveToCpqLibraryCommand(
     await writeTextFile(files.codePath, withLibraryHeader(source, header));
     await writeTextFile(files.metaPath, metaText);
     await noteCreatedScript(files.codePath, versions);
+    // Its lines are not new: they come from the script that was moved.
+    scriptCreated(files.codePath);
     unlinkSync(uri.fsPath);
     if (existingMeta !== null && existsSync(oldMetaPath)) unlinkSync(oldMetaPath);
 
