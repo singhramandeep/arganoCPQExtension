@@ -32,14 +32,14 @@ function readOrNull(path: string): string | null {
 
 const versionOf = (context: vscode.ExtensionContext): string => String((context.extension.packageJSON as { version?: string }).version);
 
-/** Writes the program that asks whether an assistant may write a script. Returns its command. */
+/** Writes the program that asks whether an assistant may write a script. Returns its path. */
 function writeWriteHook(context: vscode.ExtensionContext, changed: string[]): string {
   const wrapper = writeHookWrapper(process.platform === "win32", process.execPath, context.asAbsolutePath(join("dist", "assistant-write-hook.cjs")));
   const path = join(homedir(), ".argano-bml", wrapper.name);
   mkdirSync(join(homedir(), ".argano-bml"), { recursive: true });
   if (writeFileIfChanged(path, wrapper.content)) changed.push(`~/.argano-bml/${wrapper.name}`);
   if (process.platform !== "win32") chmodSync(path, 0o755);
-  return `"${path}"`;
+  return path;
 }
 
 /** The hook for Copilot: only with an access service, and only where Copilot is used. */
@@ -54,9 +54,9 @@ function updateCopilotHook(context: vscode.ExtensionContext, asksAboutWrites: bo
     return changed;
   }
   if (vscode.extensions.getExtension("GitHub.copilot-chat") === undefined && !existsSync(join(homedir(), ".copilot"))) return changed;
-  const command = `${writeWriteHook(context, changed)} copilot ${versionOf(context)}`;
+  const text = copilotHookFile(writeWriteHook(context, changed), versionOf(context));
   mkdirSync(join(homedir(), ".copilot", "hooks"), { recursive: true });
-  if (writeFileIfChanged(path, copilotHookFile(command))) changed.push("~/.copilot/hooks/argano-bml.json");
+  if (writeFileIfChanged(path, text)) changed.push("~/.copilot/hooks/argano-bml.json");
   return changed;
 }
 
@@ -92,7 +92,7 @@ function writeClaudeFiles(context: vscode.ExtensionContext, asksAboutWrites: boo
     if (process.platform !== "win32") chmodSync(wrapperPath, 0o755);
     command = `"${wrapperPath}"`;
   }
-  const settings = upsertClaudeHook(readOrNull(settingsPath()), command, asksAboutWrites ? `${writeWriteHook(context, changed)} claudeCode ${versionOf(context)}` : null);
+  const settings = upsertClaudeHook(readOrNull(settingsPath()), command, asksAboutWrites ? `"${writeWriteHook(context, changed)}" claudeCode ${versionOf(context)}` : null);
   if (settings !== null) {
     mkdirSync(join(homedir(), ".claude"), { recursive: true });
     const temp = `${settingsPath()}.argano-${process.pid}.tmp`;

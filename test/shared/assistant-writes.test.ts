@@ -50,7 +50,6 @@ test("our hooks for writing come and go in the settings of Claude Code, and othe
   assert.deepEqual([hooks.PreToolUse.length, hooks.PostToolUse.length, hooks.PostToolUse[1].matcher], [1, 2, "Write|Edit|MultiEdit"]);
   assert.equal(upsertClaudeHook(added, null, command), null);
   assert.deepEqual(JSON.parse(upsertClaudeHook(added, null) ?? ""), { hooks: { PostToolUse: [other] } });
-  assert.match(copilotHookFile("x"), /"PreToolUse"[^]*"timeoutSec": 15/);
 });
 
 async function runHook(command: string, args: string[], home: string, input: unknown, shell = false): Promise<{ out: string; code: number | null }> {
@@ -62,6 +61,37 @@ async function runHook(command: string, args: string[], home: string, input: unk
   const [code] = (await once(child, "close")) as [number | null];
   return { out, code };
 }
+
+test("the hook of Copilot runs in its shell, gives the refusal through, and never fails", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "bml it's hook-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const windows = process.platform === "win32";
+  // Stands for the real program: it gives back its arguments and what it was sent.
+  const program = join(home, "echo.cjs");
+  writeFileSync(program, 'process.stdout.write(process.argv.slice(2).join(" ") + "|" + require("node:fs").readFileSync(0, "utf8"));');
+  const wrapper = writeHookWrapper(windows, process.execPath, program);
+  const path = join(home, wrapper.name);
+  const { hooks } = JSON.parse(copilotHookFile(path, "0.1.129")) as { hooks: Record<string, { powershell: string; bash: string; timeoutSec: number }[]> };
+  assert.deepEqual(hooks.PreToolUse, hooks.PostToolUse);
+  const [hook] = hooks.PreToolUse;
+  assert.equal(hook.timeoutSec, 15);
+  const shells = windows ? ["powershell.exe", "pwsh.exe"] : ["bash"];
+  const input = { tool_name: "Write" };
+  const runAll = () =>
+    Promise.all(
+      shells.map(async (shell) => {
+        const args = windows ? ["-NoProfile", "-NonInteractive", "-Command", hook.powershell] : ["-c", hook.bash];
+        // PowerShell 7 is not on every computer.
+        return runHook(shell, args, home, input).catch((error: NodeJS.ErrnoException) => {
+          if (shell === "pwsh.exe" && error.code === "ENOENT") return null;
+          throw error;
+        });
+      }),
+    );
+  for (const result of await runAll()) if (result !== null) assert.deepEqual(result, { out: "", code: 0 }, "without the wrapper");
+  writeFileSync(path, wrapper.content, { mode: 0o755 });
+  for (const result of await runAll()) if (result !== null) assert.deepEqual({ ...result, out: result.out.trim() }, { out: `copilot 0.1.129|${JSON.stringify(input)}`, code: 0 });
+});
 
 test("the hook program asks the window; without one the saved access decides; any problem allows", async (t) => {
   const home = mkdtempSync(join(tmpdir(), "bml-hook-"));

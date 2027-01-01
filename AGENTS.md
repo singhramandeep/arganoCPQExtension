@@ -217,7 +217,7 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Activity (0.1.129): `src/client/activity-recorder.ts` makes the entries for actions and `src/client/line-recorder.ts` those for lines. A command that writes a script tells `src/client/script-writes.ts` from which group the lines are. The name question has no disclaimer and gives no false reason (user decision, 2027-01-01); the guide page **Access and activity** says what is recorded, so change it when that changes.
 
-- AI limits (0.1.129): one action takes one generation, through `src/client/generations.ts`, and gives it back without an answer. The write hook (`src/mcp/assistant-write-hook.ts`) must fail open and looks only at writing `.bml` files; it is not the protection against reading, which stays in `claude-hook-policy.ts`.
+- AI limits (0.1.129): one action takes one generation, through `src/client/generations.ts`, and gives it back without an answer. The write hook (`src/mcp/assistant-write-hook.ts`) must fail open and looks only at writing `.bml` files; it is not the protection against reading, which stays in `claude-hook-policy.ts`. Copilot runs its hook with PowerShell on Windows and stops every tool when a hook fails: keep one command for each shell in `copilotHookFile`, and always exit with 0.
 
 - Messages and My Access (0.1.129): a message of the administrator is only text: show it through `notificationText` and `escapeHtml`. `src/shared/my-access.ts` takes every reason from `access.ts`.
 

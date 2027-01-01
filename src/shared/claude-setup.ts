@@ -147,9 +147,22 @@ export function writeHookWrapper(windows: boolean, runtimePath: string, scriptPa
     : { name: "assistant-write-hook.sh", content: `#!/bin/sh\n[ -x "${runtimePath}" ] && [ -f "${scriptPath}" ] && ELECTRON_RUN_AS_NODE=1 "${runtimePath}" "${scriptPath}" "$@" 2>/dev/null\nexit 0\n` };
 }
 
-/** The file for Copilot in ~/.copilot/hooks. With these names of the events Copilot sends the same fields as Claude Code. */
-export function copilotHookFile(command: string): string {
-  const hook = [{ type: "command", command, timeoutSec: 15 }];
+/**
+ * The file for Copilot in ~/.copilot/hooks. With these names of the events Copilot sends the same fields as Claude Code.
+ * Copilot runs it with PowerShell on Windows, where a quoted path alone is a text and not a call, so each shell has its own
+ * command. Copilot stops every tool when a hook fails: both commands always succeed, also without the wrapper.
+ */
+export function copilotHookFile(wrapperPath: string, version: string): string {
+  const inPowershell = `'${wrapperPath.replaceAll("'", "''")}'`;
+  const inBash = `'${wrapperPath.replaceAll("'", "'\\''")}'`;
+  const hook = [
+    {
+      type: "command",
+      powershell: `if (Test-Path -LiteralPath ${inPowershell}) { & ${inPowershell} copilot ${version} }; exit 0`,
+      bash: `[ ! -f ${inBash} ] || ${inBash} copilot ${version} || true`,
+      timeoutSec: 15,
+    },
+  ];
   return `${JSON.stringify({ version: 1, hooks: { PreToolUse: hook, PostToolUse: hook } }, null, 2)}\n`;
 }
 
