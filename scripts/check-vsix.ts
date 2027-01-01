@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractZip } from "../src/shared/zip.ts";
 
-const FORBIDDEN_PREFIXES = ["extension/samples/", "extension/src/", "extension/test/", "extension/scripts/", "extension/scan-report/", "extension/node_modules/", "extension/docs/"];
+const FORBIDDEN_PREFIXES = ["extension/samples/", "extension/src/", "extension/test/", "extension/scripts/", "extension/scan-report/", "extension/node_modules/", "extension/docs/", "extension/service/", "extension/console/", "extension/specs/"];
 const REQUIRED = ["extension/package.json", "extension/dist/client.cjs", "extension/dist/server.cjs", "extension/dist/mcp.cjs", "extension/dist/claude-hook.cjs", "extension/dist/assistant-write-hook.cjs", "extension/resources/catalog.json", "extension/resources/examples.json", "extension/resources/arity-observed.json", "extension/resources/guide/contents.json", "extension/resources/guide/user-guide/settings.md", "extension/resources/ai/bml.instructions.md", "extension/resources/ai/INDEX.md"];
 
 /** File types allowed under extension/resources/. Anything else (notes without an extension, archives, exports) is refused. */

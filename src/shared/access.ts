@@ -3,7 +3,7 @@
 
 import type { EnvironmentType } from "./environments.ts";
 import { ACCESS_LEVELS, hostOf, type AccessLevel, type AccessRule, type AccessSnapshot, type AccessSwitch, type GenerationLimits, type PermissionId, type ReasonCode, type RuleWho } from "./service-contract.ts";
-import { compareVersions } from "./update-check.ts";
+import { compareVersions } from "./versions.ts";
 
 export const PERMISSION_NAMES: Readonly<Record<PermissionId, string>> = {
   save: "Save to CPQ",
@@ -71,25 +71,42 @@ export const publishNeeds = (action: "save" | "deploy", type: EnvironmentType): 
 const ORDER: readonly RuleWho[] = ["person", "group", "everyone"];
 
 /** The first rule that says something wins: person, group, everyone, and in each the rule for this environment first. */
-function firstRule<T>(rules: readonly AccessRule[], host: string | null, read: (rule: AccessRule) => T | undefined): T | undefined {
+function firstRule<T>(rules: readonly AccessRule[], host: string | null, read: (rule: AccessRule) => T | undefined): { value: T; rule: AccessRule } | undefined {
   for (const who of ORDER) {
     for (const wanted of host === null ? [null] : [host, null]) {
-      const value = rules.filter((rule) => rule.who === who && rule.host === wanted).map(read).find((found) => found !== undefined);
-      if (value !== undefined) return value;
+      for (const rule of rules) {
+        const value = rule.who === who && rule.host === wanted ? read(rule) : undefined;
+        if (value !== undefined) return { value, rule };
+      }
     }
   }
   return undefined;
 }
 
-const stricter = (a: AccessLevel, b: AccessLevel): AccessLevel => (ACCESS_LEVELS.indexOf(a) < ACCESS_LEVELS.indexOf(b) ? a : b);
-
-export function levelOn({ rules, reviewed, accessForNew }: AccessSnapshot, host: string | null): AccessLevel {
-  const level = firstRule(rules, host, (rule) => rule.level) ?? "readWrite";
-  return reviewed ? level : stricter(level, accessForNew);
+/** What counts, and which rule said so: null when no rule did, "new" for the access of a computer that nobody reviewed. */
+export interface Decision<T> {
+  value: T;
+  by: AccessRule | "new" | null;
 }
 
-export const mayUse = ({ rules }: AccessSnapshot, permission: PermissionId, host: string | null): boolean =>
-  firstRule(rules, host, (rule) => rule.permissions?.[permission]) ?? true;
+const stricter = (a: AccessLevel, b: AccessLevel): AccessLevel => (ACCESS_LEVELS.indexOf(a) < ACCESS_LEVELS.indexOf(b) ? a : b);
+
+type Rules = Pick<AccessSnapshot, "rules" | "reviewed" | "accessForNew">;
+
+export function levelDecision({ rules, reviewed, accessForNew }: Rules, host: string | null): Decision<AccessLevel> {
+  const found = firstRule(rules, host, (rule) => rule.level);
+  const level = found?.value ?? "readWrite";
+  if (!reviewed && stricter(level, accessForNew) !== level) return { value: accessForNew, by: "new" };
+  return { value: level, by: found?.rule ?? null };
+}
+
+export function permissionDecision({ rules }: Pick<Rules, "rules">, permission: PermissionId, host: string | null): Decision<boolean> {
+  const found = firstRule(rules, host, (rule) => rule.permissions?.[permission]);
+  return { value: found?.value ?? true, by: found?.rule ?? null };
+}
+
+export const levelOn = (access: Rules, host: string | null): AccessLevel => levelDecision(access, host).value;
+export const mayUse = (access: Pick<Rules, "rules">, permission: PermissionId, host: string | null): boolean => permissionDecision(access, permission, host).value;
 
 const isSwitchedOff = (item: AccessSwitch, permission: PermissionId, version: string): boolean =>
   item.permission === permission &&

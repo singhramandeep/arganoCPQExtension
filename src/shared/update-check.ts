@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { detectIde } from "./ai-knowledge.ts";
 import { extractZip } from "./zip.ts";
+import { compareVersions } from "./versions.ts";
 
 const REPO = "singhramandeep/arganoCPQExtension";
 export const REPO_URL = `https://github.com/${REPO}`;
@@ -32,12 +33,6 @@ export function isDownloadAddress(address: string): boolean {
 }
 
 const VERSION = /^\d+\.\d+\.\d+$/;
-
-/** Below 0 when `a` is the lower version. The parts are numbers: 0.1.99 is lower than 0.1.126. */
-export function compareVersions(a: string, b: string): number {
-  const [left, right] = [a, b].map((version) => version.split(".").map(Number));
-  return left.map((part, i) => part - right[i]).find((difference) => difference !== 0) ?? 0;
-}
 
 /** The version in the address that `LATEST_RELEASE_URL` sends us to, or null when it is not a release of this extension. */
 export function versionOfRedirect(location: string | null): string | null {

@@ -36,7 +36,8 @@ Traffic estimate from the trial: a plain RPC answer was about 77 bytes of header
 | `migrations/0002_extension_functions.sql` | `ext_` functions for the extension, and the clean-up |
 | `migrations/0003_console_functions.sql` | `admin_` functions for the console |
 | `migrations/0004_daily_job.sql` | The clean-up each night (`pg_cron`) |
-| `test/` | `npm test` in this folder. A real Postgres inside Node (PGlite) with the roles and default rights of Supabase, so Docker is not needed |
+| `migrations/0005_console_pages.sql` | What the pages of the console read, and limits that keep the access readable for the extension |
+| `test/` | `npm test` in this folder. A real Postgres inside Node (PGlite) with the roles and default rights of Supabase, so Docker is not needed. `npm run test:console` opens the console in Edge or Chrome, without a window, against the same database |
 
 PGlite has one connection, so the tests cannot start two calls at the same moment. The lock in `ext_take_generation` has to be tried once on Supabase.
 
@@ -82,7 +83,17 @@ Errors have one of these messages: `unknown_computer` (register again), `unsuppo
 
 ## Functions for the console
 
-Each asks `access.require_admin()` first and writes to the change log. Payloads are described above each function in `0003_console_functions.sql`. Reading functions for the pages Overview and Activity come with ticket 11.
+Each asks `access.require_admin()` first and writes to the change log. Payloads are described above each function in `0003_console_functions.sql` and `0005_console_pages.sql`.
+
+## The console
+
+`npm run console` in the main folder builds `console/` and opens it at `http://127.0.0.1:4178/`, on your computer only. At the first start it asks for the project URL and the **publishable** key, until `src/shared/service-address.ts` has them. At the first sign-in it shows a QR code for your authenticator app.
+
+- It holds no secret. The database refuses every console function without a super admin and the authenticator.
+- The sign-in stays in memory, so closing or reloading the page signs out.
+- `console/src/model.ts` uses `src/shared/access.ts`, the same code as the extension, so the grid shows what really counts.
+- Names, machines and scripts come from users: HTML is made only with `html` from `console/src/html.ts`, which makes text of every value.
+- The extension refuses a whole answer when one text in it does not fit the contract. So a new field that a super admin can fill in needs its limit in the database too (`0005_console_pages.sql`).
 
 ## Daily job
 

@@ -61,7 +61,8 @@ const MAX_EMAIL = 254;
 const MAX_REASON = 200;
 const MAX_TEXT = 2_000;
 const MAX_EVENTS = 500;
-const MAX_RULES = 100;
+/** 100 for everyone, a group and a person; the database keeps the same limits (0005). */
+const MAX_RULES = 300;
 const MAX_MESSAGES = 50;
 const MAX_SWITCHES = 50;
 const KEY_LENGTH = 64;

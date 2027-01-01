@@ -1,0 +1,161 @@
+// The logic of the access console. How its pages work in a browser: service/test/console.browser.ts.
+
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { Auth, isServiceUrl, qrImageOf } from "../../console/src/auth.ts";
+import { html } from "../../console/src/html.ts";
+import {
+  accessOf, aiShare, daysCsv, decidedBy, EVERYONE, eventsCsv, gridRow, isInRange, isMatch, limitOf, logText, peopleWithOtherAccess, peopleWithOtherLimit, personTitle, sumBy, toCsv, warningsOf, withLimit, withRule,
+  type ConsoleData, type DayRow, type PersonRecord, type RuleRecord, type StateRecord,
+} from "../../console/src/model.ts";
+import { consolePage, targetKey, targetOfKey, type PageId, type View } from "../../console/src/pages.ts";
+import { levelDecision, levelOn, mayUse, permissionDecision } from "../../src/shared/access.ts";
+
+const AT = "2027-01-10T10:00:00.000Z";
+const person = (id: string, over: Partial<PersonRecord> = {}): PersonRecord => ({
+  id, groupId: null, reviewed: true, createdAt: AT, maybeKnown: [],
+  computers: [{ id: `c-${id}`, machineName: `PC-${id}`, windowsUser: `user-${id}`, name: `Name ${id}`, email: `${id}@example.com`, firstSeenAt: AT, lastSeenAt: AT,
+    installations: [{ id: `i-${id}`, confirmed: true, editor: "vscode", extensionVersion: "0.1.129", osVersion: "Windows 11", ip: "198.51.100.1", droppedEvents: 0, firstSeenAt: AT, lastSeenAt: AT, history: [{ field: "name", value: "Earlier Name", firstSeenAt: AT, lastSeenAt: AT }] }] }],
+  ...over,
+});
+const state = (over: Partial<StateRecord> = {}): StateRecord => ({ settings: { accessForNew: "readWrite", minimumVersion: null }, groups: [{ id: "g", name: "Deployers" }], rules: [], limits: [], used: [], switches: [], messages: [], hosts: [{ host: "dev.example.com", names: ["Acme / DEV"] }, { host: "prod.example.com", names: null }], ...over });
+const rule = (over: Partial<RuleRecord>): RuleRecord => ({ who: "everyone", id: null, host: null, level: null, permissions: {}, ...over });
+const data = (people: PersonRecord[], over: Partial<StateRecord> = {}): ConsoleData => ({ people, state: state(over) });
+
+test("the grid says which rule decided, in the order person, group, everyone, and this environment first", () => {
+  const all = data([person("a", { groupId: "g" }), person("b"), person("n", { reviewed: false })], {
+    settings: { accessForNew: "readOnly", minimumVersion: null },
+    rules: [
+      rule({ host: "prod.example.com", level: "readOnly" }), rule({ who: "group", id: "g", level: "noAccess" }), rule({ who: "group", id: "g", host: "prod.example.com", permissions: { deploy: false } }),
+      rule({ who: "person", id: "a", host: "prod.example.com", level: "readWrite" }),
+    ],
+  });
+  const words = (id: string): string[] => gridRow(all, { who: "person", id }).map(({ level, decided, denied }) => `${level}: ${decided}${denied.length > 0 ? ` -${denied.join()}` : ""}`);
+  assert.deepEqual(words("a"), ["noAccess: Group, all environments", "noAccess: Group, all environments", "readWrite: Person, this environment -Deploy to CPQ"]);
+  assert.deepEqual(words("b"), ["readWrite: No rule", "readWrite: No rule", "readOnly: Everyone, this environment"]);
+  assert.deepEqual(words("n").slice(0, 2), ["readOnly: Access for new computers", "readOnly: Access for new computers"]);
+  assert.deepEqual(gridRow(all, EVERYONE).map(({ isOwn }) => isOwn), [false, false, true]);
+  // What is shown is what the extension decides with the same rules.
+  for (const { id } of all.people) {
+    const access = accessOf(all, { who: "person", id });
+    for (const cell of gridRow(all, { who: "person", id })) assert.equal(cell.level, levelOn(access, cell.host));
+  }
+});
+
+test("the rule that decided belongs to the answer", () => {
+  const access = { reviewed: true, accessForNew: "readWrite" as const, rules: [{ who: "person" as const, host: null, permissions: { save: true } }, { who: "everyone" as const, host: "a.example.com", permissions: { save: false }, level: "noAccess" as const }] };
+  assert.equal(permissionDecision(access, "save", "a.example.com").by, access.rules[0]);
+  assert.equal(mayUse(access, "save", "a.example.com"), true, "a rule of the person wins, also when it is for all environments");
+  assert.equal(levelDecision(access, "a.example.com").by, access.rules[1]);
+  assert.equal(decidedBy({ value: 1, by: null }), "No rule");
+});
+
+test("before a change the console knows how many people it concerns", () => {
+  const before = data([person("a", { groupId: "g" }), person("b"), person("c")], { rules: [rule({ who: "person", id: "b", level: "readOnly" }), rule({ who: "group", id: "g", level: "readOnly" })] });
+  assert.equal(peopleWithOtherAccess(before, withRule(before, rule({ level: "readOnly" }))), 1, "a and b have it already");
+  assert.equal(peopleWithOtherAccess(before, withRule(before, rule({ level: "readWrite" }))), 0);
+  assert.equal(peopleWithOtherAccess(before, withRule(before, rule({ host: "new.example.com", permissions: { save: false } }))), 3);
+  assert.equal(withRule(before, rule({ who: "group", id: "g" })).state.rules.length, 1, "an empty rule goes");
+  const limited = withLimit(before, { who: "person", id: "a", day: 3, month: null });
+  assert.equal(peopleWithOtherLimit(limited, withLimit(limited, { ...EVERYONE, day: 9, month: 90 })), 2);
+  assert.deepEqual(limitOf(withLimit(limited, { ...EVERYONE, day: 9, month: 90 }), "a"), { who: "person", id: "a", day: 3, month: null }, "the whole limit of the person counts");
+  assert.equal(isInRange("0.1.129", { fromVersion: "0.1.100", toVersion: "0.1.128" }), false);
+});
+
+test("warnings come in the order of importance, and a pair once", () => {
+  const all = data([person("a", { reviewed: false, maybeKnown: ["b"] }), person("b", { reviewed: false, maybeKnown: ["a"] })], { settings: { accessForNew: "readWrite", minimumVersion: "0.1.130" } });
+  const [first] = all.people[1]?.computers[0]?.installations ?? [];
+  assert.ok(first);
+  Object.assign(first, { confirmed: false, droppedEvents: 3 });
+  assert.deepEqual(warningsOf(all).map(({ kind }) => kind), ["differentKey", "maybeKnown", "old", "old", "dropped", "new", "new"]);
+});
+
+test("a person is found by an earlier name too", () => {
+  assert.ok(isMatch(person("a"), "earlier"));
+  assert.ok(isMatch(person("a"), "198.51.100"));
+  assert.ok(!isMatch(person("a"), "nobody"));
+  assert.equal(personTitle(person("a")), "Name a (PC-a)");
+  assert.equal(personTitle(undefined), "Someone who was merged");
+});
+
+const day = (over: Partial<DayRow>): DayRow => ({ personId: "a", day: "2027-01-10", activeMinutes: 1, actions: 1, failed: 0, refused: 0, typedLines: 6, aiLines: 3, largeInsertLines: 1, deletedLines: 0, created: 0, edited: 0, deleted: 0, generations: 0, ...over });
+
+test("days are added up, and the AI share counts large inserts", () => {
+  const [sum] = sumBy([day({}), day({ day: "2027-01-09", actions: 4 })], "personId");
+  assert.deepEqual([sum?.actions, sum?.typedLines], [5, 12]);
+  assert.equal(aiShare(day({})), "30%");
+  assert.equal(aiShare(day({ typedLines: 0, aiLines: 0, largeInsertLines: 0 })), "");
+});
+
+test("no cell of a CSV can be a formula", () => {
+  assert.equal(toCsv([["=1+1", "+1", "-1", "@x", "\tx", 'a "b"', "a,b\nc", 5]]), '\uFEFF"\'=1+1","\'+1","\'-1","\'@x","\'\tx","a ""b""","a,b\nc","5"\r\n');
+  const bad = person("a");
+  Object.assign(bad.computers[0] ?? {}, { name: "=cmd()", machineName: "@PC" });
+  const event = { id: "1", type: "action", at: AT, action: "saveToServer", host: "dev.example.com", customer: "-Acme", environment: null, scriptName: "+x", scriptType: null, durationMs: 1234, result: "done", reason: null, version: "0.1.129", editor: "vscode" } as const;
+  for (const csv of [daysCsv([day({})], [bad]), eventsCsv([{ personId: "a", machineName: "@PC", confirmed: true, event }], [bad], {})]) assert.doesNotMatch(csv, /(^|,|\n|\uFEFF)"[=+\-@]/);
+});
+
+test("each value becomes text, also in an attribute", () => {
+  const bad = `"><script>alert(1)</script>'\``;
+  assert.doesNotMatch(html`<a title="${bad}">${bad}</a>${[html`<b>${bad}</b>`]}`.text, /<script|title=""/);
+  const named = person("a", { maybeKnown: ["b"] });
+  Object.assign(named.computers[0] ?? {}, { name: bad, machineName: bad, email: bad, windowsUser: bad });
+  const all = data([named, person("b")], { groups: [{ id: "g", name: bad }], hosts: [{ host: bad, names: [bad] }], switches: [{ id: "s", permission: "save", fromVersion: null, toVersion: null, reason: bad }], messages: [{ id: "m", ...{ who: "everyone", targetId: null, kind: "info", title: bad, text: bad, link: `https://${bad}`, endsAt: null, createdAt: AT, seenBy: ["a"] } }] });
+  const view: View = { page: "overview", data: all, titles: {}, now: Date.parse(AT), days: [day({})], events: [], hasMore: true, filter: { from: "", to: "", personId: "", host: "", result: "", type: "" }, search: bad, personId: null, cell: { target: EVERYONE, host: bad }, log: [{ id: 1, at: AT, email: bad, action: bad, details: { who: bad, title: bad } }] };
+  for (const page of ["overview", "people", "activity", "environments", "groups", "messages", "log"] as PageId[]) {
+    for (const personId of [null, "a"]) assert.doesNotMatch(consolePage({ ...view, page, personId }, { text: bad, isError: true }).text, /<script/, page);
+  }
+});
+
+test("the change log is written in words, and a target survives the page", () => {
+  const all = data([person("a")]);
+  const log = (action: string, details: object): string => logText(all, { id: 1, at: AT, email: "x", action, details: details as Record<string, unknown> });
+  assert.equal(log("setRule", { who: "person", id: "a", host: null, level: null, permissions: {} }), "Changed access: Name a (PC-a), all environments: rule removed");
+  assert.equal(log("setRule", { who: "group", id: "gone", host: "x.example.com", level: "noAccess" }), "Changed access: Group that was deleted, x.example.com: No access");
+  assert.equal(log("somethingNew", {}), "somethingNew");
+  for (const target of [EVERYONE, { who: "person", id: "a" }, { who: "group", id: "g" }] as const) assert.deepEqual(targetOfKey(targetKey(target)), target);
+});
+
+const realFetch = globalThis.fetch;
+afterEach(() => void (globalThis.fetch = realFetch));
+
+test("the token is renewed before it ends, once for calls at the same time, and a refused one signs out", async () => {
+  let now = 0;
+  let isOver = false;
+  const calls: string[] = [];
+  globalThis.fetch = (async (url: URL, init: RequestInit) => {
+    const path = `${init.method} ${url.pathname.replace("/auth/v1/", "")}${url.search}`;
+    calls.push(path);
+    if (path.includes("refresh_token")) return isOver ? new Response("{}", { status: 400 }) : Response.json({ access_token: "new", refresh_token: "r2", expires_in: 3600 });
+    if (path.includes("password")) return Response.json({ access_token: "old", refresh_token: "r1", expires_in: 3600 });
+    return Response.json({ factors: [{ id: "f", status: "verified", factor_type: "totp" }, { id: "p", status: "verified", factor_type: "phone" }] });
+  }) as typeof fetch;
+  const auth = new Auth({ url: "https://x.example.com", publishableKey: "sb_publishable_x" }, () => now);
+  assert.deepEqual(await auth.signIn("a@example.com", "x"), { kind: "code", factorId: "f" });
+  assert.equal((await auth.headers()).authorization, "Bearer old");
+  now = 3_590_000;
+  assert.deepEqual((await Promise.all([auth.headers(), auth.headers()])).map(({ authorization }) => authorization), ["Bearer new", "Bearer new"]);
+  assert.equal(calls.filter((path) => path.includes("refresh_token")).length, 1);
+  [now, isOver] = [9_000_000, true];
+  await assert.rejects(auth.headers(), /signed out/);
+  await assert.rejects(auth.headers(), /signed out/);
+});
+
+test("an authenticator that was never finished is set up again", async () => {
+  const calls: string[] = [];
+  globalThis.fetch = (async (url: URL, init: RequestInit) => {
+    calls.push(`${init.method} ${url.pathname}`);
+    if (url.pathname.endsWith("/token")) return Response.json({ access_token: "a", refresh_token: "r", expires_in: 3600 });
+    if (url.pathname.endsWith("/user")) return Response.json({ factors: [{ id: "old", status: "unverified", factor_type: "totp" }] });
+    return init.method === "DELETE" ? Response.json({ id: "old" }) : Response.json({ id: "new", totp: { qr_code: "<svg/>", secret: "S", uri: "u" } });
+  }) as typeof fetch;
+  const step = await new Auth({ url: "https://x.example.com", publishableKey: "k" }).signIn("a@example.com", "x");
+  assert.deepEqual(step, { kind: "enrol", factorId: "new", qrImage: "data:image/svg+xml;utf8,%3Csvg%2F%3E", secret: "S" });
+  assert.ok(calls.includes("DELETE /auth/v1/factors/old"));
+});
+
+test("only a safe address and a publishable key are taken", () => {
+  assert.ok(isServiceUrl("https://x.supabase.co") && isServiceUrl("http://127.0.0.1:1") && !isServiceUrl("http://x.supabase.co") && !isServiceUrl("x"));
+  assert.throws(() => new Auth({ url: "https://x.example.com", publishableKey: "sb_secret_abc" }), /secret key/);
+  assert.equal(qrImageOf("data:image/png;base64,x"), "data:image/png;base64,x");
+});

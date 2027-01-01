@@ -5,8 +5,9 @@ import { access, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile 
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import {
-  PRODUCT, RELEASES_URL, availableText, claimNames, compareVersions, editorOf, fileProblem, installedAfter, installedText, isCheckDue, isLeftover, nothingNewText, releaseUrl, updateState, versionOfFolder, vsixName,
+  PRODUCT, RELEASES_URL, availableText, claimNames, editorOf, fileProblem, installedAfter, installedText, isCheckDue, isLeftover, nothingNewText, releaseUrl, updateState, versionOfFolder, vsixName,
 } from "../shared/update-check.ts";
+import { compareVersions } from "../shared/versions.ts";
 import type { UpdateState } from "../shared/update-check.ts";
 import { showWarningMessage } from "./dialogs.ts";
 import { log } from "./files.ts";

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
-  checksumIn, claimNames, compareVersions, downloadUrl, editorOf, fileProblem, installedAfter, isCheckDue, isDownloadAddress, isLeftover, nothingNewText, updateState, versionOfRedirect,
+  checksumIn, claimNames, downloadUrl, editorOf, fileProblem, installedAfter, isCheckDue, isDownloadAddress, isLeftover, nothingNewText, updateState, versionOfRedirect,
 } from "../../src/shared/update-check.ts";
+import { compareVersions } from "../../src/shared/versions.ts";
 import { createZip } from "../../src/shared/zip.ts";
 
 const HOUR = 3_600_000;

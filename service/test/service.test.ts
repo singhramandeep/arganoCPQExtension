@@ -332,3 +332,62 @@ test("the lists of codes are the same as in the contract", async () => {
     assert.deepEqual(values, [...codes], list);
   }
 });
+
+test("nothing is saved that the extension would refuse, because it would then get no changes at all", async () => {
+  await register(1);
+  const message = { who: "everyone", id: null, kind: "info", title: "a".repeat(100), text: "b".repeat(2000), link: null, endsAt: null };
+  await t.admin("admin_send_message", message);
+  await sync(1);
+  for (const change of [{ title: "a".repeat(101) }, { title: "😀".repeat(51) }, { text: "b".repeat(2001) }, { text: "😀".repeat(1001) }, { link: "http://x.example" }]) {
+    await assert.rejects(t.admin("admin_send_message", { ...message, ...change }), /messages/, JSON.stringify(change).slice(0, 30));
+  }
+  for (const host of ["https://cpq.example.com", "cpq.example.com/x", "cpq", "a b.example.com", "-a.example.com"]) {
+    await assert.rejects(t.admin("admin_set_rule", { who: "everyone", id: null, host, level: "readOnly" }), /rules_host/, host);
+  }
+  await assert.rejects(t.admin("admin_save_switch", { id: null, permission: "save", fromVersion: null, toVersion: null, reason: "😀".repeat(101) }), /switches_fit/);
+  const many = (who: string, id: string, count: number) => t.rows(`insert into access.rules (who, ${who}_id, host, level) select '${who}', '${id}', 'h' || n || '.example.com', 'readOnly' from generate_series(1, ${count}) n`);
+  const { id } = await personOf(1);
+  const group = await t.admin("admin_save_group", { id: null, name: "G" });
+  await t.admin("admin_set_person", { id, groupId: group, reviewed: true });
+  await many("person", id, 100);
+  await many("group", group as unknown as string, 100);
+  await t.rows("insert into access.rules (who, host, level) select 'everyone', 'h' || n || '.example.com', 'readOnly' from generate_series(1, 100) n");
+  assert.equal((await sync(1)).access?.rules.length, 300);
+  await assert.rejects(t.admin("admin_set_rule", { who: "everyone", id: null, host: "one.example.com", level: "readOnly" }), /too_many/);
+});
+
+test("the console reads the state, the days and the entries of everyone", async () => {
+  await register(1); await register(2);
+  const one = await personOf(1);
+  await t.admin("admin_set_rule", { who: "person", id: one.id, host: "cpq.example.com", level: "readOnly", permissions: { deploy: false } });
+  await t.admin("admin_set_limit", { who: "everyone", id: null, day: 5, month: null });
+  const sent = await t.admin("admin_send_message", { who: "person", id: one.id, kind: "important", title: "T", text: "x", link: null, endsAt: null });
+  await sync(1, { seenMessages: [sent], events: [action({ host: "cpq.example.com", customer: "Acme", environment: "DEV", result: "refused", reason: "readOnly" }), lines(), ai(), active()] });
+  await sync(2, { events: [action({ host: "other.example.com", customer: "Acme", environment: "TEST", result: "done", reason: null })] });
+  await t.call("ext_take_generation", { contract: 1, computerKey: keyOf(1), generationId: randomUUID(), alreadyDone: false });
+
+  const state = (await t.admin("admin_state")) as any;
+  assert.deepEqual(state.settings, { accessForNew: "readWrite", minimumVersion: null });
+  assert.deepEqual(state.rules, [{ who: "person", id: one.id, host: "cpq.example.com", level: "readOnly", permissions: { deploy: false } }]);
+  assert.deepEqual(state.limits, [{ who: "everyone", id: null, day: 5, month: null }]);
+  assert.deepEqual(state.used, [{ personId: one.id, day: 1, month: 1 }]);
+  assert.deepEqual(state.messages[0].seenBy, [one.id]);
+  assert.deepEqual(state.hosts.find((h: any) => h.host === "other.example.com").names, ["Acme / TEST"]);
+
+  const day = new Date().toISOString().slice(0, 10);
+  const days = (await t.admin("admin_days", { from: day, to: day })) as any[];
+  assert.equal(days.length, 2);
+  assert.deepEqual([days.find((d) => d.personId === one.id).refused, days.find((d) => d.personId === one.id).activeMinutes], [1, 1]);
+
+  const range = { from: new Date(Date.now() - 24 * HOUR).toISOString(), to: new Date(Date.now() + HOUR).toISOString() };
+  const events = (change: object = {}) => t.admin("admin_events", { ...range, ...change }) as Promise<any[]>;
+  const all = await events();
+  assert.equal(all.length, 4);
+  assert.ok(all.every((row) => row.confirmed === true && /^PC-[12]$/.test(row.machineName)));
+  assert.equal((await events({ personId: one.id })).length, 3);
+  assert.equal((await events({ host: "OTHER.example.com" })).length, 1);
+  assert.deepEqual((await events({ result: "refused" })).map((row) => row.event.reason), ["readOnly"]);
+  assert.deepEqual((await events({ type: "lines" })).map((row) => row.event.type), ["lines"]);
+  const [first] = all;
+  assert.deepEqual((await events({ before: { at: first.event.at, id: first.event.id } })).map((row) => row.event.id), all.slice(1).map((row) => row.event.id));
+});

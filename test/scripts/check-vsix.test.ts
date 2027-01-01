@@ -57,3 +57,8 @@ test("stray files under resources are refused even when .vscodeignore lets them 
 test("a package that is too large is refused", () => {
   assert.deepEqual([5_000_000, 7_000_000].map(isTooLarge), [false, true]);
 });
+
+test("the database and the console of the access service are never in the package", () => {
+  const entries = ["extension/service/migrations/0001_tables.sql", "extension/console/src/main.ts"];
+  assert.deepEqual(findForbiddenEntries([...entries, "extension/package.json"]), entries);
+});

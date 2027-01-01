@@ -4,7 +4,8 @@
   "type": "module",
   "description": "Database of the access service. Not part of the .vsix.",
   "scripts": {
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test \"test/**/*.test.ts\"",
+    "test:console": "node test/console.browser.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.4"
