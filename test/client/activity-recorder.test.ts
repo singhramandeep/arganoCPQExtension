@@ -70,7 +70,7 @@ test("a recorder that fails, or none, stops nothing", async () => {
   const broken = (): never => {
     throw new Error("recorder");
   };
-  for (const sink of [{ started: broken, ended: broken, generated: broken }, null]) {
+  for (const sink of [{ started: broken, ended: broken, generated: broken, assisted: broken }, null]) {
     recordActivityWith(sink);
     assert.equal(runAction("getAllCode", () => (noteGeneration("m"), 7)), 7);
     assert.equal(await runAction("getAllCode", async () => 8), 8);

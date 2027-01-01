@@ -6,7 +6,7 @@ import type * as vscode from "vscode";
 import type { ActivityEvent, LinesEvent } from "../../src/shared/service-contract.ts";
 
 const { LineRecorder } = await import("../../src/client/line-recorder.ts");
-const { recordScriptsWith, scriptCreated, scriptDeleted, writesAs } = await import("../../src/client/script-writes.ts");
+const { assistantWriting, recordScriptsWith, scriptCreated, scriptDeleted, writesAs } = await import("../../src/client/script-writes.ts");
 const { scriptOfPath } = await import("../../src/shared/activity.ts");
 const { parseActivityEvent } = await import("../../src/shared/service-contract.ts");
 
@@ -149,4 +149,39 @@ test("a recorder that fails stops no change, and a change that fails is not coun
   recordScriptsWith(newRecorder());
   await assert.rejects(writesAs(path, "ai", async () => broken()), /recorder/);
   assert.equal(events.length, 0);
+});
+
+test("what Claude Code writes counts as AI, in an open and in a closed script; typing meanwhile does not", () => {
+  const recorder = newRecorder();
+  recordScriptsWith(recorder);
+  const long = "x = 1; // a line that is much longer than forty characters";
+  const { document, append } = openScript(write(script("alpha", "price"), "a = 1;"), "a = 1;");
+  recorder.opened(document);
+  const done = assistantWriting(document.uri.fsPath, false);
+  recorder.changed(append("b = 2;"));
+  recorder.closed(document);
+  recorder.opened(document);
+  done(true);
+  recorder.changed(append(long, true));
+  recorder.closed(document);
+  const closed = write(script("alpha", "tax"), "a;\n");
+  const end = assistantWriting(closed, false);
+  writeFileSync(closed, "a;\nb;\n");
+  end(true);
+  assert.deepEqual(lines().map((e) => [e.scriptName, e.typedAdded, e.aiAdded, e.largeInsertAdded]), [["price", 1, 0, 0], ["price", 0, 1, 0], ["tax", 0, 1, 0]]);
+});
+
+test("what Copilot changes in the editor counts as AI until its tool ends; a tool that did not run changes nothing", () => {
+  const recorder = newRecorder();
+  recordScriptsWith(recorder);
+  const { document, append } = openScript(write(script("alpha", "price"), "a = 1;"), "a = 1;");
+  recorder.opened(document);
+  assistantWriting(document.uri.fsPath, true);
+  recorder.changed(append("b = 2;"));
+  recorder.closed(document);
+  recorder.opened(document);
+  assistantWriting(document.uri.fsPath, true)(false);
+  recorder.changed(append("c = 3;"));
+  recorder.closed(document);
+  assert.deepEqual(lines().map((e) => [e.typedAdded, e.aiAdded]), [[0, 1], [1, 0]]);
 });

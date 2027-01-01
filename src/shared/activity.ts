@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { categoryOf } from "./all-code-tree.ts";
+import type { Assistant } from "./assistant-writes.ts";
 import { isBmlPath } from "./file-kinds.ts";
 import type { LineCounts, LineGroup } from "./line-origin.ts";
 import { workspaceScriptOf } from "./open-workspace.ts";
@@ -134,6 +135,11 @@ export function actionEvent(ended: EndedAction, { version, editor }: EventSource
 export function aiEvent(tool: ActionId | "other", model: string, at: number, { version, editor }: EventSource): AiEvent {
   const event: AiEvent = { id: randomUUID(), type: "ai", at: new Date(at).toISOString(), tool, model, generations: 1, lines: 0, version, editor };
   return parseActivityEvent(event).ok ? event : { ...event, model: null };
+}
+
+/** One use of a tool by an assistant that wrote scripts. The lines are those it added; the event about the script has them too. */
+export function assistantEvent(assistant: Assistant, generations: number, lines: number, at: number, { version, editor }: EventSource): AiEvent {
+  return { id: randomUUID(), type: "ai", at: new Date(at).toISOString(), tool: assistant, model: null, generations, lines, version, editor };
 }
 
 /** The name and type of a script, from its place on disk; null for a file that is no script. `chosen` is the type that the user gave a copy. */

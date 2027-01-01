@@ -133,6 +133,8 @@ export const COMMAND_ACTIONS = {
 
 /** What a button of a page does without a command, as `page.message`, and what happens without a click. */
 export const PAGE_ACTIONS = {
+  /** Claude Code or Copilot writes a script. */
+  assistantWrite: { permission: "aiWritesBml" },
   "attributes.mark": FREE,
   "attributes.describe": FREE,
   "attributes.copy": FREE,

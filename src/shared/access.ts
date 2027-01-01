@@ -2,7 +2,7 @@
 // environment comes before all of this (read-only.ts). It prevents mistakes; only CPQ itself can really forbid a change.
 
 import type { EnvironmentType } from "./environments.ts";
-import { ACCESS_LEVELS, hostOf, type AccessLevel, type AccessRule, type AccessSnapshot, type AccessSwitch, type PermissionId, type ReasonCode, type RuleWho } from "./service-contract.ts";
+import { ACCESS_LEVELS, hostOf, type AccessLevel, type AccessRule, type AccessSnapshot, type AccessSwitch, type GenerationLimits, type PermissionId, type ReasonCode, type RuleWho } from "./service-contract.ts";
 import { compareVersions } from "./update-check.ts";
 
 export const PERMISSION_NAMES: Readonly<Record<PermissionId, string>> = {
@@ -41,12 +41,14 @@ export interface AccessRequest {
   needs: readonly PermissionId[];
   /** What happens on the CPQ site; missing when CPQ is not asked. */
   does?: "read" | "write";
+  /** The work belongs to a generation that is counted already, so the AI limit says nothing about it. */
+  isCounted?: boolean;
   /** Null when no site is known yet: then only the rules for every environment count. */
   site: AccessSite | null;
 }
 
 export interface AccessRefusal {
-  reason: Extract<ReasonCode, "minimumVersion" | "switchedOff" | "noAccess" | "readOnly" | "permission" | "offlineProduction">;
+  reason: Extract<ReasonCode, "minimumVersion" | "switchedOff" | "noAccess" | "readOnly" | "permission" | "offlineProduction" | "generationLimit">;
   text: string;
 }
 
@@ -54,6 +56,9 @@ export interface AccessRefusal {
 const CHANGES_SITE: ReadonlySet<PermissionId> = new Set(["save", "deploy", "changeProduction", "commerceOperations", "cancelDeleteTasks", "manageCpqUsers"]);
 /** A part of these works without CPQ and without AI. What does need one of the two is stopped there. */
 const WORKS_LOCALLY: ReadonlySet<PermissionId> = new Set(["bmlSearch", "documentsZip"]);
+
+/** Each use of these is a Generation. */
+const GENERATES: ReadonlySet<PermissionId> = new Set(["aiExtension", "aiWritesBml"]);
 
 const OFFLINE_LIMIT_MS = 24 * 60 * 60_000;
 const ASK = "Ask your administrator.";
@@ -91,10 +96,26 @@ const isSwitchedOff = (item: AccessSwitch, permission: PermissionId, version: st
   (item.fromVersion === null || compareVersions(version, item.fromVersion) >= 0) &&
   (item.toVersion === null || compareVersions(version, item.toVersion) <= 0);
 
-/** Why this may not happen, or null. The order is fixed: version, switch, level, permission, and the service that is out of reach. */
-export function refusalOf(state: AccessState, { needs, does, site }: AccessRequest): AccessRefusal | null {
+/** Why this may not happen, or null. The order is fixed: version, switch, level, permission, AI limit, and the service that is out of reach. */
+export function refusalOf(state: AccessState, { needs, does, isCounted, site }: AccessRequest): AccessRefusal | null {
   const changes = does === "write" || needs.some(changesSite);
-  return (state.access === null ? null : refusalByRules(state.access, state.version, { needs, does, site }, changes)) ?? offlineRefusal(state, site, changes);
+  const byRules = state.access === null ? null : refusalByRules(state.access, state.version, { needs, does, site }, changes);
+  const byLimit = state.access === null || isCounted === true || !needs.some((permission) => GENERATES.has(permission)) ? null : limitRefusal(state.access.limits, state);
+  return byRules ?? byLimit ?? offlineRefusal(state, site, changes);
+}
+
+/** The generations used now. What the service counted on an earlier day or month in UTC is over. */
+export function usedNow({ usedDay, usedMonth }: GenerationLimits, { lastContactAt, now }: Pick<AccessState, "lastContactAt" | "now">): { day: number; month: number } {
+  const [then, today] = [lastContactAt ?? "", new Date(now).toISOString()];
+  return { day: then.slice(0, 10) === today.slice(0, 10) ? usedDay : 0, month: then.slice(0, 7) === today.slice(0, 7) ? usedMonth : 0 };
+}
+
+function limitRefusal(limits: GenerationLimits, state: AccessState): AccessRefusal | null {
+  const used = usedNow(limits, state);
+  for (const [limit, count, period, next] of [[limits.month, used.month, "this month", "next month"], [limits.day, used.day, "today", "tomorrow"]] as const) {
+    if (limit !== null && count >= limit) return { reason: "generationLimit", text: `Your AI limit is reached: ${limit} ${limit === 1 ? "generation" : "generations"} ${period}. You can use AI again ${next} (UTC). ${ASK}` };
+  }
+  return null;
 }
 
 function refusalByRules(access: AccessSnapshot, version: string, { needs, does, site }: AccessRequest, changes: boolean): AccessRefusal | null {

@@ -14,27 +14,43 @@ const { EnvironmentService } = await import("../../src/client/environment-servic
 const { chooseModel } = await import("../../src/client/lm-models.ts");
 const { registerCommand } = await import("../../src/client/register-command.ts");
 const { CPQ_CALLS, isWriteCall } = await import("../../src/shared/cpq-calls.ts");
+const { Generation } = await import("../../src/client/generations.ts");
+const { completeWithModel } = await import("../../src/client/lm-models.ts");
+const { assistantWrite } = await import("../../src/client/assistant-writes.ts");
 const { commands, window } = await import("vscode");
 
 const DEV = { url: "https://dev.example.com" };
 const environments = new EnvironmentService({} as never, { appendLine: () => undefined } as never);
 const events: ActionEvent[] = [];
 const messages: string[] = [];
+const generations: string[] = [];
 const sent: string[] = [];
 const realFetch = globalThis.fetch;
 let access: AccessSnapshot;
 
-const allow = (...rules: AccessRule[]): void => void (access = { ...accessSnapshot, reviewed: true, minimumVersion: null, switches: [], rules });
+const allow = (...rules: AccessRule[]): void => void (access = { ...accessSnapshot, reviewed: true, minimumVersion: null, switches: [], rules, limits: { day: null, month: null, usedDay: 0, usedMonth: 0 } });
 const request = (call: CpqCall, env = DEV): Promise<string> => cpqRequest({ call, env }, `${env.url}/rest`, {}, 1000, (response) => response.text());
 const ended = (): (string | null)[][] => events.map((event) => [event.action, event.result, event.reason]);
 
 beforeEach(() => {
   reset();
-  events.length = messages.length = sent.length = 0;
+  events.length = messages.length = sent.length = generations.length = 0;
   allow();
   const activity = new ActivityRecorder({ record: (event) => event.type === "action" && events.push(event), environments, source: { version: "0.1.130", editor: "vscode" }, used: () => undefined, now: Date.now });
   recordActivityWith(activity);
-  const service = { get current() { return { access, firstStartAt: new Date().toISOString(), lastContactAt: new Date().toISOString() }; }, askNow: async () => undefined };
+  const service = { get current() { return { access, firstStartAt: new Date().toISOString(), lastContactAt: new Date().toISOString() }; }, askNow: async () => undefined,
+    takeGeneration: async (id: string) => {
+      const { day, usedDay } = access.limits;
+      generations.push(`take ${id}`);
+      if (day !== null && usedDay >= day) return false;
+      access = { ...access, limits: { ...access.limits, usedDay: usedDay + 1 } };
+      return true;
+    },
+    returnGeneration: async (id: string) => {
+      generations.push(`return ${id}`);
+      access = { ...access, limits: { ...access.limits, usedDay: access.limits.usedDay - 1 } };
+    },
+  };
   checkAccessWith(new AccessGuard({ access: service, environments, siteOf: (notes) => activity.placeOf(notes)?.url, version: "0.1.130", now: Date.now }));
   (window as unknown as Record<string, unknown>).showWarningMessage = async (text: string) => void messages.push(text);
   globalThis.fetch = (async (url: string) => (sent.push(String(url)), new Response("ok"))) as unknown as typeof fetch;
@@ -122,4 +138,78 @@ test("no AI model is offered without the permission, also below an action that d
     chooseModel({ mode: "always", subject: "s", fallback: "f", consentTitle: "c", settingName: "n", declineLabel: "d", declineDetail: "d", lastModelKey: "k", state: undefined, output: { appendLine: () => undefined } as never }));
   assert.equal(choice?.model, null);
   assert.equal(choice?.model === null && typeof choice.reason === "object" ? choice.reason.reason : null, "permission");
+});
+
+const model = (answer: () => Promise<string>) => ({ id: "m", name: "m", vendor: "v", family: "f", completeText: answer }) as never;
+const token = { isCancellationRequested: false } as never;
+const limit = (day: number, usedDay = 0): void => void (access = { ...access, limits: { day, month: null, usedDay, usedMonth: usedDay } });
+
+test("all questions to a model in one action are one generation", async () => {
+  limit(1);
+  await runAction("downloadEnvironment", () => Promise.all([1, 2, 3].map((n) => completeWithModel(model(async () => `answer ${n}`), "p", token))));
+  assert.equal(generations.length, 1);
+  assert.equal(access.limits.usedDay, 1);
+  await assert.rejects(async () => runAction("downloadEnvironment", () => completeWithModel(model(async () => "more"), "p", token)), { name: "AccessRefusedError" });
+  assert.deepEqual(ended().at(-1), ["downloadEnvironment", "refused", "generationLimit"]);
+});
+
+test("without an answer the generation is given back; one answer of several keeps it", async () => {
+  const fail = async (): Promise<string> => Promise.reject(new Error("no model"));
+  await assert.rejects(async () => runAction("fetchDataTables", () => completeWithModel(model(fail), "p", token)));
+  assert.equal(access.limits.usedDay, 0);
+  await runAction("fetchDataTables", () => completeWithModel(model(async () => "text"), "p", { isCancellationRequested: true } as never));
+  assert.equal(access.limits.usedDay, 0, "a cancelled one");
+  await runAction("fetchDataTables", async () => {
+    await completeWithModel(model(fail), "p", token).catch(() => undefined);
+    await completeWithModel(model(async () => "text"), "p", token);
+    await completeWithModel(model(fail), "p", token).catch(() => undefined);
+  });
+  assert.equal(access.limits.usedDay, 1);
+});
+
+test("parts that run together give back once, after the last one", async () => {
+  const generation = new Generation({ needs: ["aiExtension"] });
+  await Promise.all([generation.begin(), generation.begin()]);
+  generation.end(false);
+  assert.equal(generations.length, 1);
+  assert.equal(generation.end(false), false);
+  await generation.begin();
+  assert.equal(generation.end(true), true);
+  assert.deepEqual(generations.map((text) => text.split(" ")[0]), ["take", "return", "take"]);
+});
+
+test("at the limit an AI command is refused with that reason, and other work goes on", async () => {
+  limit(2, 2);
+  registerCommand("argano.bml.regenerateCode", () => "code");
+  registerCommand("argano.bml.openLocalVersion", () => "open");
+  assert.equal(await commands.executeCommand("argano.bml.regenerateCode"), undefined);
+  assert.match(messages.join(), /Your AI limit is reached: 2 generations today/);
+  assert.equal(await commands.executeCommand("argano.bml.openLocalVersion"), "open");
+});
+
+const claude = (stage: "before" | "after", path: string, more: object = {}) => assistantWrite({ stage, assistant: "claudeCode", request: "r1", session: "s", use: path, paths: [path], ...more });
+
+test("one request to an assistant that changes three scripts is one generation, and its lines are counted", async () => {
+  limit(1);
+  const added: unknown[] = [];
+  recordActivityWith({ started: () => undefined, ended: () => undefined, generated: () => undefined, assisted: (...event) => void added.push(event) });
+  for (const name of ["one", "two", "three"]) {
+    const path = write(script("alpha", `w${name}`), "a;\n");
+    assert.deepEqual(await claude("before", path), { refusal: null });
+    write(script("alpha", `w${name}`), "a;\nb;\nc;\n");
+    await claude("after", path);
+  }
+  assert.equal(generations.length, 1);
+  assert.deepEqual(added, [["claudeCode", 1, 2], ["claudeCode", 0, 2], ["claudeCode", 0, 2]]);
+  const { refusal } = await claude("before", script("alpha", "wfour"), { request: "r2" });
+  assert.match(refusal ?? "", /AI limit is reached[^]*Do not try/);
+});
+
+test("without the permission an assistant cannot write a script, and the refusal is recorded", async () => {
+  allow({ who: "person", host: null, permissions: { aiWritesBml: false } });
+  const { refusal } = await claude("before", script("alpha", "price"), { request: "r3" });
+  assert.match(refusal ?? "", /BML code written by AI assistants: not allowed/);
+  assert.deepEqual(ended(), [["assistantWrite", "refused", "permission"]]);
+  assert.deepEqual(generations, []);
+  assert.deepEqual(await assistantWrite({ stage: "before", assistant: "claudeCode", request: null, session: "s", use: "u", paths: ["notes.txt"] }), { refusal: null });
 });

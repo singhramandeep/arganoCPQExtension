@@ -11,7 +11,7 @@ import { showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 
 export interface GuardDeps {
-  access: { readonly current: SavedAccess; askNow(): Promise<void> };
+  access: { readonly current: SavedAccess } & Pick<AccessGate, "askNow" | "takeGeneration" | "returnGeneration">;
   environments: EnvironmentService;
   /** The address of the site that an action is about. */
   siteOf: (notes: ActionNotes) => string | undefined;
@@ -28,9 +28,9 @@ export class AccessGuard implements AccessGate {
     this.deps = deps;
   }
 
-  refusalOf({ needs, does, url }: AccessQuestion): AccessRefusal | null {
+  refusalOf({ needs, does, url, isCounted }: AccessQuestion): AccessRefusal | null {
     const { access, version, now } = this.deps;
-    return refusalOf({ ...access.current, version, now: now() }, { needs, does, site: url === undefined ? null : this.site(url) });
+    return refusalOf({ ...access.current, version, now: now() }, { needs, does, isCounted, site: url === undefined ? null : this.site(url) });
   }
 
   siteOf(notes: ActionNotes): string | undefined {
@@ -46,6 +46,14 @@ export class AccessGuard implements AccessGate {
 
   askNow(): Promise<void> {
     return this.deps.access.askNow();
+  }
+
+  takeGeneration(id: string): Promise<boolean> {
+    return this.deps.access.takeGeneration(id);
+  }
+
+  returnGeneration(id: string): Promise<void> {
+    return this.deps.access.returnGeneration(id);
   }
 
   /** The host decides, never a name. A site that is production in one place of the settings is production. */

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const FORBIDDEN = [/\bfetch\s*\(/, /\bnode:https?\b/, /\bhttps?\.request\b/, /\bhttps?\.get\b/, /\bXMLHttpRequest\b/, /\bnew\s+WebSocket\b/];
 // The MCP stdio server and its bridge talk only to 127.0.0.1 (checked below).
-const LOOPBACK_ONLY = ["src/mcp/stdio.ts", "src/client/mcp-bridge.ts"];
+const LOOPBACK_ONLY = ["src/mcp/bridge-client.ts", "src/client/mcp-bridge.ts"];
 // Looks for a new version of the extension (ADR 0018); its addresses are in update-check.ts (checked below).
 const UPDATES = ["src/client/update-source.ts", "src/shared/update-check.ts"];
 // Asks the access service (specs of access control); its address is in service-address.ts (checked below).

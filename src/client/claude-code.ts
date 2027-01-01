@@ -3,11 +3,11 @@
 // After that it keeps them current on each start (new version path, changed AI settings). Never writes to the workspace.
 
 import * as vscode from "vscode";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { composeRulesFromSettings } from "./ai-setup.ts";
-import { buildClaudeAgent, buildClaudeSkill, hasMcpServer, hookWrapper, mcpServerEntry, toolReferenceMap, upsertClaudeHook, upsertMcpServer } from "../shared/claude-setup.ts";
+import { buildClaudeAgent, buildClaudeSkill, copilotHookFile, hasMcpServer, hookWrapper, mcpServerEntry, toolReferenceMap, upsertClaudeHook, upsertMcpServer, writeHookWrapper } from "../shared/claude-setup.ts";
 import { showErrorMessage } from "./dialogs.ts";
 import { writeFileIfChanged } from "./user-file.ts";
 import { startMcpBridge } from "./mcp-bridge.ts";
@@ -30,8 +30,38 @@ function readOrNull(path: string): string | null {
   }
 }
 
+const versionOf = (context: vscode.ExtensionContext): string => String((context.extension.packageJSON as { version?: string }).version);
+
+/** Writes the program that asks whether an assistant may write a script. Returns its command. */
+function writeWriteHook(context: vscode.ExtensionContext, changed: string[]): string {
+  const wrapper = writeHookWrapper(process.platform === "win32", process.execPath, context.asAbsolutePath(join("dist", "assistant-write-hook.cjs")));
+  const path = join(homedir(), ".argano-bml", wrapper.name);
+  mkdirSync(join(homedir(), ".argano-bml"), { recursive: true });
+  if (writeFileIfChanged(path, wrapper.content)) changed.push(`~/.argano-bml/${wrapper.name}`);
+  if (process.platform !== "win32") chmodSync(path, 0o755);
+  return `"${path}"`;
+}
+
+/** The hook for Copilot: only with an access service, and only where Copilot is used. */
+function updateCopilotHook(context: vscode.ExtensionContext, asksAboutWrites: boolean): string[] {
+  const changed: string[] = [];
+  const path = join(homedir(), ".copilot", "hooks", "argano-bml.json");
+  if (!asksAboutWrites) {
+    if (existsSync(path)) {
+      rmSync(path, { force: true });
+      changed.push("~/.copilot/hooks/argano-bml.json (removed)");
+    }
+    return changed;
+  }
+  if (vscode.extensions.getExtension("GitHub.copilot-chat") === undefined && !existsSync(join(homedir(), ".copilot"))) return changed;
+  const command = `${writeWriteHook(context, changed)} copilot ${versionOf(context)}`;
+  mkdirSync(join(homedir(), ".copilot", "hooks"), { recursive: true });
+  if (writeFileIfChanged(path, copilotHookFile(command))) changed.push("~/.copilot/hooks/argano-bml.json");
+  return changed;
+}
+
 /** Writes all three files. Returns what changed. Throws on a damaged ~/.claude.json, leaving it untouched. */
-function writeClaudeFiles(context: vscode.ExtensionContext): string[] {
+function writeClaudeFiles(context: vscode.ExtensionContext, asksAboutWrites: boolean): string[] {
   const changed: string[] = [];
   const manifest = context.extension.packageJSON as unknown;
   const refs = toolReferenceMap(manifest);
@@ -62,21 +92,21 @@ function writeClaudeFiles(context: vscode.ExtensionContext): string[] {
     if (process.platform !== "win32") chmodSync(wrapperPath, 0o755);
     command = `"${wrapperPath}"`;
   }
-  const settings = upsertClaudeHook(readOrNull(settingsPath()), command);
+  const settings = upsertClaudeHook(readOrNull(settingsPath()), command, asksAboutWrites ? `${writeWriteHook(context, changed)} claudeCode ${versionOf(context)}` : null);
   if (settings !== null) {
     mkdirSync(join(homedir(), ".claude"), { recursive: true });
     const temp = `${settingsPath()}.argano-${process.pid}.tmp`;
     writeFileSync(temp, settings, "utf8");
     renameSync(temp, settingsPath());
-    changed.push(`~/.claude/settings.json (${command === null ? "removed" : "added"} the BML read hook)`);
+    changed.push(`~/.claude/settings.json (the BML hooks)`);
   }
   return changed;
 }
 
 /** Command: BML: Set Up Claude Code. */
-export async function setupClaudeCodeCommand(context: vscode.ExtensionContext, output: vscode.OutputChannel): Promise<void> {
+export async function setupClaudeCodeCommand(context: vscode.ExtensionContext, output: vscode.OutputChannel, asksAboutWrites: boolean): Promise<void> {
   try {
-    const changed = writeClaudeFiles(context);
+    const changed = writeClaudeFiles(context, asksAboutWrites);
     await context.globalState.update(STATE_KEY, "done");
     output.appendLine(`Claude Code setup: ${changed.length === 0 ? "already current" : changed.join(", ")}`);
     await vscode.window.showInformationMessage(
@@ -92,12 +122,12 @@ function claudeCodePresent(): boolean {
   return vscode.extensions.getExtension(CLAUDE_EXTENSION_ID) !== undefined || existsSync(join(homedir(), ".claude"));
 }
 
-export function registerClaudeCode(context: vscode.ExtensionContext, handlers: ToolHandlers, output: vscode.OutputChannel): void {
+export function registerClaudeCode(context: vscode.ExtensionContext, handlers: ToolHandlers, output: vscode.OutputChannel, asksAboutWrites: boolean): void {
   startMcpBridge(context, handlers, output);
 
   const refresh = (): void => {
     try {
-      const changed = writeClaudeFiles(context);
+      const changed = writeClaudeFiles(context, asksAboutWrites);
       if (changed.length > 0) output.appendLine(`Claude Code files updated: ${changed.join(", ")}`);
     } catch (error) {
       output.appendLine(`Could not update the Claude Code files: ${error instanceof Error ? error.message : String(error)}`);
@@ -106,6 +136,13 @@ export function registerClaudeCode(context: vscode.ExtensionContext, handlers: T
 
   // Tests and the Extension Development Host must never rewrite the user's real Claude Code files with their own paths.
   if (context.extensionMode !== vscode.ExtensionMode.Production) return;
+
+  try {
+    const changed = updateCopilotHook(context, asksAboutWrites);
+    if (changed.length > 0) output.appendLine(`Copilot files updated: ${changed.join(", ")}`);
+  } catch (error) {
+    output.appendLine(`Could not update the Copilot hook: ${error instanceof Error ? error.message : String(error)}`);
+  }
 
   const state = context.globalState.get<string>(STATE_KEY);
   let setUp = state === "done";
@@ -129,7 +166,7 @@ export function registerClaudeCode(context: vscode.ExtensionContext, handlers: T
         "Never",
       )
       .then(async (choice) => {
-        if (choice === "Set Up") await setupClaudeCodeCommand(context, output);
+        if (choice === "Set Up") await setupClaudeCodeCommand(context, output, asksAboutWrites);
         else if (choice === "Never") await context.globalState.update(STATE_KEY, "never");
       });
   }

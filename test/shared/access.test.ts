@@ -147,3 +147,20 @@ test("an assistant hears the reason and that it must stop", () => {
   assert.match(refusalForAssistant(refusal), new RegExp(PERMISSION_NAMES.aiTools));
   assert.match(refusalForAssistant(refusal), /Do not try/);
 });
+
+test("the AI limit counts for a day and a month in UTC, comes after the other reasons and stops only AI that writes", () => {
+  const limits = { day: 5, month: 20, usedDay: 5, usedMonth: 7 };
+  const access = snapshot({ limits });
+  assert.equal(reason(access, { needs: ["aiExtension"] }), "generationLimit");
+  assert.equal(reason(access, { needs: ["aiWritesBml"] }), "generationLimit");
+  assert.equal(reason(access, { needs: ["aiWritesBml"], isCounted: true }), null, "the same request");
+  for (const needs of [["aiTools"], ["save"], ["documentsZip"]] as PermissionId[][]) assert.equal(reason(access, { needs }), null);
+  const yesterday = { lastContactAt: ago(13 * HOUR) };
+  assert.equal(reason(access, { needs: ["aiExtension"] }, yesterday), null, "a new day");
+  const month = snapshot({ limits: { ...limits, usedMonth: 20 } });
+  assert.match(ask(month, { needs: ["aiExtension"] }, yesterday)?.text ?? "", /20 generations this month/);
+  assert.equal(reason(month, { needs: ["aiExtension"] }, { lastContactAt: ago(11 * 24 * HOUR) }), null, "a new month");
+  assert.equal(reason(snapshot({ limits: { ...limits, day: 0 } }), { needs: ["aiExtension"] }), "generationLimit");
+  const denied = { ...access, rules: [{ who: "person", host: null, permissions: { aiExtension: false } }] as AccessRule[] };
+  assert.equal(reason(denied, { needs: ["aiExtension"] }), "permission");
+});

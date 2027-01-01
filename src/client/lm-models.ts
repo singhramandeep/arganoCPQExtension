@@ -8,8 +8,8 @@ import { defaultSummaryModel, orderSummaryModels } from "../shared/library-direc
 import type { LibrarySummaryMode, SummaryModelInfo } from "../shared/library-directory.ts";
 import { showQuickPick } from "./dialogs.ts";
 import type { AccessRefusal } from "../shared/access.ts";
-import { accessRefusal, tellRefusal } from "./access-gate.ts";
-import { noteGeneration, siteOfScope } from "./action-scope.ts";
+import { accessRefusal, AccessRefusedError, tellRefusal } from "./access-gate.ts";
+import { generationOfScope, noteGeneration, noteRefused, siteOfScope } from "./action-scope.ts";
 import { log } from "./files.ts";
 
 export interface LmChatModel extends SummaryModelInfo {
@@ -60,7 +60,23 @@ export async function listLmModels(output: vscode.OutputChannel): Promise<LmChat
 
 /** Sends one prompt to a model and returns its full text reply. Throws when the model or the request fails. */
 export async function completeWithModel(model: LmChatModel, prompt: string, token: vscode.CancellationToken): Promise<string> {
-  noteGeneration(model.id);
+  const generation = generationOfScope();
+  try {
+    await generation.begin();
+  } catch (error) {
+    if (error instanceof AccessRefusedError) noteRefused(error.refusal.reason);
+    throw error;
+  }
+  let answer = "";
+  try {
+    answer = await ask(model, prompt, token);
+    return answer;
+  } finally {
+    if (generation.end(answer.trim() !== "" && !token.isCancellationRequested)) noteGeneration(model.id);
+  }
+}
+
+async function ask(model: LmChatModel, prompt: string, token: vscode.CancellationToken): Promise<string> {
   if (model.completeText !== undefined) return model.completeText(prompt, token);
   const ChatMessage = (vscode as unknown as { LanguageModelChatMessage?: { User: (text: string) => unknown } }).LanguageModelChatMessage;
   if (ChatMessage?.User === undefined) throw new Error("This VS Code has no language model chat API.");

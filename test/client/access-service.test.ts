@@ -12,7 +12,7 @@ import type { ActionEvent, RegisterRequest, SyncRequest } from "../../src/shared
 const { AccessFolder } = await import("../../src/client/access-folder.ts");
 const { AccessService, askForPerson } = await import("../../src/client/access-service.ts");
 const { serviceApi, ServiceError } = await import("../../src/client/service-api.ts");
-const { parseCheckWriteRequest, parseRegisterRequest, parseSyncRequest } = await import("../../src/shared/service-contract.ts");
+const { parseCheckWriteRequest, parseRegisterRequest, parseSyncRequest, parseTakeGenerationRequest } = await import("../../src/shared/service-contract.ts");
 
 type Context = { after: (run: () => void) => void };
 const NOW = Date.parse("2027-01-10T12:00:00.000Z");
@@ -27,7 +27,7 @@ function setUp(t: Context, existing?: string) {
   const path = existing ?? mkdtempSync(join(tmpdir(), "bml-access-"));
   if (existing === undefined) t.after(() => rmSync(path, { recursive: true, force: true }));
   const calls: { registered: RegisterRequest[]; synced: SyncRequest[]; checked: (number | undefined)[]; reports: string[] } = { registered: [], synced: [], checked: [], reports: [] };
-  const server = { problem: undefined as string | undefined, known: false, access: accessSnapshot, clock: NOW };
+  const server = { problem: undefined as string | undefined, known: false, access: accessSnapshot, clock: NOW, generations: new Set<string>() };
   const answer = (): void => {
     if (server.problem !== undefined) throw new ServiceError(server.problem);
   };
@@ -52,6 +52,19 @@ function setUp(t: Context, existing?: string) {
       assert.ok(parseCheckWriteRequest(request).ok);
       calls.checked.push(timeLimitMs);
       return { contract: 1, access: server.access };
+    },
+    takeGeneration: async (request) => {
+      answer();
+      assert.ok(parseTakeGenerationRequest(request).ok);
+      const isNew = !server.generations.has(request.generationId);
+      const taken = !isNew || request.alreadyDone || server.generations.size < 2;
+      if (taken) server.generations.add(request.generationId);
+      return { contract: 1, taken, limits: { day: 2, month: null, usedDay: server.generations.size, usedMonth: server.generations.size } };
+    },
+    returnGeneration: async (request) => {
+      answer();
+      const returned = server.generations.delete(request.generationId);
+      return { contract: 1, returned, limits: { day: 2, month: null, usedDay: server.generations.size, usedMonth: server.generations.size } };
     },
   };
   const folder = new AccessFolder(path);
@@ -205,4 +218,26 @@ test("an answer to an older question never replaces a newer access", async (t) =
   release();
   await slow;
   assert.equal(service.current.access?.revision, "b".repeat(32));
+});
+
+test("the limit is counted by the service; what was used without it is counted at the next contact, once", async (t) => {
+  const { service, server, folder } = setUp(t);
+  await service.sync();
+  const [first, second, third, offline, givenUp] = Array.from({ length: 5 }, () => randomUUID());
+  assert.equal(await service.takeGeneration(first), true);
+  assert.equal(await service.takeGeneration(second), true);
+  assert.equal(await service.takeGeneration(third), false);
+  assert.equal(service.current.access?.limits.usedDay, 2);
+  await service.returnGeneration(second);
+  assert.equal(service.current.access?.limits.usedDay, 1);
+  server.problem = "no_connection";
+  assert.equal(await service.takeGeneration(offline), true, "the work goes on");
+  assert.equal(await service.takeGeneration(givenUp), true);
+  await service.returnGeneration(givenUp);
+  assert.deepEqual(folder.generations(), [offline]);
+  server.problem = undefined;
+  await service.sync();
+  await service.sync();
+  assert.deepEqual([...server.generations], [first, offline]);
+  assert.deepEqual(folder.generations(), []);
 });

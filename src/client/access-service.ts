@@ -7,12 +7,13 @@ import * as vscode from "vscode";
 import { detectIde } from "../shared/ai-knowledge.ts";
 import { EventQueue } from "../shared/event-queue.ts";
 import { SERVICE_ADDRESS, type ServiceAddress } from "../shared/service-address.ts";
-import { CONTRACT_VERSION, EDITORS, type AccessSnapshot, type ActivityEvent, type EditorId } from "../shared/service-contract.ts";
+import { CONTRACT_VERSION, EDITORS, type AccessSnapshot, type ActivityEvent, type EditorId, type GenerationLimits } from "../shared/service-contract.ts";
 import { AccessFolder, type PersonDetails, type SavedAccess } from "./access-folder.ts";
 import { accessChanged, checkAccessWith } from "./access-gate.ts";
 import { AccessGuard } from "./access-guard.ts";
 import { recordActivityWith } from "./action-scope.ts";
 import { ActivityRecorder } from "./activity-recorder.ts";
+import { endAssistantWrites } from "./assistant-writes.ts";
 import { authorName } from "./author.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { showInputBox } from "./dialogs.ts";
@@ -119,6 +120,41 @@ export class AccessService implements vscode.Disposable {
     }
   }
 
+  /**
+   * Counts a generation before the work, so that two windows cannot take the last one. False only when the limit is reached:
+   * without an answer the work goes on, and the generation is counted at the next contact.
+   */
+  async takeGeneration(id: string): Promise<boolean> {
+    if (this.saved.access !== null) {
+      try {
+        const { taken, limits } = await this.deps.api.takeGeneration({ contract: CONTRACT_VERSION, computerKey: this.deps.folder.computerKey(), generationId: id, alreadyDone: false }, ASK_NOW_MS);
+        this.counted(limits);
+        return taken;
+      } catch (error) {
+        this.deps.report("A generation could not be counted now; it is counted later", error);
+      }
+    }
+    this.attempt("A generation could not be kept for later", () => this.deps.folder.changeGenerations((ids) => [...ids, id]));
+    return true;
+  }
+
+  async returnGeneration(id: string): Promise<void> {
+    let isWaiting = false;
+    this.attempt("A generation that waits could not be removed", () =>
+      this.deps.folder.changeGenerations((ids) => {
+        isWaiting = ids.includes(id);
+        return ids.filter((other) => other !== id);
+      }),
+    );
+    if (isWaiting || this.saved.access === null) return;
+    try {
+      const { limits } = await this.deps.api.returnGeneration({ contract: CONTRACT_VERSION, computerKey: this.deps.folder.computerKey(), generationId: id }, ASK_NOW_MS);
+      this.counted(limits);
+    } catch (error) {
+      this.deps.report("A generation without an answer could not be given back", error);
+    }
+  }
+
   /** The window closes: what cannot be sent now is sent by the next one. */
   async close(): Promise<void> {
     if (this.isClosed) return;
@@ -141,6 +177,7 @@ export class AccessService implements vscode.Disposable {
         await this.send(timeLimitMs);
         if (this.queue.size === 0) break;
       }
+      await this.sendGenerations();
       this.hasFailed = false;
     } catch (error) {
       // Once, not each minute of a day without a network.
@@ -148,6 +185,22 @@ export class AccessService implements vscode.Disposable {
       this.hasFailed = true;
     }
     this.saveWaiting();
+  }
+
+  /** Work that was done without the service. The service counts each ID once, also when two windows send it. */
+  private async sendGenerations(): Promise<void> {
+    for (const id of this.deps.folder.generations()) {
+      const { limits } = await this.deps.api.takeGeneration({ contract: CONTRACT_VERSION, computerKey: this.deps.folder.computerKey(), generationId: id, alreadyDone: true });
+      this.deps.folder.changeGenerations((ids) => ids.filter((other) => other !== id));
+      this.counted(limits);
+    }
+  }
+
+  private counted(limits: GenerationLimits): void {
+    if (this.saved.access === null) return;
+    this.saved = { ...this.saved, access: { ...this.saved.access, limits }, lastContactAt: new Date(this.deps.now()).toISOString() };
+    this.attempt("The access could not be saved", () => this.deps.folder.saveAccess(this.saved));
+    if (!this.isClosed) this.changed.fire(this.saved);
   }
 
   private async register(): Promise<void> {
@@ -251,6 +304,8 @@ function setupOf(context: vscode.ExtensionContext): { address: ServiceAddress; f
   return SERVICE_ADDRESS === null ? undefined : { address: SERVICE_ADDRESS, folder: join(homedir(), ".argano-bml") };
 }
 
+export const hasAccessService = (context: vscode.ExtensionContext): boolean => setupOf(context) !== undefined;
+
 /** Undefined while there is no service: nothing is asked, recorded or refused. */
 export function registerAccessService(context: vscode.ExtensionContext, output: vscode.LogOutputChannel, environments: EnvironmentService): AccessService | undefined {
   const setup = setupOf(context);
@@ -272,7 +327,10 @@ export function registerAccessService(context: vscode.ExtensionContext, output: 
   checkAccessWith(new AccessGuard({ access: service, environments, siteOf: (notes) => activity.placeOf(notes)?.url, version: computer.extensionVersion, now: Date.now }));
   recordActivityWith(activity);
   recordScriptsWith(lines);
-  service.beforeClose = () => lines.tellAll();
+  service.beforeClose = () => {
+    endAssistantWrites();
+    lines.tellAll();
+  };
   const tick = (): void => {
     lines.tick();
     void service.tick(vscode.window.state.focused);

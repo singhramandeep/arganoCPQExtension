@@ -123,10 +123,15 @@ try {
   execFileSync(process.execPath, [join(root, "scripts/build.mjs")], { cwd: root, stdio: "inherit" });
   const vscodeExecutablePath = await downloadAndUnzipVSCode();
   const results = [];
-  for (const together of [...parts.filter((p) => p === "editor").map((p) => [p]), parts.filter((p) => p !== "editor")]) {
-    const ended = await Promise.allSettled(together.map((part) => runPart(part, vscodeExecutablePath)));
-    ended.forEach((result, i) => results.push(`e2e ${together[i]}: ${result.status === "fulfilled" ? "passed" : `FAILED (${result.reason})`}`));
-    if (ended.some((result) => result.status === "rejected")) process.exitCode = 1;
+  // One after the other: every part has checks that need the keyboard focus, which only one window has.
+  for (const part of parts) {
+    try {
+      await runPart(part, vscodeExecutablePath);
+      results.push(`e2e ${part}: passed`);
+    } catch (error) {
+      results.push(`e2e ${part}: FAILED (${error})`);
+      process.exitCode = 1;
+    }
   }
   console.log(results.join("\n"));
 } finally {

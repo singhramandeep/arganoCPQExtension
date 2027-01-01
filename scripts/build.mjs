@@ -16,6 +16,7 @@ const targets = [
   { ...common, entryPoints: ["src/server/server.ts"], outfile: "dist/server.cjs" },
   { ...common, entryPoints: ["src/mcp/stdio.ts"], outfile: "dist/mcp.cjs" },
   { ...common, entryPoints: ["src/mcp/claude-hook.ts"], outfile: "dist/claude-hook.cjs" },
+  { ...common, entryPoints: ["src/mcp/assistant-write-hook.ts"], outfile: "dist/assistant-write-hook.cjs" },
 ];
 
 if (process.argv.includes("--watch")) {

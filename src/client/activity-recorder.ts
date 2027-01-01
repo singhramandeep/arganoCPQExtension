@@ -1,7 +1,8 @@
 // Turns what happens in VS Code into activity events. It only listens: it never changes, stops or delays what the user does.
 
 import * as vscode from "vscode";
-import { actionEvent, aiEvent, scriptOfPath, type ActionNotes, type EventPlace, type EventScript, type EventSource } from "../shared/activity.ts";
+import { actionEvent, aiEvent, assistantEvent, scriptOfPath, type ActionNotes, type EventPlace, type EventScript, type EventSource } from "../shared/activity.ts";
+import type { Assistant } from "../shared/assistant-writes.ts";
 import { workspaceScriptOf } from "../shared/open-workspace.ts";
 import { isToolAction, usesActiveScript, type ActionId } from "../shared/permissions.ts";
 import { hostOf, type ActivityEvent } from "../shared/service-contract.ts";
@@ -39,6 +40,10 @@ export class ActivityRecorder implements ActivitySink {
 
   generated(action: ActionId | "other", model: string): void {
     this.deps.record(aiEvent(action, model, this.deps.now(), this.deps.source));
+  }
+
+  assisted(assistant: Assistant, generations: number, lines: number): void {
+    this.deps.record(assistantEvent(assistant, generations, lines, this.deps.now(), this.deps.source));
   }
 
   whereIs(path: string): { place: EventPlace | null; script: EventScript | null } {

@@ -21,7 +21,20 @@ export function recordScriptsWith(next: ScriptWriteSink | null): void {
 const groups = new Map<string, LineGroup>();
 const keyOf = (path: string): string => path.replaceAll("\\", "/").toLowerCase();
 
-export const groupBeingWritten = (path: string): LineGroup | null => groups.get(keyOf(path)) ?? null;
+/** A tool of an assistant is writing these scripts. An assistant outside VS Code changes the file, which then arrives as text without unsaved changes. */
+const assisted = new Map<string, { until: number; isInEditor: boolean }>();
+/** The user can be asked first whether the tool may run. */
+const ASSISTANT_MS = 10 * 60_000;
+/** VS Code notices a changed file a moment later. */
+const NOTICE_MS = 10_000;
+
+export function groupBeingWritten(path: string, isDirty: boolean): LineGroup | null {
+  const key = keyOf(path);
+  const own = groups.get(key);
+  if (own !== undefined) return own;
+  const assistant = assisted.get(key);
+  return assistant !== undefined && Date.now() < assistant.until && (assistant.isInEditor || !isDirty) ? "ai" : null;
+}
 
 function quietly<T>(run: () => T): T | undefined {
   try {
@@ -44,6 +57,18 @@ export async function writesAs<T>(path: string, group: LineGroup, run: () => Pro
   } finally {
     groups.delete(key);
   }
+}
+
+/** An assistant begins to write a script; what it gives back says whether it did. `isInEditor` is for one that changes the text in VS Code. */
+export function assistantWriting(path: string, isInEditor: boolean): (isDone: boolean) => void {
+  const key = keyOf(path);
+  const written = quietly(() => sink?.writing(path, "ai"));
+  assisted.set(key, { until: Date.now() + ASSISTANT_MS, isInEditor });
+  return (isDone) => {
+    if (!isDone) return void assisted.delete(key);
+    assisted.set(key, { until: Date.now() + NOTICE_MS, isInEditor });
+    quietly(() => written?.());
+  };
 }
 
 export const scriptCreated = (path: string): void => void quietly(() => sink?.created(path));

@@ -131,26 +131,54 @@ export function hookWrapper(windows: boolean, runtimePath: string, scriptPath: s
     : { name: "claude-hook.sh", content: `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "${runtimePath}" "${scriptPath}"\n` };
 }
 
-const isOurHook = (group: unknown): boolean =>
-  JSON.stringify(group ?? "").includes(".argano-bml") && JSON.stringify(group ?? "").includes("claude-hook");
+/** The tools of Claude Code that write a file. */
+export const WRITE_MATCHER = "Write|Edit|MultiEdit";
 
 /**
- * Adds our PreToolUse hook to the text of ~/.claude/settings.json, or removes it when `command` is null.
- * Keeps every other setting and hook. Returns the new text, or null when nothing changes. Throws on a damaged file.
+ * The wrapper of the hook for scripts that an assistant writes. Copilot stops a tool when its hook fails, so this one always
+ * succeeds, also after VS Code or the extension was removed.
  */
-export function upsertClaudeHook(existing: string | null, command: string | null): string | null {
+export function writeHookWrapper(windows: boolean, runtimePath: string, scriptPath: string): { name: string; content: string } {
+  return windows
+    ? {
+        name: "assistant-write-hook.cmd",
+        content: ["@echo off", `if not exist "${runtimePath}" exit /b 0`, `if not exist "${scriptPath}" exit /b 0`, "set ELECTRON_RUN_AS_NODE=1", `"${runtimePath}" "${scriptPath}" %* 2>nul`, "exit /b 0", ""].join("\r\n"),
+      }
+    : { name: "assistant-write-hook.sh", content: `#!/bin/sh\n[ -x "${runtimePath}" ] && [ -f "${scriptPath}" ] && ELECTRON_RUN_AS_NODE=1 "${runtimePath}" "${scriptPath}" "$@" 2>/dev/null\nexit 0\n` };
+}
+
+/** The file for Copilot in ~/.copilot/hooks. With these names of the events Copilot sends the same fields as Claude Code. */
+export function copilotHookFile(command: string): string {
+  const hook = [{ type: "command", command, timeoutSec: 15 }];
+  return `${JSON.stringify({ version: 1, hooks: { PreToolUse: hook, PostToolUse: hook } }, null, 2)}\n`;
+}
+
+const isOurHook = (group: unknown): boolean => {
+  const text = JSON.stringify(group ?? "");
+  return text.includes(".argano-bml") && (text.includes("claude-hook") || text.includes("assistant-write-hook"));
+};
+
+/**
+ * Puts our hooks in the text of ~/.claude/settings.json: `command` stops reading customer code, `writeCommand` asks before and
+ * tells after a script is written. Null removes one. Keeps every other setting and hook. Returns the new text, or null when
+ * nothing changes. Throws on a damaged file.
+ */
+export function upsertClaudeHook(existing: string | null, command: string | null, writeCommand: string | null = null): string | null {
   const text = existing ?? "";
   const config: unknown = text.trim() === "" ? {} : JSON.parse(text);
   if (config === null || typeof config !== "object" || Array.isArray(config)) throw new Error("~/.claude/settings.json is not a JSON object");
   const root = config as Record<string, unknown>;
   const hooks = root.hooks && typeof root.hooks === "object" && !Array.isArray(root.hooks) ? (root.hooks as Record<string, unknown>) : {};
-  const pre = Array.isArray(hooks.PreToolUse) ? (hooks.PreToolUse as unknown[]) : [];
-  const others = pre.filter((g) => !isOurHook(g));
-  const next = command === null ? others : [...others, { matcher: HOOK_MATCHER, hooks: [{ type: "command", command, timeout: 15 }] }];
-  if (JSON.stringify(next) === JSON.stringify(pre)) return null;
-  if (next.length === 0) {
-    const { PreToolUse: _removed, ...rest } = hooks;
-    root.hooks = rest;
-  } else root.hooks = { ...hooks, PreToolUse: next };
+  const group = (matcher: string, run: string): unknown => ({ matcher, hooks: [{ type: "command", command: run, timeout: 15 }] });
+  const writes = writeCommand === null ? [] : [group(WRITE_MATCHER, writeCommand)];
+  const wanted = { PreToolUse: [...(command === null ? [] : [group(HOOK_MATCHER, command)]), ...writes], PostToolUse: writes };
+  const next: Record<string, unknown> = { ...hooks };
+  for (const [event, ours] of Object.entries(wanted)) {
+    const groups = [...(Array.isArray(hooks[event]) ? (hooks[event] as unknown[]) : []).filter((g) => !isOurHook(g)), ...ours];
+    if (groups.length > 0) next[event] = groups;
+    else if (Array.isArray(hooks[event]) && hooks[event].length > 0) delete next[event];
+  }
+  if (JSON.stringify(next) === JSON.stringify(hooks)) return null;
+  root.hooks = next;
   return `${JSON.stringify(root, null, 2)}\n`;
 }

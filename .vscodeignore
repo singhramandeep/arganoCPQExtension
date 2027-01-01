@@ -6,6 +6,7 @@
 !dist/server.cjs
 !dist/mcp.cjs
 !dist/claude-hook.cjs
+!dist/assistant-write-hook.cjs
 !resources/*.json
 !resources/ai/*.md
 !resources/guide/contents.json

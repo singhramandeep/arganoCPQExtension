@@ -11,6 +11,8 @@ export interface AccessQuestion {
   does?: "read" | "write";
   /** The address of the site, when it is known. */
   url?: string;
+  /** The work belongs to a generation that is counted already. */
+  isCounted?: boolean;
 }
 
 export interface AccessGate {
@@ -20,6 +22,10 @@ export interface AccessGate {
   tell(refusal: AccessRefusal): void;
   /** Gets the access of this moment. Never throws: without an answer the last access stays. */
   askNow(): Promise<void>;
+  /** Counts one generation before the work. False only when the limit is reached; without an answer the work goes on and is counted later. */
+  takeGeneration(id: string): Promise<boolean>;
+  /** There was no answer, so it does not count. Never throws. */
+  returnGeneration(id: string): Promise<void>;
 }
 
 let gate: AccessGate | undefined;
@@ -43,6 +49,13 @@ export class AccessRefusedError extends Error {
 export const accessRefusal = (question: AccessQuestion): AccessRefusal | null => gate?.refusalOf(question) ?? null;
 export const siteOfAction = (notes: ActionNotes): string | undefined => gate?.siteOf(notes);
 export const tellRefusal = (refusal: AccessRefusal): void => gate?.tell(refusal);
+/** Null when it may start. */
+export async function takeGeneration(id: string, question: AccessQuestion): Promise<AccessRefusal | null> {
+  if (gate === undefined || (await gate.takeGeneration(id))) return null;
+  return gate.refusalOf(question) ?? { reason: "generationLimit", text: "Your AI limit is reached. Ask your administrator." };
+}
+export const returnGeneration = async (id: string): Promise<void> => gate?.returnGeneration(id);
+
 /** What a tool answers to an assistant after an error. */
 export const messageForAssistant = (error: unknown): string =>
   error instanceof AccessRefusedError ? refusalForAssistant(error.refusal) : error instanceof Error ? error.message : String(error);

@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { refusalForAssistant } from "../shared/access.ts";
 import { messageForAssistant } from "./access-gate.ts";
 import { runTool } from "./action-scope.ts";
+import { assistantWrite } from "./assistant-writes.ts";
 
 export type ToolHandlers = Record<string, (input: Record<string, unknown>) => Promise<string>>;
 
@@ -51,10 +52,12 @@ export function startMcpBridge(context: vscode.ExtensionContext, handlers: ToolH
       res.end(text);
     };
     // Browsers send Origin; the MCP server does not. Refusing it blocks web pages from calling the bridge.
-    if (req.method !== "POST" || req.url !== "/call" || req.headers.origin !== undefined) return reply(404, "Not found");
+    const route = req.url;
+    if (req.method !== "POST" || (route !== "/call" && route !== "/assistant-write") || req.headers.origin !== undefined) return reply(404, "Not found");
     if (!sameToken(req.headers.authorization, token)) return reply(401, "Unauthorized");
     readBody(req)
       .then(async (body) => {
+        if (route === "/assistant-write") return reply(200, JSON.stringify(await assistantWrite(JSON.parse(body))));
         const { name, input } = JSON.parse(body) as { name?: unknown; input?: unknown };
         const handler = typeof name === "string" ? handlers[name] : undefined;
         if (handler === undefined) return reply(404, `Unknown tool: ${String(name)}`);

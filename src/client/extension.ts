@@ -3,7 +3,7 @@
 import { dirname } from "node:path";
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
-import { registerAccessService, type AccessService } from "./access-service.ts";
+import { hasAccessService, registerAccessService, type AccessService } from "./access-service.ts";
 import { knowledgeToolHandlers, registerAiKnowledge, syncAiRulesCommand } from "./ai-setup.ts";
 import { agentToolHandlers, registerAiTools } from "./ai-tools.ts";
 import { registerClaudeCode, setupClaudeCodeCommand } from "./claude-code.ts";
@@ -163,7 +163,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerAiKnowledge(context, environments, output);
   registerAiTools(context, serverDeps);
   registerOpenCreatedBml(context, output, versions);
-  registerClaudeCode(context, { ...knowledgeToolHandlers(context.asAbsolutePath("resources"), environments), ...agentToolHandlers(serverDeps) }, output);
+  registerClaudeCode(context, { ...knowledgeToolHandlers(context.asAbsolutePath("resources"), environments), ...agentToolHandlers(serverDeps) }, output, hasAccessService(context));
   const linkDeps = { service: environments, tracker: validationTracker };
   registerGetLatest(context, conflictDeps);
   registerConflicts(context, conflictDeps);
@@ -428,7 +428,7 @@ export function activate(context: vscode.ExtensionContext): void {
       return ok;
     })),
     registerCommand("argano.bml.syncAiRules", () => syncAiRulesCommand(context, output)),
-    registerCommand("argano.bml.setupClaudeCode", () => setupClaudeCodeCommand(context, output)),
+    registerCommand("argano.bml.setupClaudeCode", () => setupClaudeCodeCommand(context, output, hasAccessService(context))),
     registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),
     registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", publishDeps, uri)),
     registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", publishDeps, uri)),

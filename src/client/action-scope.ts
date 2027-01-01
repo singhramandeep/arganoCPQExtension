@@ -5,13 +5,16 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { changesSite, type AccessRefusal } from "../shared/access.ts";
 import { ActionNotes } from "../shared/activity.ts";
+import type { Assistant } from "../shared/assistant-writes.ts";
 import { isPageAction, isToolAction, permissionOf, type ActionId } from "../shared/permissions.ts";
 import type { PermissionId, ReasonCode } from "../shared/service-contract.ts";
 import { accessRefusal, siteOfAction, tellRefusal } from "./access-gate.ts";
+import { Generation } from "./generations.ts";
 
 interface Scope {
   action: ActionId;
   notes: ActionNotes;
+  generation?: Generation;
 }
 
 export interface FinishedAction extends Scope {
@@ -24,6 +27,7 @@ export interface ActivitySink {
   started(action: ActionId, notes: ActionNotes): void;
   ended(action: FinishedAction): void;
   generated(action: ActionId | "other", model: string): void;
+  assisted(assistant: Assistant, generations: number, lines: number): void;
 }
 
 const scopes = new AsyncLocalStorage<Scope>();
@@ -58,16 +62,18 @@ interface RunOptions<T> {
   args?: readonly unknown[];
   /** The answer when it is not allowed. Without this the user gets a message, and the answer is undefined. */
   refused?: (refusal: AccessRefusal) => T;
+  /** It belongs to a generation that is counted already. */
+  isCounted?: boolean;
 }
 
-export function runAction<T>(action: ActionId, run: () => T, { args = [], refused }: RunOptions<T> = {}): T | undefined {
+export function runAction<T>(action: ActionId, run: () => T, { args = [], refused, isCounted }: RunOptions<T> = {}): T | undefined {
   const scope: Scope = { action, notes: new ActionNotes() };
   const startedAt = Date.now();
   quietly(() => sink?.started(action, scope.notes));
   quietly(() => noteArguments(scope.notes, args));
   const end = (thrown?: unknown): void => quietly(() => sink?.ended({ ...scope, startedAt, endedAt: Date.now(), thrown }));
   const needs = neededFor(action);
-  const refusal = needs.length === 0 ? null : accessRefusal({ needs, url: siteOfAction(scope.notes) });
+  const refusal = needs.length === 0 ? null : accessRefusal({ needs, isCounted, url: siteOfAction(scope.notes) });
   if (refusal !== null) {
     scope.notes.refused(refusal.reason);
     end();
@@ -118,6 +124,14 @@ const note = (add: (notes: ActionNotes) => void): void => {
   if (scope !== undefined) quietly(() => add(scope.notes));
 };
 
+/** All questions to a model in one action are one generation, for example the summaries of a download. */
+export function generationOfScope(): Generation {
+  const scope = scopes.getStore();
+  const made = scope?.generation ?? new Generation({ needs: ["aiExtension"], url: siteOfScope() });
+  if (scope !== undefined) scope.generation = made;
+  return made;
+}
+
 export const noteRequest = (url: string): void => note((notes) => notes.asksCpq(url));
 export const noteRequestFailed = (reason: ReasonCode): void => note((notes) => notes.requestFailed(reason));
 export const noteCancelled = (): void => note((notes) => notes.cancelled());
@@ -125,6 +139,9 @@ export const noteRefused = (reason: ReasonCode): void => note((notes) => notes.r
 export const noteFailed = (reason?: ReasonCode): void => note((notes) => notes.failed(reason));
 export const noteScript = (path: string): void => note((notes) => (notes.path = path));
 export const noteGeneration = (model: string): void => quietly(() => sink?.generated(scopes.getStore()?.action ?? "other", model));
+
+/** One tool of an assistant that wrote scripts. `generations` is 1 for the first one of a request. */
+export const noteAssistant = (assistant: Assistant, generations: number, lines: number): void => quietly(() => sink?.assisted(assistant, generations, lines));
 
 /** What the first argument says: a script as a path, a file of VS Code or a row, and the environment of a row. */
 function noteArguments(notes: ActionNotes, [first]: readonly unknown[]): void {

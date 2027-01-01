@@ -47,7 +47,7 @@ test("what changes CPQ needs a permission", () => {
     "tasks.deleteTasks": "cancelDeleteTasks",
   };
   for (const [action, permission] of Object.entries(needed)) assert.equal(permissionOf(action as ActionId), permission);
-  // Production is asked beside save and deploy, and writing BML by a hook. CPQ users cannot be changed yet.
+  // Production is asked beside save and deploy. CPQ users cannot be changed yet.
   const used = new Set<string | null>(Object.values({ ...COMMAND_ACTIONS, ...PAGE_ACTIONS, ...TOOL_ACTIONS }).map(({ permission }) => permission));
-  assert.deepEqual(PERMISSIONS.filter((id) => !used.has(id)), ["changeProduction", "manageCpqUsers", "aiWritesBml"]);
+  assert.deepEqual(PERMISSIONS.filter((id) => !used.has(id)), ["changeProduction", "manageCpqUsers"]);
 });

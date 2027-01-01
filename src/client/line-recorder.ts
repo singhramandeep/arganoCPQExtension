@@ -60,7 +60,7 @@ export class LineRecorder implements ScriptWriteSink {
     if (script === undefined) return this.opened(document);
     const now = this.deps.now();
     if (script.since !== null && this.isOver(script, now)) this.tell(path, script);
-    const group = groupBeingWritten(path);
+    const group = groupBeingWritten(path, document.isDirty);
     script.tracker.apply(contentChanges, reason === undefined ? group : "undo");
     // Something was missed, so what is counted could be wrong: start again with the text of now.
     if (script.tracker.lineCount !== document.lineCount) return this.opened(document);
