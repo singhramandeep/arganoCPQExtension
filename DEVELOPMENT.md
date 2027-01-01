@@ -32,6 +32,8 @@ To try changes quickly, press `F5` in VS Code (the **Run BML extension (F5)** la
 - `src/server` - the language server (LSP).
 - `src/client` - the VS Code side: commands, status bar, webviews, and automatic AI setup (`ai-setup.ts`). The look of the webviews is described in `docs/UI-GUIDE.md`.
 - `resources` - bundled catalog, examples, grammar, snippets, the master copy of the BML Topics (`topics/`), offline AI rules/index (`ai/`), and the four guides (`guide/`, in the order of `guide/contents.json`, with `images/`).
+- `service` - the database of the access service, with its tests (`npm test` and `npm run test:console` there). Not in the `.vsix`.
+- `console` - the access console of a super admin; `npm run console` starts it. Not in the `.vsix`.
 - `scripts` - build, packaging checks, catalog extraction, e2e and screenshots.
 - `samples/` and `scan-report/` - customer data. Git-ignored, never committed, never packaged.
 

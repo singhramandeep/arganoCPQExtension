@@ -5,6 +5,14 @@ All notable changes to the **Oracle CPQ BML Workbench** (until 0.1.119: Argano O
 
 **After every update, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
 
+## 0.1.129 (2027-01-01)
+
+- **Read-only environments**: each environment has a **Mode** in **BML: Manage Customer Environments**. **Read-only** stops Save, Deploy, commerce operations, and cancelling or deleting tasks on that site; downloading and validating still work. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/environments.md#mode)
+- A new production environment starts as **Read-only**. Environments that you had before keep **Read and write**. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/environments.md#mode)
+- The word **Read-only** stands beside the environment in the CPQ Explorer, the bottom bar, the pages and the lists. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/environments.md#mode)
+- **Access and activity**: an administrator can decide what each person does on each site, send messages, set AI limits and see how the extension is used. This version is prepared for it, but it is not switched on: nothing is asked, recorded or refused yet. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/access-and-activity.md)
+- **BML: Show My Access** will show your own access, messages and recorded activity when it is switched on. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/access-and-activity.md#my-access)
+
 ## 0.1.128 (2026-12-30)
 
 - **Environment** is now a list in **BML: Manage Customer Environments**: DEV, SIT, TEST, UAT, QA, STAGE, TRAIN, PRODFIX and PROD, most also with 1 to 3. A customer can have each one once. The name stays your own text, and both are shown, such as `DEV-FIX (DEV)`. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/environments.md#environment-and-name)

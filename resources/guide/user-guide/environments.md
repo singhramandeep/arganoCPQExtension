@@ -9,6 +9,7 @@ You add and change them in **BML: Manage Customer Environments**. [Add a custome
 | **Environment** | One of a fixed list: `DEV`, `SIT`, `TEST`, `UAT`, `QA`, `STAGE`, `TRAIN` and `PRODFIX`, each also with 1, 2 or 3, and `PROD`. See [Environment and name](#environment-and-name). |
 | **Name** | Free text. It is the name of the folder and cannot be changed later. |
 | **Type** | `non-prod` or `prod`. It follows from **Environment**: `PROD` and every `PRODFIX` are production. Production has a red band and badge, and [Save and Deploy are blocked](publishing.md#production) by default. |
+| **Mode** | **Read and write**, or **Read-only** to protect the site from changes by this extension. See [Mode](#mode). |
 | **Platform** | **Standalone CPQ** signs in with user name and password. **Fusion CPQ** gets a token with OAuth 2.0 client credentials, and its addresses start with `/cpq/rest`. |
 | **URL** | Must be `https`. Plain `http` is accepted only for `localhost`. |
 | **REST version** | Found by the extension when it loads the commerce processes: `v19` first, then `v18` to `v14`, then `v20` to `v24`. **Refresh list** tests it again. |
@@ -23,6 +24,17 @@ When the name says something else than the environment, you see both: an environ
 - An environment that you added before 0.1.128 keeps working. When its name is not in the list, the page says **Not chosen**: select **Edit** and choose one. The connection cannot be saved without it.
 - You can choose another one later. The name, the folder and the password stay the same.
 - When your choice changes the type, the page says so before you save. The setup steps then start again.
+
+## Mode
+
+**Read-only** stops everything in this extension that changes the CPQ site: Save, Deploy, commerce operations, and cancelling or deleting tasks. Downloading, fetching and validating still work, and so does editing files on your computer. The word **Read-only** stands beside the environment wherever you see it.
+
+- A new production environment starts as **Read-only**, a new test environment as **Read and write**. Environments that you had before stay **Read and write**.
+- Changing **Read-only** to **Read and write** asks you first.
+- Production also needs its [own setting](publishing.md#production). The mode does not replace it.
+- Versions up to 0.1.128 do not know the mode: they allow changes, and remove the mode when they save the settings.
+
+Your administrator can restrict your access too. [Access and activity](access-and-activity.md) explains that.
 
 ## Passwords
 

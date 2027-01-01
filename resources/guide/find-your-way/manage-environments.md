@@ -10,7 +10,7 @@ It names the environment you are looking at. It is blue for a test site and red 
 
 ## Connection
 
-Environment, name, type, platform, address and user are shown as text. Select **Edit** to change them. The page never shows a password; it says whether one is stored on this computer.
+Environment, name, type, [mode](../user-guide/environments.md#mode), platform, address and user are shown as text. Select **Edit** to change them. The page never shows a password; it says whether one is stored on this computer.
 
 It also shows the **REST version** of the site, which the extension finds by itself.
 

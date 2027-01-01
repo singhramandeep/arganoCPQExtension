@@ -1,0 +1,7 @@
+# Our own service records named activity and gives each person their access
+
+The super admin wants to know who uses which feature on which site, and to restrict people later, without accounts or a PIN. So the extension calls a service of our own (a Supabase project, `service/`) at the start, each minute while the window is in use, and just before a change on CPQ. It sends the typed name, the machine name and actions with script names, and the service adds the IP address; it never sends code, prompts, search texts or passwords. This changes [0001](./0001-no-network-for-bml-knowledge.md) and [0003](./0003-opt-in-cpq-server-features.md) for this service only.
+
+A person is known by a random key of the computer, with the machine name to find them again. That is not a proof of who they are: someone can use an old version or a changed extension. We accept that, because the rules prevent mistakes, and only the rights of a CPQ user can forbid a change. For the same reason the work goes on with the last known access when the service cannot be reached; only changes on production stop, after 24 hours. We did not choose sign-in with accounts, because it would stop people on the first day, and not the telemetry of VS Code, because it cannot carry rules back.
+
+The console is a static page that a super admin starts on their own computer. It holds no secret: the database refuses each of its functions without a super admin who used an authenticator.

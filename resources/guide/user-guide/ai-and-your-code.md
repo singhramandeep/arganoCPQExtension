@@ -10,7 +10,7 @@
 | Improve with AI and Generate with AI on the BML Search page | Name, description, call to action, keywords and texts to replace of the search, with the number and types of its results. No code or script names from the results. | `argano.bml.ai.callToAction` |
 | Chat with an assistant | What the assistant reads. That is up to the assistant. | The settings of the assistant |
 
-Nothing else sends code to a model.
+Nothing else sends code to a model. The access service of your administrator gets script names and numbers of lines, but never code; see [Access and activity](access-and-activity.md).
 
 ## Ask, always or never
 

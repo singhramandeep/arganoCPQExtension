@@ -1,6 +1,8 @@
 # Access and activity
 
-Your administrator can decide what each person does with the extension, and sees how it is used. Everything is allowed until they set a rule. The mode of an environment, which you set yourself, is in [Environments](environments.md).
+Your administrator can decide what each person does with the extension, and sees how it is used. Everything is allowed until they set a rule. You can protect a site yourself with its [mode](environments.md#mode).
+
+This works only in a version that has an access service. Without one, the Command Palette has no **BML: Show My Access**, everything is allowed and nothing is recorded.
 
 ## My Access
 

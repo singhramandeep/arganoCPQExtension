@@ -23,6 +23,7 @@ A name is shown as in CPQ, with the variable name behind it, such as `Oracle Quo
 
 ## What a row tells you
 
+- **Messages**: a message from your administrator is at the top until you open it. See [Access and activity](../user-guide/access-and-activity.md#messages).
 - **Counts**: a row such as **BML** says for example `42 scripts · 12,480 lines · 3 not deployed`. Point at it to see code, comment and blank lines.
 - **Status**: a script shows in words and colour how far it has got. See [Colours and marks](colours-and-marks.md).
 - **A number at the end** of a script is how many errors and warnings the editor found in it.

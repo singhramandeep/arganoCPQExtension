@@ -4,7 +4,7 @@
 
 Every version with its `.vsix` file and what changed. Always use the newest one, marked **Latest**.
 
-Write, check, validate and deploy Oracle CPQ BML (BigMachines Language) in VS Code and Cursor. The extension talks only to the Oracle CPQ sites you configure and, to look for a new version of itself, to GitHub, over `https://`. AI features can use a VS Code language model or Claude Code, and they ask before code is sent.
+Write, check, validate and deploy Oracle CPQ BML (BigMachines Language) in VS Code and Cursor. The extension talks only to the Oracle CPQ sites you configure and, to look for a new version of itself, to GitHub, over `https://`. A version with an access service also calls that service; [Access and activity](resources/guide/user-guide/access-and-activity.md) says what it records. AI features can use a VS Code language model or Claude Code, and they ask before code is sent.
 
 This extension was called **Argano Oracle CPQ BML Extension** until 0.1.119. It is the same extension: a new version replaces the old one, and your settings, passwords and files stay.
 
@@ -40,6 +40,8 @@ Read them here, or run **BML: Open User Guide** in the extension.
 - **[Tasks and commerce operations](resources/guide/user-guide/tasks-and-operations.md)**: exports, imports and migrations, and the deployment of a whole process.
 - **[Script review and developer documents](resources/guide/user-guide/ai-features.md)**: an AI model finds issues, suggests a rewrite, or explains a script with the libraries it calls, also as a PDF.
 - **[AI assistants](resources/guide/user-guide/ai-assistants.md)**: Copilot, Claude Code and Cursor get the BML rules and the names of your environment.
+- **[Read-only environments](resources/guide/user-guide/environments.md#mode)**: protect a site from Save, Deploy and other changes by this extension.
+- **[Access and activity](resources/guide/user-guide/access-and-activity.md)**: an administrator can decide what each person does on each site, and sees how the extension is used. Not switched on yet in this version.
 - **[Updates](resources/guide/getting-started/upgrade.md)**: a message when a new version is available, and one click to install it.
 
 ## Screenshots

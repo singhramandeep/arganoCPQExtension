@@ -209,6 +209,20 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Attribute IDs (0.1.128): `id` in `attributes.json` and `configuration-attributes.json` is missing when CPQ did not send it, never 0. `hasIds` says only that the version that saved the file keeps IDs. An ID never takes part in deciding what belongs to All Products.
 
+- Mode of an environment (0.1.129): `isReadOnly` in `src/shared/environments.ts` alone reads the mode; `src/shared/read-only.ts` holds the words. Every call that changes a CPQ site asks `stopForChange` (`src/client/change-check.ts`) first, and `cpqRequest` refuses it again. List each new CPQ call in `src/shared/cpq-calls.ts` as read or write (a test checks). An environment that exists never gets a mode by itself.
+
+- Access (0.1.129, ADR 0019): `src/shared/access.ts` alone decides what the rules of the administrator allow and with which words; the mode comes before it. Ask it through `src/client/access-gate.ts`. A new command, page button or AI tool needs its entry in `src/shared/permissions.ts` (a test checks), and is registered with `registerCommand`, `onPage` or `runTool`. Just before a change on CPQ ask `askAccessNow`. Without a service, or without an answer, the work goes on; only changes on production stop after 24 hours (user decision, 2027-01-01).
+
+- Access service (0.1.129): `src/client/service-api.ts` alone calls it, with the address in `src/shared/service-address.ts`; while that is null nothing is asked, recorded or refused. `src/shared/service-contract.ts` holds every field that may be sent: never add code, prompts, search texts, attribute values, file paths, CPQ user names or error texts. A new field needs a new contract number. What a super admin can save needs a limit in the database that fits the contract, or nobody gets changes any more. Never put a secret key in the repository.
+
+- Activity (0.1.129): `src/client/activity-recorder.ts` makes the entries for actions and `src/client/line-recorder.ts` those for lines. A command that writes a script tells `src/client/script-writes.ts` from which group the lines are. The name question has no disclaimer and gives no false reason (user decision, 2027-01-01); the guide page **Access and activity** says what is recorded, so change it when that changes.
+
+- AI limits (0.1.129): one action takes one generation, through `src/client/generations.ts`, and gives it back without an answer. The write hook (`src/mcp/assistant-write-hook.ts`) must fail open and looks only at writing `.bml` files; it is not the protection against reading, which stays in `claude-hook-policy.ts`.
+
+- Messages and My Access (0.1.129): a message of the administrator is only text: show it through `notificationText` and `escapeHtml`. `src/shared/my-access.ts` takes every reason from `access.ts`.
+
+- Access console (0.1.129): `console/` and `service/` are never in the `.vsix`. The console uses `access.ts`, so nothing it imports may need Node. Make HTML only with `html` from `console/src/html.ts`. The migrations in `service/migrations/` can already be in use: add a file, never change one. Test with `npm test` and `npm run test:console` in `service/`.
+
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 
 ## Agent skills
