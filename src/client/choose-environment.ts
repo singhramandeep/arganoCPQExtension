@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { environmentLabel } from "../shared/environment-tags.ts";
 import { environmentKey, resolvePreselectedEnvironment } from "../shared/environments.ts";
 import type { Environment } from "../shared/environments.ts";
+import { kindWords } from "../shared/read-only.ts";
 import type { ScriptEnvironmentArg } from "../shared/features/hover-commands.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
@@ -22,7 +23,7 @@ export async function pickEnvironment(
   const items = service.customers().flatMap((c) =>
     c.environments.map((e) => ({
       label: environmentLabel(c.name, e),
-      description: e.type === "prod" ? "PROD" : e.type,
+      description: kindWords(e),
       detail: e.url,
       customer: c.name,
       environment: e,

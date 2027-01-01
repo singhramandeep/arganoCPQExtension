@@ -31,3 +31,10 @@ test("the title of the environment is shown, and production is not said twice", 
   assert.equal(text({ environment: "DEV-FIX", title: "DEV-FIX (DEV)" }), "$(server-environment) Acme / DEV-FIX (DEV)");
   assert.equal(text({ environment: "LIVE", title: "LIVE (PROD)", type: "prod" }), "$(server-environment) Acme / LIVE (PROD)");
 });
+
+test("a read-only environment says so in words, and production stays red", () => {
+  const shown = (over: object): string | undefined => environmentBarItem({ open: { ...dev, mode: "read-only", ...over }, hasBml: true, hasCustomers: true })?.text;
+  assert.equal(shown({}), "$(server-environment) Acme / DEV, Read-only");
+  assert.equal(shown({ environment: "PROD", type: "prod" }), "$(server-environment) Acme / PROD (PROD), Read-only");
+  assert.equal(shown({ mode: "read-write" }), "$(server-environment) Acme / DEV");
+});

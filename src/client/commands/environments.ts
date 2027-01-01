@@ -9,7 +9,8 @@ import type { ProcessDocuments } from "../../shared/commerce-process-options.ts"
 import { parseSetupRecords, SETUP_RECORD_STATE_KEY, visibleSetupSteps, withoutStepRuns } from "../../shared/environment-setup.ts";
 import type { AnySetupStep, EnvironmentSetupProgress, SetupRecord, SetupRecordMap, SetupStepAction, VisibleSetupStep } from "../../shared/environment-setup.ts";
 import { environmentLabel, tagProblem, typeOfTag } from "../../shared/environment-tags.ts";
-import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, environmentPlatform, markerFor, restVersionOf, validateEnvironment, withRestVersion } from "../../shared/environments.ts";
+import { ALLOW_CHANGES_DETAIL, allowChangesQuestion } from "../../shared/read-only.ts";
+import { commerceProcessesOf, ENV_MARKER, environmentFolderName, environmentKey, environmentPlatform, isReadOnly, markerFor, restVersionOf, validateEnvironment, withRestVersion } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
 import { GUIDE_CLOSED_KEY, isGuideDue } from "../../shared/explorer-guide.ts";
 import { parsePendingSteps, PENDING_STEPS_KEY, withoutPending } from "../../shared/pending-steps.ts";
@@ -421,7 +422,7 @@ class EnvironmentsPanel {
 
   private async saveConnection(customers: Customer[], message: Message): Promise<boolean> {
     const customer = customers.find((c) => c.name === message.customer);
-    const { tag, name = "", ...rest } = message.environment ?? {};
+    const { tag, name = "", mode, ...rest } = message.environment ?? {};
     const own = this.view.addingTo === null ? name : null;
     const wrongTag = customer === undefined ? "Customer missing." : tagProblem(customer, own, tag);
     // The page sends no type: it always follows from the tag.
@@ -437,10 +438,17 @@ class EnvironmentsPanel {
       void vscode.window.showErrorMessage(`${customer.name} already has an environment named ${existing.name}.`);
       return false;
     }
+    // A page that sends no mode changes none; an unknown one never opens a site.
+    const willBeReadOnly = mode === undefined ? existing !== undefined && isReadOnly(existing) : mode !== "read-write";
+    if (existing !== undefined && isReadOnly(existing) && !willBeReadOnly) {
+      const button = "Allow Changes";
+      const question = allowChangesQuestion(environmentLabel(customer.name, entered), entered.type);
+      if ((await vscode.window.showWarningMessage(question, { modal: true, detail: ALLOW_CHANGES_DETAIL }, button)) !== button) return false;
+    }
     // Also writes down the default process of an environment downloaded before 0.1.91, which this save would otherwise hide.
     const kept = existing === undefined ? [] : await this.savedProcesses(customer.name, existing);
     const isSameSite = existing !== undefined && existing.url === entered.url && environmentPlatform(existing) === environmentPlatform(entered);
-    const env = withRestVersion({ ...entered, ...(kept.length === 0 ? {} : { commerceProcesses: kept }), ...(existing?.mode === undefined ? {} : { mode: existing.mode }) }, isSameSite ? existing.restVersion : undefined);
+    const env = withRestVersion({ ...entered, ...(kept.length === 0 ? {} : { commerceProcesses: kept }), ...(willBeReadOnly ? { mode: "read-only" } : {}) }, isSameSite ? existing.restVersion : undefined);
     const password = message.password ?? "";
     // A new password alone is the same site, so the finished steps still count.
     const changed = existing === undefined || connectionOf(existing) !== connectionOf(env);

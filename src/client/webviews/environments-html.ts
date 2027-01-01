@@ -3,7 +3,7 @@
 
 import { processTitle } from "../../shared/cpq-names.ts";
 import { clockText, elapsedText } from "../../shared/elapsed.ts";
-import { DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform, restVersionOf } from "../../shared/environments.ts";
+import { DEFAULT_COMMERCE_PROCESS, environmentKey, environmentPlatform, isReadOnly, restVersionOf } from "../../shared/environments.ts";
 import type { CommerceProcessConfig, Customer, Environment } from "../../shared/environments.ts";
 import { ENVIRONMENT_TAGS, environmentTitle, placeFor, tagOf, typeOfTag, usedTags } from "../../shared/environment-tags.ts";
 import { ALL_SETUP_ACTIONS, isOptionalStep, lastUpdatedAt, SETUP_GROUPS, SETUP_STEP_ACTIONS, setupStepGroup, setupStepInput, setupStepNumber, setupStepPurpose, setupStepTitle } from "../../shared/environment-setup.ts";
@@ -16,6 +16,7 @@ import type { StepRun, StepRunMap } from "../../shared/step-run.ts";
 import { HELP } from "../../shared/guides.ts";
 import { escapeHtml, facts, note, page, part, PLACE_KIND, table } from "./html.ts";
 import type { Band } from "./html.ts";
+import { MODE_NAMES, READ_ONLY, startMode, withMode } from "../../shared/read-only.ts";
 
 export interface EnvironmentsView {
   /** The environment whose settings are shown; null when there is none. */
@@ -82,7 +83,7 @@ function picker(input: EnvironmentsPageInput): string {
       const updated = lastUpdatedAt(customer.name, env.name, input.stepRuns, input.setupRecords);
       const when = updated === undefined ? "not updated yet" : `updated ${formatRelativeAgo(updated, now)}`;
       const isShown = shown?.customer === customer.name && shown.environment === env.name;
-      return `<option data-customer="${escapeHtml(customer.name)}" data-environment="${escapeHtml(env.name)}"${flag(isShown, "selected")}>${escapeHtml(`${customer.name} / ${environmentTitle(env)}, ${env.type}, ${when}`)}</option>`;
+      return `<option data-customer="${escapeHtml(customer.name)}" data-environment="${escapeHtml(env.name)}"${flag(isShown, "selected")}>${escapeHtml(`${customer.name} / ${environmentTitle(env)}, ${withMode(env.type, env)}, ${when}`)}</option>`;
     }),
   );
   const placeholder = shown === null ? `<option selected disabled>${entries.length > 0 ? "Select an environment" : "No environments yet"}</option>` : "";
@@ -112,7 +113,7 @@ function connectionForm(env: Environment | null, customer: Customer | undefined)
   const e: Partial<Environment> = env ?? {};
   const platform = environmentPlatform(e);
   const isFusion = platform === "fusion";
-  const field = (name: Exclude<keyof Environment, "commerceProcesses" | "restVersion" | "tag" | "type">, label: string, placeholder = "", extra = ""): string =>
+  const field = (name: Exclude<keyof Environment, "commerceProcesses" | "restVersion" | "tag" | "type" | "mode">, label: string, placeholder = "", extra = ""): string =>
     `<label class="field">${label}<input data-field="${name}" value="${escapeHtml(e[name] ?? "")}" placeholder="${escapeHtml(placeholder)}"${extra}></label>`;
   const secret = (name: string, label: string): string =>
     `<label class="field">${label}<input data-field="${name}" type="password" autocomplete="off" placeholder="${env === null ? "" : "Leave empty to keep it"}"></label>`;
@@ -124,7 +125,9 @@ function connectionForm(env: Environment | null, customer: Customer | undefined)
 ${tagField(tag, used)}
 ${field("name", "Name", "Empty: the same as Environment", flag(env !== null, "readonly"))}
 <label class="field">Type<output data-type-text>${tag === undefined ? "Follows from Environment" : typeOfTag(tag)}</output></label>
-<label class="field">Platform<select data-field="platform" data-change="platform">${options([["standalone", "Standalone CPQ"], ["fusion", "Fusion CPQ"]], platform)}</select></label></div>
+<label class="field">Platform<select data-field="platform" data-change="platform">${options([["standalone", "Standalone CPQ"], ["fusion", "Fusion CPQ"]], platform)}</select></label>
+<label class="field">Mode<select data-field="mode" data-change="mode"${flag(env === null, "data-follows-type")}>${options(MODE_NAMES, isReadOnly(e) ? "read-only" : "read-write")}</select></label></div>
+<p class="soft">Read-only: the extension changes nothing on the CPQ site. Files on this computer are not locked.</p>
 ${typeWarning(env, tag)}
 <div class="fields">${field("url", "URL", isFusion ? "https://pod.fa.ocs.oraclecloud.com" : "https://yourcompany.bigmachines.com")}</div>
 <div class="fields" data-platform-fields="standalone"${flag(isFusion, "hidden")}>${field("username", "User name")}
@@ -157,7 +160,7 @@ function connectionSection(input: EnvironmentsPageInput, env: Environment, hasPa
     ? [["OAuth token URL", text(env.oauthTokenUrl)], ["OAuth client ID", text(env.oauthClientId)], ["OAuth scope", text(env.oauthScope)]]
     : [["User name", text(env.username)]];
   const stored = hasPassword ? "Stored on this computer" : `<span class="error">No ${secret.toLowerCase()} stored. Select Edit, enter it and save to continue.</span>`;
-  const body = facts([["Environment", tagOf(env) ?? `<span class="error">Not chosen. Select Edit and choose DEV, TEST or another one.</span>`], ["Name", text(env.name)], ["URL", text(env.url)], ["Type", env.type], ["Platform", isFusion ? "Fusion CPQ" : "Standalone CPQ"], ["REST version", restVersionText(input, env)], ...login, [secret, stored]]) + (locked ? `<p class="soft">To edit the connection, save or cancel the commerce processes first.</p>` : "");
+  const body = facts([["Environment", tagOf(env) ?? `<span class="error">Not chosen. Select Edit and choose DEV, TEST or another one.</span>`], ["Name", text(env.name)], ["URL", text(env.url)], ["Type", env.type], ["Mode", isReadOnly(env) ? READ_ONLY : "Read and write"], ["Platform", isFusion ? "Fusion CPQ" : "Standalone CPQ"], ["REST version", restVersionText(input, env)], ...login, [secret, stored]]) + (locked ? `<p class="soft">To edit the connection, save or cancel the commerce processes first.</p>` : "");
   return part(
     "Connection",
     body,
@@ -365,6 +368,9 @@ function readRows() {
 function showType(type) {
   block.querySelector('[data-type-text]').textContent = type || 'Follows from Environment';
   for (const warning of block.querySelectorAll('[data-type-warning]')) warning.hidden = warning.dataset.typeWarning !== type;
+  // Only for a new environment, and only until the user chooses a mode.
+  const mode = block.querySelector('[data-follows-type]');
+  if (mode && type) mode.value = ${JSON.stringify({ prod: startMode("prod"), "non-prod": startMode("non-prod") })}[type];
 }
 function showUsedTags(used) {
   const select = block.querySelector('[data-field="tag"]');
@@ -381,6 +387,7 @@ function readConnection() {
   return {
     name: value('name').trim(),
     tag: value('tag'),
+    mode: value('mode'),
     platform: fusion ? 'fusion' : undefined,
     url: value('url').trim(),
     username: fusion ? '' : value('username').trim(),
@@ -445,6 +452,8 @@ document.addEventListener('change', (e) => {
     showUsedTags(JSON.parse(target.selectedOptions[0].dataset.used));
   } else if (target.dataset.change === 'tag') {
     showType(target.selectedOptions[0].dataset.type);
+  } else if (target.dataset.change === 'mode') {
+    target.removeAttribute('data-follows-type');
   } else if (target.dataset.change === 'platform') {
     for (const part of block.querySelectorAll('[data-platform-fields]')) part.hidden = part.dataset.platformFields !== target.value;
   }
@@ -477,7 +486,7 @@ function bandOf(input: EnvironmentsPageInput, env: Environment | undefined): Ban
   if (selected === null || env === undefined) return { title: "Customer environments", note: "The CPQ sites you work with.", controls };
   const place = placeFor(selected.customer, env);
   const locked = lockOf(input.view) === "" ? "" : ". Save or cancel your changes to switch environment.";
-  return { title: `${selected.customer} / ${environmentTitle(env)}`, place, note: `${PLACE_KIND[env.type]}${locked}`, controls };
+  return { title: `${selected.customer} / ${environmentTitle(env)}`, place, note: `${withMode(PLACE_KIND[env.type], env)}${locked}`, controls };
 }
 
 export function environmentsHtml(input: EnvironmentsPageInput): string {

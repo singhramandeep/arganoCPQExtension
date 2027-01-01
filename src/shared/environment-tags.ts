@@ -47,7 +47,7 @@ export function tagProblem(customer: Customer, own: string | null, tag: unknown)
 }
 
 export function placeFor(customer: string, environment: Environment): EnvironmentPlace {
-  return { customer, environment: environment.name, title: environmentTitle(environment), type: environment.type };
+  return { customer, environment: environment.name, title: environmentTitle(environment), type: environment.type, ...(environment.mode === undefined ? {} : { mode: environment.mode }) };
 }
 
 /** The title of the environment of a place. */

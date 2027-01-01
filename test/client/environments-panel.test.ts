@@ -18,6 +18,8 @@ registerHooks({
 const root = mkdtempSync(join(tmpdir(), "bml-panel-"));
 const settings: Record<string, unknown> = {};
 const errors: string[] = [];
+const questions: string[] = [];
+let agrees = true;
 const commandsRun: string[] = [];
 let runCommand: (command: string) => Promise<boolean> = async () => true;
 let send: (message: object) => Promise<void>;
@@ -29,7 +31,10 @@ const webview = { html: "", cspSource: "c", postMessage: async () => true, onDid
     withProgress: (_options: unknown, run: (progress: unknown, token: unknown) => unknown) => run({}, { onCancellationRequested: () => undefined }),
     showErrorMessage: async (text: string) => void errors.push(text),
     showInformationMessage: async () => undefined,
-    showWarningMessage: async (_text: string, _options: unknown, action: string) => action,
+    showWarningMessage: async (text: string, _options: unknown, action: string) => {
+      questions.push(text);
+      return agrees ? action : undefined;
+    },
   },
   workspace: {
     fs: { readFile: (uri: { fsPath: string }) => readFile(uri.fsPath) },
@@ -60,6 +65,8 @@ const realFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = realFetch;
   errors.length = 0;
+  questions.length = 0;
+  agrees = true;
 });
 process.on("exit", () => rmSync(root, { recursive: true, force: true }));
 
@@ -498,4 +505,37 @@ test("a step says when an older version saved its attributes without IDs", async
   };
   assert.equal(await count({}), 2, "commerce and configuration");
   assert.equal(await count({ hasIds: true }), 0);
+});
+
+test("Read-only is saved without a question, and is left only after one", async () => {
+  await openOldEnvironment();
+  const mode = (): string | undefined => (settings.customers as { environments: { mode?: string }[] }[])[0].environments[0].mode;
+  const saveAs = (environment: object) => send({ type: "saveEnvironment", ...about, environment: { ...CONNECTION, ...environment }, password: "" });
+  await saveAs({ mode: "read-only" });
+  assert.equal(mode(), "read-only");
+  assert.deepEqual(questions, []);
+  assert.match(markup(), /Test environment, Read-only/);
+
+  agrees = false;
+  await saveAs({ mode: "read-write" });
+  assert.equal(mode(), "read-only", "Cancel saves nothing");
+  assert.match(questions[0], /^Allow changes on Acme \/ DEV\?$/);
+  await saveAs({});
+  assert.equal(mode(), "read-only", "a page that sends no mode changes none");
+  await saveAs({ mode: "anything" });
+  assert.equal(mode(), "read-only", "an unknown mode never opens a site");
+
+  agrees = true;
+  await saveAs({ mode: "read-write" });
+  assert.equal(mode(), undefined);
+});
+
+test("only a new environment takes its mode from the tag", async () => {
+  await openOldEnvironment();
+  await send({ type: "editConnection", ...about });
+  assert.match(markup(), /data-field="mode"/);
+  assert.doesNotMatch(markup(), /data-follows-type/);
+  await send({ type: "cancelEdit" });
+  await send({ type: "startAdd" });
+  assert.match(markup(), /data-follows-type/);
 });

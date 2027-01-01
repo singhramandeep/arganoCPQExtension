@@ -3,6 +3,7 @@
 import { placeTitle } from "../../shared/environment-tags.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { guidePageCommand } from "../../shared/guides.ts";
+import { withMode } from "../../shared/read-only.ts";
 import { THEME } from "./theme.ts";
 
 export function escapeHtml(value: string): string {
@@ -43,7 +44,7 @@ export const PLACE_KIND: Record<EnvironmentPlace["type"], string> = { prod: "Pro
 
 function placeNote(place: EnvironmentPlace | null | undefined): string {
   if (place === null || place === undefined) return "";
-  return `${place.customer} / ${placeTitle(place)}, ${PLACE_KIND[place.type].toLowerCase()}`;
+  return `${place.customer} / ${placeTitle(place)}, ${withMode(PLACE_KIND[place.type].toLowerCase(), place)}`;
 }
 
 function bandHtml({ title, place, note = placeNote(place), controls: ownControls = "" }: Band, help: string | null): string {

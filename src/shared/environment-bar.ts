@@ -1,6 +1,7 @@
 // What the environment item in the bottom bar shows. The client only draws it.
 
 import { placeTitle, withProdMark } from "./environment-tags.ts";
+import { withMode } from "./read-only.ts";
 import type { EnvironmentPlace } from "./environments.ts";
 
 export interface EnvironmentBarInput {
@@ -25,7 +26,7 @@ export function environmentBarItem({ open, hasBml, hasCustomers }: EnvironmentBa
   if (open !== null) {
     const prod = open.type === "prod";
     const title = placeTitle(open);
-    return { text: `$(server-environment) ${open.customer} / ${withProdMark(title, prod)}`, tooltip: `${open.url}\n${CLICK}`, prod };
+    return { text: `$(server-environment) ${open.customer} / ${withMode(withProdMark(title, prod), open)}`, tooltip: `${open.url}\n${CLICK}`, prod };
   }
   return hasBml || hasCustomers ? { text: "$(server-environment) CPQ Workbench", tooltip: CLICK, prod: false } : null;
 }

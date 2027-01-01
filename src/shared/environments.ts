@@ -57,6 +57,7 @@ export interface EnvironmentPlace {
   /** What is shown for the environment; its name when missing. */
   title?: string;
   type: EnvironmentType;
+  mode?: EnvironmentMode;
 }
 
 export function environmentPlatform(env: { platform?: CpqPlatform }): CpqPlatform {
