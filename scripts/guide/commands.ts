@@ -22,6 +22,7 @@ export const COMMAND_TEXTS: Record<string, readonly [page: string, does: string]
 
   openExplorer: ["find-your-way/explorer", "Shows the CPQ Explorer."],
   refreshExplorer: ["find-your-way/explorer", "Reads the files again and draws the CPQ Explorer."],
+  showMyAccess: ["user-guide/access-and-activity", "Shows your access, messages and recorded activity."],
   showLegend: ["find-your-way/colours-and-marks", "Explains the colours, marks and icons."],
   openExplorerScript: ["user-guide/commands", "Opens the script of a row, with its Script panel."],
   copyVariableName: ["user-guide/commerce-attributes", "Copies the name of a script or attribute as BML needs it."],

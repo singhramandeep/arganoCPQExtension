@@ -378,6 +378,12 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.showMyAccess",
+        "title": "Show My Access",
+        "category": "BML",
+        "icon": "$(account)"
+      },
+      {
         "command": "argano.bml.showLegend",
         "title": "Show Legend",
         "category": "BML",
@@ -951,6 +957,11 @@
           "group": "navigation@3"
         },
         {
+          "command": "argano.bml.showMyAccess",
+          "when": "view == argano.bml.explorer && argano.bml.hasAccessService",
+          "group": "1_access@1"
+        },
+        {
           "command": "argano.bml.refreshExplorer",
           "when": "view == argano.bml.explorer",
           "group": "navigation@4"
@@ -1382,6 +1393,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "argano.bml.showMyAccess",
+          "when": "argano.bml.hasAccessService"
+        },
         {
           "command": "argano.bml.openDeveloperDocument",
           "when": "false"

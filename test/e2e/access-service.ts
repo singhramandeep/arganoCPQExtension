@@ -6,9 +6,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
-import { parseCheckWriteRequest, parseRegisterRequest, parseSyncRequest, type AccessRule, type AccessSnapshot, type RegisterRequest, type SyncRequest } from "../../src/shared/service-contract.ts";
+import { parseCheckWriteRequest, parseMyActivityRequest, parseRegisterRequest, parseSyncRequest, type AccessRule, type AccessSnapshot, type RegisterRequest, type SyncRequest } from "../../src/shared/service-contract.ts";
 import { answerDialogs, FakeCpq, libraryMeta, PASSWORD } from "./cpq-server.ts";
-import { inputBoxText, pressEscape } from "./webview-text.ts";
+import { inputBoxText, pressEscape, webviewPages, workbenchText } from "./webview-text.ts";
 
 type Check = (name: string, run: () => Promise<void>) => Promise<void>;
 type Until = <T>(description: string, probe: () => T | undefined | Promise<T | undefined>, timeoutMs?: number) => Promise<T>;
@@ -68,6 +68,12 @@ class FakeAccessService {
       if (!parsed.ok) return refuse(parsed.problem);
       this.checks += 1;
       return send(200, { contract: 1, access: this.access });
+    }
+    if (request.url === "/rest/v1/rpc/ext_my_activity") {
+      const parsed = parseMyActivityRequest(payload);
+      if (!parsed.ok) return refuse(parsed.problem);
+      const at = new Date().toISOString();
+      return send(200, { contract: 1, blocked: false, days: [], events: [], computers: [{ machineName: "PC-FROM-SERVICE", editor: "vscode", extensionVersion: "0.1.129", firstSeenAt: at, lastSeenAt: at }] });
     }
     return refuse(`unknown path ${request.url}`);
   }
@@ -191,6 +197,24 @@ async function rulesChecks(root: string, folder: string, service: FakeAccessServ
       assert.match(await saidBy("saveToServer", "nothing"), /You have no access to rules \/ nothing/);
       assert.equal(cpq.posts.length, posts + 1);
       assert.equal(readFileSync(script("nothing").fsPath, "utf8"), 'return "other on CPQ";\n', "the local file stays");
+      assert.deepEqual(service.problems, []);
+    });
+
+    await check("an Important message is one notification and a row in the Explorer; My Access shows the message, the levels and the activity", async () => {
+      const important = { id: "0b7f6a52-8f0c-4c3e-9a51-6f1f1f6a2b11", kind: "important", title: "Freeze on Friday", text: "<b>No</b> [deploys](command:workbench.action.quit)", link: null, endsAt: null, seen: false } as const;
+      const info = { ...important, id: "0b7f6a52-8f0c-4c3e-9a51-6f1f1f6a2b22", kind: "info", title: "New guide page" } as const;
+      const from = said.messages.length;
+      service.change({ messages: [important, info] });
+      await until("the notification", () => (said.messages.slice(from).some((text) => text.includes("Freeze on Friday")) ? true : undefined), 70_000);
+      assert.deepEqual(said.messages.slice(from), ["Freeze on Friday: <b>No</b> [deploys] (command:workbench.action.quit)"]);
+      await vscode.commands.executeCommand("argano.bml.explorer.focus");
+      await until("the row in the Explorer", async () => ((await workbenchText()).includes("New guide page") ? true : undefined));
+      await vscode.commands.executeCommand("argano.bml.showMyAccess");
+      const page = await until("My Access", async () => (await webviewPages()).find((html) => html.includes("My Access") && html.includes("Your computers")), 30_000);
+      for (const text of ["New guide page", "&lt;b&gt;No&lt;/b&gt;", "rules / reads", "Your access to rules / reads is read-only", "PC-FROM-SERVICE"]) assert.ok(page.includes(text), text);
+      await until("the seen messages", () => (service.synced.some(({ seenMessages }) => seenMessages.length === 2 || seenMessages.includes(info.id)) ? true : undefined), 70_000);
+      await until("the Explorer without the row", async () => ((await workbenchText()).includes("New guide page") ? undefined : true));
+      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
       assert.deepEqual(service.problems, []);
     });
   } finally {

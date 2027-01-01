@@ -144,6 +144,7 @@ Every feature, command and setting in detail, to look things up.
 
 **Look up**
 
+- [Access and activity](user-guide/access-and-activity.md)
 - [All settings](user-guide/settings.md)
 - [All commands](user-guide/commands.md)
 - [Troubleshooting](user-guide/troubleshooting.md)

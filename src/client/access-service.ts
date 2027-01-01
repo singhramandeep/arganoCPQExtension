@@ -7,10 +7,11 @@ import * as vscode from "vscode";
 import { detectIde } from "../shared/ai-knowledge.ts";
 import { EventQueue } from "../shared/event-queue.ts";
 import { SERVICE_ADDRESS, type ServiceAddress } from "../shared/service-address.ts";
-import { CONTRACT_VERSION, EDITORS, type AccessSnapshot, type ActivityEvent, type EditorId, type GenerationLimits } from "../shared/service-contract.ts";
+import { CONTRACT_VERSION, EDITORS, type AccessSnapshot, type ActivityEvent, type EditorId, type GenerationLimits, type MyActivityResponse } from "../shared/service-contract.ts";
 import { AccessFolder, type PersonDetails, type SavedAccess } from "./access-folder.ts";
 import { accessChanged, checkAccessWith } from "./access-gate.ts";
 import { AccessGuard } from "./access-guard.ts";
+import { AccessMessages } from "./access-messages.ts";
 import { recordActivityWith } from "./action-scope.ts";
 import { ActivityRecorder } from "./activity-recorder.ts";
 import { endAssistantWrites } from "./assistant-writes.ts";
@@ -155,6 +156,11 @@ export class AccessService implements vscode.Disposable {
     }
   }
 
+  /** What the service recorded about this person. Throws when it gives no answer. */
+  myActivity(from: Date, to: Date): Promise<MyActivityResponse> {
+    return this.deps.api.myActivity({ contract: CONTRACT_VERSION, computerKey: this.deps.folder.computerKey(), from: from.toISOString(), to: to.toISOString() });
+  }
+
   /** The window closes: what cannot be sent now is sent by the next one. */
   async close(): Promise<void> {
     if (this.isClosed) return;
@@ -213,7 +219,7 @@ export class AccessService implements vscode.Disposable {
     const events = this.queue.batch(this.deps.now());
     const droppedEvents = this.queue.dropped;
     let question = (this.asked += 1);
-    const request = () => ({ ...this.details(), droppedEvents, knownRevision: this.saved.access?.revision ?? null, seenMessages: [], events });
+    const request = () => ({ ...this.details(), droppedEvents, knownRevision: this.saved.access?.revision ?? null, seenMessages: this.seenMessages(), events });
     try {
       const answer = await this.deps.api.sync(request(), timeLimitMs).catch(async (error: unknown) => {
         if (!(error instanceof ServiceError) || error.code !== "unknown_computer") throw error;
@@ -227,6 +233,13 @@ export class AccessService implements vscode.Disposable {
       if (error instanceof ServiceError && error.code === "invalid_request") this.queue.refusedWhole(events);
       throw error;
     }
+  }
+
+  /** What was seen here and the service does not know yet. */
+  private seenMessages(): string[] {
+    let seen: string[] = [];
+    this.attempt("The messages that were seen could not be read", () => (seen = this.deps.folder.seenMessages()));
+    return (this.saved.access?.messages ?? []).filter((message) => !message.seen && seen.includes(message.id)).map(({ id }) => id);
   }
 
   private details() {
@@ -304,10 +317,18 @@ function setupOf(context: vscode.ExtensionContext): { address: ServiceAddress; f
   return SERVICE_ADDRESS === null ? undefined : { address: SERVICE_ADDRESS, folder: join(homedir(), ".argano-bml") };
 }
 
+/** What My Access and the CPQ Explorer show. */
+export interface AccessParts {
+  service: AccessService;
+  folder: AccessFolder;
+  messages: AccessMessages;
+  computer: ComputerDetails;
+}
+
 export const hasAccessService = (context: vscode.ExtensionContext): boolean => setupOf(context) !== undefined;
 
 /** Undefined while there is no service: nothing is asked, recorded or refused. */
-export function registerAccessService(context: vscode.ExtensionContext, output: vscode.LogOutputChannel, environments: EnvironmentService): AccessService | undefined {
+export function registerAccessService(context: vscode.ExtensionContext, output: vscode.LogOutputChannel, environments: EnvironmentService): AccessParts | undefined {
   const setup = setupOf(context);
   if (setup === undefined) return undefined;
   const folder = new AccessFolder(setup.folder);
@@ -331,14 +352,17 @@ export function registerAccessService(context: vscode.ExtensionContext, output: 
     endAssistantWrites();
     lines.tellAll();
   };
+  const messages = new AccessMessages({ access: service, folder, now: Date.now, report });
   const tick = (): void => {
     lines.tick();
-    void service.tick(vscode.window.state.focused);
+    void service.tick(vscode.window.state.focused).then(() => messages.refresh());
   };
   const timer = setInterval(tick, SYNC_EVERY_MS);
   context.subscriptions.push(
     service,
+    messages,
     service.onDidChange(accessChanged),
+    service.onDidChange(() => messages.refresh()),
     { dispose: () => clearInterval(timer) },
     followScripts(lines, (error) => report("The changed lines could not be counted", error)),
     {
@@ -356,5 +380,5 @@ export function registerAccessService(context: vscode.ExtensionContext, output: 
   askForPerson(folder)
     .then(() => service.sync())
     .catch((error: unknown) => report("The name could not be saved", error));
-  return service;
+  return { service, folder, messages, computer };
 }

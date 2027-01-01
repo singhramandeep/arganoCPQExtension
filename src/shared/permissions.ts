@@ -119,6 +119,7 @@ export const COMMAND_ACTIONS = {
   showAllFiles: FREE,
   showLastReview: SCRIPT,
   showLegend: FREE,
+  showMyAccess: FREE,
   showMoreTasks: FREE,
   showSkippedChecks: SCRIPT,
   showValidationOutput: FREE,
@@ -135,6 +136,7 @@ export const COMMAND_ACTIONS = {
 export const PAGE_ACTIONS = {
   /** Claude Code or Copilot writes a script. */
   assistantWrite: { permission: "aiWritesBml" },
+  "myAccess.savePerson": FREE,
   "attributes.mark": FREE,
   "attributes.describe": FREE,
   "attributes.copy": FREE,

@@ -21,6 +21,7 @@ import type { SavedSearch } from "../shared/saved-searches.ts";
 import type { BmlSearches } from "./commands/bml-search.ts";
 import type { AttributeMetadataStatus, AttributeSortMode } from "../shared/attributes-explorer.ts";
 import { environmentSystemAttributes } from "../shared/attribute-lists.ts";
+import type { AccessMessage } from "../shared/service-contract.ts";
 import type { ParsedAttribute, ParsedMenuItem, ProcessAttributesFile } from "../shared/attributes.ts";
 import { dataTablesExplorerChildren, LARGE_TABLE_ICON, TABLE_LOOKS } from "../shared/data-tables-explorer.ts";
 import type { DataTableIndexNode, DataTableNode } from "../shared/data-tables-explorer.ts";
@@ -86,6 +87,7 @@ function diagnosticsOf(path: string): { severity: ProblemSeverity }[] {
 
 export interface BmlTreeNode {
   kind:
+    | "accessMessage"
     | "customer"
     | "environment"
     | "group"
@@ -441,6 +443,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   private readonly cpqNames = new Map<string, string>();
   private readonly leftOut = new Map<string, boolean>();
   private readonly searches: SearchSource;
+  private messages: () => readonly Pick<AccessMessage, "title" | "text">[] = () => [];
   private readonly versions: Pick<ScriptVersions, "conflict">;
   private readonly parents = new WeakMap<BmlTreeNode, BmlTreeNode | undefined>();
 
@@ -452,6 +455,12 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     this.resources = resources;
     this.service = service;
     this.output = output;
+  }
+
+  /** Messages of the administrator that were not seen yet, at the top. */
+  showMessages(messages: () => readonly Pick<AccessMessage, "title" | "text">[]): void {
+    this.messages = messages;
+    this.refresh({ keepCounts: true });
   }
 
   /** `keepCounts` only paints the rows again, for changes while the user types. */
@@ -740,6 +749,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   private itemOf(node: BmlTreeNode): vscode.TreeItem {
     const expandableAttribute = node.kind === "attribute" && node.menuItems !== undefined && node.menuItems.length > 0;
     const leaf =
+      node.kind === "accessMessage" ||
       node.kind === "script" ||
       node.kind === "allCodeScript" ||
       node.kind === "openWorkspaceScript" ||
@@ -795,6 +805,11 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
       item.contextValue = "bmlSearch";
       item.command = { title: "BML Search", command: "argano.bml.searchCode", arguments: [node] };
       if (item.collapsibleState !== vscode.TreeItemCollapsibleState.None) item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
+    } else if (node.kind === "accessMessage") {
+      item.iconPath = new vscode.ThemeIcon("megaphone");
+      item.contextValue = "bmlAccessMessage";
+      item.tooltip = `${node.label}\n${node.description ?? ""}`;
+      item.command = { title: "Show My Access", command: "argano.bml.showMyAccess" };
     } else if (node.kind === "savedSearches") {
       item.iconPath = new vscode.ThemeIcon("bookmark");
       item.contextValue = "bmlSavedSearches";
@@ -942,12 +957,14 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
 
   private childrenOf(element?: BmlTreeNode): BmlTreeNode[] {
     if (element === undefined) {
-      return this.service.customers().map((c) => ({
+      const customers = this.service.customers().map((c): BmlTreeNode => ({
         kind: "customer",
         label: c.name,
         description: `${c.environments.length} env${c.environments.length === 1 ? "" : "s"}`,
         customerName: c.name,
       }));
+      // Without a customer the Explorer shows how to add one, and a row would take its place.
+      return customers.length === 0 ? [] : [...this.messages().map(({ title, text }): BmlTreeNode => ({ kind: "accessMessage", label: title, description: text.replace(/\s+/g, " ").trim() })), ...customers];
     }
     if (element.kind === "customer" && element.customerName !== undefined) {
       const customer = this.service.customers().find((c) => c.name === element.customerName);

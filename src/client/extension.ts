@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
 import { hasAccessService, registerAccessService, type AccessService } from "./access-service.ts";
+import { registerMyAccess } from "./commands/my-access.ts";
 import { knowledgeToolHandlers, registerAiKnowledge, syncAiRulesCommand } from "./ai-setup.ts";
 import { agentToolHandlers, registerAiTools } from "./ai-tools.ts";
 import { registerClaudeCode, setupClaudeCodeCommand } from "./claude-code.ts";
@@ -176,7 +177,10 @@ export function activate(context: vscode.ExtensionContext): void {
   registerScriptPanel(context, output, { ...conflictDeps, libraryUse, reviews: registerScriptReview(context, environments, output) });
   registerOnboarding(context, environments, output);
   registerUpdates(context, output);
-  accessService = registerAccessService(context, output, environments);
+  const access = registerAccessService(context, output, environments);
+  accessService = access?.service;
+  registerMyAccess(context, environments, access);
+  void vscode.commands.executeCommand("setContext", "argano.bml.hasAccessService", access !== undefined);
   registerLibrarySummaryHover(context, output);
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);
@@ -215,6 +219,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const searches = new BmlSearches(environments, output, steadyState(context.globalState), savedSearches);
   const configPages = new ConfigAttributesPages(environments, output);
   const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks, searches, versions);
+  if (access !== undefined) {
+    treeProvider.showMessages(() => access.messages.open());
+    context.subscriptions.push(access.messages.onDidChange(() => treeProvider.refresh({ keepCounts: true })));
+  }
   const selectedScripts = new SelectedScripts(environments, searches, (node) => treeProvider.getChildren(node), output);
   const explorer = vscode.window.createTreeView("argano.bml.explorer", { treeDataProvider: treeProvider, canSelectMany: true });
   const tellAboutNested = (): void => void tellAboutNestedFolders(environments, steadyState(context.globalState));

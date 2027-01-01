@@ -43,6 +43,7 @@ export const HELP = {
   environments: "find-your-way/manage-environments",
   functionDocs: "find-your-way/bml-topics",
   legend: "find-your-way/colours-and-marks",
+  myAccess: "user-guide/access-and-activity",
   metadata: "find-your-way/metadata-panel",
   newLibrary: "how-to/create-library",
   scriptDetails: "user-guide/open-workspace",

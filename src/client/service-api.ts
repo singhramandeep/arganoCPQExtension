@@ -2,7 +2,7 @@
 
 import { isSecureCpqUrl } from "../shared/environments.ts";
 import type { ServiceAddress } from "../shared/service-address.ts";
-import { parseCheckWriteResponse, parseRegisterResponse, parseReturnGenerationResponse, parseSyncResponse, parseTakeGenerationResponse, type CheckWriteRequest, type CheckWriteResponse, type ContractResult, type RegisterRequest, type RegisterResponse, type ReturnGenerationRequest, type ReturnGenerationResponse, type SyncRequest, type SyncResponse, type TakeGenerationRequest, type TakeGenerationResponse } from "../shared/service-contract.ts";
+import { parseCheckWriteResponse, parseMyActivityResponse, parseRegisterResponse, parseReturnGenerationResponse, parseSyncResponse, parseTakeGenerationResponse, type CheckWriteRequest, type CheckWriteResponse, type ContractResult, type MyActivityRequest, type MyActivityResponse, type RegisterRequest, type RegisterResponse, type ReturnGenerationRequest, type ReturnGenerationResponse, type SyncRequest, type SyncResponse, type TakeGenerationRequest, type TakeGenerationResponse } from "../shared/service-contract.ts";
 import { readBoundedBytes } from "./cpq-api.ts";
 
 const TIME_LIMIT_MS = 15_000;
@@ -23,6 +23,7 @@ export interface ServiceApi {
   checkWrite(request: CheckWriteRequest, timeLimitMs?: number): Promise<CheckWriteResponse>;
   takeGeneration(request: TakeGenerationRequest, timeLimitMs?: number): Promise<TakeGenerationResponse>;
   returnGeneration(request: ReturnGenerationRequest, timeLimitMs?: number): Promise<ReturnGenerationResponse>;
+  myActivity(request: MyActivityRequest): Promise<MyActivityResponse>;
 }
 
 /** The words that the functions of the service use. Anything else in an answer can be a text of a proxy, and is not passed on. */
@@ -70,5 +71,6 @@ export function serviceApi({ url, publishableKey }: ServiceAddress): ServiceApi 
     checkWrite: (request, timeLimitMs) => call("ext_check_write", request, parseCheckWriteResponse, timeLimitMs),
     takeGeneration: (request, timeLimitMs) => call("ext_take_generation", request, parseTakeGenerationResponse, timeLimitMs),
     returnGeneration: (request, timeLimitMs) => call("ext_return_generation", request, parseReturnGenerationResponse, timeLimitMs),
+    myActivity: (request) => call("ext_my_activity", request, parseMyActivityResponse),
   };
 }

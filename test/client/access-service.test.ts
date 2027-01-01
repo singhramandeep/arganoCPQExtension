@@ -12,7 +12,7 @@ import type { ActionEvent, RegisterRequest, SyncRequest } from "../../src/shared
 const { AccessFolder } = await import("../../src/client/access-folder.ts");
 const { AccessService, askForPerson } = await import("../../src/client/access-service.ts");
 const { serviceApi, ServiceError } = await import("../../src/client/service-api.ts");
-const { parseCheckWriteRequest, parseRegisterRequest, parseSyncRequest, parseTakeGenerationRequest } = await import("../../src/shared/service-contract.ts");
+const { parseCheckWriteRequest, parseMyActivityRequest, parseRegisterRequest, parseSyncRequest, parseTakeGenerationRequest } = await import("../../src/shared/service-contract.ts");
 
 type Context = { after: (run: () => void) => void };
 const NOW = Date.parse("2027-01-10T12:00:00.000Z");
@@ -65,6 +65,11 @@ function setUp(t: Context, existing?: string) {
       answer();
       const returned = server.generations.delete(request.generationId);
       return { contract: 1, returned, limits: { day: 2, month: null, usedDay: server.generations.size, usedMonth: server.generations.size } };
+    },
+    myActivity: async (request) => {
+      answer();
+      assert.ok(parseMyActivityRequest(request).ok);
+      return { contract: 1, blocked: false, computers: [], days: [], events: [] };
     },
   };
   const folder = new AccessFolder(path);
@@ -240,4 +245,18 @@ test("the limit is counted by the service; what was used without it is counted a
   await service.sync();
   assert.deepEqual([...server.generations], [first, offline]);
   assert.deepEqual(folder.generations(), []);
+});
+
+test("a message that was seen here is told to the service until the service knows it", async (t) => {
+  const { service, folder, calls, server } = setUp(t);
+  const message = { id: randomUUID(), kind: "info", title: "T", text: "x", link: null, endsAt: null, seen: false } as const;
+  server.access = { ...accessSnapshot, messages: [message] };
+  await service.sync();
+  folder.markSeen(message.id);
+  await service.sync();
+  assert.deepEqual(calls.synced.at(-1)?.seenMessages, [message.id]);
+  server.access = { ...server.access, revision: "e".repeat(32), messages: [{ ...message, seen: true }] };
+  await service.sync();
+  await service.sync();
+  assert.deepEqual(calls.synced.at(-1)?.seenMessages, []);
 });

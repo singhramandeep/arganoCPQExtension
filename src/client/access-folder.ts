@@ -99,6 +99,35 @@ export class AccessFolder {
     if (next.length !== ids.length || next.some((id, at) => id !== ids[at])) this.replace(join(this.folder, "generations.json"), JSON.stringify({ ids: next }));
   }
 
+  /** True for only one window, once: the one that shows the notification. */
+  claimMessage(id: string): boolean {
+    return this.create(join(this.folder, "messages", `${id}.shown`), "");
+  }
+
+  markSeen(id: string): void {
+    this.create(join(this.folder, "messages", `${id}.seen`), "");
+  }
+
+  seenMessages(): string[] {
+    return this.messageFiles().filter((name) => name.endsWith(".seen")).map((name) => name.slice(0, -".seen".length));
+  }
+
+  /** The service does not send these messages any more, so nothing has to be known about them. */
+  forgetMessages(known: ReadonlySet<string>): void {
+    for (const name of this.messageFiles()) {
+      if (/\.(seen|shown)$/.test(name) && !known.has(name.replace(/\.\w+$/, ""))) rmSync(join(this.folder, "messages", name), { force: true });
+    }
+  }
+
+  private messageFiles(): string[] {
+    try {
+      return readdirSync(join(this.folder, "messages"));
+    } catch (error) {
+      if (errorCode(error) === "ENOENT") return [];
+      throw error;
+    }
+  }
+
   /** Keeps what this window has not sent yet. Null when nothing waits. */
   saveWaiting(text: string | null): void {
     if (text === null) rmSync(this.ownFile, { force: true });

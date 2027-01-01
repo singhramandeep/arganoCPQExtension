@@ -29,6 +29,7 @@ Press `Ctrl+Shift+P` and type `BML:` to start a command from the **Command Palet
 | --- | --- | --- |
 | **BML: Open CPQ Explorer** | Shows the CPQ Explorer. [Read more](../find-your-way/explorer.md) | Command Palette |
 | **BML: Refresh CPQ Explorer** | Reads the files again and draws the CPQ Explorer. [Read more](../find-your-way/explorer.md) | CPQ Explorer, title |
+| **BML: Show My Access** | Shows your access, messages and recorded activity. [Read more](../user-guide/access-and-activity.md) | Command Palette; CPQ Explorer, title |
 | **BML: Show Legend** | Explains the colours, marks and icons. [Read more](../find-your-way/colours-and-marks.md) | Command Palette; CPQ Explorer, title |
 | **BML: Open Script from Explorer** | Opens the script of a row, with its Script panel. | Buttons and links |
 | **BML: Copy Variable Name** | Copies the name of a script or attribute as BML needs it. [Read more](../user-guide/commerce-attributes.md) | CPQ Explorer, on a row |
