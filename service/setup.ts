@@ -28,9 +28,10 @@ export const STEPS: readonly Step[] = [
   { file: "0004_daily_job.sql", onlyAfter: "select to_regclass('cron.job') is not null as yes", isDone: "select exists (select 1 from cron.job where jobname = 'access-clean-up') as yes" },
   { file: "0005_console_pages.sql", isDone: has("public.admin_events(jsonb)") },
   { file: "0006_unconfirmed_computers.sql", isDone: "select exists (select 1 from pg_proc where proname = 'ext_return_generation' and prosrc like '%limits_for%') as yes" },
+  { file: "0007_dashboard.sql", isDone: has("public.admin_inbox()") },
 ];
 
-const CONSOLE_FUNCTIONS = ["admin_people()", "admin_state()", "admin_days(jsonb)", "admin_events(jsonb)", "admin_change_log(jsonb)"];
+const CONSOLE_FUNCTIONS = ["admin_people()", "admin_state()", "admin_days(jsonb)", "admin_events(jsonb)", "admin_change_log(jsonb)", "admin_dashboard(jsonb)", "admin_inbox()"];
 
 /** A problem that the person can solve; shown without technical details. */
 export class SetupError extends Error {}

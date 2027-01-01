@@ -1,7 +1,8 @@
 // The calls of the console functions in the database. Every one of them is refused there without a super admin and the authenticator.
 
 import { SignInError, type Auth, type ServiceSite } from "./auth.ts";
-import type { ConsoleData, DayRow, EventRow, LogRow, PersonRecord, StateRecord } from "./model.ts";
+import type { Dashboard } from "./figures.ts";
+import type { ConsoleData, DayRow, EventRow, InboxRecord, LogRow, PersonRecord, StateRecord } from "./model.ts";
 
 const TIME_LIMIT_MS = 30_000;
 const NOT_SET_UP = "You are signed in, but the setup of the database is not finished. Run: npm run service:setup. Then reload this page.";
@@ -17,6 +18,8 @@ const PROBLEMS: readonly (readonly [part: string, text: string])[] = [
   ["too_many", "There are too many. At most 100 rules for one target and 50 switches can be saved."],
   ["groups_name", "A group with this name exists already."],
   ["rules_host", "This is not a site address. Enter only the host, for example acme.bigmachines.com."],
+  ["sites_host", "This is not a site address. Enter only the host, for example acme.bigmachines.com."],
+  ["sites_customer", "The name of a customer has at most 200 characters."],
   ["messages_fit", "The message is too long. A title has at most 100 characters and a text 2,000."],
   ["switches_fit", "The reason is too long. Use at most 200 characters."],
   ["minimum_version", "A version has three numbers, for example 0.1.129."],
@@ -33,10 +36,11 @@ export class Api {
   }
 
   async data(): Promise<ConsoleData> {
-    const [people, state] = await Promise.all([this.call<PersonRecord[]>("admin_people"), this.call<StateRecord>("admin_state")]);
-    return { people, state };
+    const [people, state, inbox] = await Promise.all([this.call<PersonRecord[]>("admin_people"), this.call<StateRecord>("admin_state"), this.call<InboxRecord>("admin_inbox")]);
+    return { people, state, inbox };
   }
 
+  dashboard = (period: { from: string; to: string; step: "day" | "week"; customer: string | null }): Promise<Dashboard> => this.call("admin_dashboard", period);
   days = (from: string, to: string): Promise<DayRow[]> => this.call("admin_days", { from, to });
   events = (filter: object): Promise<EventRow[]> => this.call("admin_events", filter);
   log = (before: number | null): Promise<LogRow[]> => this.call("admin_change_log", { before });

@@ -83,7 +83,7 @@ test("My Access shows every text as text", () => {
     machineName: bad,
     contact: bad,
     isDifferentKey: true,
-    limits: [["Today (UTC)", bad]],
+    limits: [["Today (IST)", bad]],
     titles: {},
     nonce: "n",
     cspSource: "c",

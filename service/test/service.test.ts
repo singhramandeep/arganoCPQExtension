@@ -397,14 +397,14 @@ test("the console reads the state, the days and the entries of everyone", async 
   await t.call("ext_take_generation", { contract: 1, computerKey: keyOf(1), generationId: randomUUID(), alreadyDone: false });
 
   const state = (await t.admin("admin_state")) as any;
-  assert.deepEqual(state.settings, { accessForNew: "readWrite", minimumVersion: null });
+  assert.deepEqual(state.settings, { accessForNew: "readWrite", minimumVersion: null, assumptions: { validate: 1, send: 2, search: 10, review: 10, document: 45, line: null, share: 50 } });
   assert.deepEqual(state.rules, [{ who: "person", id: one.id, host: "cpq.example.com", level: "readOnly", permissions: { deploy: false } }]);
   assert.deepEqual(state.limits, [{ who: "everyone", id: null, day: 5, month: null }]);
   assert.deepEqual(state.used, [{ personId: one.id, day: 1, month: 1 }]);
   assert.deepEqual(state.messages[0].seenBy, [one.id]);
   assert.deepEqual(state.hosts.find((h: any) => h.host === "other.example.com").names, ["Acme / TEST"]);
 
-  const day = new Date().toISOString().slice(0, 10);
+  const day = new Date(Date.now() + 5.5 * HOUR).toISOString().slice(0, 10);
   const days = (await t.admin("admin_days", { from: day, to: day })) as any[];
   assert.equal(days.length, 2);
   assert.deepEqual([days.find((d) => d.personId === one.id).refused, days.find((d) => d.personId === one.id).activeMinutes], [1, 1]);

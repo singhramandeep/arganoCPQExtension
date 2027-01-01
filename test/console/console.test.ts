@@ -6,10 +6,13 @@ import { Auth, isServiceUrl, qrImageOf } from "../../console/src/auth.ts";
 import { html } from "../../console/src/html.ts";
 import { KEEP_MS, type SavedSession, type SessionStore } from "../../console/src/session-store.ts";
 import {
-  accessOf, aiShare, daysCsv, decidedBy, EVERYONE, eventsCsv, gridRow, isInRange, isMatch, limitOf, logText, peopleWithOtherAccess, peopleWithOtherLimit, personTitle, sumBy, toCsv, warningsOf, withLimit, withRule,
+  accessOf, aiShare, daysCsv, decidedBy, EVERYONE, eventsCsv, gridRow, isInRange, isMatch, limitOf, logText, peopleWithOtherAccess, peopleWithOtherLimit, personTitle, sumBy, toCsv, inboxOf, withLimit, withRule,
   type ConsoleData, type DayRow, type PersonRecord, type RuleRecord, type StateRecord,
 } from "../../console/src/model.ts";
-import { consolePage, targetKey, targetOfKey, type PageId, type View } from "../../console/src/pages.ts";
+import { report } from "../../console/src/dashboard.ts";
+import type { Dashboard } from "../../console/src/figures.ts";
+import { chartOf, consolePage } from "../../console/src/pages.ts";
+import { PAGES, targetKey, targetOfKey, type PageId, type Panel, type View } from "../../console/src/view.ts";
 import { levelDecision, levelOn, mayUse, permissionDecision } from "../../src/shared/access.ts";
 
 const AT = "2027-01-10T10:00:00.000Z";
@@ -19,13 +22,13 @@ const person = (id: string, over: Partial<PersonRecord> = {}): PersonRecord => (
     installations: [{ id: `i-${id}`, confirmed: true, editor: "vscode", extensionVersion: "0.1.129", osVersion: "Windows 11", ip: "198.51.100.1", droppedEvents: 0, firstSeenAt: AT, lastSeenAt: AT, history: [{ field: "name", value: "Earlier Name", firstSeenAt: AT, lastSeenAt: AT }] }] }],
   ...over,
 });
-const state = (over: Partial<StateRecord> = {}): StateRecord => ({ settings: { accessForNew: "readWrite", minimumVersion: null }, groups: [{ id: "g", name: "Deployers" }], rules: [], limits: [], used: [], switches: [], messages: [], hosts: [{ host: "dev.example.com", names: ["Acme / DEV"] }, { host: "prod.example.com", names: null }], ...over });
+const state = (over: Partial<StateRecord> = {}): StateRecord => ({ settings: { accessForNew: "readWrite", minimumVersion: null, assumptions: { validate: 1, send: 2, search: 10, review: 10, document: 45, line: null, share: 50 } }, sites: [], groups: [{ id: "g", name: "Deployers" }], rules: [], limits: [], used: [], switches: [], messages: [], hosts: [{ host: "dev.example.com", names: ["Acme / DEV"] }, { host: "prod.example.com", names: null }], ...over });
 const rule = (over: Partial<RuleRecord>): RuleRecord => ({ who: "everyone", id: null, host: null, level: null, permissions: {}, ...over });
-const data = (people: PersonRecord[], over: Partial<StateRecord> = {}): ConsoleData => ({ people, state: state(over) });
+const data = (people: PersonRecord[], over: Partial<StateRecord> = {}): ConsoleData => ({ people, state: state(over), inbox: { failedDeploys: [], refused: [] } });
 
 test("the grid says which rule decided, in the order person, group, everyone, and this environment first", () => {
   const all = data([person("a", { groupId: "g" }), person("b"), person("n", { reviewed: false })], {
-    settings: { accessForNew: "readOnly", minimumVersion: null },
+    settings: { ...state().settings, accessForNew: "readOnly" },
     rules: [
       rule({ host: "prod.example.com", level: "readOnly" }), rule({ who: "group", id: "g", level: "noAccess" }), rule({ who: "group", id: "g", host: "prod.example.com", permissions: { deploy: false } }),
       rule({ who: "person", id: "a", host: "prod.example.com", level: "readWrite" }),
@@ -64,11 +67,14 @@ test("before a change the console knows how many people it concerns", () => {
 });
 
 test("warnings come in the order of importance, and a pair once", () => {
-  const all = data([person("a", { reviewed: false, maybeKnown: ["b"] }), person("b", { reviewed: false, maybeKnown: ["a"] })], { settings: { accessForNew: "readWrite", minimumVersion: "0.1.130" } });
+  const all = data([person("a", { reviewed: false, maybeKnown: ["b"] }), person("b", { reviewed: false, maybeKnown: ["a"] })], { settings: { ...state().settings, minimumVersion: "0.1.130" } });
   const [first] = all.people[1]?.computers[0]?.installations ?? [];
   assert.ok(first);
   Object.assign(first, { confirmed: false, droppedEvents: 3 });
-  assert.deepEqual(warningsOf(all).map(({ kind }) => kind), ["differentKey", "maybeKnown", "old", "old", "dropped", "new", "new"]);
+  all.inbox = { failedDeploys: [{ personId: "a", host: "prod.example.com", customer: "Acme", scriptName: "tax", at: AT, reason: "cpqRefused" }], refused: [{ personId: "a", day: "2027-01-10", count: 6 }] };
+  const items = inboxOf(all, Date.parse(AT));
+  assert.deepEqual(items.map(({ kind }) => kind), ["failedDeploy", "differentKey", "refused", "maybeKnown", "old", "dropped", "new"]);
+  assert.match(items[0]?.title ?? "", /tax/);
 });
 
 test("a person is found by an earlier name too", () => {
@@ -102,10 +108,24 @@ test("each value becomes text, also in an attribute", () => {
   const named = person("a", { maybeKnown: ["b"] });
   Object.assign(named.computers[0] ?? {}, { name: bad, machineName: bad, email: bad, windowsUser: bad });
   const all = data([named, person("b")], { groups: [{ id: "g", name: bad }], hosts: [{ host: bad, names: [bad] }], switches: [{ id: "s", permission: "save", fromVersion: null, toVersion: null, reason: bad }], messages: [{ id: "m", ...{ who: "everyone", targetId: null, kind: "info", title: bad, text: bad, link: `https://${bad}`, endsAt: null, createdAt: AT, seenBy: ["a"] } }] });
-  const view: View = { page: "overview", data: all, titles: {}, now: Date.parse(AT), days: [day({})], events: [], hasMore: true, filter: { from: "", to: "", personId: "", host: "", result: "", type: "" }, search: bad, personId: null, cell: { target: EVERYONE, host: bad }, log: [{ id: 1, at: AT, email: bad, action: bad, details: { who: bad, title: bad } }] };
-  for (const page of ["overview", "people", "activity", "environments", "groups", "messages", "log"] as PageId[]) {
-    for (const personId of [null, "a"]) assert.doesNotMatch(consolePage({ ...view, page, personId }, { text: bad, isError: true }).text, /<script/, page);
-  }
+  const slot = { start: "2027-01-10", people: 1, typed: 6, ai: 3, large: 1, deployed: 1, deployFailed: 0 };
+  const now: Dashboard = {
+    hasDetails: true, known: 1, people: 1, typed: 6, ai: 3, aiDeleted: 0, large: 1, saved: 1, deployed: 1, deployedProd: 0, deployFailed: 0, slots: [slot], pace: { lines: 0, minutes: 0 },
+    actions: [{ action: bad, done: 1, failed: 0, refused: 0, people: 1, counted: 1 }], customers: [{ customer: bad, people: 1, scripts: 1, typed: 6, ai: 3, large: 1, saved: 1, deployed: 1, deployedProd: 0, deployFailed: 0 }],
+    path: { changed: 1, validated: 1, saved: 1, deployed: 1 }, stopped: [], firstTime: { passed: 1, all: 1 }, firstTimeSlots: [], firstTimeCustomers: [], editToDeploy: { count: 1, minutes: 30 },
+  };
+  const table = { sort: "", isUp: true, hidden: [] };
+  const view: View = {
+    page: "dashboard", data: { ...all, state: { ...all.state, sites: [{ host: "dev.example.com", customer: bad, type: null, isSet: true }] } }, titles: {}, now: Date.parse(AT), period: 30, customer: bad, figures: { now, before: now }, days: [day({})], events: [], hasMore: true,
+    filter: { from: "", to: "", personId: "a", host: "dev.example.com", result: "", type: "" }, search: "", personId: null, panel: null, log: [], tables: { people: table, totals: table }, openMenu: null, isDark: false,
+  };
+  const safe = (text: string, name: string): void => { assert.doesNotMatch(text, /<script/, name); assert.doesNotMatch(text, / style=/, `${name}: the security policy refuses inline styles`); };
+  for (const page of Object.keys(PAGES) as PageId[]) for (const personId of [null, "a"]) safe(consolePage({ ...view, page, personId }, bad).text, page);
+  const everyone = { who: "everyone", id: null } as const;
+  const panels: Panel[] = [{ kind: "rule", target: { who: "person", id: "a" }, host: "dev.example.com" }, { kind: "site", host: "dev.example.com" }, { kind: "site", host: null }, { kind: "group", id: "g" }, { kind: "limit", target: everyone }, { kind: "person", id: "a" }, { kind: "merge", id: "a" }, { kind: "message" }, { kind: "switch", permission: "save" }];
+  for (const panel of panels) safe(consolePage({ ...view, panel }, "").text, panel.kind);
+  for (const kind of ["path", "active", "written", "mine"]) safe(chartOf(view, kind, 600).text, kind);
+  safe(report(view).text, "report");
 });
 
 test("the change log is written in words, and a target survives the page", () => {

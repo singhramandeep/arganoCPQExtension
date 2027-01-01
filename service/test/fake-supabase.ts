@@ -30,6 +30,8 @@ export class FakeSupabase {
 
   static async start(port = 0): Promise<FakeSupabase> {
     const fake = new FakeSupabase(await TestDatabase.open());
+    // Node closes a quiet connection after 5 seconds; a browser that sends at that moment gets an error.
+    fake.server.keepAliveTimeout = 0;
     await new Promise<void>((done) => fake.server.listen(port, "127.0.0.1", done));
     fake.url = `http://127.0.0.1:${(fake.server.address() as AddressInfo).port}`;
     return fake;

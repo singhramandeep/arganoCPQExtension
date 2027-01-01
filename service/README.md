@@ -38,6 +38,7 @@ Traffic estimate from the trial: a plain RPC answer was about 77 bytes of header
 | `migrations/0004_daily_job.sql` | The clean-up each night (`pg_cron`) |
 | `migrations/0005_console_pages.sql` | What the pages of the console read, and limits that keep the access readable for the extension |
 | `migrations/0006_unconfirmed_computers.sql` | A computer with a **Different key** uses up nobody's AI limit and hides nobody's messages |
+| `migrations/0007_dashboard.sql` | The dashboard and the Inbox, customer and type of each site, daily totals for 2 years, and days in India time |
 | `test/` | `npm test` in this folder. A real Postgres inside Node (PGlite) with the roles and default rights of Supabase, so Docker is not needed. `npm run test:console` opens the console in Edge or Chrome, without a window, against the same database |
 
 PGlite has one connection, so the tests cannot start two calls at the same moment. The lock in `ext_take_generation` has to be tried once on Supabase.
@@ -85,7 +86,7 @@ Errors have one of these messages: `unknown_computer` (register again), `unsuppo
 
 ## Functions for the console
 
-Each asks `access.require_admin()` first and writes to the change log. Payloads are described above each function in `0003_console_functions.sql` and `0005_console_pages.sql`.
+Each asks `access.require_admin()` first and writes to the change log. Payloads are described above each function in `0003_console_functions.sql`, `0005_console_pages.sql` and `0007_dashboard.sql`.
 
 ## The console
 
@@ -96,6 +97,8 @@ Each asks `access.require_admin()` first and writes to the change log. Payloads 
 - `console/src/model.ts` uses `src/shared/access.ts`, the same code as the extension, so the grid shows what really counts.
 - Names, machines and scripts come from users: HTML is made only with `html` from `console/src/html.ts`, which makes text of every value.
 - The extension refuses a whole answer when one text in it does not fit the contract. So a new field that a super admin can fill in needs its limit in the database too (`0005_console_pages.sql`).
+- The dashboard shows measured figures. **Hours saved** is an estimate: its minutes are assumptions that a super admin sets on the page (`estimateOf` in `console/src/figures.ts`).
+- Days, weeks and months are in India time (`src/shared/india-time.ts` and `access.local_day`). An hour belongs to the India day in which it starts.
 
 ## Daily job
 

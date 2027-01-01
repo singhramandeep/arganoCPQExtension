@@ -2,6 +2,7 @@
 // environment comes before all of this (read-only.ts). It prevents mistakes; only CPQ itself can really forbid a change.
 
 import type { EnvironmentType } from "./environments.ts";
+import { indiaDay } from "./india-time.ts";
 import { ACCESS_LEVELS, hostOf, type AccessLevel, type AccessRule, type AccessSnapshot, type AccessSwitch, type GenerationLimits, type PermissionId, type ReasonCode, type RuleWho } from "./service-contract.ts";
 import { compareVersions } from "./versions.ts";
 
@@ -121,10 +122,10 @@ export function refusalOf(state: AccessState, { needs, does, isCounted, site }: 
   return byRules ?? byLimit ?? offlineRefusal(state, site, changes);
 }
 
-/** The generations used now. What the service counted on an earlier day or month in UTC is over. */
+/** The generations used now. What the service counted on an earlier day or month in India is over. */
 export function usedNow({ usedDay, usedMonth }: GenerationLimits, { lastContactAt, now }: Pick<AccessState, "lastContactAt" | "now">): { day: number; month: number } {
-  const [then, today] = [lastContactAt ?? "", new Date(now).toISOString()];
-  return { day: then.slice(0, 10) === today.slice(0, 10) ? usedDay : 0, month: then.slice(0, 7) === today.slice(0, 7) ? usedMonth : 0 };
+  const [then, today] = [lastContactAt === null ? "" : indiaDay(lastContactAt), indiaDay(now)];
+  return { day: then === today ? usedDay : 0, month: then.slice(0, 7) === today.slice(0, 7) ? usedMonth : 0 };
 }
 
 /** Another window took the last one just now. */
@@ -133,7 +134,7 @@ export const LIMIT_REACHED: AccessRefusal = { reason: "generationLimit", text: `
 function limitRefusal(limits: GenerationLimits, state: AccessState): AccessRefusal | null {
   const used = usedNow(limits, state);
   for (const [limit, count, period, next] of [[limits.month, used.month, "this month", "next month"], [limits.day, used.day, "today", "tomorrow"]] as const) {
-    if (limit !== null && count >= limit) return { reason: "generationLimit", text: `Your AI limit is reached: ${limit} ${limit === 1 ? "generation" : "generations"} ${period}. You can use AI again ${next} (UTC). ${ASK}` };
+    if (limit !== null && count >= limit) return { reason: "generationLimit", text: `Your AI limit is reached: ${limit} ${limit === 1 ? "generation" : "generations"} ${period}. You can use AI again ${next} (India time). ${ASK}` };
   }
   return null;
 }

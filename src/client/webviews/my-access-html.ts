@@ -83,7 +83,7 @@ function activityPart(activity: MyAccessHtmlInput["activity"], titles: ActionTit
   const computers = activity.computers.map((computer) => cells(escapeHtml(computer.machineName), escapeHtml(editorName(computer.editor)), escapeHtml(computer.extensionVersion), time(computer.firstSeenAt), time(computer.lastSeenAt)));
   const daily = days.length === 0
     ? `<p class="soft">Nothing is recorded yet.</p>`
-    : `<p>Days are in UTC. Lines are estimates: a large insert is text that was pasted or came from an assistant that did not say so.</p>${table(["Day", "Active minutes", "Actions", "Failed or refused", "Typed lines", "AI lines", "Large inserts", "Deleted lines", "Created", "Edited", "Deleted", "Generations"], days)}`;
+    : `<p>Days are in India time (IST). Lines are estimates: a large insert is text that was pasted or came from an assistant that did not say so.</p>${table(["Day", "Active minutes", "Actions", "Failed or refused", "Typed lines", "AI lines", "Large inserts", "Deleted lines", "Created", "Edited", "Deleted", "Generations"], days)}`;
   const details = events.length === 0 ? "" : `<details><summary>The last ${events.length === 1 ? "entry" : `${events.length} entries`}</summary>${table(["Time", "What", "Result", "Script", "Environment"], events)}</details>`;
   return `${part("Your computers", table(["Computer", "Editor", "Version", "First used", "Last used"], computers))}${part("Your activity of the last 30 days", `${daily}${details}`)}`;
 }

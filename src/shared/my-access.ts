@@ -60,7 +60,7 @@ export function limitRows(state: AccessState): [period: string, text: string][] 
   if (limits === undefined) return [];
   const used = usedNow(limits, state);
   const text = (count: number, limit: number | null): string => `${count.toLocaleString("en-US")} used, ${limit === null ? "no limit" : `limit ${limit.toLocaleString("en-US")}`}`;
-  return [["Today (UTC)", text(used.day, limits.day)], ["This month (UTC)", text(used.month, limits.month)]];
+  return [["Today (IST)", text(used.day, limits.day)], ["This month (IST)", text(used.month, limits.month)]];
 }
 
 function age(ms: number): string {

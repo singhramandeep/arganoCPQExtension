@@ -2,62 +2,24 @@
 
 import { PERMISSION_NAMES } from "../../src/shared/access.ts";
 import { editorName, eventWords, type ActionTitles } from "../../src/shared/activity-words.ts";
+import { addDays, indiaDay, mondayOf } from "../../src/shared/india-time.ts";
 import { ACCESS_LEVELS, PERMISSIONS, type AccessLevel } from "../../src/shared/service-contract.ts";
+import { compareVersions } from "../../src/shared/versions.ts";
 import type { NextStep } from "./auth.ts";
+import { number, writtenChart } from "./charts.ts";
+import { dashboard, dashboardChart, lineKeys } from "./dashboard.ts";
+import { fullSlots, PERIODS, rangeOf, type Slot } from "./figures.ts";
 import { html, type Html } from "./html.ts";
 import {
-  activeSince, aiShare, audienceOf, EVERYONE, gridRow, installationsOf, isMatch, lastSeen, LEVEL_NAMES, limitOf, logText, personName, personTitle, ruleOf, sumBy, targetName, targetsOf, warningsOf,
-  type ConsoleData, type Counts, type DayRow, type EventRow, type LogRow, type PersonRecord, type Target, type Warning,
+  aiShare, audienceOf, gridRow, inboxOf, installationsOf, isMatch, lastSeen, LEVEL_NAMES, limitOf, logText, personName, personTitle, siteOf, sumBy, targetName, targetsOf, timeText,
+  type ConsoleData, type Counts, type DayRow, type EventRow, type PersonRecord, type Target,
 } from "./model.ts";
+import { LEVEL_TEXTS, panelOf, placeOf } from "./panels.ts";
+import { button, choices, field, option, row, sortable, table, type Column } from "./parts.ts";
+import { PAGES, personLink, targetKey, type Filter, type PageId, type View } from "./view.ts";
 
-export const PAGES = { overview: "Overview", people: "People", activity: "Activity", environments: "Environments", groups: "Groups and limits", messages: "Messages and switches", log: "Change log" } as const;
-export type PageId = keyof typeof PAGES;
-
-export interface Filter {
-  from: string;
-  to: string;
-  personId: string;
-  host: string;
-  result: string;
-  type: string;
-}
-
-export interface View {
-  page: PageId;
-  data: ConsoleData;
-  titles: ActionTitles;
-  now: number;
-  days: readonly DayRow[];
-  /** Refused and failed actions on the Overview, or the entries of the filter on Activity. */
-  events: readonly EventRow[];
-  hasMore: boolean;
-  filter: Filter;
-  search: string;
-  personId: string | null;
-  /** The cell of the grid that is open. */
-  cell: { target: Target; host: string | null } | null;
-  log: readonly LogRow[];
-}
-
-const number = (count: number): string => count.toLocaleString("en-US");
-const time = (iso: string | null): string => (iso === null ? "" : new Date(iso).toLocaleString());
-const counted = (count: number, one: string, many = `${one}s`): string => `${number(count)} ${count === 1 ? one : many}`;
-const option = (value: string, label: string, chosen: string): Html => html`<option value="${value}"${value === chosen && html` selected`}>${label}</option>`;
-const table = (columns: readonly string[], rows: readonly Html[], empty: string): Html =>
-  rows.length === 0 ? html`<p class="soft">${empty}</p>` : html`<div class="scroll"><table><thead><tr>${columns.map((column) => html`<th scope="col">${column}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
-const row = (...cells: (string | number | Html)[]): Html => html`<tr>${cells.map((one) => html`<td>${one}</td>`)}</tr>`;
-const section = (title: string, body: Html, about = ""): Html => html`<section><h2>${title}</h2>${about !== "" && html`<p class="soft">${about}</p>`}${body}</section>`;
-const personLink = (data: ConsoleData, id: string): Html => {
-  const person = data.people.find((one) => one.id === id);
-  return person === undefined ? html`${personName(person)}` : html`<button type="button" class="link" data-do="openPerson" data-id="${id}">${personTitle(person)}</button>`;
-};
-/** A choice of targets; the value is "who:id". */
-const targetOptions = (data: ConsoleData, chosen: string): Html[] => targetsOf(data).map((target) => option(targetKey(target), targetName(data, target), chosen));
-export const targetKey = ({ who, id }: Target): string => `${who}:${id ?? ""}`;
-export function targetOfKey(key: string): Target {
-  const [who, id] = key.split(":");
-  return who === "person" || who === "group" ? { who, id: id ?? null } : EVERYONE;
-}
+const time = (iso: string | null): string => (iso === null ? "" : timeText(iso));
+const block = (title: string, body: Html, about = "", more: Html = html``): Html => html`<section class="block"><div class="head"><h2>${title}</h2>${more}</div>${about !== "" && html`<p class="soft">${about}</p>`}${body}</section>`;
 
 // ---- Sign-in
 
@@ -65,162 +27,232 @@ export function signInPage(step: NextStep | null, site: { url: string; publishab
   const warning = problem !== "" && html`<p class="notice error" role="alert">${problem}</p>`;
   if (step !== null) {
     const enrol = step.kind === "enrol" && html`<p>Scan this code with an authenticator app on your phone. Delete older entries for this console in the app first: only the newest code works. You need the app about once a week.</p><img class="qr" alt="QR code for the authenticator app" src="${step.qrImage}"><p>Without a camera, enter this key in the app: <code>${step.secret}</code></p>`;
-    return html`<main class="sign-in"><h1>Access console</h1>${warning}${enrol}<form data-form="code"><label>Code of your authenticator app<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus></label><button class="primary">Continue</button><button type="button" data-do="signOut">Cancel</button></form></main>`;
+    return html`<main class="sign-in"><h1>Access console</h1>${warning}${enrol}<form data-form="code">${field("Code of your authenticator app", html`<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>`)}<button class="btn main">Continue</button>${button("Cancel", "signOut")}</form></main>`;
   }
-  const address = site === null && html`<label>Project URL of the access service<input name="url" type="url" placeholder="https://abcdefgh.supabase.co" required></label><label>Publishable key<input name="key" placeholder="sb_publishable_…" required></label>`;
-  return html`<main class="sign-in"><h1>Access console</h1><p class="soft">For super admins of Oracle CPQ BML Workbench.</p>${warning}<form data-form="signIn">${address}<label>Email<input name="email" type="email" autocomplete="username" value="${email}" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><p class="soft">You stay signed in on this computer for 7 days. Use Sign out on a computer that others use.</p><button class="primary">Sign in</button>${site !== null && html`<button type="button" data-do="otherService">Use another service</button>`}</form></main>`;
+  const address = site === null && html`${field("Project URL of the access service", html`<input name="url" type="url" placeholder="https://abcdefgh.supabase.co" required>`)}${field("Publishable key", html`<input name="key" placeholder="sb_publishable_…" required>`)}`;
+  return html`<main class="sign-in"><h1>Access console</h1><p class="soft">For super admins of Oracle CPQ BML Workbench.</p>${warning}<form data-form="signIn">${address}${field("Email", html`<input name="email" type="email" autocomplete="username" value="${email}" required>`)}${field("Password", html`<input name="password" type="password" autocomplete="current-password" required>`)}<p class="soft small">You stay signed in on this computer for 7 days. Use Sign out on a computer that others use.</p><button class="btn main">Sign in</button>${site !== null && button("Use another service", "otherService")}</form></main>`;
 }
 
-// ---- Overview
+// ---- Inbox
 
-const DAY_MS = 24 * 60 * 60_000;
-const COUNT_COLUMNS = ["Active minutes", "Actions", "Failed", "Refused", "Typed", "AI", "Large insert", "AI share", "Deleted lines", "Created", "Edited", "Deleted", "Generations"];
-const countCells = (sum: Counts): Html =>
-  html`${[sum.activeMinutes, sum.actions, sum.failed, sum.refused, sum.typedLines, sum.aiLines, sum.largeInsertLines].map((count) => html`<td class="number">${number(count)}</td>`)}<td class="number">${aiShare(sum)}</td>${[sum.deletedLines, sum.created, sum.edited, sum.deleted, sum.generations].map((count) => html`<td class="number">${number(count)}</td>`)}`;
-
-function warningRow(warning: Warning): Html {
-  const buttons = warning.kind === "differentKey"
-    ? html`<button type="button" data-do="answerKey" data-id="${warning.installationId}" data-same="yes">Same computer</button> <button type="button" data-do="answerKey" data-id="${warning.installationId}" data-same="no">Another computer</button>`
-    : warning.kind === "new" ? html`<button type="button" data-do="review" data-id="${warning.personId}">Mark as reviewed</button>` : html``;
-  return html`<li><span>${warning.text}</span><span class="bar">${buttons}<button type="button" data-do="openPerson" data-id="${warning.personId}">Open person</button></span></li>`;
-}
-
-function overview({ data, now, days, events, titles }: View): Html {
-  const today = new Date(now).toISOString().slice(0, 10);
-  const figure = (label: string, value: string): Html => html`<div class="figure"><strong>${value}</strong><span>${label}</span></div>`;
-  const warnings = warningsOf(data);
-  const todaySum = sumBy(days.filter(({ day }) => day === today), "day")[0];
-  const active = new Set(days.filter((one) => one.day === today && one.activeMinutes + one.actions > 0).map(({ personId }) => personId));
-  return html`<div class="figures">${figure("people active today (UTC)", number(active.size))}${figure("people seen in the last 7 days", number(activeSince(data.people, now - 7 * DAY_MS).length))}${figure("people in total", number(data.people.length))}${figure("generations today", number(todaySum?.generations ?? 0))}${figure("refused today", number(todaySum?.refused ?? 0))}</div>
-${section(`Warnings (${number(warnings.length)})`, warnings.length === 0 ? html`<p class="soft">Nothing needs your attention.</p>` : html`<ul class="warnings">${warnings.map(warningRow)}</ul>`)}
-${section("Refused in the last 7 days", eventTable(data, events, titles, "Nothing was refused."))}
-${section("The last 14 days", table(["Day (UTC)", "People", ...COUNT_COLUMNS], sumBy(days, "day").map((sum) => html`<tr><td>${sum.key}</td><td class="number">${number(days.filter((one) => one.day === sum.key).length)}</td>${countCells(sum)}</tr>`), "Nothing was recorded yet."), "Lines and minutes are estimates. A large insert was pasted, or comes from an assistant that did not say so.")}`;
+function inbox({ data, now }: View): Html {
+  const items = inboxOf(data, now);
+  return items.length === 0
+    ? html`<p class="soft">Nothing needs your attention.</p>`
+    : html`<ul class="items">${items.map(({ title, text, isBad, actions }) => html`<li class="${isBad ? "bad" : ""}"><div><h2>${title}</h2><p class="soft">${text}</p></div><div class="acts">${actions.map(({ label, does, data: values }) => button(label, does, values))}</div></li>`)}</ul>`;
 }
 
 // ---- People
 
-function personPage(view: View, person: PersonRecord): Html {
-  const { data, now } = view;
-  const others = data.people.filter(({ id }) => id !== person.id).sort((a, b) => personTitle(a).localeCompare(personTitle(b)));
-  const limit = limitOf(data, person.id);
-  const used = data.state.used.find(({ personId }) => personId === person.id);
-  const sum = sumBy(view.days.filter(({ personId }) => personId === person.id), "personId")[0];
-  const computers = person.computers.map((computer) => html`<section class="card"><div class="head"><h3>${computer.machineName}</h3>${person.computers.length > 1 && html`<button type="button" data-do="split" data-id="${computer.id}" data-name="${computer.machineName}">Split off as another person</button>`}</div>
-<dl><dt>Name</dt><dd>${computer.name || "Not entered"}</dd><dt>Email</dt><dd>${computer.email || "Not entered"}</dd><dt>Windows user</dt><dd>${computer.windowsUser}</dd><dt>First and last seen</dt><dd>${time(computer.firstSeenAt)} to ${time(computer.lastSeenAt)}</dd></dl>
-${table(["Editor", "Version", "System", "IP address", "First seen", "Last seen", "Key"], computer.installations.map((one) => row(editorName(one.editor), one.extensionVersion, one.osVersion, one.ip ?? "", time(one.firstSeenAt), time(one.lastSeenAt), one.confirmed ? "Known" : html`<strong>Different key</strong> <button type="button" data-do="answerKey" data-id="${one.id}" data-same="yes">Same computer</button> <button type="button" data-do="answerKey" data-id="${one.id}" data-same="no">Another computer</button>`)), "")}
-<details><summary>History of names and addresses</summary>${table(["What", "Value", "First seen", "Last seen"], computer.installations.flatMap(({ history }) => history).map((one) => row({ machineName: "Machine name", windowsUser: "Windows user", name: "Name", email: "Email", ip: "IP address" }[one.field], one.value, time(one.firstSeenAt), time(one.lastSeenAt))), "No history.")}</details></section>`);
-  return html`<p><button type="button" class="link" data-do="allPeople">← All people</button></p><h2>${personName(person)}</h2>
-${!person.reviewed && html`<p class="notice">New: until you review this person, the access for new computers (${LEVEL_NAMES[data.state.settings.accessForNew]}) counts when it is stricter than the rules. <button type="button" data-do="review" data-id="${person.id}">Mark as reviewed</button></p>`}
-${person.maybeKnown.length > 0 && html`<p class="notice">May be the same person as ${person.maybeKnown.map((id, at) => html`${at > 0 && ", "}${personLink(data, id)}`)}. They have the same Windows user or email.</p>`}
-<dl><dt>AI use</dt><dd>${number(used?.day ?? 0)} today, ${number(used?.month ?? 0)} this month (UTC); ${limit === undefined ? "no limit" : `limit ${limit.day ?? "none"} a day, ${limit.month ?? "none"} a month`}</dd><dt>Last seen</dt><dd>${time(lastSeen(person))}</dd></dl>
-<div class="bar"><button type="button" data-do="activityOf" data-id="${person.id}">Show activity</button><button type="button" data-do="accessOf" data-id="${person.id}">Change access</button></div>
-<form data-form="person" data-id="${person.id}" class="inline"><label>Group<select name="groupId">${option("", "No group", person.groupId ?? "")}${data.state.groups.map(({ id, name }) => option(id, name, person.groupId ?? ""))}</select></label><button>Save group</button></form>
-${others.length > 0 && html`<form data-form="merge" data-id="${person.id}" class="inline"><label>The same person as<select name="into" required><option value="">Choose a person</option>${others.map((other) => option(other.id, personTitle(other), person.maybeKnown[0] ?? ""))}</select></label><button>Merge into that person</button></form>`}
-${section("Computers", html`${computers}`)}
-${section("The last 14 days", sum === undefined ? html`<p class="soft">Nothing was recorded.</p>` : table(COUNT_COLUMNS, [html`<tr>${countCells(sum)}</tr>`], ""), now === 0 ? "" : "Lines and minutes are estimates.")}`;
+const newestVersion = (person: PersonRecord): string => installationsOf(person).map(({ extensionVersion }) => extensionVersion).sort(compareVersions).at(-1) ?? "";
+const groupName = ({ state }: ConsoleData, id: string | null): string => state.groups.find((group) => group.id === id)?.name ?? "";
+
+function peopleColumns({ data, days }: View): Column<PersonRecord>[] {
+  const active = new Map<string, number>();
+  for (const { personId, actions, created, edited, deleted } of days) if (actions + created + edited + deleted > 0) active.set(personId, (active.get(personId) ?? 0) + 1);
+  const newest = (person: PersonRecord) => [...person.computers].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))[0];
+  return [
+    { id: "name", name: "Person", isFixed: true, sort: (one) => personName(one).toLowerCase(), cell: (one) => html`<button type="button" class="text" data-do="openPerson" data-id="${one.id}">${personName(one)}</button>` },
+    { id: "computer", name: "Computer", sort: (one) => newest(one)?.machineName ?? "", cell: (one) => one.computers.map(({ machineName }) => machineName).join(", ") },
+    { id: "user", name: "Windows user", sort: (one) => newest(one)?.windowsUser ?? "", cell: (one) => newest(one)?.windowsUser ?? "" },
+    { id: "email", name: "Email", sort: (one) => newest(one)?.email ?? "", cell: (one) => newest(one)?.email ?? "" },
+    { id: "ip", name: "IP address", cell: (one) => [...new Set(installationsOf(one).flatMap(({ ip }) => (ip === null ? [] : [ip])))].join(", ") },
+    { id: "group", name: "Group", sort: (one) => groupName(data, one.groupId), cell: (one) => groupName(data, one.groupId) },
+    { id: "version", name: "Version", cell: newestVersion },
+    { id: "days", name: "Active days of 30", isNumber: true, sort: (one) => active.get(one.id) ?? 0, cell: (one) => active.get(one.id) ?? 0 },
+    { id: "last", name: "Last seen", sort: lastSeen, cell: (one) => time(lastSeen(one)) },
+    { id: "state", name: "State", sort: ({ reviewed }) => (reviewed ? 1 : 0), cell: ({ reviewed }) => (reviewed ? "Reviewed" : html`<b>New</b>`) },
+  ];
 }
 
 function people(view: View): Html {
-  const { data, search, personId } = view;
-  const open = data.people.find(({ id }) => id === personId);
-  if (open !== undefined) return personPage(view, open);
-  const found = data.people.filter((person) => isMatch(person, search)).sort((a, b) => lastSeen(b).localeCompare(lastSeen(a)));
-  const groupOf = (person: PersonRecord): string => data.state.groups.find(({ id }) => id === person.groupId)?.name ?? "";
-  return html`<form data-form="search" class="inline"><label>Find by name, email, Windows user, computer or IP address<input name="search" type="search" value="${search}"></label><button>Find</button></form>
-${table(["Person", "Computers", "IP address", "Group", "Version", "Last seen", "Status"], found.map((person) => row(personLink(data, person.id), person.computers.map(({ machineName }) => machineName).join(", "), [...new Set(installationsOf(person).map(({ ip }) => ip ?? ""))].filter(Boolean).join(", "), groupOf(person), [...new Set(installationsOf(person).map(({ extensionVersion }) => extensionVersion))].join(", "), time(lastSeen(person)), person.reviewed ? "Reviewed" : "New")), search === "" ? "Nobody uses the extension with the access service yet." : "Nobody matches.")}`;
+  const person = view.data.people.find(({ id }) => id === view.personId);
+  if (person !== undefined) return personPage(view, person);
+  const found = view.data.people.filter((one) => isMatch(one, view.search));
+  const { menu, table: list } = sortable("people", peopleColumns(view), found, view.tables.people, view.data.people.length === 0 ? "Nobody yet. People appear after they started the extension." : "Nobody matches.", view.openMenu);
+  return html`<div class="tools"><input id="find" type="search" placeholder="Name, email, computer or address" value="${view.search}" data-find aria-label="Find a person"><span class="soft small">${number(found.length)} of ${number(view.data.people.length)}</span>${menu}</div>${list}`;
 }
 
-// ---- Activity
+/** The days of one person as the columns of a chart. */
+function slotsOf(days: readonly DayRow[], isWeekly: boolean): Slot[] {
+  const slots = new Map<string, Slot>();
+  for (const { day, typedLines, aiLines, largeInsertLines } of days) {
+    const start = isWeekly ? mondayOf(day) : day;
+    const slot = slots.get(start) ?? { start, people: 1, typed: 0, ai: 0, large: 0, deployed: 0, deployFailed: 0 };
+    slots.set(start, { ...slot, typed: slot.typed + typedLines, ai: slot.ai + aiLines, large: slot.large + largeInsertLines });
+  }
+  return [...slots.values()];
+}
+const daysOf = (view: View): DayRow[] => view.days.filter(({ personId }) => personId === view.personId);
 
-function eventTable(data: ConsoleData, events: readonly EventRow[], titles: ActionTitles, empty: string): Html {
-  const rows = events.flatMap(({ personId, machineName, confirmed, event }) => {
+function personPage(view: View, person: PersonRecord): Html {
+  const { data, period } = view;
+  const limit = limitOf(data, person.id);
+  const used = data.state.used.find(({ personId }) => personId === person.id);
+  const days = daysOf(view);
+  const sum = sumBy(days, "personId")[0];
+  const target: Target = { who: "person", id: person.id };
+  const email = person.computers.find((one) => one.email !== "")?.email ?? "No email entered";
+  const answers = (id: string): Html => html`${button("Same computer", "answerKey", { id, same: "yes" }, "btn")} ${button("Another computer", "answerKey", { id, same: "no" }, "btn")}`;
+  const computers = person.computers.map((computer) => html`<div class="computer"><div class="head"><h3>${computer.machineName}</h3>${person.computers.length > 1 && button("Split off as another person", "split", { id: computer.id, name: computer.machineName }, "text small")}</div>
+<p class="soft">${computer.name || "No name entered"}, Windows user ${computer.windowsUser}. First seen ${time(computer.firstSeenAt)}.</p>
+${table(["Editor", "Version", "System", "IP address", "Last seen", "Key"], computer.installations.map((one) => row(editorName(one.editor), one.extensionVersion, one.osVersion, one.ip ?? "", time(one.lastSeenAt), one.confirmed ? "Known" : html`<b class="worse">Different key</b><br>${answers(one.id)}`)), "")}
+<details><summary>History of names and addresses</summary>${table(["What", "Value", "First seen", "Last seen"], computer.installations.flatMap(({ history }) => history).map((one) => row({ machineName: "Machine name", windowsUser: "Windows user", name: "Name", email: "Email", ip: "IP address" }[one.field], one.value, time(one.firstSeenAt), time(one.lastSeenAt))), "No history.")}</details></div>`);
+  const fact = (name: string, value: string): Html => html`<div><dt>${name}</dt><dd>${value}</dd></div>`;
+  const places = gridRow(sitesInOrder(data), target);
+  return html`<button type="button" class="text" data-do="allPeople">All people</button><div class="who"><div><h2>${personName(person)}</h2><p class="soft">${email}, ${groupName(data, person.groupId) || "no group"}</p></div><div class="acts">${!person.reviewed && button("Mark as reviewed", "review", { id: person.id }, "btn main")}${button("Change access", "accessOf", { id: person.id })}${button("Change group", "panel", { panel: "person", id: person.id })}${button("Change AI limit", "panel", { panel: "limit", target: targetKey(target) })}${data.people.length > 1 && button("Merge", "panel", { panel: "merge", id: person.id })}</div></div>
+${!person.reviewed && html`<p class="notice">New: until you review this person, the access for new computers (${LEVEL_NAMES[data.state.settings.accessForNew]}) counts when it is stricter than the rules.</p>`}
+${person.maybeKnown.length > 0 && html`<p class="notice">May be the same person as ${person.maybeKnown.map((id, at) => html`${at > 0 && ", "}${personLink(data, id)}`)}. They have the same Windows user or email.</p>`}
+<dl class="facts">${fact("Active days", `${new Set(days.filter((one) => one.actions + one.created + one.edited + one.deleted > 0).map(({ day }) => day)).size} of ${period}`)}${fact("Active time", `${number((sum?.activeMinutes ?? 0) / 60)} h`)}${fact("Actions", number(sum?.actions ?? 0))}${fact("Scripts created", number(sum?.created ?? 0))}${fact("AI share", (sum && aiShare(sum)) || "–")}${fact("AI limit today", limit?.day === null || limit?.day === undefined ? `${used?.day ?? 0}, no limit` : `${used?.day ?? 0} of ${limit.day}`)}${fact("AI limit this month", limit?.month === null || limit?.month === undefined ? `${used?.month ?? 0}, no limit` : `${used?.month ?? 0} of ${limit.month}`)}</dl>
+<section class="pair"><div><div class="head"><h2>Lines each ${period === 90 ? "week" : "day"}</h2>${lineKeys}</div><div data-chart="mine"></div><p class="note">Lines and minutes are estimates.</p></div><div><h2>Access</h2><table><tbody>${places.map((one) => html`<tr><td title="${one.host ?? ""}">${placeOf(data, one.host).split(",")[0] ?? ""}</td><td class="${one.level === "noAccess" ? "worse" : ""}">${LEVEL_NAMES[one.level]}${one.denied.length > 0 && html`<br><span class="soft small">${one.denied.length} ${one.denied.length === 1 ? "feature" : "features"} off</span>`}</td><td class="soft small">${one.decided}</td></tr>`)}</tbody></table></div></section>
+<section class="block"><div class="head"><h2>Last activity</h2>${button("All activity", "activityOf", { id: person.id }, "text small")}</div>${recent(view.events.slice(0, 12), view.titles)}</section><section><h2>${person.computers.length === 1 ? "Computer" : `${person.computers.length} computers`}</h2>${computers}</section>`;
+}
+
+function recent(events: readonly EventRow[], titles: ActionTitles): Html {
+  const items = events.flatMap(({ event }) => {
     const words = eventWords(event, titles);
-    return words === null ? [] : [row(time(event.at), personLink(data, personId), confirmed ? machineName : `${machineName} (Different key)`, words.what, words.result, words.script, words.where)];
+    const isBad = event.type === "action" && (event.result === "failed" || event.result === "refused");
+    return words === null ? [] : [html`<li><span class="soft small">${time(event.at).replace(" IST", "")}</span><div><b>${words.what}</b><br><span class="${isBad ? "worse" : "soft"}">${[words.result, words.script, words.where].filter((part) => part !== "").join(". ")}</span></div></li>`];
   });
-  return table(["Time", "Person", "Computer", "What", "Result", "Script", "Environment"], rows, empty);
-}
-
-const hostLabel = ({ host, names }: ConsoleData["state"]["hosts"][number]): string => (names === null || names.length === 0 ? host : `${names.join(", ")} (${host})`);
-
-function activity({ data, days, events, filter, hasMore, titles }: View): Html {
-  const sums = sumBy(days.filter(({ personId }) => filter.personId === "" || personId === filter.personId), "personId");
-  return html`<form data-form="filter" class="inline"><label>From<input name="from" type="date" value="${filter.from}" required></label><label>To<input name="to" type="date" value="${filter.to}" required></label>
-<label>Person<select name="personId">${option("", "Everyone", filter.personId)}${targetsOf(data).filter(({ who }) => who === "person").map((target) => option(target.id ?? "", targetName(data, target), filter.personId))}</select></label>
-<label>Environment<select name="host">${option("", "All", filter.host)}${data.state.hosts.map((one) => option(one.host, hostLabel(one), filter.host))}</select></label>
-<label>Kind<select name="type">${([["", "All"], ["action", "Actions"], ["lines", "Changes in scripts"], ["ai", "AI answers"]] as const).map(([value, label]) => option(value, label, filter.type))}</select></label>
-<label>Result<select name="result">${([["", "All"], ["done", "Done"], ["failed", "Failed"], ["cancelled", "Cancelled"], ["refused", "Refused"]] as const).map(([value, label]) => option(value, label, filter.result))}</select></label><button class="primary">Show</button></form>
-${section("Totals", html`${table(["Person", ...COUNT_COLUMNS], sums.map((sum) => html`<tr><td>${personLink(data, sum.key)}</td>${countCells(sum)}</tr>`), "Nothing was recorded in these days.")}${sums.length > 0 && html`<button type="button" data-do="csvDays">Save days as CSV</button>`}`, "Days in UTC, for all environments and kinds. Lines and minutes are estimates.")}
-${section("Entries", html`${eventTable(data, events, titles, "No entry fits. Details are kept for 90 days.")}<div class="bar">${hasMore && html`<button type="button" data-do="moreEvents">Show older entries</button>`}${events.length > 0 && html`<button type="button" data-do="csvEvents">Save all entries as CSV</button>`}</div>`)}`;
+  return items.length === 0 ? html`<p class="soft">Nothing in the last 30 days.</p>` : html`<ul class="log">${items}</ul>`;
 }
 
 // ---- Environments
 
-function ruleEditor(data: ConsoleData, { target, host }: NonNullable<View["cell"]>): Html {
-  const rule = ruleOf(data.state, target, host);
-  const choice = (name: string, label: string, chosen: string, options: readonly (readonly [string, string])[]): Html => html`<label>${label}<select name="${name}">${options.map(([value, text]) => option(value, text, chosen))}</select></label>`;
-  const place = host === null ? "all environments" : host;
-  return html`<section class="card" id="editor"><h2>${targetName(data, target)}, ${place}</h2><p class="soft">The first rule that says something counts: person, then group, then everyone; and in each the one for this environment before the one for all environments.</p>
-<form data-form="rule" data-target="${targetKey(target)}" data-host="${host ?? ""}">${choice("level", "Access", rule?.level ?? "", [["", "No rule"], ...ACCESS_LEVELS.map((level): [string, string] => [level, LEVEL_NAMES[level]])])}
-<fieldset><legend>Features</legend><div class="grid">${PERMISSIONS.map((permission) => choice(permission, PERMISSION_NAMES[permission], rule?.permissions[permission] === undefined ? "" : rule.permissions[permission] ? "yes" : "no", [["", "No rule"], ["yes", "Allowed"], ["no", "Not allowed"]]))}</div></fieldset>
-<div class="bar"><button class="primary">Save access</button><button type="button" data-do="closeCell">Close</button></div></form></section>`;
+const ICONS: Readonly<Record<AccessLevel, string>> = {
+  noAccess: "M4 4l8 8M12 4l-8 8", readOnly: "M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6", readWrite: "M3 13l.7-3L11 2.7l2.3 2.3L6 12.3z",
+};
+/** The sites of one customer side by side, DEV before TEST before PROD. */
+function sitesInOrder(data: ConsoleData): ConsoleData {
+  const order = ["DEV", "TEST", "PROD", "other", null];
+  const key = (host: string): string => { const site = siteOf(data, host); return `${site.customer.toLowerCase()} ${order.indexOf(site.type)} ${host}`; };
+  return { ...data, state: { ...data.state, hosts: [...data.state.hosts].sort((a, b) => key(a.host).localeCompare(key(b.host))) } };
 }
 
-const LEVEL_CLASS: Readonly<Record<AccessLevel, string>> = { noAccess: "none", readOnly: "read", readWrite: "write" };
+function environments({ data: all, panel, search }: View): Html {
+  const data = sitesInOrder(all);
+  const { hosts } = data.state;
+  const line = (target: Target): Html => html`<tr><th scope="row">${target.who === "person" ? personLink(data, target.id ?? "") : html`<b>${targetName(data, target).replace(/^Group /, "")}</b>`}</th>${gridRow(data, target).map((one) => {
+    const isOpen = panel?.kind === "rule" && targetKey(panel.target) === targetKey(target) && panel.host === one.host;
+    return html`<td><button type="button" class="cell${one.isOwn && " own"}${one.level === "noAccess" && " none"}" data-do="panel" data-panel="rule" data-target="${targetKey(target)}" data-host="${one.host ?? ""}" aria-expanded="${isOpen ? "true" : "false"}" title="${one.decided}: ${LEVEL_TEXTS[one.level]}${one.denied.length > 0 && `. Off: ${one.denied.join(", ")}`}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="${ICONS[one.level]}"/></svg>${LEVEL_NAMES[one.level]}${one.denied.length > 0 && `, ${one.denied.length} off`}</button></td>`;
+  })}</tr>`;
+  const targets = targetsOf(data);
+  const found = targets.filter(({ who, id }) => who === "person" && data.people.some((person) => person.id === id && isMatch(person, search)));
+  const part = (title: string): Html => html`<tr class="split"><td colspan="${hosts.length + 2}">${title}</td></tr>`;
+  const groups = targets.filter(({ who }) => who === "group");
+  return html`<div class="tools"><input id="find" type="search" placeholder="Find a person" value="${search}" data-find aria-label="Find a person">${button("Add a site", "panel", { panel: "site" })}<span class="soft small">Shaded: set here. Grey: comes from another rule. Select a cell to change it, or a site to name it.</span></div>
+<div class="board"><table><thead><tr><th scope="col">Who</th><th scope="col"><span class="site"><b>All environments</b><span class="type">Where nothing else is set</span></span></th>${hosts.map(({ host }) => {
+    const site = siteOf(data, host);
+    return html`<th scope="col"><button type="button" class="site" data-do="panel" data-panel="site" data-host="${host}" title="${host}"><b>${site.customer}</b><span class="type${site.type === "PROD" && " prod"}">${site.type === null ? "Type not set" : site.type === "other" ? "Other" : site.type}</span></button></th>`;
+  })}</tr></thead><tbody>${line({ who: "everyone", id: null })}${groups.length > 0 && html`${part("Groups")}${groups.map(line)}`}${part(`People (${found.length})`)}${found.map(line)}</tbody></table></div>`;
+}
 
-function environments({ data, cell, search }: View): Html {
-  const targets = targetsOf(data).filter((target) => target.who !== "person" || data.people.some((person) => person.id === target.id && isMatch(person, search)));
-  const rows = targets.map((target) => html`<tr><th scope="row">${targetName(data, target)}</th>${gridRow(data, target).map((one) => {
-    const isOpen = cell !== null && targetKey(cell.target) === targetKey(target) && cell.host === one.host;
-    return html`<td><button type="button" class="cell ${LEVEL_CLASS[one.level]}${isOpen ? " open" : ""}" data-do="openCell" data-target="${targetKey(target)}" data-host="${one.host ?? ""}"><strong>${LEVEL_NAMES[one.level]}</strong><span>${one.decided}${one.isOwn ? ", own rule" : ""}</span>${one.denied.length > 0 && html`<span title="${one.denied.join(", ")}">${counted(one.denied.length, "feature")} off</span>`}</button></td>`;
-  })}</tr>`);
-  return html`<p class="soft">Each cell shows the access that counts, and which rule decided. Select a cell to change its rule. Environments appear here after someone used them.</p>
-${cell !== null && ruleEditor(data, cell)}
-<div class="bar"><form data-form="search" class="inline"><label>Find a person<input name="search" type="search" value="${search}"></label><button>Find</button></form><form data-form="host" class="inline"><label>Add a site that nobody used yet<input name="host" placeholder="acme.bigmachines.com" required></label><button>Set access for everyone there</button></form></div>
-<div class="scroll"><table class="access"><thead><tr><th scope="col">Who</th><th scope="col">All environments</th>${data.state.hosts.map((one) => html`<th scope="col">${one.names?.join(", ") || one.host}<br><span class="soft">${one.host}</span></th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
+// ---- Activity
+
+const COUNT_COLUMNS: readonly (readonly [id: keyof Counts, name: string])[] = [
+  ["activeMinutes", "Active minutes"], ["actions", "Actions"], ["failed", "Failed"], ["refused", "Refused"], ["typedLines", "Typed"], ["aiLines", "AI"], ["largeInsertLines", "Large inserts"],
+  ["deletedLines", "Deleted lines"], ["created", "Created"], ["edited", "Edited"], ["deleted", "Deleted"], ["generations", "Generations"],
+];
+const TYPES = [["", "All kinds"], ["action", "Actions"], ["lines", "Changes in scripts"], ["ai", "AI answers"]] as const;
+const RESULTS = [["", "All results"], ["done", "Done"], ["failed", "Failed"], ["cancelled", "Cancelled"], ["refused", "Refused"]] as const;
+
+function eventTable(data: ConsoleData, events: readonly EventRow[], titles: ActionTitles): Html {
+  const rows = events.flatMap(({ personId, machineName, confirmed, event }) => {
+    const words = eventWords(event, titles);
+    return words === null ? [] : [row(time(event.at), personLink(data, personId), confirmed ? machineName : `${machineName} (Different key)`, words.what, words.result, words.script, words.where)];
+  });
+  return table(["Time", "Person", "Computer", "What", "Result", "Script", "Environment"], rows, "No entry fits. Details are kept for 90 days.");
+}
+
+function activity(view: View): Html {
+  const { data, days, events, filter, hasMore, titles } = view;
+  type Sum = Counts & { key: string };
+  const sums = sumBy(days.filter(({ personId }) => filter.personId === "" || personId === filter.personId), "personId");
+  const nameOf = (id: string): string => personTitle(data.people.find((one) => one.id === id));
+  const columns: Column<Sum>[] = [
+    { id: "person", name: "Person", isFixed: true, sort: ({ key }) => nameOf(key).toLowerCase(), cell: ({ key }) => personLink(data, key) },
+    ...COUNT_COLUMNS.map(([id, name]): Column<Sum> => ({ id, name, isNumber: true, sort: (one) => one[id], cell: (one) => number(one[id]) })),
+    { id: "share", name: "AI share", isNumber: true, cell: aiShare },
+  ];
+  const { menu, table: totals } = sortable("totals", columns, sums, view.tables.totals, "Nothing was recorded in these days.", view.openMenu);
+  const select = (name: keyof Filter, label: string, options: readonly Html[]): Html => html`<label>${label}<select id="filter-${name}" name="${name}">${options}</select></label>`;
+  const chip = (name: keyof Filter, text: string | undefined): Html | false => filter[name] !== "" && text !== undefined && html`<span class="chip">${text}<button type="button" data-do="clearFilter" data-name="${name}" aria-label="Remove the filter ${text}">×</button></span>`;
+  const chips = [chip("personId", nameOf(filter.personId)), chip("host", placeOf(data, filter.host || null)), chip("type", TYPES.find(([id]) => id === filter.type)?.[1]), chip("result", RESULTS.find(([id]) => id === filter.result)?.[1])].filter((one) => one !== false);
+  const today = indiaDay(view.now);
+  const quick = [["Today", 0], ["7 days", 6], ["30 days", 29], ["90 days", 89]] as const;
+  return html`<form data-form="filter" data-auto class="filters"><div class="seg" role="group" aria-label="Days">${quick.map(([label, back]) => html`<button type="button" data-do="lastDays" data-back="${back}" aria-pressed="${filter.to === today && filter.from === addDays(today, -back) ? "true" : "false"}">${label}</button>`)}</div><label>From<input id="filter-from" name="from" type="date" value="${filter.from}" required></label><label>To<input id="filter-to" name="to" type="date" value="${filter.to}" required></label>
+${select("personId", "Person", [option("", "Everyone", filter.personId), ...targetsOf(data).filter(({ who }) => who === "person").map((target) => option(target.id ?? "", targetName(data, target), filter.personId))])}${select("host", "Environment", [option("", "All", filter.host), ...sitesInOrder(data).state.hosts.map(({ host }) => option(host, placeOf(data, host), filter.host))])}${select("type", "Kind", TYPES.map(([id, label]) => option(id, label, filter.type)))}${select("result", "Result", RESULTS.map(([id, label]) => option(id, label, filter.result)))}</form>
+${chips.length > 0 && html`<div class="chips">${chips}</div>`}
+${block("Totals", totals, "Days in India time, for all environments and kinds. Lines and minutes are estimates.", html`<div class="acts">${sums.length > 0 && button("Save days as CSV", "csvDays")}${menu}</div>`)}
+${block("Entries", html`${eventTable(data, events, titles)}${hasMore && html`<p>${button("Show older entries", "moreEvents")}</p>`}`, "", events.length > 0 ? button("Save all entries as CSV", "csvEvents") : html``)}`;
 }
 
 // ---- Groups and limits
 
-function groups({ data }: View): Html {
-  const { state, people: all } = data;
+function groups({ data, search }: View): Html {
+  const { state } = data;
+  const limits = targetsOf(data).filter(({ who, id }) => who !== "person" || (search === "" ? state.limits.some((one) => one.id === id) || state.used.some((one) => one.personId === id) : data.people.some((person) => person.id === id && isMatch(person, search))));
   const limitRow = (target: Target): Html => {
     const limit = state.limits.find(({ who, id }) => who === target.who && id === target.id);
     const ids = new Set(audienceOf(data, target).map(({ id }) => id));
     const used = state.used.filter(({ personId }) => ids.has(personId));
-    const sum = (period: "day" | "month"): number => used.reduce((total, one) => total + one[period], 0);
-    const form = `limit-${targetKey(target)}`;
-    return html`<tr><th scope="row">${targetName(data, target)}</th><td><input form="${form}" name="day" type="number" min="0" max="1000000" aria-label="Limit a day" value="${limit?.day ?? ""}" placeholder="None"></td><td><input form="${form}" name="month" type="number" min="0" max="1000000" aria-label="Limit a month" value="${limit?.month ?? ""}" placeholder="None"></td><td class="number">${number(sum("day"))}</td><td class="number">${number(sum("month"))}</td><td><form id="${form}" data-form="limit" data-target="${targetKey(target)}"><button>Save limit</button></form></td></tr>`;
+    const sum = (span: "day" | "month"): string => number(used.reduce((total, one) => total + one[span], 0));
+    return html`<tr><td>${target.who === "person" ? personLink(data, target.id ?? "") : html`<b>${targetName(data, target)}</b>`}</td><td class="n">${limit?.day ?? "–"}</td><td class="n">${limit?.month ?? "–"}</td><td class="n">${sum("day")}</td><td class="n">${sum("month")}</td><td>${button(limit === undefined ? "Set limit" : "Change limit", "panel", { panel: "limit", target: targetKey(target) }, "text")}</td></tr>`;
   };
-  return html`${section("Groups", html`${table(["Group", "People", ""], state.groups.map(({ id, name }) => html`<tr><td><form data-form="group" data-id="${id}" class="inline"><input name="name" aria-label="Name of the group" maxlength="100" required value="${name}"><button>Rename</button></form></td><td>${all.filter(({ groupId }) => groupId === id).map(personTitle).join(", ") || "Nobody"}</td><td><button type="button" class="danger" data-do="deleteGroup" data-id="${id}" data-name="${name}">Delete</button></td></tr>`), "There are no groups yet.")}<form data-form="group" class="inline"><label>New group<input name="name" maxlength="100" required></label><button class="primary">Add group</button></form>`, "A person is in at most one group. Put people in a group on the People page.")}
-${section("AI limits", table(["Who", "Limit a day", "Limit a month", "Used today", "Used this month", ""], targetsOf(data).map(limitRow), ""), "A generation is one answer of an AI button, or one request to an assistant that changes BML files. The limit of a person counts before the one of the group, and that one before everyone's. It is for each person. Leave a field empty for no limit; 0 allows none. Days and months are in UTC.")}`;
+  const head = ["Who", "Limit a day", "Limit a month", "Used today", "Used this month", ""];
+  return html`${block("Groups", table(["Group", "People", ""], state.groups.map(({ id, name }) => row(html`<b>${name}</b>`, audienceOf(data, { who: "group", id }).map(personTitle).join(", ") || "Nobody", button("Edit", "panel", { panel: "group", id }, "text"))), "There are no groups yet. A group shares rules, limits and messages."), "", button("New group", "panel", { panel: "group" }, "btn main"))}
+${block("AI limits", html`<div class="tools"><input id="find" type="search" placeholder="Find a person" value="${search}" data-find aria-label="Find a person"><span class="soft small">Without a search: people who used AI this month or have a limit of their own</span></div><div class="scroll"><table><thead><tr>${head.map((name, at) => html`<th scope="col" class="${at > 0 && at < 5 && "n"}">${name}</th>`)}</tr></thead><tbody>${limits.map(limitRow)}</tbody></table></div>`, "For each person. Days and months start at midnight IST.")}`;
 }
 
-// ---- Messages and switches
+// ---- Messages
 
 function messages({ data, now }: View): Html {
-  const { settings, switches, messages: sent } = data.state;
-  const range = (from: string | null, to: string | null): string => (from === null && to === null ? "All versions" : `${from ?? "first"} to ${to ?? "newest"}`);
-  return html`${section("Messages", html`${table(["Sent", "To", "Kind", "Title and text", "Ends", "Seen by", ""], sent.map((one) => {
-    const audience = audienceOf(data, { who: one.who, id: one.targetId });
+  return html`${block("Sent messages", table(["Sent", "To", "Kind", "Message", "Ends", "Seen by", ""], data.state.messages.map((one) => {
+    const target: Target = { who: one.who, id: one.targetId };
+    const audience = audienceOf(data, target);
     const seen = audience.filter(({ id }) => one.seenBy.includes(id));
     const isOver = one.endsAt !== null && Date.parse(one.endsAt) <= now;
-    return row(time(one.createdAt), targetName(data, { who: one.who, id: one.targetId }), one.kind === "important" ? "Important" : "Info", html`<strong>${one.title}</strong><br>${one.text}${one.link !== null && html`<br>${one.link}`}`, one.endsAt === null ? "Never" : `${time(one.endsAt)}${isOver ? " (ended)" : ""}`, html`${number(seen.length)} of ${number(audience.length)}${seen.length > 0 && html`<details><summary>Who</summary>${seen.map(personTitle).join(", ")}</details>`}`, html`<button type="button" class="danger" data-do="deleteMessage" data-id="${one.id}" data-name="${one.title}">Delete</button>`);
-  }), "No message was sent yet.")}
-<form data-form="message"><div class="grid"><label>To<select name="target">${targetOptions(data, "everyone:")}</select></label><label>Kind<select name="kind">${option("info", "Info: a row in the CPQ Explorer", "info")}${option("important", "Important: also one notification", "info")}</select></label><label>Ends (your time, optional)<input name="endsAt" type="datetime-local"></label><label>Link (optional)<input name="link" type="url" pattern="https://.*" placeholder="https://"></label></div><label>Title<input name="title" maxlength="100" required></label><label>Text<textarea name="text" maxlength="2000" rows="3" required></textarea></label><button class="primary">Send message</button></form>`, "A message is plain text. It cannot be changed after it was sent; delete it and send another.")}
-${section("Switches", html`${table(["Feature", "Versions", "Reason that the user sees", ""], switches.map((one) => row(PERMISSION_NAMES[one.permission], range(one.fromVersion, one.toVersion), one.reason, html`<button type="button" data-do="deleteSwitch" data-id="${one.id}" data-name="${PERMISSION_NAMES[one.permission]}">Switch on again</button>`)), "Nothing is switched off.")}
-<form data-form="switch"><div class="grid"><label>Feature<select name="permission">${PERMISSIONS.map((permission) => option(permission, PERMISSION_NAMES[permission], ""))}</select></label><label>From version (optional)<input name="fromVersion" pattern="[0-9]+\\.[0-9]+\\.[0-9]+" placeholder="0.1.129"></label><label>To version (optional)<input name="toVersion" pattern="[0-9]+\\.[0-9]+\\.[0-9]+" placeholder="0.1.130"></label></div><label>Reason that the user sees<input name="reason" maxlength="200" required></label><button class="primary">Switch off for everyone</button></form>`, "Switches a feature off for everyone, also for people who are allowed to use it.")}
-${section("Versions and new computers", html`<form data-form="settings"><div class="grid"><label>Minimum version (optional)<input name="minimumVersion" pattern="[0-9]+\\.[0-9]+\\.[0-9]+" placeholder="0.1.129" value="${settings.minimumVersion ?? ""}"></label><label>Access for new computers<select name="accessForNew">${ACCESS_LEVELS.map((level) => option(level, LEVEL_NAMES[level], settings.accessForNew))}</select></label></div><button class="primary">Save settings</button></form>`, "Below the minimum version every call to CPQ and every AI button is refused with “Please update”. Versions up to 0.1.128 do not ask the access service, so nothing here stops them.")}`;
+    return row(time(one.createdAt), targetName(data, target), one.kind === "important" ? "Important" : "Info", html`<b>${one.title}</b><br>${one.text}${one.link !== null && html`<br><span class="soft">${one.link}</span>`}`, one.endsAt === null ? "Never" : `${time(one.endsAt)}${isOver ? " (ended)" : ""}`, html`${number(seen.length)} of ${number(audience.length)}${seen.length > 0 && html`<details><summary>Who</summary>${seen.map(personTitle).join(", ")}</details>`}`, button("Delete", "deleteMessage", { id: one.id, name: one.title }, "text danger"));
+  }), "No message was sent yet."), "", button("New message", "panel", { panel: "message" }, "btn main"))}`;
+}
+
+// ---- Switches and versions
+
+function switches({ data }: View): Html {
+  const { settings, switches: off } = data.state;
+  const range = (from: string | null, to: string | null): string => (from === null && to === null ? "all versions" : from === null ? `versions up to ${to}` : to === null ? `versions from ${from}` : `versions ${from} to ${to}`);
+  const items = PERMISSIONS.map((permission) => {
+    const own = off.filter((one) => one.permission === permission);
+    return html`<li><div><b>${PERMISSION_NAMES[permission]}</b>${own.map((one) => html`<p class="soft">Off in ${range(one.fromVersion, one.toVersion)}: ${one.reason}</p>`)}</div><button type="button" class="switch" role="switch" aria-checked="${own.length === 0 ? "true" : "false"}" aria-label="${PERMISSION_NAMES[permission]}" data-do="toggle" data-permission="${permission}"></button></li>`;
+  });
+  return html`${block("Features", html`<ul class="switches">${items}</ul>`, "A feature that is off here is off for everyone, also for people who are allowed to use it.")}
+${block("Versions and new computers", html`<form data-form="settings"><div class="two">${field("Minimum version", html`<input name="minimumVersion" pattern="[0-9]+\\.[0-9]+\\.[0-9]+" placeholder="None" value="${settings.minimumVersion ?? ""}">`, "Below it every call to CPQ and every AI button is refused with “Please update”. Versions up to 0.1.128 do not ask the access service, so nothing here stops them.")}<div>${choices("accessForNew", "Access for new computers", ACCESS_LEVELS.map((level) => ({ value: level, label: LEVEL_NAMES[level], text: LEVEL_TEXTS[level] })), settings.accessForNew)}</div></div><button class="btn main">Save settings</button></form>`)}`;
 }
 
 // ---- Change log
 
 const changeLog = ({ data, log, hasMore }: View): Html =>
-  html`<p class="soft">Every change that a super admin made. Nobody can change this list.</p>${table(["Time", "Super admin", "Change", ""], log.map((one) => row(time(one.at), one.email, logText(data, one), html`<details><summary>Details</summary><pre>${JSON.stringify(one.details, null, 2)}</pre></details>`)), "Nothing was changed yet.")}${hasMore && html`<button type="button" data-do="moreLog">Show older changes</button>`}`;
+  html`<p class="soft">Every change that a super admin made. Nobody can change this list.</p>${table(["Time", "Super admin", "Change", ""], log.map((one) => row(time(one.at), one.email, logText(data, one), html`<details><summary>Details</summary><pre>${JSON.stringify(one.details, null, 2)}</pre></details>`)), "Nothing was changed yet.")}${hasMore && html`<p>${button("Show older changes", "moreLog")}</p>`}`;
 
-const BODIES: Readonly<Record<PageId, (view: View) => Html>> = { overview, people, activity, environments, groups, messages, log: changeLog };
+// ---- The page
 
-export function consolePage(view: View, notice: { text: string; isError: boolean } | null): Html {
-  const nav = (Object.keys(PAGES) as PageId[]).map((page) => html`<button type="button" data-do="page" data-page="${page}"${page === view.page && html` aria-current="page"`}>${PAGES[page]}</button>`);
-  return html`<header><strong>Access console</strong><div class="bar"><span class="soft">Loaded ${time(new Date(view.now).toISOString())}</span><button type="button" data-do="reload">Refresh</button><button type="button" data-do="signOut">Sign out</button></div></header><nav aria-label="Pages">${nav}</nav>
-<main><h1 tabindex="-1">${PAGES[view.page]}</h1><div role="status">${notice !== null && html`<p class="notice ${notice.isError ? "error" : "done"}">${notice.text}</p>`}</div>${BODIES[view.page](view)}</main>`;
+const BODIES: Readonly<Record<PageId, (view: View) => Html>> = { dashboard, inbox, people, environments, activity, groups, messages, switches, log: changeLog };
+
+export function chartOf(view: View, kind: string, width: number): Html {
+  if (kind !== "mine") return dashboardChart(view, kind, width);
+  const range = rangeOf(view.period, view.now);
+  return writtenChart(fullSlots(slotsOf(daysOf(view), range.step === "week"), range), range.step === "week", width);
 }
+
+export function consolePage(view: View, problem: string): Html {
+  const { page, customer, data } = view;
+  const waiting = inboxOf(data, view.now).length;
+  const nav = (Object.keys(PAGES) as PageId[]).map((one) => html`<button type="button" data-do="page" data-page="${one}"${one === page && html` aria-current="page"`}>${PAGES[one]}${one === "inbox" && waiting > 0 && html`<span class="count">${waiting}</span>`}</button>`);
+  const isDashboard = page === "dashboard";
+  const names = [...new Set([...data.state.sites.filter((site) => site.customer !== site.host).map((site) => site.customer), ...(customer === "" ? [] : [customer])])].sort((a, b) => a.localeCompare(b));
+  const periods = (isDashboard || (page === "people" && view.personId !== null)) && html`<div class="seg" role="group" aria-label="Period">${PERIODS.map((days) => html`<button type="button" data-do="period" data-days="${days}" aria-pressed="${view.period === days ? "true" : "false"}">${days} days</button>`)}</div>`;
+  const tools = isDashboard && html`${customer !== "" && html`<span class="chip">${customer}<button type="button" data-do="customer" data-customer="" aria-label="Show all customers">×</button></span>`}<select id="customer" data-customer aria-label="Customer">${option("", "All customers", customer)}${names.map((name) => option(name, name, customer))}</select>`;
+  return html`<div class="shell"><nav class="rail" aria-label="Pages"><div class="brand">Access console</div>${nav}<button type="button" class="push" data-do="theme">${view.isDark ? "Light mode" : "Dark mode"}</button><button type="button" data-do="signOut">Sign out</button><span class="loaded">Loaded ${time(new Date(view.now).toISOString())}</span></nav>
+<div class="work"><div class="top"><h1 tabindex="-1">${PAGES[page]}</h1>${tools}${periods}${button("Refresh", "reload")}${isDashboard && button("Save as PDF", "pdf", {}, "btn main")}</div><main>${problem !== "" && html`<p class="notice error" role="alert">${problem}</p>`}${BODIES[page](view)}</main></div>${view.panel !== null && panelOf(data, view.panel)}</div>`;
+}
+

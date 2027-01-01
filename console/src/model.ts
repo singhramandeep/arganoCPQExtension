@@ -1,9 +1,11 @@
 // What the console knows and works out. What a rule means is decided by src/shared/access.ts, the same code as in the extension.
 
 import { levelDecision, permissionDecision, PERMISSION_NAMES, type Decision } from "../../src/shared/access.ts";
-import { eventWords, type ActionTitles } from "../../src/shared/activity-words.ts";
-import { PERMISSIONS, type AccessLevel, type AccessRule, type ActivityEvent, type DayTotal, type EditorId, type PermissionId, type RuleWho } from "../../src/shared/service-contract.ts";
+import { eventWords, reasonWords, type ActionTitles } from "../../src/shared/activity-words.ts";
+import { indiaDay } from "../../src/shared/india-time.ts";
+import { PERMISSIONS, type AccessLevel, type AccessRule, type ActivityEvent, type DayTotal, type EditorId, type PermissionId, type ReasonCode, type RuleWho } from "../../src/shared/service-contract.ts";
 import { compareVersions } from "../../src/shared/versions.ts";
+import type { Assumptions } from "./figures.ts";
 
 export interface HistoryRecord {
   field: "machineName" | "windowsUser" | "name" | "email" | "ip";
@@ -84,7 +86,7 @@ export interface MessageRecord {
 }
 
 export interface StateRecord {
-  settings: { accessForNew: AccessLevel; minimumVersion: string | null };
+  settings: { accessForNew: AccessLevel; minimumVersion: string | null; assumptions: Assumptions };
   groups: { id: string; name: string }[];
   rules: RuleRecord[];
   limits: LimitRecord[];
@@ -92,6 +94,23 @@ export interface StateRecord {
   switches: SwitchRecord[];
   messages: MessageRecord[];
   hosts: { host: string; names: string[] | null }[];
+  sites: SiteRecord[];
+}
+
+export const SITE_TYPES = ["DEV", "TEST", "PROD", "other"] as const;
+export type SiteType = (typeof SITE_TYPES)[number];
+/** `isSet`: the super admin gave the name of the customer. Otherwise it is the name that people used most, or the address. */
+export interface SiteRecord {
+  host: string;
+  customer: string;
+  type: SiteType | null;
+  isSet: boolean;
+}
+
+/** The last 7 days: scripts whose last deploy to production failed, and days on which someone was refused often. */
+export interface InboxRecord {
+  failedDeploys: { personId: string; host: string; customer: string; scriptName: string | null; at: string; reason: ReasonCode | null }[];
+  refused: { personId: string; day: string; count: number }[];
 }
 
 export interface EventRow {
@@ -113,6 +132,7 @@ export type DayRow = DayTotal & { personId: string };
 export interface ConsoleData {
   people: PersonRecord[];
   state: StateRecord;
+  inbox: InboxRecord;
 }
 
 export interface Target {
@@ -122,6 +142,18 @@ export interface Target {
 
 export const LEVEL_NAMES: Readonly<Record<AccessLevel, string>> = { noAccess: "No access", readOnly: "Read-only", readWrite: "Read and write" };
 export const EVERYONE: Target = { who: "everyone", id: null };
+
+/** Every time in the console is in India, whatever the clock of the computer says. */
+const TIME = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+export const timeText = (iso: string): string => `${TIME.format(new Date(iso))} IST`;
+/** A day such as 2027-01-31, which is one in India already. */
+export const dayText = (day: string): string => DAY.format(new Date(`${day}T00:00:00Z`));
+
+/** As a spreadsheet reads it, in India time. */
+const sheetTime = (iso: string): string => new Date(Date.parse(iso) + 5.5 * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
+
+export const siteOf = ({ state }: ConsoleData, host: string): SiteRecord => state.sites.find((site) => site.host === host) ?? { host, customer: host, type: null, isSet: false };
 
 // ---- People
 
@@ -257,39 +289,77 @@ export const isOlder = (version: string, than: string): boolean => compareVersio
 /** Everyone that a message goes to. */
 export const audienceOf = ({ people }: ConsoleData, { who, id }: Target): PersonRecord[] => people.filter((person) => who === "everyone" || (who === "group" ? person.groupId === id : person.id === id));
 
-// ---- Overview
+// ---- Inbox
 
-export interface Warning {
-  kind: "differentKey" | "new" | "maybeKnown" | "dropped" | "old";
-  personId: string;
-  installationId?: string;
+export interface InboxAction {
+  label: string;
+  /** What main.ts does, with the values for it. */
+  does: string;
+  data: Readonly<Record<string, string>>;
+}
+
+export interface InboxItem {
+  kind: "failedDeploy" | "differentKey" | "refused" | "maybeKnown" | "old" | "limit" | "dropped" | "new" | "notSeen";
+  /** A real problem: production or security. */
+  isBad: boolean;
+  title: string;
   text: string;
+  actions: InboxAction[];
 }
 
-export function warningsOf({ people, state }: ConsoleData): Warning[] {
+const DAY_MS = 24 * 60 * 60_000;
+const NEARLY = 0.8;
+const INBOX_ORDER: readonly InboxItem["kind"][] = ["failedDeploy", "differentKey", "refused", "maybeKnown", "old", "limit", "dropped", "new", "notSeen"];
+const listed = (names: readonly string[]): string => (names.length > 4 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? ""));
+
+/** What needs attention, the most important first. It goes away when the cause is gone; nothing is dismissed. */
+export function inboxOf(data: ConsoleData, now: number): InboxItem[] {
+  const { people, state, inbox } = data;
+  const titleOf = (id: string): string => personTitle(people.find((person) => person.id === id));
+  const open = (id: string): InboxAction => ({ label: "Open person", does: "openPerson", data: { id } });
   const minimum = state.settings.minimumVersion;
-  const order: readonly Warning["kind"][] = ["differentKey", "maybeKnown", "old", "dropped", "new"];
-  const all = people.flatMap((person, at): Warning[] => {
-    const name = personTitle(person);
-    const dropped = installationsOf(person).reduce((sum, { droppedEvents }) => sum + droppedEvents, 0);
-    const isOld = minimum !== null && installationsOf(person).some(({ extensionVersion }) => isVersion(extensionVersion) && isOlder(extensionVersion, minimum));
+  const older = minimum === null ? [] : people.filter((person) => installationsOf(person).some(({ extensionVersion }) => isVersion(extensionVersion) && isOlder(extensionVersion, minimum)));
+  const fresh = people.filter(({ reviewed }) => !reviewed);
+  const items: InboxItem[] = [
+    ...inbox.failedDeploys.map(({ personId, customer, host, scriptName, at, reason }): InboxItem => ({
+      kind: "failedDeploy", isBad: true, title: `The last deploy of ${scriptName ?? "a script"} to production failed`,
+      text: `${customer} (${host}), ${timeText(at)}, by ${titleOf(personId)}: ${reasonWords(reason ?? "other")}.`, actions: [{ label: "Show activity", does: "activityOf", data: { id: personId, host, result: "failed" } }],
+    })),
+    ...people.flatMap((person) => person.computers.flatMap(({ machineName, installations }) => installations.filter(({ confirmed }) => !confirmed).map((one): InboxItem => ({
+      kind: "differentKey", isBad: true, title: `${machineName} came with a different key`,
+      text: `It uses the name of a computer of ${personName(person)}. It is a new installation, or another computer that uses this name. Last address: ${one.ip ?? "not known"}.`,
+      actions: [{ label: "Same computer", does: "answerKey", data: { id: one.id, same: "yes" } }, { label: "Another computer", does: "answerKey", data: { id: one.id, same: "no" } }, open(person.id)],
+    })))),
+    ...inbox.refused.map(({ personId, day, count }): InboxItem => ({
+      kind: "refused", isBad: false, title: `${titleOf(personId)} was refused ${count} times in a day`, text: `On ${dayText(day)}. The access may be too strict for the work, or someone tries what they may not do.`,
+      actions: [{ label: "Show activity", does: "activityOf", data: { id: personId, result: "refused" } }, { label: "Change access", does: "accessOf", data: { id: personId } }],
+    })),
     // Each pair once, also when both are new.
-    const known = person.maybeKnown.filter((id) => !people.slice(0, at).some((other) => other.id === id && other.maybeKnown.includes(person.id))).map((id) => personTitle(people.find((other) => other.id === id)));
-    return [
-      ...person.computers.flatMap(({ machineName, installations }) => installations.filter(({ confirmed }) => !confirmed).map((installation): Warning => ({
-        kind: "differentKey", personId: person.id, installationId: installation.id,
-        text: `Different key: ${machineName} of ${name} came with a new key from ${installation.ip ?? "an unknown address"}. It is a new installation, or another computer that uses this name.`,
-      }))),
-      ...(person.reviewed ? [] : [{ kind: "new", personId: person.id, text: `New: ${name} was not reviewed yet.` } satisfies Warning]),
-      ...(known.length === 0 ? [] : [{ kind: "maybeKnown", personId: person.id, text: `${name} may be the same person as ${known.join(" or ")}.` } satisfies Warning]),
-      ...(dropped === 0 ? [] : [{ kind: "dropped", personId: person.id, text: `${dropped.toLocaleString("en-US")} activities of ${name} were lost, because the service could not be reached for too long.` } satisfies Warning]),
-      ...(isOld ? [{ kind: "old", personId: person.id, text: `${name} uses a version below the minimum ${minimum}.` } satisfies Warning] : []),
-    ];
-  });
-  return [...all].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+    ...people.flatMap((person, at): InboxItem[] => {
+      const known = person.maybeKnown.filter((id) => !people.slice(0, at).some((other) => other.id === id && other.maybeKnown.includes(person.id)));
+      return known.length === 0 ? [] : [{ kind: "maybeKnown", isBad: false, title: `${personTitle(person)} may be known already`, text: `The same Windows user or email as ${listed(known.map(titleOf))}.`, actions: [{ label: "Merge", does: "panel", data: { panel: "merge", id: person.id } }, open(person.id)] }];
+    }),
+    ...(older.length === 0 ? [] : [{ kind: "old", isBad: false, title: `${older.length === 1 ? "1 person has" : `${older.length} people have`} a version below ${minimum}`, text: `${listed(older.map(personTitle))}. Their calls to CPQ are refused until they update.`, actions: [{ label: "Send a message", does: "panel", data: { panel: "message" } }] } satisfies InboxItem]),
+    ...state.used.flatMap(({ personId, day, month }): InboxItem[] => {
+      const limit = limitOf(data, personId);
+      const near = ([["today", day, limit?.day], ["this month", month, limit?.month]] as const).find(([, used, most]) => typeof most === "number" && most > 0 && used >= most * NEARLY);
+      return near === undefined ? [] : [{ kind: "limit", isBad: false, title: `${titleOf(personId)} used ${Math.round((near[1] / Number(near[2])) * 100)}% of the AI limit`, text: `${near[1]} of ${near[2]} generations ${near[0]}. It starts again at midnight IST${near[0] === "today" ? "" : " on the first day of the month"}.`, actions: [{ label: "Change limit", does: "panel", data: { panel: "limit", target: `person:${personId}` } }] }];
+    }),
+    ...people.flatMap((person): InboxItem[] => {
+      const dropped = installationsOf(person).reduce((sum, { droppedEvents }) => sum + droppedEvents, 0);
+      return dropped === 0 ? [] : [{ kind: "dropped", isBad: false, title: `${dropped.toLocaleString("en-US")} activities of ${personTitle(person)} were lost`, text: "The service could not be reached for too long.", actions: [open(person.id)] }];
+    }),
+    ...(fresh.length === 0 ? [] : [{
+      kind: "new", isBad: false, title: fresh.length === 1 ? "1 new person to review" : `${fresh.length} new people to review`,
+      text: `${listed(fresh.map(personTitle))}. Until then the access for new computers (${LEVEL_NAMES[state.settings.accessForNew]}) counts when it is stricter than the rules.`,
+      actions: fresh.length === 1 ? [{ label: "Mark as reviewed", does: "review", data: { id: fresh[0]?.id ?? "" } }, open(fresh[0]?.id ?? "")] : [{ label: "Mark all as reviewed", does: "reviewAll", data: {} }, { label: "Show people", does: "page", data: { page: "people" } }],
+    } satisfies InboxItem]),
+    ...people.filter((person) => now - Date.parse(lastSeen(person)) >= 30 * DAY_MS && now - Date.parse(lastSeen(person)) < 90 * DAY_MS).map((person): InboxItem => ({ kind: "notSeen", isBad: false, title: `${personTitle(person)} was not seen for 30 days`, text: `Last seen ${dayText(indiaDay(lastSeen(person)))}.`, actions: [open(person.id)] })),
+  ];
+  return items.sort((a, b) => INBOX_ORDER.indexOf(a.kind) - INBOX_ORDER.indexOf(b.kind));
 }
 
-export const activeSince = (people: readonly PersonRecord[], since: number): PersonRecord[] => people.filter((person) => Date.parse(lastSeen(person)) >= since);
+// ---- Counts
 
 const COUNTS = ["activeMinutes", "actions", "failed", "refused", "typedLines", "aiLines", "largeInsertLines", "deletedLines", "created", "edited", "deleted", "generations"] as const;
 export type Counts = Record<(typeof COUNTS)[number], number>;
@@ -320,7 +390,7 @@ export const toCsv = (rows: readonly (readonly (string | number)[])[]): string =
 
 export const daysCsv = (days: readonly DayRow[], people: readonly PersonRecord[]): string =>
   toCsv([
-    ["Day (UTC)", "Person", "Computer", "Active minutes (estimate)", "Actions", "Failed", "Refused", "Typed lines (estimate)", "AI lines (estimate)", "Large insert lines (estimate)", "Deleted lines", "Scripts created", "Scripts edited", "Scripts deleted", "Generations"],
+    ["Day (IST)", "Person", "Computer", "Active minutes (estimate)", "Actions", "Failed", "Refused", "Typed lines (estimate)", "AI lines (estimate)", "Large insert lines (estimate)", "Deleted lines", "Scripts created", "Scripts edited", "Scripts deleted", "Generations"],
     ...days.map((day) => {
       const person = people.find(({ id }) => id === day.personId);
       return [day.day, personName(person), person?.computers.map(({ machineName }) => machineName).join(" ") ?? "", ...COUNTS.map((count) => day[count])];
@@ -329,13 +399,13 @@ export const daysCsv = (days: readonly DayRow[], people: readonly PersonRecord[]
 
 export const eventsCsv = (rows: readonly EventRow[], people: readonly PersonRecord[], titles: ActionTitles): string =>
   toCsv([
-    ["Time (UTC)", "Person", "Computer", "What", "Result", "Script", "Environment", "Site", "Seconds", "Editor", "Version"],
+    ["Time (IST)", "Person", "Computer", "What", "Result", "Script", "Environment", "Site", "Seconds", "Editor", "Version"],
     ...rows.flatMap(({ personId, machineName, event }) => {
       const words = eventWords(event, titles);
       if (words === null) return [];
       const host = "host" in event ? event.host ?? "" : "";
       const seconds = event.type === "action" && event.durationMs !== null ? Math.round(event.durationMs / 100) / 10 : "";
-      return [[event.at, personName(people.find(({ id }) => id === personId)), machineName, words.what, words.result, words.script, words.where, host, seconds, event.editor, event.version]];
+      return [[sheetTime(event.at), personName(people.find(({ id }) => id === personId)), machineName, words.what, words.result, words.script, words.where, host, seconds, event.editor, event.version]];
     }),
   ]);
 
@@ -343,7 +413,7 @@ export const eventsCsv = (rows: readonly EventRow[], people: readonly PersonReco
 
 const LOG_NAMES: Readonly<Record<string, string>> = {
   setRule: "Changed access", setLimit: "Changed an AI limit", saveGroup: "Saved a group", delete: "Deleted", setPerson: "Changed a person", mergePeople: "Merged two people",
-  splitComputer: "Split a computer off", answerDifferentKey: "Answered Different key", setSettings: "Changed the settings", saveSwitch: "Saved a switch", sendMessage: "Sent a message",
+  splitComputer: "Split a computer off", answerDifferentKey: "Answered Different key", setSettings: "Changed the settings", saveSwitch: "Saved a switch", sendMessage: "Sent a message", saveSite: "Saved a site", setAssumptions: "Changed the assumptions for hours saved",
 };
 
 /** A change in words. The whole record stays readable below it, so nothing is lost when a word is missing. */
@@ -379,6 +449,8 @@ export function logText(data: ConsoleData, { action, details }: LogRow): string 
       return `${name}: new computers get ${LEVEL_NAMES[details.accessForNew as AccessLevel] ?? ""}, minimum version ${text("minimumVersion") || "none"}`;
     case "saveSwitch":
       return `${name}: ${PERMISSION_NAMES[details.permission as PermissionId] ?? ""}, ${text("reason")}`;
+    case "saveSite":
+      return `${name}: ${text("host")}, ${text("customer") || "no customer name"}, ${text("type") || "no type"}`;
     case "sendMessage":
       return `${name} to ${target()}: ${text("title")}`;
     default:

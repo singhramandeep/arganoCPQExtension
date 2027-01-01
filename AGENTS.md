@@ -223,6 +223,10 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Access console (0.1.129): `console/` and `service/` are never in the `.vsix`. The console uses `access.ts`, so nothing it imports may need Node. Make HTML only with `html` from `console/src/html.ts`. The migrations in `service/migrations/` can already be in use: add a file, never change one. Test with `npm test` and `npm run test:console` in `service/`. A new migration also gets a row in `STEPS` in `service/setup.ts` (a test checks). The sign-in is kept for 7 days from the code (user decision, 2027-01-01), only through `console/src/session-store.ts`.
 
+- Console dashboard (0.1.129): `console/src/figures.ts` alone calculates shares, changes, periods and the estimate of hours saved; `inboxOf` in `console/src/model.ts` alone decides what is in the Inbox. Never rank people, and never show the estimate without the word estimate and its assumptions (user decisions, 2027-01-01). The PDF (`report` in `dashboard.ts`) has two pages and no names of people, computers or scripts. Customer and type of a site come from `access.sites`. Colours are Argano's brand colours at the top of `style.css`: orange means AI and turquoise typed, in every chart; no inline styles, because the security policy refuses them.
+
+- India time (0.1.129): every day, week and month of activity and AI limits is in India time (user decision, 2027-01-01): `src/shared/india-time.ts` in code, `access.local_day` and `access.day_start` in the database. Never cut an ISO text to get a day.
+
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.
 
 ## Agent skills

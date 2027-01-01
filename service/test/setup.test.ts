@@ -20,11 +20,11 @@ async function project({ hasUser = true } = {}): Promise<{ db: PGlite; query: Qu
 test("an empty project gets everything, and a second run changes nothing", async () => {
   const { db, query, lines, say } = await project();
   await setUp(query, EMAIL.toUpperCase(), say, steps);
-  assert.equal(lines.filter((line) => line.includes("  done  ")).length, 5);
+  assert.equal(lines.filter((line) => line.includes("  done  ")).length, 6);
   assert.deepEqual((await db.query("select email from access.super_admins")).rows, [{ email: EMAIL }]);
   lines.length = 0;
   await setUp(query, EMAIL, say, steps);
-  assert.equal(lines.filter((line) => line.includes("there already")).length, 5);
+  assert.equal(lines.filter((line) => line.includes("there already")).length, 6);
 });
 
 test("files that were run by hand are left alone", async () => {

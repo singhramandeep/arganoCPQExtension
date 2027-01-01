@@ -26,7 +26,7 @@ The message names the reason. Nothing was sent to CPQ or to an AI model.
 | No access, read-only, or not allowed for you | Ask your administrator |
 | Switched off by the administrator | Read the reason in the message |
 | Please update | Install the [newest version](../getting-started/upgrade.md) |
-| Your AI limit is reached | Wait until the next day or month in UTC, or ask your administrator |
+| Your AI limit is reached | Wait until the next day or month in India time (IST), or ask your administrator |
 | Changes on production have stopped | Connect to the network. The access service could not be reached for 24 hours |
 
 Local work always goes on: you can open, edit and save every script on your computer.

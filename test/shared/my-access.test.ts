@@ -63,7 +63,7 @@ test("a permission that differs for one environment is named there", () => {
 
 test("limits show what is used, and the age of the access is said", () => {
   const limits = { day: 10, month: null, usedDay: 3, usedMonth: 1200 };
-  assert.deepEqual(limitRows(stateWith({ limits })), [["Today (UTC)", "3 used, limit 10"], ["This month (UTC)", "1,200 used, no limit"]]);
+  assert.deepEqual(limitRows(stateWith({ limits })), [["Today (IST)", "3 used, limit 10"], ["This month (IST)", "1,200 used, no limit"]]);
   assert.equal(limitRows(stateWith({ limits }, { lastContactAt: "2027-01-09T12:00:00.000Z" }))[0]?.[1], "0 used, limit 10", "a new day starts at 0");
   assert.deepEqual(limitRows(stateWith(null)), []);
   assert.equal(contactText(stateWith({})), "Up to date.");
