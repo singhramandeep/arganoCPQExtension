@@ -11,6 +11,7 @@
 | **Validate First** or **Continue Anyway** | The script changed after it was validated, or failed | Choose **Validate First** |
 | A message that somebody changed the script on CPQ | The version there is newer than the one you started from | [Decide what to keep](resolve-conflict.md) |
 | A message that the check failed | CPQ did not answer the question what it has | Cancel and try again |
+| The environment is read-only | Its mode stops every change of the site | See [Mode](../user-guide/environments.md#mode) |
 | Production is blocked | Save and Deploy are off for production | See [Production](../user-guide/publishing.md#production) |
 
 ## After it is sent

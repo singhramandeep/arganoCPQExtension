@@ -175,8 +175,11 @@ export async function resolveEnvironment(service: EnvironmentService, bmlPath: s
   return null;
 }
 
-/** Picks the .bml file, the customer environment and the password. Returns null (after telling the user why) if any is missing. */
-export async function resolveServerTarget(service: EnvironmentService, targetArg?: vscode.Uri): Promise<ServerTarget | null> {
+/**
+ * Picks the .bml file, the customer environment and the password. Returns null (after telling the user why) if any is missing.
+ * `isStopped` is asked before the password, so that nobody types one for work that is not allowed.
+ */
+export async function resolveServerTarget(service: EnvironmentService, targetArg?: vscode.Uri, isStopped?: (selected: SelectedEnvironment) => boolean): Promise<ServerTarget | null> {
   const uri = resolveTargetUri(targetArg);
   if (uri === null) {
     void showWarningMessage("Open or select a .bml file to send to the CPQ server.");
@@ -195,7 +198,7 @@ export async function resolveServerTarget(service: EnvironmentService, targetArg
     return null;
   }
   const selected = await resolveEnvironment(service, uri.fsPath);
-  if (selected === null) return null;
+  if (selected === null || isStopped?.(selected) === true) return null;
   const password = await resolvePassword(service, selected);
   if (password === null) return null;
   return { uri, selected, password };

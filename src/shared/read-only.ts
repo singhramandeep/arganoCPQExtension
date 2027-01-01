@@ -28,3 +28,6 @@ export const notSentMessage = (label: string): string => `Not sent: ${label} is 
 export const READ_ONLY_REASON = "The environment is read-only in this extension.";
 
 export const READ_ONLY_TASKS = "This environment is read-only in this extension, so tasks cannot be cancelled or deleted here.";
+
+/** The environment was renamed or deleted in the settings while a question was open. */
+export const notInSettingsMessage = (customer: string, environment: string): string => `Not sent: ${customer} / ${environment} is not in your settings any more.`;

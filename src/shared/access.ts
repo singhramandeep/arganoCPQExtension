@@ -127,6 +127,9 @@ export function usedNow({ usedDay, usedMonth }: GenerationLimits, { lastContactA
   return { day: then.slice(0, 10) === today.slice(0, 10) ? usedDay : 0, month: then.slice(0, 7) === today.slice(0, 7) ? usedMonth : 0 };
 }
 
+/** Another window took the last one just now. */
+export const LIMIT_REACHED: AccessRefusal = { reason: "generationLimit", text: `Your AI limit is reached. ${ASK}` };
+
 function limitRefusal(limits: GenerationLimits, state: AccessState): AccessRefusal | null {
   const used = usedNow(limits, state);
   for (const [limit, count, period, next] of [[limits.month, used.month, "this month", "next month"], [limits.day, used.day, "today", "tomorrow"]] as const) {

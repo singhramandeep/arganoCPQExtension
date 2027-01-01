@@ -247,6 +247,19 @@ test("the limit is counted by the service; what was used without it is counted a
   assert.deepEqual(folder.generations(), []);
 });
 
+test("a generation whose answer was lost is given back at the service too", async (t) => {
+  const { service, server, folder } = setUp(t);
+  await service.sync();
+  const id = randomUUID();
+  server.problem = "no_connection";
+  await service.takeGeneration(id);
+  server.problem = undefined;
+  // The service had counted it before the connection broke.
+  server.generations.add(id);
+  await service.returnGeneration(id);
+  assert.deepEqual([[...server.generations], folder.generations()], [[], []]);
+});
+
 test("a message that was seen here is told to the service until the service knows it", async (t) => {
   const { service, folder, calls, server } = setUp(t);
   const message = { id: randomUUID(), kind: "info", title: "T", text: "x", link: null, endsAt: null, seen: false } as const;

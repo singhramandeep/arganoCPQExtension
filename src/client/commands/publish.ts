@@ -16,6 +16,7 @@ import { checkBeforeSending, readBack } from "../publish-check.ts";
 import { publishNeeds } from "../../shared/access.ts";
 import { askAccessNow } from "../access-gate.ts";
 import { stopForChange } from "../change-check.ts";
+import type { SelectedEnvironment } from "../choose-environment.ts";
 import type { ScriptVersions } from "../script-versions.ts";
 import { DEPLOY_COPY, SAVE_COPY, resolveServerTarget, runServerAction, validateBmlCommand, whilePublishing } from "./validate.ts";
 import type { ActionCopy, ScriptUpload, ServerActionDeps, ServerTarget } from "./validate.ts";
@@ -101,13 +102,13 @@ export interface PublishDeps extends ServerActionDeps {
 }
 
 export async function publishBmlCommand(publishAction: PublishAction, deps: PublishDeps, targetArg?: vscode.Uri): Promise<void> {
-  const target = await resolveServerTarget(deps.service, targetArg);
+  const isNotAllowed = ({ customer, environment }: SelectedEnvironment): boolean => stopForChange(deps.service, customer, environment.name, (type) => publishNeeds(publishAction, type));
+  const target = await resolveServerTarget(deps.service, targetArg, isNotAllowed);
   if (target === null) return;
+  const isStopped = (): boolean => isNotAllowed(target.selected);
   const { adminAction, copy, verb } = PUBLISH[publishAction];
   const label = environmentLabel(target.selected.customer, target.selected.environment);
 
-  const isStopped = (): boolean => stopForChange(deps.service, target.selected.customer, target.selected.environment.name, (type) => publishNeeds(publishAction, type));
-  if (isStopped()) return;
   const gate = publishGate(target.selected.environment.type, publishAction, allowProdPublish());
   if (gate === "block") {
     noteRefused("notAllowedByExtension");

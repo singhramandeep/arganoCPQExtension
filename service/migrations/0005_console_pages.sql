@@ -40,7 +40,7 @@ begin
       select jsonb_agg(jsonb_build_object('personId', u.person_id, 'day', u.day, 'month', u.month)) from (
         select c.person_id, count(*) filter (where g.at >= today) as day, count(*) as month
         from access.generation_uses g join access.installations i on i.id = g.installation_id join access.computers c on c.id = i.computer_id
-        where g.at >= this_month group by c.person_id) u), '[]'),
+        where g.at >= this_month and i.confirmed group by c.person_id) u), '[]'),
     'switches', coalesce((select jsonb_agg(jsonb_build_object('id', s.id, 'permission', s.permission, 'fromVersion', s.from_version, 'toVersion', s.to_version,
       'reason', s.reason) order by s.permission, s.id) from access.switches s), '[]'),
     'messages', coalesce((

@@ -29,6 +29,8 @@ export class Generation {
       await (this.taking ??= this.take());
     } catch (error) {
       this.running -= 1;
+      // The administrator can allow it in the meantime, so the next try asks again.
+      this.taking = undefined;
       throw error;
     }
   }

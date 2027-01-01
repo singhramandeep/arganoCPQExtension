@@ -205,6 +205,27 @@ test("one request to an assistant that changes three scripts is one generation, 
   assert.match(refusal ?? "", /AI limit is reached[^]*Do not try/);
 });
 
+test("one write of several scripts needs the permission for each environment", async () => {
+  allow({ who: "person", host: "dev.example.com", permissions: { aiWritesBml: false } });
+  const inDev = write(script("alpha", "price"), "return 1;");
+  const { refusal } = await claude("before", "C:/elsewhere/other.bml", { request: "r5", paths: ["C:/elsewhere/other.bml", inDev] });
+  assert.match(refusal ?? "", /not allowed for you on Acme \/ DEV|BML code written by AI assistants: not allowed/);
+  assert.deepEqual(generations, [], "nothing is counted");
+  assert.deepEqual(await claude("before", "C:/elsewhere/other.bml", { request: "r6" }), { refusal: null });
+});
+
+test("after the administrator raises the limit the same request goes on", async () => {
+  limit(1, 1);
+  const path = write(script("alpha", "price"), "return 1;");
+  const generation = new Generation({ needs: ["aiExtension"] });
+  await assert.rejects(generation.begin(), AccessRefusedError);
+  assert.match((await claude("before", path, { request: "r7" })).refusal ?? "", /AI limit is reached/);
+  limit(5, 1);
+  await generation.begin();
+  assert.equal(generation.isTaken, true);
+  assert.deepEqual(await claude("before", path, { request: "r7" }), { refusal: null });
+});
+
 test("without the permission an assistant cannot write a script, and the refusal is recorded", async () => {
   allow({ who: "person", host: null, permissions: { aiWritesBml: false } });
   const { refusal } = await claude("before", script("alpha", "price"), { request: "r3" });

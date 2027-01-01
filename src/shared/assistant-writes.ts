@@ -22,7 +22,7 @@ export interface AssistantWrite {
 /** Claude Code: Write, Edit, MultiEdit. Copilot: create_file, replace_string_in_file, apply_patch and the like. */
 const WRITES = /^(write|edit|multi_?edit|create|create_?file|edit_?file|insert_?edit_?into_?file|str_?replace\w*|(multi_?)?replace_?string_?in_?file|insert|apply_?patch)$/i;
 const PATH_KEYS = ["file_path", "filePath", "path", "notebook_path"];
-const PATCHED = /^\*\*\* (?:Add|Update) File: (.+?)\s*$/gm;
+const PATCHED = /^\*\*\* (?:Add File|Update File|Move to): (.+?)\s*$/gm;
 
 type Fields = Record<string, unknown>;
 const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value);

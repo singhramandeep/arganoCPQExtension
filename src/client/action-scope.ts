@@ -119,6 +119,13 @@ export const neededInScope = (): PermissionId[] => {
   return scope === undefined ? [] : neededFor(scope.action);
 };
 
+/** The site of a script or environment that an action got as its argument. */
+export function siteOfArgument(argument: unknown): string | undefined {
+  const notes = new ActionNotes();
+  noteArguments(notes, [argument]);
+  return siteOfAction(notes);
+}
+
 const note = (add: (notes: ActionNotes) => void): void => {
   const scope = scopes.getStore();
   if (scope !== undefined) quietly(() => add(scope.notes));

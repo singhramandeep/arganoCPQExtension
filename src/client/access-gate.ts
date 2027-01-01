@@ -1,7 +1,7 @@
 // Where the rest of the extension asks whether the administrator allows something. access-guard.ts answers. Without an
 // access service there is no gate, and everything is allowed. Without VS Code, because cpq-api.ts uses it.
 
-import { refusalForAssistant, type AccessRefusal } from "../shared/access.ts";
+import { LIMIT_REACHED, refusalForAssistant, type AccessRefusal } from "../shared/access.ts";
 import type { ActionNotes } from "../shared/activity.ts";
 import type { PermissionId } from "../shared/service-contract.ts";
 
@@ -52,7 +52,7 @@ export const tellRefusal = (refusal: AccessRefusal): void => gate?.tell(refusal)
 /** Null when it may start. */
 export async function takeGeneration(id: string, question: AccessQuestion): Promise<AccessRefusal | null> {
   if (gate === undefined || (await gate.takeGeneration(id))) return null;
-  return gate.refusalOf(question) ?? { reason: "generationLimit", text: "Your AI limit is reached. Ask your administrator." };
+  return gate.refusalOf(question) ?? LIMIT_REACHED;
 }
 export const returnGeneration = async (id: string): Promise<void> => gate?.returnGeneration(id);
 

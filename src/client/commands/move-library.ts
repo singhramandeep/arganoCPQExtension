@@ -9,6 +9,7 @@ import { classifyBmlSource } from "../../shared/classify-bml.ts";
 import type { BmlClassification } from "../../shared/classify-bml.ts";
 import { environmentLabel } from "../../shared/environment-tags.ts";
 import type { Environment } from "../../shared/environments.ts";
+import { kindWords } from "../../shared/read-only.ts";
 import { parseMeta } from "../../shared/meta.ts";
 import { withLibraryHeader } from "../../shared/library-header.ts";
 import { regenerateMetaText } from "../../shared/meta-actions.ts";
@@ -39,7 +40,7 @@ function environmentFolders(service: EnvironmentService): EnvFolderOption[] {
   return service.existingFolders().map(({ customer, environment: env, path }) => ({
     customer,
     label: environmentLabel(customer, env),
-    description: env.type === "prod" ? "PROD" : "",
+    description: kindWords(env),
     path,
     env,
   }));

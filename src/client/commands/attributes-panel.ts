@@ -9,6 +9,7 @@ import { counted } from "../../shared/counted.ts";
 import { environmentLabel, placeFor } from "../../shared/environment-tags.ts";
 import { commerceProcessesOf, defaultCommerceProcess } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
+import { kindWords } from "../../shared/read-only.ts";
 import { isSameProcess, selectedProcessesOf } from "../../shared/selected-processes.ts";
 import { onPage } from "../action-scope.ts";
 import { loadAttributeNotes, updateAttributeNotes } from "../attribute-notes-store.ts";
@@ -168,7 +169,7 @@ class AttributesPanel {
 
   private async copy(): Promise<void> {
     const { target } = this;
-    const items = this.otherEnvironments().map((from) => ({ label: environmentLabel(from.customer, from.environment), from }));
+    const items = this.otherEnvironments().map((from) => ({ label: environmentLabel(from.customer, from.environment), description: kindWords(from.environment), from }));
     const picked = await showQuickPick(items, { title: "Copy the attribute notes from", placeHolder: "Only what is empty here is filled" });
     if (picked === undefined) return;
     try {

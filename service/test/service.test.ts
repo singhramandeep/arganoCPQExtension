@@ -139,6 +139,36 @@ test("K: a false machine name gets the access of that computer, a warning, and n
   assert.equal(JSON.stringify(await activityOf(2)).includes("Secret"), false);
 });
 
+test("K: a computer that only says a known name uses up no limit and hides no message", async () => {
+  await register(1);
+  const person = await personOf(1);
+  await t.admin("admin_set_limit", { who: "everyone", id: null, day: 2, month: null });
+  await t.admin("admin_send_message", { who: "everyone", id: null, kind: "important", title: "Freeze", text: "No deploys.", link: null, endsAt: null });
+  await register(2, { machineName: "PC-1" });
+  const take = async (key: number, alreadyDone: boolean) =>
+    good(contract.parseTakeGenerationResponse(await t.call("ext_take_generation", { contract: 1, computerKey: keyOf(key), generationId: randomUUID(), alreadyDone })));
+  for (let i = 0; i < 3; i += 1) await take(2, true);
+  const strangeAccess = (await sync(2, { machineName: "PC-1" })).access;
+  const [message] = strangeAccess?.messages ?? [];
+  const after = (await sync(2, { machineName: "PC-1", seenMessages: [message.id] })).access;
+  assert.deepEqual([after?.limits.usedDay, after?.messages[0].seen], [3, true], "for itself both count");
+  assert.equal((await take(2, false)).taken, false);
+  const real = (await sync(1)).access;
+  assert.deepEqual([real?.limits.usedDay, real?.messages[0].seen], [0, false]);
+  assert.equal((await take(1, false)).taken, true);
+
+  const strange = (await personOf(1)).computers[0].installations.find((i: any) => !i.confirmed);
+  await t.admin("admin_answer_different_key", { installationId: strange.id, isSame: true });
+  assert.equal((await sync(1)).access?.limits.usedDay, 4, "confirmed: it is one person again");
+  assert.equal(person.id, (await personOf(1)).id);
+});
+
+test("N: work without the service cannot fill the database", async () => {
+  await register(1);
+  await t.db.query("insert into access.generation_uses (installation_id, id) select i.id, gen_random_uuid() from access.installations i, generate_series(1, 1000)");
+  await assert.rejects(t.call("ext_take_generation", { contract: 1, computerKey: keyOf(1), generationId: randomUUID(), alreadyDone: true }), /too_many_requests/);
+});
+
 test("K: a confirmed reinstall sees the earlier activity again", async () => {
   await register(1);
   await sync(1, { events: [action({ customer: "Mine" })] });

@@ -3,7 +3,7 @@
 import * as vscode from "vscode";
 import { environmentLabel } from "../shared/environment-tags.ts";
 import { isReadOnly, type EnvironmentType } from "../shared/environments.ts";
-import { notSentMessage } from "../shared/read-only.ts";
+import { notInSettingsMessage, notSentMessage } from "../shared/read-only.ts";
 import type { PermissionId } from "../shared/service-contract.ts";
 import { accessRefusal, tellRefusal } from "./access-gate.ts";
 import { noteRefused } from "./action-scope.ts";
@@ -16,7 +16,12 @@ import type { EnvironmentService } from "./environment-service.ts";
  */
 export function stopForChange(service: EnvironmentService, customer: string, environmentName: string, needs: (type: EnvironmentType) => readonly PermissionId[]): boolean {
   const environment = service.findEnvironment(customer, environmentName)?.environment;
-  if (environment === undefined) return false;
+  if (environment === undefined) {
+    // Renamed or deleted while a question was open: nobody knows its mode any more.
+    noteRefused("notFound");
+    void showWarningMessage(notInSettingsMessage(customer, environmentName));
+    return true;
+  }
   if (isReadOnly(environment)) {
     noteRefused("environmentReadOnly");
     const button = "Manage Customer Environments";

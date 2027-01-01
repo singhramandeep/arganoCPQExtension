@@ -16,7 +16,7 @@ Contract types and strict checks: `src/shared/service-contract.ts` (`contract: 1
 
 These match the access-control spec. Prefer database functions (PostgREST RPC) over Edge Functions so the Edge budget stays free. One combined `ext_sync` each minute for about 100 people is well under the call limit.
 
-Traffic estimate from the trial: a plain RPC answer was about 77 bytes of headers. Real `ext_sync` answers will be larger (rules and messages). At 100 people × 60 calls/hour × 8 hours × 22 days, even 5 KB answers stay under about 0.6 GB/month of response traffic.
+Traffic estimate from the trial: a plain RPC answer was about 77 bytes of headers. The access is sent only when it changed; the usual `ext_sync` answer is about 70 bytes and its headers. 100 people × 60 calls/hour × 8 hours × 22 days is about 1 million calls, so about 1 GB a month when each takes 1 KB. An answer of 5 KB each time would be over the 5 GB: keep `knownRevision` working.
 
 ## Schema and rights
 
@@ -37,6 +37,7 @@ Traffic estimate from the trial: a plain RPC answer was about 77 bytes of header
 | `migrations/0003_console_functions.sql` | `admin_` functions for the console |
 | `migrations/0004_daily_job.sql` | The clean-up each night (`pg_cron`) |
 | `migrations/0005_console_pages.sql` | What the pages of the console read, and limits that keep the access readable for the extension |
+| `migrations/0006_unconfirmed_computers.sql` | A computer with a **Different key** uses up nobody's AI limit and hides nobody's messages |
 | `test/` | `npm test` in this folder. A real Postgres inside Node (PGlite) with the roles and default rights of Supabase, so Docker is not needed. `npm run test:console` opens the console in Edge or Chrome, without a window, against the same database |
 
 PGlite has one connection, so the tests cannot start two calls at the same moment. The lock in `ext_take_generation` has to be tried once on Supabase.

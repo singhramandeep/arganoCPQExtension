@@ -175,7 +175,8 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
   },
   languages: { getDiagnostics: () => [] },
   env: { appName: "Visual Studio Code", openExternal: async (target: string) => (seen.opened.push(target), true), clipboard: { writeText: async (text: string) => void (seen.clipboard = text) } },
-  Uri: { file: uri, parse: (text: string) => text, joinPath: (u: { fsPath: string }, ...parts: string[]) => uri(join(u.fsPath, ...parts)) },
+  Uri: Object.assign(class { static [Symbol.hasInstance](value: unknown): boolean { return typeof (value as { fsPath?: unknown } | undefined)?.fsPath === "string"; } },
+    { file: uri, parse: (text: string) => text, joinPath: (u: { fsPath: string }, ...parts: string[]) => uri(join(u.fsPath, ...parts)) }),
   MarkdownString: class {
     value = "";
     appendText = (text: string): void => void (this.value += text);

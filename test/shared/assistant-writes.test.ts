@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -31,6 +31,7 @@ test("the ways of Copilot to name a file are understood", () => {
   const patch = "*** Begin Patch\n*** Update File: a.bml\n@@\n-x\n+y\n*** Add File: notes.md\n*** End Patch";
   assert.deepEqual(paths(claude("apply_patch", { input: patch })), [script]);
   assert.deepEqual(paths({ toolName: "apply_patch", toolArgs: patch, cwd: HERE }), [script]);
+  assert.deepEqual(paths(claude("apply_patch", { input: "*** Update File: a.txt\n*** Move to: a.bml\n" })), [script], "a file that becomes a script");
 });
 
 test("the message to the window holds no code, and the window checks it", () => {
@@ -81,6 +82,10 @@ test("the hook program asks the window; without one the saved access decides; an
   assert.match((JSON.parse(refused.out) as { hookSpecificOutput: { permissionDecisionReason: string } }).hookSpecificOutput.permissionDecisionReason, /^Refused: BML code written by AI assistants/);
   assert.equal((JSON.parse(copilot.out) as { permissionDecision: string }).permissionDecision, "deny");
   assert.deepEqual([other, after], [nothing, nothing]);
+  assert.deepEqual(await run("{ not json"), nothing, "our own problem allows");
+  const [left] = readdirSync(join(folder, "activity"));
+  const { events } = JSON.parse(readFileSync(join(folder, "activity", left), "utf8")) as { events: { action: string; result: string; reason: string }[] };
+  assert.deepEqual(events.map(({ action, result, reason }) => [action, result, reason]), [["assistantWrite", "failed", "other"]], "and is counted");
 
   const asked: string[] = [];
   let answer = { status: 200, body: JSON.stringify({ refusal: null }) };

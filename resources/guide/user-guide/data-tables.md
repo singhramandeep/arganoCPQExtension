@@ -4,7 +4,7 @@
 
 ## Rows and colours
 
-Open a table to see its columns and indexes.
+Open a table to see its columns and indexes. CPQ makes a small export task for it, which others can see in the list of tasks.
 
 | Colour of an index | Meaning |
 | --- | --- |

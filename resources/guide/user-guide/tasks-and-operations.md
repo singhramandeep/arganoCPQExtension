@@ -49,7 +49,7 @@ Files of a production environment are never saved, and neither are files larger 
 
 ## Cancel or delete tasks
 
-**Cancel Task** and **Delete Tasks** are hidden until you turn on [`argano.bml.tasks.allowCancelAndDelete`](settings.md) in your own settings. They change the CPQ server, cannot be undone, and are never available for production.
+**Cancel Task** and **Delete Tasks** are hidden until you turn on [`argano.bml.tasks.allowCancelAndDelete`](settings.md) in your own settings. They change the CPQ server, cannot be undone, and are never available for production or a [Read-only](environments.md#mode) environment.
 
 - **Cancel Task** is in the details of a running task.
 - To delete, tick finished tasks in the table and select **Delete** below it.

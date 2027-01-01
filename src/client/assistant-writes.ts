@@ -6,8 +6,8 @@ import * as vscode from "vscode";
 import { refusalForAssistant, type AccessRefusal } from "../shared/access.ts";
 import { parseAssistantWrite, type AssistantWrite } from "../shared/assistant-writes.ts";
 import { countsOf } from "../shared/line-origin.ts";
-import { AccessRefusedError } from "./access-gate.ts";
-import { noteAssistant, noteRefused, runAction, siteOfScope } from "./action-scope.ts";
+import { AccessRefusedError, accessRefusal } from "./access-gate.ts";
+import { noteAssistant, noteRefused, runAction, siteOfArgument, siteOfScope } from "./action-scope.ts";
 import { Generation } from "./generations.ts";
 import { assistantWriting } from "./script-writes.ts";
 
@@ -55,10 +55,17 @@ function textAt(path: string): string {
 const keyOf = ({ assistant, session, use }: AssistantWrite): string => `${assistant} ${session} ${use}`;
 
 async function before(write: AssistantWrite): Promise<AccessRefusal | null> {
-  const [path] = write.paths;
+  const [path, ...others] = write.paths;
   const isCounted = requests.get(`${write.assistant} ${write.request ?? write.session}`)?.generation.isTaken === true;
   let begun: Request | undefined;
   const start = async (): Promise<AccessRefusal | null> => {
+    // One patch can change scripts of several environments. The first one is the action; its limit counts for all.
+    for (const other of others) {
+      const refusal = accessRefusal({ needs: ["aiWritesBml"], isCounted: true, url: siteOfArgument(other) });
+      if (refusal === null) continue;
+      noteRefused(refusal.reason);
+      return refusal;
+    }
     const request = requestOf(write, siteOfScope());
     try {
       await request.generation.begin();

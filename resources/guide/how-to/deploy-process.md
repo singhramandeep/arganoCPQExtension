@@ -1,6 +1,6 @@
 # Deploy a commerce process
 
-This deploys a whole commerce process of a **test site**, as the button in the CPQ admin pages does. It is never available for production.
+This deploys a whole commerce process of a **test site**, as the button in the CPQ admin pages does. It is never available for production, or while the environment is [Read-only](../user-guide/environments.md#mode).
 
 1. In the CPQ Explorer, right-click the commerce process and point at **Commerce Operations**.
 2. Choose **Deploy Process...** and confirm.

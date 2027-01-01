@@ -23,6 +23,7 @@ const GENERATION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** More than anyone uses in the days without a contact: a damaged file must not become an endless list. */
 const MAX_GENERATIONS = 1_000;
 /** A window touches its file each minute; one that is older belongs to a window that is gone. */
+const MAX_LEFT_BEHIND = 100;
 const LEFT_BEHIND_MS = 5 * 60_000;
 
 const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code;
@@ -132,6 +133,12 @@ export class AccessFolder {
   saveWaiting(text: string | null): void {
     if (text === null) rmSync(this.ownFile, { force: true });
     else this.replace(this.ownFile, text);
+  }
+
+  /** For a program without a window: the next window takes it. Not without end, when nobody opens one. */
+  leaveBehind(text: string): void {
+    mkdirSync(this.activity, { recursive: true });
+    if (readdirSync(this.activity).length < MAX_LEFT_BEHIND) this.saveWaiting(text);
   }
 
   /** Says that this window is still there, so that no other one takes its file. */

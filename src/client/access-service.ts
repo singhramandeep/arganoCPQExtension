@@ -63,6 +63,8 @@ export class AccessService implements vscode.Disposable {
   private asked = 0;
   /** The question whose answer is used now. */
   private answered = 0;
+  /** Generations whose question got no answer: the service can have counted them all the same. */
+  private readonly unsure = new Set<string>();
   private isClosed = false;
 
   /** Runs first when the window closes, for activity that is still being added up. */
@@ -132,6 +134,8 @@ export class AccessService implements vscode.Disposable {
         this.counted(limits);
         return taken;
       } catch (error) {
+        // The answer can be lost after the service counted it.
+        this.unsure.add(id);
         this.deps.report("A generation could not be counted now; it is counted later", error);
       }
     }
@@ -147,7 +151,7 @@ export class AccessService implements vscode.Disposable {
         return ids.filter((other) => other !== id);
       }),
     );
-    if (isWaiting || this.saved.access === null) return;
+    if ((isWaiting && !this.unsure.delete(id)) || this.saved.access === null) return;
     try {
       const { limits } = await this.deps.api.returnGeneration({ contract: CONTRACT_VERSION, computerKey: this.deps.folder.computerKey(), generationId: id }, ASK_NOW_MS);
       this.counted(limits);
@@ -197,6 +201,7 @@ export class AccessService implements vscode.Disposable {
   private async sendGenerations(): Promise<void> {
     for (const id of this.deps.folder.generations()) {
       const { limits } = await this.deps.api.takeGeneration({ contract: CONTRACT_VERSION, computerKey: this.deps.folder.computerKey(), generationId: id, alreadyDone: true });
+      this.unsure.delete(id);
       this.deps.folder.changeGenerations((ids) => ids.filter((other) => other !== id));
       this.counted(limits);
     }

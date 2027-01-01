@@ -24,7 +24,7 @@ Just before sending, the extension looks at what CPQ has now. When somebody chan
 
 ## Production
 
-**Save** and **Deploy** are blocked for an environment of the type `prod`. To allow them, turn on [`argano.bml.publish.allowProd`](settings.md#save-and-deploy). Each one then asks for confirmation. **Validate** changes nothing, so it always works.
+**Save** and **Deploy** are blocked for an environment of the type `prod`. To allow them, turn on [`argano.bml.publish.allowProd`](settings.md#save-and-deploy). Each one then asks for confirmation. A new production environment is also **Read-only**, so change its [mode](environments.md#mode) too. **Validate** changes nothing, so it always works.
 
 ## Automatic validation
 

@@ -7,6 +7,7 @@ import { isAllowedIn, isWriteCall } from "../shared/cpq-calls.ts";
 import type { CpqCall, CpqWriteCall } from "../shared/cpq-calls.ts";
 import { cpqRestBase, environmentPlatform, isSecureCpqUrl, REST_VERSIONS_TO_TRY, sameOriginUrl } from "../shared/environments.ts";
 import type { RestSite } from "../shared/environments.ts";
+import { notSentMessage } from "../shared/read-only.ts";
 import { formatDurationMs } from "../shared/step-run.ts";
 import { parseMigrationTask, parseTask, parseTaskFiles, parseTaskPage, TASK_CATEGORIES, taskIdOf } from "../shared/cpq-tasks.ts";
 import type { CpqTask, CpqTaskFile } from "../shared/cpq-tasks.ts";
@@ -59,7 +60,7 @@ export interface CallTarget {
 /** The environment is read-only in this extension, so nothing was sent. */
 export class ReadOnlyEnvironmentError extends Error {
   constructor(url: string) {
-    super(`Not sent: ${url} is read-only in this extension. You can change the mode in Manage Customer Environments.`);
+    super(notSentMessage(url));
     this.name = "ReadOnlyEnvironmentError";
   }
 }
