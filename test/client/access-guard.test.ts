@@ -214,6 +214,18 @@ test("one write of several scripts needs the permission for each environment", a
   assert.deepEqual(await claude("before", "C:/elsewhere/other.bml", { request: "r6" }), { refusal: null });
 });
 
+test("the lines of a script that an assistant moves are not new", async () => {
+  const added: unknown[] = [];
+  recordActivityWith({ started: () => undefined, ended: () => undefined, generated: () => undefined, assisted: (...event) => void added.push(event) });
+  const [from, to] = [script("alpha", "movedFrom"), script("alpha", "movedTo")];
+  const paths = [write(from, "a;\nb;\nc;\n"), write(to, "")];
+  await claude("before", paths[0], { request: "r8", paths });
+  write(from, "");
+  write(to, "a;\nb;\nc;\nd;\n");
+  await claude("after", paths[0], { request: "r8", paths });
+  assert.deepEqual(added, [["claudeCode", 1, 1]]);
+});
+
 test("after the administrator raises the limit the same request goes on", async () => {
   limit(1, 1);
   const path = write(script("alpha", "price"), "return 1;");

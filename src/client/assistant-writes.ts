@@ -79,7 +79,9 @@ async function before(write: AssistantWrite): Promise<AccessRefusal | null> {
   };
   const refusal = await runAction("assistantWrite", start, { args: [path], isCounted, refused: async (reason) => reason });
   if (refusal !== null && refusal !== undefined) return refusal;
-  const texts = write.paths.map(textAt);
+  // All scripts as one text, so that the lines of a script that moves are not new.
+  const allText = (): string => write.paths.map(textAt).filter((text) => text !== "").join("\n");
+  const textBefore = allText();
   const done = write.paths.map((script) => assistantWriting(script, write.assistant === "copilot"));
   open.get(keyOf(write))?.(false);
   const timer = setTimeout(() => open.get(keyOf(write))?.(false), LOST_MS);
@@ -89,7 +91,7 @@ async function before(write: AssistantWrite): Promise<AccessRefusal | null> {
     open.delete(keyOf(write));
     done.forEach((end) => end(isDone));
     const isFirst = begun?.generation.end(isDone) === true;
-    if (isDone) noteAssistant(write.assistant, isFirst ? 1 : 0, write.paths.reduce((sum, script, at) => sum + countsOf(texts[at], textAt(script), "ai").ai.added, 0));
+    if (isDone) noteAssistant(write.assistant, isFirst ? 1 : 0, countsOf(textBefore, allText(), "ai").ai.added);
   });
   return null;
 }

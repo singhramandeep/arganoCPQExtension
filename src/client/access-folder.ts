@@ -22,8 +22,8 @@ const KEY = /^[0-9a-f]{64}$/;
 const GENERATION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** More than anyone uses in the days without a contact: a damaged file must not become an endless list. */
 const MAX_GENERATIONS = 1_000;
-/** A window touches its file each minute; one that is older belongs to a window that is gone. */
 const MAX_LEFT_BEHIND = 100;
+/** A window touches its file each minute; one that is older belongs to a window that is gone. */
 const LEFT_BEHIND_MS = 5 * 60_000;
 
 const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code;

@@ -47,6 +47,7 @@ PGlite has one connection, so the tests cannot start two calls at the same momen
 Everything a computer sends belongs to an **installation** (one computer key); installation -> computer -> person. A merge or a split moves only that link, so activity is never changed or lost.
 
 - A machine name that is known but comes with another key makes an installation that is not confirmed. It gets the access, but it changes no details of the computer, sees no activity, and its own activity is not shown to the person.
+- An installation that is not confirmed uses up only its own AI limit, on top of what the confirmed ones used. Someone who deletes their key gets what is left of the limit again, and you see **Different key** each time.
 - Active minutes are 60 bits for each hour, and lines are added up for each script and hour. A row for each minute would fill the 500 MB.
 - After 90 days, whole days become totals, which stay 2 years. IP addresses go after 90 days.
 - Limits of use: 200 new installations an hour for one address, and 20,000 events an hour for one installation.
