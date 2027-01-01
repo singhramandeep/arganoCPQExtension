@@ -6,6 +6,8 @@ import * as vscode from "vscode";
 import { CLAUDE_CLI_MODEL_ID, claudeCliCandidates, findClaudeCli, runClaudePrompt } from "../shared/claude-cli.ts";
 import { defaultSummaryModel, orderSummaryModels } from "../shared/library-directory.ts";
 import type { LibrarySummaryMode, SummaryModelInfo } from "../shared/library-directory.ts";
+import { showQuickPick } from "./dialogs.ts";
+import { noteGeneration } from "./action-scope.ts";
 import { log } from "./files.ts";
 
 export interface LmChatModel extends SummaryModelInfo {
@@ -56,6 +58,7 @@ export async function listLmModels(output: vscode.OutputChannel): Promise<LmChat
 
 /** Sends one prompt to a model and returns its full text reply. Throws when the model or the request fails. */
 export async function completeWithModel(model: LmChatModel, prompt: string, token: vscode.CancellationToken): Promise<string> {
+  noteGeneration(model.id);
   if (model.completeText !== undefined) return model.completeText(prompt, token);
   const ChatMessage = (vscode as unknown as { LanguageModelChatMessage?: { User: (text: string) => unknown } }).LanguageModelChatMessage;
   if (ChatMessage?.User === undefined) throw new Error("This VS Code has no language model chat API.");
@@ -124,7 +127,7 @@ async function pickModel(models: LmChatModel[], lastId: string | undefined, opti
     })),
     { label: `$(circle-slash) ${options.declineLabel}`, description: "Send nothing", detail: options.declineDetail, model: null },
   ];
-  const picked = await vscode.window.showQuickPick(items, {
+  const picked = await showQuickPick(items, {
     title: options.consentTitle,
     placeHolder: `Choose the AI model that may read ${options.reads ?? "this code"}, or send nothing. Set argano.bml.${options.settingName} to "always" or "never" to stop this question.`,
     ignoreFocusOut: true,

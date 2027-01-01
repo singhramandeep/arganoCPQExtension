@@ -7,6 +7,7 @@ import { countAttributeUses } from "../../shared/analyze-code.ts";
 import { countUses } from "../../shared/attribute-notes.ts";
 import type { AttributeLevel } from "../../shared/attribute-notes.ts";
 import { commerceProcessesOf } from "../../shared/environments.ts";
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { updateAttributeNotes } from "../attribute-notes-store.ts";
 import { countConfigAttributeUses } from "../config-attributes.ts";
@@ -28,7 +29,7 @@ export async function analyzeCodeCommand(
   if (selected === null) return false;
   const { label, root: envRoot } = selected;
   if (!existsSync(envRoot)) {
-    void vscode.window.showWarningMessage(`Folder ${envRoot} does not exist. Run 'BML: Download Environment Code' first.`);
+    void showWarningMessage(`Folder ${envRoot} does not exist. Run 'BML: Download Environment Code' first.`);
     return false;
   }
 
@@ -61,7 +62,7 @@ export async function analyzeCodeCommand(
     const usageReport = await scanAndSaveDataTableUsage(envRoot, output, false, selectedProcesses);
     const tableCount = Object.keys(usageReport.tables).length;
     if (summaries.length === 0 && libCount === 0 && tableCount === 0 && configScripts === 0) {
-      void vscode.window.showWarningMessage(`No attributes.json found for ${label}. Run 'BML: Fetch Commerce Attributes' first.`);
+      void showWarningMessage(`No attributes.json found for ${label}. Run 'BML: Fetch Commerce Attributes' first.`);
       return false;
     }
     const parts: string[] = [];
@@ -75,7 +76,7 @@ export async function analyzeCodeCommand(
     return true;
   } catch (error) {
     log(output, `Analyze code for ${label} failed`, error);
-    void vscode.window.showErrorMessage(`Analyze code failed: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`Analyze code failed: ${error instanceof Error ? error.message : String(error)}`);
     return false;
   }
 }

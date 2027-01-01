@@ -4,7 +4,9 @@
 
 import * as vscode from "vscode";
 import { productPathOf, usableAttributes } from "../shared/config-attributes.ts";
+import type { ToolAction } from "../shared/permissions.ts";
 import { workspaceScriptOf } from "../shared/open-workspace.ts";
+import { noteFailed, runTool } from "./action-scope.ts";
 import { readConfigAttributes, readConfigUses } from "./config-attributes.ts";
 import { dirname, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
@@ -253,20 +255,21 @@ export function registerAiTools(context: vscode.ExtensionContext, deps: ServerAc
   const TextPart = (vscode as unknown as { LanguageModelTextPart?: new (text: string) => unknown }).LanguageModelTextPart;
   if (typeof lm?.registerTool !== "function" || !ToolResult || !TextPart) return;
   const result = (text: string): unknown => new ToolResult([new TextPart(text)]);
-  const safe = (run: (input: ToolInput) => Promise<string> | string) => async ({ input }: { input: ToolInput }) => {
+  const safe = (name: ToolAction, run: (input: ToolInput) => Promise<string> | string) => ({ input }: { input: ToolInput }) => runTool(name, async () => {
     try {
       return result(await run(input ?? {}));
     } catch (error) {
+      noteFailed();
       deps.output.appendLine(`AI tool failed: ${error instanceof Error ? error.message : String(error)}`);
       return result(`The tool failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  };
+  });
 
   context.subscriptions.push(
-    lm.registerTool("argano_bml_find_attribute", { invoke: safe((input) => attributeTool(deps.service, input)) }),
-    lm.registerTool("argano_bml_find_library", { invoke: safe((input) => librariesTool(deps.service, input)) }),
-    lm.registerTool("argano_bml_find_data_table", { invoke: safe((input) => dataTableTool(deps.service, input)) }),
-    lm.registerTool("argano_bml_get_diagnostics", { invoke: safe((input) => diagnosticsTool(input, deps.output)) }),
+    lm.registerTool("argano_bml_find_attribute", { invoke: safe("argano_bml_find_attribute", (input) => attributeTool(deps.service, input)) }),
+    lm.registerTool("argano_bml_find_library", { invoke: safe("argano_bml_find_library", (input) => librariesTool(deps.service, input)) }),
+    lm.registerTool("argano_bml_find_data_table", { invoke: safe("argano_bml_find_data_table", (input) => dataTableTool(deps.service, input)) }),
+    lm.registerTool("argano_bml_get_diagnostics", { invoke: safe("argano_bml_get_diagnostics", (input) => diagnosticsTool(input, deps.output)) }),
     lm.registerTool("argano_bml_validate", {
       prepareInvocation: ({ input }) => ({
         invocationMessage: "Validating on the CPQ server",
@@ -275,7 +278,7 @@ export function registerAiTools(context: vscode.ExtensionContext, deps: ServerAc
           message: `Send ${targetFile(input ?? {}) ?? "the active file"} to its non-production CPQ environment for validation. Nothing is saved or deployed on the server.`,
         },
       }),
-      invoke: safe(async (input) => {
+      invoke: safe("argano_bml_validate", async (input) => {
         const file = targetFile(input);
         if (file === undefined || !isBmlPath(file)) return "Pass filePath: the .bml script to validate.";
         return validateForAgent(deps, vscode.Uri.file(file));

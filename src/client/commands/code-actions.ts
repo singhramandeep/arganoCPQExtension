@@ -2,6 +2,7 @@
 
 import * as vscode from "vscode";
 import { workspaceScriptOf } from "../../shared/open-workspace.ts";
+import { showErrorMessage, showQuickPick } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import {
   canConvertStringConcatAt,
@@ -18,6 +19,7 @@ import { COMMANDS } from "../../shared/quick-fixes.ts";
 import { hasVerifyTagOnLine, removeVerifyTagOnLine } from "../../shared/verify-tag.ts";
 import { log, replaceTextFile } from "../files.ts";
 import { isBmlPath } from "../../shared/file-kinds.ts";
+import { registerCommand } from "../register-command.ts";
 
 const CTX_CAN_CONVERT = "argano.bml.canConvertStringBuilder";
 const CTX_CAN_CONVERT_ALL = "argano.bml.canConvertAllStringConcats";
@@ -112,7 +114,7 @@ async function applyTransformToFile(
     return true;
   } catch (error) {
     log(output, `Could not transform ${filePath}`, error);
-    void vscode.window.showErrorMessage(`Transform failed: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`Transform failed: ${error instanceof Error ? error.message : String(error)}`);
     return false;
   }
 }
@@ -173,7 +175,7 @@ export async function commentAllPrintsCommand(service: EnvironmentService, outpu
   const active = vscode.window.activeTextEditor?.document;
   const activeIsBml = active !== undefined && isBmlPath(active.uri.fsPath);
 
-  const scope = await vscode.window.showQuickPick(
+  const scope = await showQuickPick(
     [
       ...(activeIsBml ? [{ label: "Current .bml file", scope: "current" as const }] : []),
       { label: "All .bml files in workspace", scope: "workspace" as const },
@@ -200,17 +202,17 @@ export function registerCodeActionCommands(context: vscode.ExtensionContext, out
       const active = vscode.window.activeTextEditor;
       if (active !== undefined && event.document === active.document) refreshMenuContext(active);
     }),
-    vscode.commands.registerCommand(COMMANDS.commentPrintStatement, (path: string, start: string, end: string) =>
+    registerCommand(COMMANDS.commentPrintStatement, (path: string, start: string, end: string) =>
       applyTransformToFile(path, (src) => commentOutSpan(src, Number(start), Number(end)), output),
     ),
-    vscode.commands.registerCommand(COMMANDS.convertToStringBuilder, (path: string, start: string, end: string) =>
+    registerCommand(COMMANDS.convertToStringBuilder, (path: string, start: string, end: string) =>
       applyTransformToFile(path, (src) => convertAssignToStringBuilder(src, Number(start), Number(end)) ?? convertStringConcatAt(src, Number(start)), output),
     ),
-    vscode.commands.registerCommand(COMMANDS.convertJsonArrayLoop, (path: string, start: string, itemType: string) =>
+    registerCommand(COMMANDS.convertJsonArrayLoop, (path: string, start: string, itemType: string) =>
       applyTransformToFile(path, (src) => convertJsonArrayLoop(src, Number(start), itemType), output),
     ),
-    vscode.commands.registerCommand(COMMANDS.convertSelectionToStringBuilder, () => convertSelectionToStringBuilderCommand(output)),
-    vscode.commands.registerCommand(COMMANDS.convertAllStringConcats, (uri?: vscode.Uri) => convertAllStringConcatsCommand(output, uri)),
-    vscode.commands.registerCommand(COMMANDS.markVariableVerified, (path?: string, start?: string) => markVariableVerifiedCommand(output, path, start)),
+    registerCommand(COMMANDS.convertSelectionToStringBuilder, () => convertSelectionToStringBuilderCommand(output)),
+    registerCommand(COMMANDS.convertAllStringConcats, (uri?: vscode.Uri) => convertAllStringConcatsCommand(output, uri)),
+    registerCommand(COMMANDS.markVariableVerified, (path?: string, start?: string) => markVariableVerifiedCommand(output, path, start)),
   );
 }

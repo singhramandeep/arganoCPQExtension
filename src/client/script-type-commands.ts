@@ -16,6 +16,7 @@ import type { FoundScriptType, ScriptTypeArea } from "../shared/script-types.ts"
 import { isExcludedProcess } from "../shared/server-scripts.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { productNamesOf } from "./config-attributes.ts";
+import { showErrorMessage, showInputBox, showQuickPick } from "./dialogs.ts";
 import { log } from "./files.ts";
 import { chooseType, readChosenTypes, scriptFilesIn, writeScript } from "./open-workspace.ts";
 import { readAllCodeIndex } from "./workspace-target.ts";
@@ -60,7 +61,7 @@ export async function changeScriptType(path: string): Promise<void> {
   const area = areaOf(script.segments);
   const others = typeItems(area, unknownTypesOf(script.root, area)).filter(({ value }) => value === undefined || !isSameType(value, ofPath));
   const original: TypeItem = { label: ofPath.type, description: `${ofPath.group} (the type in CPQ)`, value: ofPath };
-  const choice = await vscode.window.showQuickPick([original, ...others], { title: "Change Script Type", placeHolder: "The file and its path in CPQ stay the same", matchOnDescription: true });
+  const choice = await showQuickPick([original, ...others], { title: "Change Script Type", placeHolder: "The file and its path in CPQ stay the same", matchOnDescription: true });
   if (choice?.value === undefined) return;
   await chooseType(script.root, script.segments, choice.value === ofPath ? null : choice.value);
 }
@@ -87,7 +88,7 @@ export async function newWorkspaceScript(root: string, selected: SelectedProcess
     return false;
   }
   const title = "New Script";
-  const type = await vscode.window.showQuickPick(typeItems(null, []), { title, placeHolder: "Script type", matchOnDescription: true });
+  const type = await showQuickPick(typeItems(null, []), { title, placeHolder: "Script type", matchOnDescription: true });
   if (type?.value === undefined) return false;
   const { value } = type;
   const listed = SCRIPT_TYPES.find((t) => isSameType({ ...t, isKnown: true }, value));
@@ -98,11 +99,11 @@ export async function newWorkspaceScript(root: string, selected: SelectedProcess
     void vscode.window.showInformationMessage(`${isCommerce ? "No selected commerce process" : "No product"} is known. Run ${setupStepTitle("getAllCode")} again in BML: Manage Customer Environments.`);
     return false;
   }
-  const place = await vscode.window.showQuickPick(places, { title, placeHolder: isCommerce ? "Commerce process" : "Product family, line or model", matchOnDescription: true });
+  const place = await showQuickPick(places, { title, placeHolder: isCommerce ? "Commerce process" : "Product family, line or model", matchOnDescription: true });
   if (place === undefined) return false;
   const segmentsFor = (name: string): string[] => segmentsOfRule(listed, place.folders, name);
   const isTaken = (name: string): boolean => (["allCode", "openWorkspace"] as const).some((area) => existsSync(pathIn(area, { root, segments: segmentsFor(name) })));
-  const name = await vscode.window.showInputBox({
+  const name = await showInputBox({
     title,
     prompt: `Name of the ${value.type}`,
     ignoreFocusOut: true,
@@ -115,7 +116,7 @@ export async function newWorkspaceScript(root: string, selected: SelectedProcess
     await writeScript(root, segments, startOf(value), output);
   } catch (error) {
     log(output, "A new script could not be written", error);
-    void vscode.window.showErrorMessage(`The script could not be made: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`The script could not be made: ${error instanceof Error ? error.message : String(error)}`);
     return false;
   }
   await vscode.commands.executeCommand("argano.bml.openExplorerScript", vscode.Uri.file(path));

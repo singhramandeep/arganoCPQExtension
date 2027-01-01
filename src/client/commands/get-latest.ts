@@ -14,6 +14,7 @@ import { cpqRelativePath } from "../../shared/validate.ts";
 import { extractZip } from "../../shared/zip.ts";
 import { downloadAdminMeta } from "../cpq-api.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { applyCpqVersion } from "../apply-download.ts";
 import { log } from "../files.ts";
@@ -24,6 +25,7 @@ import { resolveConflict } from "./conflicts.ts";
 import type { ConflictDeps } from "./conflicts.ts";
 import { resolvePassword } from "../choose-environment.ts";
 import type { SelectedEnvironment } from "../choose-environment.ts";
+import { registerCommand } from "../register-command.ts";
 
 export interface GetLatestDeps extends ConflictDeps {
   service: EnvironmentService;
@@ -59,7 +61,7 @@ async function updateDerivedFiles({ name, root, label }: Library, selected: Sele
     if (loadDataTableUsage(root, output, selected) !== null) await scanAndSaveDataTableUsage(root, output, false, selected);
   } catch (error) {
     log(output, `Updating the library directory or the data table usage after getting ${name} failed`, error);
-    void vscode.window.showWarningMessage(`${name} is replaced, but the library directory or the data table usage could not be updated. Run BML: Analyze Code.`);
+    void showWarningMessage(`${name} is replaced, but the library directory or the data table usage could not be updated. Run BML: Analyze Code.`);
   }
 }
 
@@ -122,7 +124,7 @@ export async function getLatestCommand(deps: GetLatestDeps, source?: vscode.Uri 
     isConflict = await getLatest(library, deps);
   } catch (error) {
     log(deps.output, `Getting ${library.name} from ${library.label} failed`, error);
-    void vscode.window.showErrorMessage(`Get Latest from CPQ failed: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`Get Latest from CPQ failed: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
     running.delete(key);
   }
@@ -131,6 +133,6 @@ export async function getLatestCommand(deps: GetLatestDeps, source?: vscode.Uri 
 
 export function registerGetLatest(context: vscode.ExtensionContext, deps: GetLatestDeps): void {
   context.subscriptions.push(
-    vscode.commands.registerCommand(COMMANDS.getLatest, (source?: vscode.Uri | { path?: string }) => getLatestCommand(deps, source)),
+    registerCommand(COMMANDS.getLatest, (source?: vscode.Uri | { path?: string }) => getLatestCommand(deps, source)),
   );
 }

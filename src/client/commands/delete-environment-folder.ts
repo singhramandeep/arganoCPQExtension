@@ -7,6 +7,7 @@ import { withoutStepRuns } from "../../shared/environment-setup.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import { normalizePath, OPEN_WORKSPACE_FOLDER } from "../../shared/pathing.ts";
 import { parseStepRunMap, STEP_RUN_STATE_KEY } from "../../shared/step-run.ts";
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { readLibraries } from "../local-libraries.ts";
@@ -43,7 +44,7 @@ export async function trashFolder({ service, versions, state, output }: Pick<Del
     await vscode.workspace.fs.delete(vscode.Uri.file(root), { recursive: true, useTrash: true });
   } catch (error) {
     log(output, `Could not delete ${root}`, error);
-    void vscode.window.showErrorMessage(`The folder of ${label} could not be deleted. Close programs that use its files, then try again.`);
+    void showErrorMessage(`The folder of ${label} could not be deleted. Close programs that use its files, then try again.`);
     return false;
   }
   await versions.forgetFolder(root);
@@ -83,13 +84,13 @@ export async function deleteEnvironmentFolder(deps: DeleteFolderDeps, row?: { cu
       return false;
     }
     if (!isInsideWorkspace(root)) {
-      void vscode.window.showWarningMessage(`${root} is the folder that is open in VS Code, so it is not deleted here.`);
+      void showWarningMessage(`${root} is the folder that is open in VS Code, so it is not deleted here.`);
       return false;
     }
     const detail =
       `${root}\n\nThis has ${await lossesIn(root, tracker)}. They go to the Recycle Bin with everything else in the folder: attribute notes, saved reviews, developer documents and All Code.\n\n` +
       "The settings and the password stay, and nothing changes on the CPQ server.";
-    if ((await vscode.window.showWarningMessage(`Delete the folder of ${label}?`, { modal: true, detail }, "Delete Folder")) !== "Delete Folder") return false;
+    if ((await showWarningMessage(`Delete the folder of ${label}?`, { modal: true, detail }, "Delete Folder")) !== "Delete Folder") return false;
     if (!(await trashFolder(deps, root, customer, environment))) return false;
     void vscode.window.showInformationMessage(`The folder of ${label} is in the Recycle Bin.`);
     return true;

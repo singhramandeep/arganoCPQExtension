@@ -1,6 +1,7 @@
 // "Deploy Process..." and "Repopulate Column Data..." of a commerce process row. Each one runs alone, after one
 // question, and never on production. The result is followed through the task that CPQ starts.
 
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import { stopForReadOnly } from "../read-only-notice.ts";
 import { environmentLabel } from "../../shared/environment-tags.ts";
 import * as vscode from "vscode";
@@ -15,6 +16,7 @@ import { withTook } from "../../shared/elapsed.ts";
 import { resolvePassword } from "../choose-environment.ts";
 import type { SelectedEnvironment } from "../choose-environment.ts";
 import type { TaskDeps } from "./tasks.ts";
+import { registerCommand } from "../register-command.ts";
 
 /** A row of the CPQ Explorer. Only names are taken from it; the environment comes from the settings. */
 export interface ProcessRow {
@@ -103,10 +105,10 @@ async function follow({ output, tasks }: TaskDeps, run: OperationRun, started: L
     await remember(tasks, run, withTaskState(started, task, Date.now(), true));
     log(output, `Task ${taskId} on ${label}: ${task.status}. ${task.message}`.trim());
     if (task.outcome === "succeeded") void vscode.window.showInformationMessage(withTook(`${process} on ${label} ${texts.succeeded}.`, startedAt));
-    else void vscode.window.showErrorMessage(`${process} on ${label} ${texts.failed}: task ${taskId} ended with ${task.status}. ${task.message}`.trim());
+    else void showErrorMessage(`${process} on ${label} ${texts.failed}: task ${taskId} ended with ${task.status}. ${task.message}`.trim());
   } catch (error) {
     log(output, `Watching task ${taskId} on ${label} failed`, error);
-    void vscode.window.showWarningMessage(`${sentence(`The result of task ${taskId} on ${label} could not be read: ${messageOf(error)}`)} The task itself continues on CPQ.`);
+    void showWarningMessage(`${sentence(`The result of task ${taskId} on ${label} could not be read: ${messageOf(error)}`)} The task itself continues on CPQ.`);
   }
 }
 
@@ -120,19 +122,19 @@ export async function commerceOperationCommand(operation: CommerceOperation, dep
   }
   const { environment } = selected;
   if (!canRunCommerceOperation(environment.type)) {
-    void vscode.window.showErrorMessage(NOT_ON_PRODUCTION);
+    void showErrorMessage(NOT_ON_PRODUCTION);
     return;
   }
   const isStopped = (): boolean => stopForReadOnly(service, customer, environment.name);
   if (isStopped()) return;
   if (!isProcessSelected(process, selectedProcessesOf(environment))) {
-    void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
+    void showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
     return;
   }
   const label = environmentLabel(customer, environment);
   const texts = COMMERCE_OPERATIONS[operation];
   const title = service.processTitle(customer, environment.name, process);
-  if ((await vscode.window.showWarningMessage(texts.question(title, label), { modal: true, detail: texts.detail }, texts.button)) !== texts.button) return;
+  if ((await showWarningMessage(texts.question(title, label), { modal: true, detail: texts.detail }, texts.button)) !== texts.button) return;
   const password = await resolvePassword(service, selected);
   if (password === null || isStopped()) return;
 
@@ -145,11 +147,11 @@ export async function commerceOperationCommand(operation: CommerceOperation, dep
     log(output, `${texts.button} of ${process} on ${label} failed to start`, error);
     // CPQ refused a request that has a status; without one it may have started the task all the same.
     const doubt = error instanceof CpqHttpError ? "" : " CPQ may have started it all the same: look at the tasks on the CPQ site before you try again.";
-    void vscode.window.showErrorMessage(`${sentence(`${texts.button} failed: ${messageOf(error)}`)}${doubt}`);
+    void showErrorMessage(`${sentence(`${texts.button} failed: ${messageOf(error)}`)}${doubt}`);
     return;
   }
   if (taskId === null) {
-    void vscode.window.showWarningMessage(`CPQ accepted ${texts.button} for ${title} on ${label}, but gave no task number, so the result cannot be followed here. Look at the tasks on the CPQ site.`);
+    void showWarningMessage(`CPQ accepted ${texts.button} for ${title} on ${label}, but gave no task number, so the result cannot be followed here. Look at the tasks on the CPQ site.`);
     return;
   }
   log(output, `${texts.button} of ${process} on ${label} started as task ${taskId}`);
@@ -160,7 +162,7 @@ export async function commerceOperationCommand(operation: CommerceOperation, dep
 
 export function registerCommerceOperations(context: vscode.ExtensionContext, deps: TaskDeps): void {
   context.subscriptions.push(
-    vscode.commands.registerCommand("argano.bml.deployProcess", (row?: ProcessRow) => commerceOperationCommand("deploy", deps, row)),
-    vscode.commands.registerCommand("argano.bml.repopulateColumnData", (row?: ProcessRow) => commerceOperationCommand("repopulate", deps, row)),
+    registerCommand("argano.bml.deployProcess", (row?: ProcessRow) => commerceOperationCommand("deploy", deps, row)),
+    registerCommand("argano.bml.repopulateColumnData", (row?: ProcessRow) => commerceOperationCommand("repopulate", deps, row)),
   );
 }

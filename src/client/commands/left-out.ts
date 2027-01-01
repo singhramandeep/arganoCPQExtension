@@ -10,6 +10,7 @@ import type { LeftOutPlan, RulesFileText } from "../../shared/left-out-edit.ts";
 import type { CheckedPath } from "../../shared/left-out-files.ts";
 import { environmentRoot, isInsideEnvironment, normalizePath } from "../../shared/pathing.ts";
 import { RULES_FILE } from "../../shared/suppressions.ts";
+import { showErrorMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { fileExists, log, readTextFile, replaceTextFile, writeTextFile } from "../files.ts";
 import { foldersFromRoot } from "../rule-settings.ts";
@@ -83,7 +84,7 @@ async function carryOut(plan: LeftOutPlan, output: vscode.OutputChannel): Promis
   if (plan.kind === "unreadable") {
     const path = join(plan.folder, RULES_FILE);
     const button = "Open File";
-    const chosen = await vscode.window.showErrorMessage(`${path} cannot be read, so it was not changed. Correct it and try again.`, button);
+    const chosen = await showErrorMessage(`${path} cannot be read, so it was not changed. Correct it and try again.`, button);
     if (chosen === button) await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(path));
     return false;
   }
@@ -94,7 +95,7 @@ async function carryOut(plan: LeftOutPlan, output: vscode.OutputChannel): Promis
         await writeRulesFile(path, text);
       } catch (error) {
         log(output, `Could not change ${path}`, error);
-        void vscode.window.showErrorMessage(`Could not change ${path}. See the Oracle CPQ BML Workbench output.`);
+        void showErrorMessage(`Could not change ${path}. See the Oracle CPQ BML Workbench output.`);
         return false;
       }
     }

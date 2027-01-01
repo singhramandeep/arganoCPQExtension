@@ -9,6 +9,7 @@ import { OPEN_FUNCTION_DOC_COMMAND } from "../../shared/features/hover-commands.
 import { functionKey } from "../../shared/function-library.ts";
 import { exampleItems, parseTopic } from "../../shared/resource-search.ts";
 import type { Example } from "../../shared/resource-search.ts";
+import { showErrorMessage, showQuickPick } from "../dialogs.ts";
 import { log } from "../files.ts";
 
 function readJson<T>(path: string): T {
@@ -18,17 +19,17 @@ function readJson<T>(path: string): T {
 export async function insertExample(resources: string, output: vscode.OutputChannel): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (editor === undefined) {
-    void vscode.window.showErrorMessage("Open a script first.");
+    void showErrorMessage("Open a script first.");
     return;
   }
   try {
     const { examples } = readJson<{ examples: Example[] }>(join(resources, "examples.json"));
-    const pick = await vscode.window.showQuickPick(exampleItems(examples), { title: "Insert example", matchOnDescription: true, matchOnDetail: true, placeHolder: "Search by kind, tag or code" });
+    const pick = await showQuickPick(exampleItems(examples), { title: "Insert example", matchOnDescription: true, matchOnDetail: true, placeHolder: "Search by kind, tag or code" });
     if (pick === undefined) return;
     await editor.insertSnippet(new vscode.SnippetString().appendText(examples[pick.index].code));
   } catch (error) {
     log(output, "Insert example failed", error);
-    void vscode.window.showErrorMessage("Could not load the bundled examples.");
+    void showErrorMessage("Could not load the bundled examples.");
   }
 }
 
@@ -59,10 +60,10 @@ function docPicks(resources: string): DocPick[] {
 
 export async function searchDocs(resources: string, output: vscode.OutputChannel): Promise<void> {
   try {
-    const pick = await vscode.window.showQuickPick(docPicks(resources), { title: "Search BML docs", matchOnDescription: true, matchOnDetail: true, placeHolder: "Function name, topic or keyword" });
+    const pick = await showQuickPick(docPicks(resources), { title: "Search BML docs", matchOnDescription: true, matchOnDetail: true, placeHolder: "Function name, topic or keyword" });
     await pick?.open();
   } catch (error) {
     log(output, "Search docs failed", error);
-    void vscode.window.showErrorMessage("Could not load the bundled documentation.");
+    void showErrorMessage("Could not load the bundled documentation.");
   }
 }

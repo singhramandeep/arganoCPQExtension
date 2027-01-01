@@ -9,6 +9,7 @@ import { environmentKey } from "../../shared/environments.ts";
 import { parsePendingSteps, PENDING_STEPS_KEY } from "../../shared/pending-steps.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { parseStepRunMap, STEP_RUN_STATE_KEY } from "../../shared/step-run.ts";
+import { showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import type { State } from "../steady-state.ts";
@@ -77,7 +78,7 @@ export async function deleteFromSettings(deps: DeleteDeps, row?: { customerName?
     for (const environment of environments) doomed.push({ environment, folder: await folderToDelete(deps, customer.name, environment.name) });
     const hasFolder = doomed.some(({ folder }) => folder !== null && folder !== "open");
     const detail = environments.length === 0 ? "It has no environments." : warningOf(doomed);
-    const answer = await vscode.window.showWarningMessage(`Delete ${what}?`, { modal: true, detail }, ...(hasFolder ? [DELETE_ALL, KEEP_FOLDERS] : [DELETE]));
+    const answer = await showWarningMessage(`Delete ${what}?`, { modal: true, detail }, ...(hasFolder ? [DELETE_ALL, KEEP_FOLDERS] : [DELETE]));
     if (answer === undefined) return false;
 
     const kept: string[] = [];
@@ -90,7 +91,7 @@ export async function deleteFromSettings(deps: DeleteDeps, row?: { customerName?
       await forgetEnvironment(deps, customer.name, environment.name);
     }
     if (kept.length > 0) {
-      void vscode.window.showWarningMessage(`${kept.join(", ")} ${kept.length === 1 ? "is" : "are"} not deleted, because the folder could not be deleted. The settings and the password are still there.`);
+      void showWarningMessage(`${kept.join(", ")} ${kept.length === 1 ? "is" : "are"} not deleted, because the folder could not be deleted. The settings and the password are still there.`);
       return kept.length < doomed.length;
     }
     if (isCustomer) await service.saveCustomers(service.customers().filter((c) => c.name !== customer.name));

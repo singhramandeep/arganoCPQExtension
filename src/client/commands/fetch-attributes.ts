@@ -6,6 +6,7 @@ import type { ParsedAttribute, ParsedMenuItem } from "../../shared/attributes.ts
 import { isMenuAttribute } from "../../shared/attributes-explorer.ts";
 import { commerceProcessesOf } from "../../shared/environments.ts";
 import { fetchCommerceAttributeMenuItems, fetchCommerceAttributes } from "../cpq-api.ts";
+import { showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import type { StepOptions } from "../step-lock.ts";
@@ -105,7 +106,7 @@ export async function fetchCommerceAttributeDetailsCommand(
       return done.join(", ");
     });
     if (summary !== "") return `Saved attribute details for ${label}: ${summary}.`;
-    void vscode.window.showWarningMessage(`No usable attributes.json found for ${label}. Run Fetch Commerce Attributes first.`);
+    void showWarningMessage(`No usable attributes.json found for ${label}. Run Fetch Commerce Attributes first.`);
     return null;
   });
 }

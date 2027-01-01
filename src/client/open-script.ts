@@ -3,6 +3,7 @@
 import { resolve } from "node:path";
 import * as vscode from "vscode";
 import { normalizePath } from "../shared/pathing.ts";
+import { showWarningMessage } from "./dialogs.ts";
 import { log } from "./files.ts";
 
 /** Opens a script that a page names by its path in the environment folder. A path outside that folder is refused. Returns the editor, or undefined when it did not open. */
@@ -23,7 +24,7 @@ export async function openScriptAtLine(envPath: string, relativePath: string, li
     return editor;
   } catch (error) {
     log(output, `Could not open script ${relativePath}`, error);
-    void vscode.window.showWarningMessage(`Could not open ${relativePath}. It may have been moved or deleted. Look for it in the File Explorer, then refresh or reanalyze the page to update its list.`);
+    void showWarningMessage(`Could not open ${relativePath}. It may have been moved or deleted. Look for it in the File Explorer, then refresh or reanalyze the page to update its list.`);
     return undefined;
   }
 }

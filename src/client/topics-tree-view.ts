@@ -9,7 +9,9 @@ import {
   topicFileNameFromUriPath,
 } from "../shared/topics-browser.ts";
 import type { TopicEntry } from "../shared/topics-browser.ts";
+import { showErrorMessage } from "./dialogs.ts";
 import { log } from "./files.ts";
+import { registerCommand } from "./register-command.ts";
 
 class TopicContentProvider implements vscode.TextDocumentContentProvider {
   private readonly topicsDir: string;
@@ -60,14 +62,14 @@ export function registerTopicsBrowser(
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(TOPIC_URI_SCHEME, new TopicContentProvider(topicsDir)),
     vscode.window.registerTreeDataProvider("argano.bml.topics", new BmlTopicsTreeDataProvider(topicsDir)),
-    vscode.commands.registerCommand("argano.bml.openTopic", async (fileName?: string) => {
+    registerCommand("argano.bml.openTopic", async (fileName?: string) => {
       if (typeof fileName !== "string" || topicFileNameFromUriPath(fileName) === null) return;
       try {
         const uri = vscode.Uri.from({ scheme: TOPIC_URI_SCHEME, path: `/${fileName}` });
         await vscode.commands.executeCommand("markdown.showPreview", uri);
       } catch (error) {
         log(output, `Could not open BML topic ${fileName}`, error);
-        void vscode.window.showErrorMessage(`Could not open topic ${fileName}.`);
+        void showErrorMessage(`Could not open topic ${fileName}.`);
       }
     }),
   );

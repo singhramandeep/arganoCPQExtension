@@ -2,6 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
+import { registerCommand } from "../register-command.ts";
 import { legendHtml } from "../webviews/legend-html.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
 
@@ -18,5 +19,5 @@ export function registerLegend(context: vscode.ExtensionContext): void {
     });
     panel.webview.html = legendHtml({ nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
   };
-  context.subscriptions.push(vscode.commands.registerCommand("argano.bml.showLegend", show), { dispose: () => panel?.dispose() });
+  context.subscriptions.push(registerCommand("argano.bml.showLegend", show), { dispose: () => panel?.dispose() });
 }

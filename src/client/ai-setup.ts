@@ -8,11 +8,14 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { metadataReport } from "../shared/metadata-locator.ts";
+import type { ToolAction } from "../shared/permissions.ts";
 import { aiSettingsReport, buildAntigravityRule, buildCursorSkill, composeAiRules, detectIde, lookupBmlFunction, searchBmlTopics } from "../shared/ai-knowledge.ts";
 import type { TopicFile } from "../shared/ai-knowledge.ts";
 import { createCatalog } from "../shared/catalog.ts";
 import type { Catalog } from "../shared/catalog.ts";
 import { PROCESS_NOT_SELECTED_FOR_AI } from "../shared/selected-processes.ts";
+import { runTool } from "./action-scope.ts";
+import { showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { loadGuides } from "./guide-files.ts";
@@ -80,10 +83,16 @@ function aiSettingsFromConfig(): string {
   );
 }
 
+interface ToolInput {
+  query?: string;
+  filePath?: string;
+  about?: string;
+}
+
 interface LmToolApi {
   registerTool?: (
     name: string,
-    tool: { invoke: (options: { input: { query?: string; filePath?: string; about?: string } }) => Promise<unknown> },
+    tool: { invoke: (options: { input: ToolInput }) => Promise<unknown> },
   ) => vscode.Disposable;
 }
 
@@ -98,34 +107,23 @@ function registerVsCodeTools(context: vscode.ExtensionContext, service: Environm
   const ToolResult = (vscode as unknown as { LanguageModelToolResult?: new (parts: unknown[]) => unknown }).LanguageModelToolResult;
   const TextPart = (vscode as unknown as { LanguageModelTextPart?: new (text: string) => unknown }).LanguageModelTextPart;
   if (typeof lm?.registerTool !== "function" || !ToolResult || !TextPart) return;
+  const register = lm.registerTool.bind(lm);
 
   let catalog: Catalog | null = null;
   const textResult = (text: string): unknown => new ToolResult([new TextPart(text)]);
+  const registerTool = (name: ToolAction, invoke: (input: ToolInput | undefined) => Promise<unknown>): vscode.Disposable =>
+    register(name, { invoke: ({ input }) => runTool(name, () => invoke(input)) });
 
   try {
     context.subscriptions.push(
-      lm.registerTool("argano_bml_lookup_function", {
-        invoke: async ({ input }) => {
-          catalog ??= loadCatalog(resourcesPath);
-          return textResult(lookupBmlFunction(catalog, String(input?.query ?? "")));
-        },
+      registerTool("argano_bml_lookup_function", async (input) => {
+        catalog ??= loadCatalog(resourcesPath);
+        return textResult(lookupBmlFunction(catalog, String(input?.query ?? "")));
       }),
-      lm.registerTool("argano_bml_search_docs", {
-        invoke: async ({ input }) => {
-          return textResult(searchBmlTopics(docsToSearch(resourcesPath, input?.about), String(input?.query ?? "")));
-        },
-      }),
-      lm.registerTool("argano_bml_find_metadata", {
-        invoke: async ({ input }) => {
-          return textResult(await metadataTool(service, input?.filePath));
-        },
-      }),
-      lm.registerTool("argano_bml_get_settings", {
-        invoke: async () => textResult(aiSettingsFromConfig()),
-      }),
-      lm.registerTool("argano_bml_get_rules", {
-        invoke: async () => textResult(composeRulesFromSettings(resourcesPath, true)),
-      }),
+      registerTool("argano_bml_search_docs", async (input) => textResult(searchBmlTopics(docsToSearch(resourcesPath, input?.about), String(input?.query ?? "")))),
+      registerTool("argano_bml_find_metadata", async (input) => textResult(await metadataTool(service, input?.filePath))),
+      registerTool("argano_bml_get_settings", async () => textResult(aiSettingsFromConfig())),
+      registerTool("argano_bml_get_rules", async () => textResult(composeRulesFromSettings(resourcesPath, true))),
     );
   } catch (error) {
     log(output, "Could not register VS Code language model tools", error);
@@ -183,7 +181,7 @@ export async function syncAiRulesCommand(context: vscode.ExtensionContext, outpu
     await vscode.window.showInformationMessage("VS Code uses bundled chatInstructions; no user skill file to sync.");
     return;
   }
-  await vscode.window.showWarningMessage(`Oracle CPQ BML Workbench AI sync is not supported in this IDE (${vscode.env.appName}).`);
+  await showWarningMessage(`Oracle CPQ BML Workbench AI sync is not supported in this IDE (${vscode.env.appName}).`);
 }
 
 export function registerAiKnowledge(context: vscode.ExtensionContext, service: EnvironmentService, output: vscode.OutputChannel): void {

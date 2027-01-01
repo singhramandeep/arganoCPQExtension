@@ -1,5 +1,6 @@
 // Explicit, opt-in CPQ REST client. This is the only module in `src/` allowed to make network calls.
 
+import { requestProblem } from "../shared/activity.ts";
 import { commerceProcessesFromMigrationResources, parseProcessDocuments } from "../shared/commerce-process-options.ts";
 import type { CommerceProcessOption, ProcessDocuments } from "../shared/commerce-process-options.ts";
 import { isAllowedIn } from "../shared/cpq-calls.ts";
@@ -12,6 +13,7 @@ import type { CpqTask, CpqTaskFile } from "../shared/cpq-tasks.ts";
 import { EVERY_SCRIPT } from "../shared/search-request.ts";
 import { systemAttributesPage } from "../shared/system-attributes.ts";
 import { extractZip } from "../shared/zip.ts";
+import { noteRefused, noteRequest, noteRequestFailed } from "./action-scope.ts";
 
 export type CpqRequestLogger = (line: string) => void;
 let requestLogger: CpqRequestLogger | undefined;
@@ -62,7 +64,9 @@ export class ReadOnlyEnvironmentError extends Error {
 
 /** The safety net behind the check of each command. Runs before a login token is asked for. */
 function refuseWriteOnReadOnly({ call, env }: CallTarget): void {
-  if (!isAllowedIn(env, call)) throw new ReadOnlyEnvironmentError(env.url);
+  if (isAllowedIn(env, call)) return;
+  noteRefused("environmentReadOnly");
+  throw new ReadOnlyEnvironmentError(env.url);
 }
 
 /**
@@ -71,6 +75,7 @@ function refuseWriteOnReadOnly({ call, env }: CallTarget): void {
  * The caller's signal (the Cancel button) still works; a timeout reports a clear message instead of an abort error.
  */
 export async function cpqRequest<T>(target: CallTarget, url: string, init: RequestInit, timeoutMs: number, read: (response: Response) => Promise<T>): Promise<T> {
+  noteRequest(target.env.url);
   refuseWriteOnReadOnly(target);
   if (!isSecureCpqUrl(url)) {
     throw new Error(`Refusing to send CPQ credentials to ${url}: the environment URL must use https://. Fix it in BML: Manage Customer Environments.`);
@@ -87,7 +92,9 @@ export async function cpqRequest<T>(target: CallTarget, url: string, init: Reque
     return await read(response);
   } catch (error) {
     requestLogger?.(`← failed in ${formatDurationMs(Date.now() - started)}`);
-    if (timeout.aborted && userSignal?.aborted !== true) {
+    const isTooLate = timeout.aborted && userSignal?.aborted !== true;
+    if (userSignal?.aborted !== true) noteRequestFailed(isTooLate ? "timeout" : requestProblem(error));
+    if (isTooLate) {
       throw new Error(`CPQ server did not answer within ${Math.round(timeoutMs / 1000)} seconds: ${url}`);
     }
     throw error;

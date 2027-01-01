@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { savedAttributeLine } from "../../shared/attributes.ts";
 import type { SavedAttributeArg } from "../../shared/features/hover-commands.ts";
 import { isAttributesFilePath } from "../../shared/workspace-index.ts";
+import { showErrorMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 
@@ -26,6 +27,6 @@ export async function openSavedAttributeCommand(service: EnvironmentService, out
     if (line === null) void vscode.window.showInformationMessage(`${arg.name} is no longer in the saved attributes.`);
   } catch (error) {
     log(output, `Could not open ${arg.path}`, error);
-    void vscode.window.showErrorMessage("Could not open the saved attributes. Fetch the commerce attributes again.");
+    void showErrorMessage("Could not open the saved attributes. Fetch the commerce attributes again.");
   }
 }

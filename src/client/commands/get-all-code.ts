@@ -11,6 +11,7 @@ import { typeLabel } from "../../shared/script-types.ts";
 import { counted } from "../../shared/counted.ts";
 import { ALL_CODE_FOLDER } from "../../shared/pathing.ts";
 import { fetchAllScripts, fetchCommerceProcesses } from "../cpq-api.ts";
+import { showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import type { StepOptions } from "../step-lock.ts";
@@ -25,7 +26,7 @@ const running = new Set<string>();
 
 async function confirmOverwrite(folder: string, label: string): Promise<boolean> {
   if (!existsSync(folder)) return true;
-  const choice = await vscode.window.showWarningMessage(
+  const choice = await showWarningMessage(
     `All Code of ${label} will be deleted and created again. Continue?`,
     { modal: true, detail: "Your downloaded libraries and your copies in the Open Workspace are not changed." },
     "Replace",

@@ -28,6 +28,7 @@ import { classifyScriptFile, environmentRoot } from "../shared/pathing.ts";
 import type { ScriptKind, ScriptTarget } from "../shared/pathing.ts";
 import { isInUnselectedProcess } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
+import { showQuickPick } from "./dialogs.ts";
 import { log, writeTextFile } from "./files.ts";
 import { withElapsed } from "./progress.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
@@ -157,7 +158,7 @@ async function chooseSummaryScope(counts: SummaryCounts, label: string): Promise
     { label: "Changed and missing", description: counted(counts.changed + counts.missing, "library", "libraries"), states: both },
     { label: "None", description: "Send nothing", states: [] },
   ];
-  const picked = await vscode.window.showQuickPick(items, {
+  const picked = await showQuickPick(items, {
     title: `AI summaries for ${label}: ${summaryCountsText(counts)}`,
     placeHolder: "Which libraries may an AI model summarize? You choose the model next.",
     ignoreFocusOut: true,

@@ -7,6 +7,7 @@ import { ENV_MARKER } from "../shared/environments.ts";
 import { HINT_SHOWN_KEY, isHintDue } from "../shared/explorer-guide.ts";
 import { isBmlPath } from "../shared/file-kinds.ts";
 import type { EnvironmentService } from "./environment-service.ts";
+import { registerCommand } from "./register-command.ts";
 import type { State } from "./steady-state.ts";
 
 const isOn = (): boolean => vscode.workspace.getConfiguration("argano.bml").get<boolean>("guideToExplorer", true);
@@ -46,7 +47,7 @@ export function registerExplorerGuide(context: vscode.ExtensionContext, { servic
     if (answer === show) await vscode.commands.executeCommand("argano.bml.openInExplorer", uri);
   };
   context.subscriptions.push(
-    vscode.commands.registerCommand("argano.bml.openExplorer", () => vscode.commands.executeCommand("argano.bml.explorer.focus")),
+    registerCommand("argano.bml.openExplorer", () => vscode.commands.executeCommand("argano.bml.explorer.focus")),
     vscode.window.onDidChangeActiveTextEditor((editor) => void hint(editor)),
   );
   if (isOn() && !explorer.visible && hasEnvironmentFolder(service)) void openAtStart();

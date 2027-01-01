@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 import { commerceProcessesOf, DEFAULT_COMMERCE_PROCESS, defaultCommerceProcess } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { selectedProcessesOf } from "../../shared/selected-processes.ts";
+import { showQuickPick } from "../dialogs.ts";
 
 /** The process folders of an environment's downloaded code. */
 export function processFolders(root: string): string[] {
@@ -38,5 +39,5 @@ export function processOptions(root: string, env?: Environment, title: ProcessTi
 export async function pickProcess(root: string, env?: Environment, title?: ProcessTitle): Promise<string | undefined> {
   const items = processOptions(root, env, title).map((o) => ({ label: o.label, description: o.isDefault ? "Default" : "", process: o.name }));
   if (items.length === 1) return items[0].process;
-  return (await vscode.window.showQuickPick(items, { title: "Commerce process (transaction level)" }))?.process;
+  return (await showQuickPick(items, { title: "Commerce process (transaction level)" }))?.process;
 }

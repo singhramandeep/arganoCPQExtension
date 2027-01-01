@@ -10,6 +10,7 @@ import { environmentLabel } from "../shared/environment-tags.ts";
 import { environmentKey, type Environment } from "../shared/environments.ts";
 import { parsePendingSteps, PENDING_STEPS_KEY, withPending } from "../shared/pending-steps.ts";
 import { selectedProcessesOf } from "../shared/selected-processes.ts";
+import { showQuickPick, showWarningMessage } from "./dialogs.ts";
 import { savedSystemAttributes } from "./environment-metadata.ts";
 import { resolvePassword } from "./choose-environment.ts";
 import { askFamilies } from "./commands/fetch-config-attributes.ts";
@@ -43,7 +44,7 @@ async function pickSteps(state: State, key: string, label: string): Promise<AnyS
     picked: last.includes(action),
     action,
   }));
-  const chosen = await vscode.window.showQuickPick(items, { canPickMany: true, title: `Run All Steps: ${label}`, placeHolder: "The steps to run, one after the other", ignoreFocusOut: true });
+  const chosen = await showQuickPick(items, { canPickMany: true, title: `Run All Steps: ${label}`, placeHolder: "The steps to run, one after the other", ignoreFocusOut: true });
   if (chosen === undefined || chosen.length === 0) return null;
   const actions = new Set(chosen.map((item) => item.action));
   const steps = ALL_SETUP_ACTIONS.filter((action) => actions.has(action));
@@ -69,7 +70,7 @@ async function withSystemAttributes(steps: AnySetupStep[], root: string | null, 
   if (root !== null && savedSystemAttributes(root) !== null) return steps;
   const missing = setupStepTitle("fetchSystemAttributes");
   const detail = `The system attributes of ${label} are not saved yet. These steps need them: ${needing.map(setupStepTitle).join(", ")}.`;
-  if ((await vscode.window.showWarningMessage(`Run ${missing} too?`, { modal: true, detail }, "Run It Too")) !== "Run It Too") return null;
+  if ((await showWarningMessage(`Run ${missing} too?`, { modal: true, detail }, "Run It Too")) !== "Run It Too") return null;
   return ALL_SETUP_ACTIONS.filter((step) => step === "fetchSystemAttributes" || steps.includes(step));
 }
 
@@ -107,7 +108,7 @@ export async function runAllSteps(deps: RunAllDeps, customer: string, env: Envir
   const report = (text: string, isComplete: boolean): void => {
     const message = withTook([text, missed(), ...notes].filter((part) => part !== "").join(" "), startedAt);
     log(output, message);
-    void (isComplete ? vscode.window.showInformationMessage(message) : vscode.window.showWarningMessage(message));
+    void (isComplete ? vscode.window.showInformationMessage(message) : showWarningMessage(message));
   };
   for (const step of steps) {
     if (failed.includes(step)) continue;

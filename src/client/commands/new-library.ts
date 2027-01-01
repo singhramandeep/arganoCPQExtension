@@ -6,6 +6,7 @@ import { environmentLabel, placeFor } from "../../shared/environment-tags.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { libraryFiles, newLibraryProblem, readNewLibraryForm, suggestVariableName } from "../../shared/new-library.ts";
 import type { NewLibraryForm, NewLibraryPreset, NewLibraryProblem } from "../../shared/new-library.ts";
+import { onPage } from "../action-scope.ts";
 import type { AiDescriptions } from "../ai-description.ts";
 import { authorName } from "../author.ts";
 import type { EnvironmentService } from "../environment-service.ts";
@@ -44,7 +45,7 @@ class NewLibraryPage {
     this.panel = panel;
     this.deps = deps;
     this.form = { kind: "util", environment: "", process: "", name: "", description: "", aiDescription: false, varName: "", ownVarName: false, author: authorName() };
-    panel.webview.onDidReceiveMessage((message: unknown) => this.handle(message));
+    panel.webview.onDidReceiveMessage(onPage("newLibrary", (message: unknown) => this.handle(message)));
     onShownAgain(panel, () => this.render(null, "name"));
     this.start(preset);
   }

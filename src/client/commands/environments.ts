@@ -16,8 +16,10 @@ import { GUIDE_CLOSED_KEY, isGuideDue } from "../../shared/explorer-guide.ts";
 import { parsePendingSteps, PENDING_STEPS_KEY, withoutPending } from "../../shared/pending-steps.ts";
 import { parseStepRunMap, recordStepRun, STEP_RUN_STATE_KEY, stepRunKey } from "../../shared/step-run.ts";
 import type { StepRunMap } from "../../shared/step-run.ts";
+import { onPage } from "../action-scope.ts";
 import { readConfigAttributes } from "../config-attributes.ts";
 import { fetchCommerceProcesses, fetchProcessDocuments } from "../cpq-api.ts";
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import { ENVIRONMENT_ACTION_COMMANDS } from "../environment-actions.ts";
 import type { EnvironmentAction } from "../environment-actions.ts";
 import type { EnvironmentService } from "../environment-service.ts";
@@ -93,7 +95,7 @@ function upsertEnvironment(customers: Customer[], customer: string, env: Environ
 async function createFolder(service: EnvironmentService, customer: string, env: Environment, output: vscode.OutputChannel): Promise<void> {
   const root = service.folderOrNew(customer, env.name);
   if (root === null) {
-    void vscode.window.showErrorMessage("Open a folder first; environment folders are created inside it.");
+    void showErrorMessage("Open a folder first; environment folders are created inside it.");
     return;
   }
   try {
@@ -101,7 +103,7 @@ async function createFolder(service: EnvironmentService, customer: string, env: 
     void vscode.window.showInformationMessage(`Created ${root}. Put the extracted CPQ export (developerTools, commerceAndDocuments) inside it.`);
   } catch (error) {
     log(output, `Could not create ${root}`, error);
-    void vscode.window.showErrorMessage("Could not create the environment folder.");
+    void showErrorMessage("Could not create the environment folder.");
   }
 }
 
@@ -310,7 +312,7 @@ class EnvironmentsPanel {
       redraw = await this.apply(message);
     } catch (error) {
       log(this.output, `Environment action ${message.type} failed`, error);
-      void vscode.window.showErrorMessage(`Action failed: ${error instanceof Error ? error.message : String(error)}`);
+      void showErrorMessage(`Action failed: ${error instanceof Error ? error.message : String(error)}`);
       redraw = !this.isEditing();
     } finally {
       if (isStep) this.hasStarted = false;
@@ -369,7 +371,7 @@ class EnvironmentsPanel {
         if (this.view.draft !== null) {
           const checked = validateProcessRows(message.processes);
           if ("error" in checked) {
-            void vscode.window.showErrorMessage(checked.error);
+            void showErrorMessage(checked.error);
             return false;
           }
           this.view = { ...this.view, draft: checked.processes };
@@ -412,7 +414,7 @@ class EnvironmentsPanel {
 
   private async addCustomer(customers: Customer[], name: string): Promise<boolean> {
     if (name === "" || customers.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
-      void vscode.window.showErrorMessage("Enter a customer name that does not exist yet.");
+      void showErrorMessage("Enter a customer name that does not exist yet.");
       return false;
     }
     await this.service.saveCustomers([...customers, { name, environments: [] }]);
@@ -429,13 +431,13 @@ class EnvironmentsPanel {
     const form = { ...rest, name: name.trim() || tag, tag, type: typeOfTag(tag ?? "") };
     const problems = wrongTag === null ? validateEnvironment(form) : [wrongTag];
     if (problems.length > 0 || customer === undefined) {
-      void vscode.window.showErrorMessage(problems.join(" "));
+      void showErrorMessage(problems.join(" "));
       return false;
     }
     const entered = form as Environment;
     const existing = customer.environments.find((e) => e.name.toLowerCase() === entered.name.toLowerCase());
     if (this.view.addingTo !== null && existing !== undefined) {
-      void vscode.window.showErrorMessage(`${customer.name} already has an environment named ${existing.name}.`);
+      void showErrorMessage(`${customer.name} already has an environment named ${existing.name}.`);
       return false;
     }
     // A page that sends no mode changes none; an unknown one never opens a site.
@@ -443,7 +445,7 @@ class EnvironmentsPanel {
     if (existing !== undefined && isReadOnly(existing) && !willBeReadOnly) {
       const button = "Allow Changes";
       const question = allowChangesQuestion(environmentLabel(customer.name, entered), entered.type);
-      if ((await vscode.window.showWarningMessage(question, { modal: true, detail: ALLOW_CHANGES_DETAIL }, button)) !== button) return false;
+      if ((await showWarningMessage(question, { modal: true, detail: ALLOW_CHANGES_DETAIL }, button)) !== button) return false;
     }
     // Also writes down the default process of an environment downloaded before 0.1.91, which this save would otherwise hide.
     const kept = existing === undefined ? [] : await this.savedProcesses(customer.name, existing);
@@ -496,7 +498,7 @@ class EnvironmentsPanel {
     const hasRows = Array.isArray(message.processes) && message.processes.length > 0;
     const current = hasRows ? validateProcessRows(message.processes) : { processes: [] };
     if ("error" in current) {
-      void vscode.window.showErrorMessage(current.error);
+      void showErrorMessage(current.error);
       return false;
     }
     const rows = current.processes;
@@ -504,7 +506,7 @@ class EnvironmentsPanel {
     const selected = message.type === "addProcess" ? [...rows.map((row) => row.processVarName), ...ticked] : ticked;
     const valid = validateProcessRows(applyProcessSelection([], selected, [], new Map()));
     if ("error" in valid) {
-      void vscode.window.showErrorMessage(valid.error);
+      void showErrorMessage(valid.error);
       return false;
     }
     const added = selected.filter((name) => !rows.some((row) => row.processVarName === name));
@@ -540,7 +542,7 @@ class EnvironmentsPanel {
   private async saveProcesses(customers: Customer[], customer: string, env: Environment, raw: unknown): Promise<boolean> {
     const checked = validateProcessRows(raw);
     if ("error" in checked) {
-      void vscode.window.showErrorMessage(checked.error);
+      void showErrorMessage(checked.error);
       return false;
     }
     const before = validateProcessRows(await this.savedProcesses(customer, env));
@@ -558,7 +560,7 @@ export async function manageEnvironments(context: vscode.ExtensionContext, servi
   const panel = vscode.window.createWebviewPanel("argano.bml.environments", "Customer environments", vscode.ViewColumn.Active, PAGE_OPTIONS);
   const version = String((context.extension?.packageJSON as { version?: string } | undefined)?.version ?? "");
   const page = new EnvironmentsPanel(panel, service, output, steadyState(context.globalState), version);
-  panel.webview.onDidReceiveMessage((message: Message) => page.handle(message), undefined, context.subscriptions);
+  panel.webview.onDidReceiveMessage(onPage("environments", (message: Message) => page.handle(message)), undefined, context.subscriptions);
   if (row?.customerName !== undefined && row.environmentName !== undefined) await page.select(row.customerName, row.environmentName);
   await page.render();
 }

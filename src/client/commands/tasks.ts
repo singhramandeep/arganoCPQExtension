@@ -19,9 +19,12 @@ import { ALL_CRITERIA, canCancel, canDelete, categoriesOf, isOpen, mayChangeTask
 import type { TaskRecord, TaskView } from "../../shared/task-table.ts";
 import { UPDATE_LIMIT_MS, UPDATE_TASKS, WATCH_EVERY_MS } from "../../shared/task-watch.ts";
 import type { WatchedTask } from "../../shared/task-watch.ts";
+import { onPage } from "../action-scope.ts";
 import { cancelTask, CpqHttpError, deleteTasks, downloadTaskFile, fetchMigrationTasks, fetchTask, fetchTasks } from "../cpq-api.ts";
 import { ownerKey } from "../cpq-tasks.ts";
 import type { CpqTaskStore } from "../cpq-tasks.ts";
+import { showErrorMessage, showSaveDialog, showWarningMessage } from "../dialogs.ts";
+import { registerCommand } from "../register-command.ts";
 import type { CachedFile } from "../task-cache.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
@@ -127,7 +130,7 @@ export async function searchTasks(deps: TaskDeps, selected: SelectedEnvironment,
 }
 
 async function saveFile(name: string, data: Uint8Array): Promise<void> {
-  const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(join(homedir(), "Downloads", safeFileName(name))), title: "Save the file of the CPQ task" });
+  const target = await showSaveDialog({ defaultUri: vscode.Uri.file(join(homedir(), "Downloads", safeFileName(name))), title: "Save the file of the CPQ task" });
   if (target === undefined) return;
   await vscode.workspace.fs.writeFile(target, data);
   void vscode.window.showInformationMessage(`Saved ${target.fsPath}. It can hold customer data.`);
@@ -257,7 +260,7 @@ export class TaskPages implements vscode.Disposable {
 
     const search = async (criteria: string[]): Promise<boolean> => {
       if (criteria.length === 0) {
-        void vscode.window.showWarningMessage("Tick at least one category to search for.");
+        void showWarningMessage("Tick at least one category to search for.");
         return false;
       }
       return work(`Fetching the tasks of ${labelOf(selected)}...`, async (password, signal) => {
@@ -297,7 +300,7 @@ export class TaskPages implements vscode.Disposable {
 
     const download = async (record: TaskRecord, key: string, name: string): Promise<CachedFile | null> => {
       if (record.goneAt !== null) {
-        void vscode.window.showWarningMessage(`${name} is not in the cache, and CPQ no longer has this task.`);
+        void showWarningMessage(`${name} is not in the cache, and CPQ no longer has this task.`);
         return null;
       }
       const found: CachedFile[] = [];
@@ -365,7 +368,7 @@ export class TaskPages implements vscode.Disposable {
       const what = chosen.length === 1 ? `${chosen[0].task.name} (task ${chosen[0].task.id})` : counted(chosen.length, "task");
       const button = action === "Cancel" ? "Cancel Task" : `Delete ${counted(chosen.length, "Task")}`;
       const names = chosen.slice(0, 15).map(({ task }) => `${task.id} ${task.name}`).join("\n") + (chosen.length > 15 ? `\nand ${chosen.length - 15} more` : "");
-      const answer = await vscode.window.showWarningMessage(`${action} ${what} on ${labelOf(selected)}?`, { modal: true, detail: `${names}\n\n${detail}` }, button);
+      const answer = await showWarningMessage(`${action} ${what} on ${labelOf(selected)}?`, { modal: true, detail: `${names}\n\n${detail}` }, button);
       // The setting or the type can have changed while the question was open.
       if (answer !== button || !mayChange()) return false;
       return work(`${action === "Cancel" ? "Cancelling" : "Deleting"} ${what}...`, async (password, signal) => {
@@ -409,8 +412,8 @@ export class TaskPages implements vscode.Disposable {
         for (const { task } of notGone()) if ((await readTask(environment, password, task, signal)) === null) tasks.setGone(selected, taskKey(task));
       }));
       const left = notGone();
-      if (!isSure) return void vscode.window.showWarningMessage(`CPQ took the request, but it could not be checked whether ${counted(left.length, "task")} of the ${keys.length} are gone. Select Refresh.`);
-      if (left.length > 0) void vscode.window.showWarningMessage(`CPQ still has ${counted(left.length, "task")} of the ${keys.length} that you deleted.`);
+      if (!isSure) return void showWarningMessage(`CPQ took the request, but it could not be checked whether ${counted(left.length, "task")} of the ${keys.length} are gone. Select Refresh.`);
+      if (left.length > 0) void showWarningMessage(`CPQ still has ${counted(left.length, "task")} of the ${keys.length} that you deleted.`);
       else void vscode.window.showInformationMessage(withTook(`Deleted ${counted(keys.length, "task")} on ${labelOf(selected)}.`, startedAt));
     };
 
@@ -461,7 +464,7 @@ export class TaskPages implements vscode.Disposable {
       this.pages.delete(id);
     });
 
-    panel.webview.onDidReceiveMessage(async (message: PageMessage) => {
+    panel.webview.onDidReceiveMessage(onPage("tasks", async (message: PageMessage) => {
       const { type } = message;
       if (type === "ready") {
         isDrawn = true;
@@ -506,10 +509,10 @@ export class TaskPages implements vscode.Disposable {
           await useFile(type, key, message.name, message.part);
         } catch (error) {
           log(output, `A file of task ${record.task.id} could not be used`, error);
-          void vscode.window.showErrorMessage(`${safeFileName(message.name)}: ${messageOf(error)}`);
+          void showErrorMessage(`${safeFileName(message.name)}: ${messageOf(error)}`);
         }
       }
-    });
+    }));
 
     panel.webview.html = tasksHtml({ place: placeFor(customer, environment), criteria: criteria(), view: view(), nonce: randomBytes(16).toString("hex"), cspSource: panel.webview.cspSource });
     return { panel, open: openTask, openFile: (key, name) => useFile("openFile", key, name, undefined) };
@@ -524,7 +527,7 @@ export async function clearTaskCache({ tasks }: TaskDeps, selected?: SelectedEnv
     return false;
   }
   const where = selected === undefined ? "all environments" : labelOf(selected);
-  const answer = await vscode.window.showWarningMessage(`Clear the task cache of ${where} (${sizeText(bytes)})?`, { modal: true, detail: "CPQ may no longer have some of these tasks and files. Nothing changes on the CPQ server." }, "Clear Cache");
+  const answer = await showWarningMessage(`Clear the task cache of ${where} (${sizeText(bytes)})?`, { modal: true, detail: "CPQ may no longer have some of these tasks and files. Nothing changes on the CPQ server." }, "Clear Cache");
   if (answer !== "Clear Cache") return false;
   await tasks.clearCache(selected);
   void vscode.window.showInformationMessage(`Cleared the task cache of ${where}.`);
@@ -558,18 +561,18 @@ export function registerTasks(context: vscode.ExtensionContext, deps: TaskDeps):
       if (event.affectsConfiguration("argano.bml.customers")) forgetProductionFiles();
     }),
     vscode.workspace.registerTextDocumentContentProvider(FILE_SCHEME, taskFiles),
-    vscode.commands.registerCommand("argano.bml.searchTasks", async (from?: TaskRow) => (await pages.show(from)) !== null),
-    vscode.commands.registerCommand("argano.bml.showWatchedTasks", () => watcher.show()),
-    vscode.commands.registerCommand("argano.bml.clearTaskCache", () => clearTaskCache(deps)),
-    vscode.commands.registerCommand("argano.bml.watchTask", (from?: TaskRow) => {
+    registerCommand("argano.bml.searchTasks", async (from?: TaskRow) => (await pages.show(from)) !== null),
+    registerCommand("argano.bml.showWatchedTasks", () => watcher.show()),
+    registerCommand("argano.bml.clearTaskCache", () => clearTaskCache(deps)),
+    registerCommand("argano.bml.watchTask", (from?: TaskRow) => {
       const watch = from === undefined ? null : watchOf(from);
       if (watch !== null) watcher.start(watch);
     }),
-    vscode.commands.registerCommand("argano.bml.stopWatchingTask", (from?: TaskRow) => {
+    registerCommand("argano.bml.stopWatchingTask", (from?: TaskRow) => {
       const watch = from === undefined ? null : watchOf(from);
       if (watch !== null) watcher.stop(watch);
     }),
-    vscode.commands.registerCommand("argano.bml.showMoreTasks", (from?: TaskRow) => {
+    registerCommand("argano.bml.showMoreTasks", (from?: TaskRow) => {
       const owner = from === undefined ? null : ownerOf(from);
       if (owner !== null) deps.tasks.showMore(owner);
     }),

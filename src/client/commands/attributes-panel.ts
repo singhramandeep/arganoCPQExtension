@@ -10,8 +10,10 @@ import { environmentLabel, placeFor } from "../../shared/environment-tags.ts";
 import { commerceProcessesOf, defaultCommerceProcess } from "../../shared/environments.ts";
 import type { Environment } from "../../shared/environments.ts";
 import { isSameProcess, selectedProcessesOf } from "../../shared/selected-processes.ts";
+import { onPage } from "../action-scope.ts";
 import { loadAttributeNotes, updateAttributeNotes } from "../attribute-notes-store.ts";
 import type { LoadedNotes, NotesScope } from "../attribute-notes-store.ts";
+import { showErrorMessage, showQuickPick } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, onShownAgain } from "../files.ts";
 import { attributeRowsHtml, attributesHtml, SYSTEM_LIST } from "../webviews/attributes-html.ts";
@@ -73,7 +75,7 @@ class AttributesPanel {
     this.service = service;
     this.output = output;
     this.target = target;
-    panel.webview.onDidReceiveMessage((message: Message) => this.handle(message));
+    panel.webview.onDidReceiveMessage(onPage("attributes", (message: Message) => this.handle(message)));
     onShownAgain(panel, () => this.render());
   }
 
@@ -148,7 +150,7 @@ class AttributesPanel {
       return await this.update(target, (loaded) => apply(loaded.notes, loaded));
     } catch (error) {
       log(this.output, "Could not save the attribute notes", error);
-      void vscode.window.showErrorMessage(`The change was not saved: ${textOf(error)}`);
+      void showErrorMessage(`The change was not saved: ${textOf(error)}`);
       await this.render();
       return null;
     }
@@ -167,7 +169,7 @@ class AttributesPanel {
   private async copy(): Promise<void> {
     const { target } = this;
     const items = this.otherEnvironments().map((from) => ({ label: environmentLabel(from.customer, from.environment), from }));
-    const picked = await vscode.window.showQuickPick(items, { title: "Copy the attribute notes from", placeHolder: "Only what is empty here is filled" });
+    const picked = await showQuickPick(items, { title: "Copy the attribute notes from", placeHolder: "Only what is empty here is filled" });
     if (picked === undefined) return;
     try {
       const theirs = await this.load(picked.from);
@@ -182,7 +184,7 @@ class AttributesPanel {
       await this.render();
     } catch (error) {
       log(this.output, `Could not copy the attribute notes from ${picked.label}`, error);
-      void vscode.window.showErrorMessage(`Nothing was copied: ${textOf(error)}`);
+      void showErrorMessage(`Nothing was copied: ${textOf(error)}`);
     }
   }
 

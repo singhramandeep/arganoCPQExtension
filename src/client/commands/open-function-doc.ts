@@ -8,7 +8,9 @@ import type { RawCatalog } from "../../shared/catalog.ts";
 import { OPEN_FUNCTION_DOC_COMMAND } from "../../shared/features/hover-commands.ts";
 import { functionGroups } from "../../shared/function-library.ts";
 import type { FunctionGroup, FunctionPageRef } from "../../shared/function-library.ts";
+import { showErrorMessage } from "../dialogs.ts";
 import { log } from "../files.ts";
+import { registerCommand } from "../register-command.ts";
 import { functionDocsHtml } from "../webviews/function-docs-html.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
 
@@ -68,12 +70,12 @@ export function registerFunctionDocs(context: vscode.ExtensionContext, resources
       panel.reveal(undefined, false);
     } catch (error) {
       log(output, "Could not open the function documentation", error);
-      void vscode.window.showErrorMessage("Could not open the function documentation.");
+      void showErrorMessage("Could not open the function documentation.");
     }
   };
 
   context.subscriptions.push(
-    vscode.commands.registerCommand(OPEN_FUNCTION_DOC_COMMAND, (page?: unknown) => show(toPageRef(page))),
+    registerCommand(OPEN_FUNCTION_DOC_COMMAND, (page?: unknown) => show(toPageRef(page))),
     { dispose: () => panel?.dispose() },
   );
 }

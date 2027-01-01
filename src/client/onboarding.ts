@@ -11,6 +11,7 @@ import { log } from "./files.ts";
 import { loadGuides } from "./guide-files.ts";
 import { nextOnboardingStep } from "./onboarding-steps.ts";
 import type { OnboardingState } from "./onboarding-steps.ts";
+import { registerCommand } from "./register-command.ts";
 import { welcomePageHtml } from "./webviews/welcome-html.ts";
 import { PAGE_OPTIONS } from "./webviews/options.ts";
 
@@ -101,7 +102,7 @@ export function registerOnboarding(context: vscode.ExtensionContext, environment
     void runOnboarding(context, environments, output, false);
   };
   context.subscriptions.push(
-    vscode.commands.registerCommand("argano.bml.getStarted", () => {
+    registerCommand("argano.bml.getStarted", () => {
       showWelcomePanel(context, "install", currentVersion, "", output);
       void runOnboarding(context, environments, output, true);
     }),

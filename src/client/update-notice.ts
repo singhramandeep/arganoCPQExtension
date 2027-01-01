@@ -8,8 +8,10 @@ import {
   PRODUCT, RELEASES_URL, availableText, claimNames, compareVersions, editorOf, fileProblem, installedAfter, installedText, isCheckDue, isLeftover, nothingNewText, releaseUrl, updateState, versionOfFolder, vsixName,
 } from "../shared/update-check.ts";
 import type { UpdateState } from "../shared/update-check.ts";
+import { showWarningMessage } from "./dialogs.ts";
 import { log } from "./files.ts";
 import { withElapsed } from "./progress.ts";
+import { registerCommand } from "./register-command.ts";
 import { openInBrowser, openUpdatePage } from "./update-page.ts";
 import { githubReleases } from "./update-source.ts";
 import type { UpdateSource } from "./update-source.ts";
@@ -75,7 +77,7 @@ export class UpdateNotice {
     try {
       state = await withElapsed({ location: vscode.ProgressLocation.Window, title: "Checking for updates" }, () => this.look());
     } catch (error) {
-      if ((await vscode.window.showWarningMessage(`Could not check for updates: ${reasonOf(error)}.`, SEE_RELEASES)) === SEE_RELEASES) await openInBrowser(RELEASES_URL);
+      if ((await showWarningMessage(`Could not check for updates: ${reasonOf(error)}.`, SEE_RELEASES)) === SEE_RELEASES) await openInBrowser(RELEASES_URL);
       return;
     }
     if (state.kind === "available" || state.kind === "reload") await this.show(state);
@@ -231,7 +233,7 @@ export function registerUpdates(context: vscode.ExtensionContext, output: vscode
     output,
   });
   const failed = (error: unknown): void => log(output, `${PRODUCT} could not look for updates`, error);
-  context.subscriptions.push(notice, vscode.commands.registerCommand("argano.bml.checkForUpdates", () => notice.checkNow()));
+  context.subscriptions.push(notice, registerCommand("argano.bml.checkForUpdates", () => notice.checkNow()));
   notice.cleanUp().catch(failed);
   // While the extension is developed or tested, only the command calls GitHub.
   if (context.extensionMode !== vscode.ExtensionMode.Production) return;

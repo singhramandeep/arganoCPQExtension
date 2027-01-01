@@ -2,7 +2,9 @@
 
 import * as vscode from "vscode";
 import { areHidden, withInternalFiles } from "../shared/internal-files.ts";
+import { showErrorMessage } from "./dialogs.ts";
 import { log } from "./files.ts";
+import { registerCommand } from "./register-command.ts";
 
 const CONTEXT_KEY = "argano.bml.internalFilesHidden";
 
@@ -16,7 +18,7 @@ async function setHidden(hidden: boolean, output: vscode.OutputChannel): Promise
     await files.update("exclude", withInternalFiles(files.inspect<Record<string, unknown>>("exclude")?.workspaceValue, hidden), vscode.ConfigurationTarget.Workspace);
   } catch (error) {
     log(output, "Could not change files.exclude in the workspace settings", error);
-    void vscode.window.showErrorMessage("The workspace settings could not be changed. See Output > Oracle CPQ BML Workbench.");
+    void showErrorMessage("The workspace settings could not be changed. See Output > Oracle CPQ BML Workbench.");
   }
 }
 
@@ -28,7 +30,7 @@ export function registerInternalFiles(context: vscode.ExtensionContext, output: 
   update();
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("files.exclude") && update()),
-    vscode.commands.registerCommand("argano.bml.showAllFiles", () => setHidden(false, output)),
-    vscode.commands.registerCommand("argano.bml.hideInternalFiles", () => setHidden(true, output)),
+    registerCommand("argano.bml.showAllFiles", () => setHidden(false, output)),
+    registerCommand("argano.bml.hideInternalFiles", () => setHidden(true, output)),
   );
 }

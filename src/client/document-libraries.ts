@@ -14,6 +14,7 @@ import { parse } from "../shared/parser.ts";
 import { scriptTargetOf } from "../shared/pathing.ts";
 import { estimateTokens } from "../shared/script-review-prompt.ts";
 import { readLiveOrDiskText } from "./commands/validate.ts";
+import { showQuickPick } from "./dialogs.ts";
 import { fileExists, metaPathOf } from "./files.ts";
 import { readAiSummaryForTarget } from "./library-directory.ts";
 
@@ -67,7 +68,7 @@ export async function askForLibraries(libraries: readonly CalledLibrary[], state
     { id: "leaveOut", label: "Leave the libraries out", detail: "Only their names are listed.", libraries: [] },
   ];
   const last = state.get<string>(CHOICE_KEY);
-  const picked = await vscode.window.showQuickPick([...items.filter(({ id }) => id === last), ...items.filter(({ id }) => id !== last)], {
+  const picked = await showQuickPick([...items.filter(({ id }) => id === last), ...items.filter(({ id }) => id !== last)], {
     title: `This script calls ${counted(libraries.length, "library", "libraries")}`,
     placeHolder: "What should the document say about them?",
     ignoreFocusOut: true,

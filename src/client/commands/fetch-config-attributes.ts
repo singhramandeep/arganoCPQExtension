@@ -10,6 +10,7 @@ import { environmentLabel } from "../../shared/environment-tags.ts";
 import { withVariableName } from "../../shared/cpq-names.ts";
 import { CpqHttpError, fetchArraySetAttributes, fetchArraySets, fetchConfigAttributes, fetchLinkedConfigAttributes, fetchProducts } from "../cpq-api.ts";
 import type { CpqEnvRef } from "../cpq-api.ts";
+import { showQuickPick, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, readTextFile, writeTextFile } from "../files.ts";
 import { withElapsed } from "../progress.ts";
@@ -135,7 +136,7 @@ const lastFamilies = (families: readonly Product[], earlier: ConfigAttributesFil
 async function chooseFamilies(families: readonly Product[], earlier: ConfigAttributesFile | null, label: string): Promise<ReadonlySet<string> | null> {
   const last = lastFamilies(families, earlier);
   const items = families.map((f) => ({ label: withVariableName(f.label, f.variableName), variableName: f.variableName, picked: last.has(f.variableName) }));
-  const chosen = await vscode.window.showQuickPick(items, { canPickMany: true, title: `Configuration Attributes of ${label}`, placeHolder: "Product families to read, with their lines and models", ignoreFocusOut: true });
+  const chosen = await showQuickPick(items, { canPickMany: true, title: `Configuration Attributes of ${label}`, placeHolder: "Product families to read, with their lines and models", ignoreFocusOut: true });
   return chosen === undefined || chosen.length === 0 ? null : new Set(chosen.map((item) => item.variableName));
 }
 
@@ -169,7 +170,7 @@ export async function fetchConfigAttributesCommand(service: EnvironmentService, 
     const { items, first } = await ask(`Reading the product families of ${label}...`, ({ signal }) => fetchProducts(environment, password, [], signal));
     const families = productsFrom(items);
     if (families.length === 0) {
-      void vscode.window.showWarningMessage(`${label} has no product families, so there are no configuration attributes to read.`);
+      void showWarningMessage(`${label} has no product families, so there are no configuration attributes to read.`);
       return null;
     }
     const earlier = parseConfigAttributesFile((await readTextFile(path)) ?? "");

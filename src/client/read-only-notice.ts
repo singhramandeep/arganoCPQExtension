@@ -4,6 +4,8 @@ import * as vscode from "vscode";
 import { environmentLabel } from "../shared/environment-tags.ts";
 import { isReadOnly } from "../shared/environments.ts";
 import { notSentMessage } from "../shared/read-only.ts";
+import { noteRefused } from "./action-scope.ts";
+import { showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 
 /**
@@ -13,8 +15,9 @@ import type { EnvironmentService } from "./environment-service.ts";
 export function stopForReadOnly(service: EnvironmentService, customer: string, environmentName: string): boolean {
   const environment = service.findEnvironment(customer, environmentName)?.environment;
   if (environment === undefined || !isReadOnly(environment)) return false;
+  noteRefused("environmentReadOnly");
   const button = "Manage Customer Environments";
-  void vscode.window.showWarningMessage(notSentMessage(environmentLabel(customer, environment)), button).then((choice) => {
+  void showWarningMessage(notSentMessage(environmentLabel(customer, environment)), button).then((choice) => {
     if (choice === button) void vscode.commands.executeCommand("argano.bml.manageEnvironments", { customerName: customer, environmentName });
   });
   return true;

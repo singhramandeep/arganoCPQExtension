@@ -10,6 +10,7 @@ import type { EditResult, MetadataFormMessage } from "../shared/meta-panel-model
 import type { ScriptTarget } from "../shared/pathing.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../shared/selected-processes.ts";
 import { COMMANDS } from "../shared/quick-fixes.ts";
+import { showErrorMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { fileExists, log, metaPathOf, replaceTextFile, writeTextFile } from "./files.ts";
 import { loadConfigModel } from "./config-meta-form.ts";
@@ -173,6 +174,6 @@ export async function handleMetadataFormMessage(target: MetaTarget, message: unk
     await applyMessage(target, message, webview, output);
   } catch (error) {
     log(output, `Metadata form action '${message.type}' failed for ${target.codePath}`, error);
-    void vscode.window.showErrorMessage(`Metadata form: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`Metadata form: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

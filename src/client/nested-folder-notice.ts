@@ -3,6 +3,7 @@
 
 import { environmentLabel } from "../shared/environment-tags.ts";
 import * as vscode from "vscode";
+import { showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import type { State } from "./steady-state.ts";
 
@@ -16,7 +17,7 @@ export async function tellAboutNestedFolders(service: Pick<EnvironmentService, "
     if (nested === null || told.includes(nested)) continue;
     await state.update(TOLD_KEY, [...told, nested]);
     const text = `${environmentLabel(customer, environment)} has a second folder inside its own one: ${nested}. An older version saved files there. Only ${path} is used now. Copy what you still need, then delete the second folder yourself.`;
-    void vscode.window.showWarningMessage(text, SHOW).then((choice) => {
+    void showWarningMessage(text, SHOW).then((choice) => {
       if (choice === SHOW) void vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(nested));
     });
   }

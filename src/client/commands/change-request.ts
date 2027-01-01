@@ -9,6 +9,7 @@ import { changeRequestMarkdown, changeRequestPdf, unprintable } from "../../shar
 import type { ChangeRequest } from "../../shared/change-request.ts";
 import { safeFileName } from "../../shared/cpq-tasks.ts";
 import { unprintableText } from "../../shared/pdf-text.ts";
+import { showQuickPick, showSaveDialog, showWarningMessage } from "../dialogs.ts";
 
 type Kind = "md" | "pdf";
 
@@ -19,11 +20,11 @@ const KINDS: readonly (vscode.QuickPickItem & { kinds: Kind[] })[] = [
 ];
 
 async function kindsFor(request: ChangeRequest): Promise<Kind[] | null> {
-  const picked = await vscode.window.showQuickPick(KINDS, { title: "Create Document", placeHolder: "Which file do you want?" });
+  const picked = await showQuickPick(KINDS, { title: "Create Document", placeHolder: "Which file do you want?" });
   if (picked === undefined) return null;
   const missing = picked.kinds.includes("pdf") ? unprintable(request) : [];
   if (missing.length === 0) return picked.kinds;
-  const answer = await vscode.window.showWarningMessage(
+  const answer = await showWarningMessage(
     "A PDF cannot show some characters of this document.",
     { modal: true, detail: unprintableText(missing) },
     "Create Markdown",
@@ -37,7 +38,7 @@ export async function saveChangeRequest(request: ChangeRequest): Promise<vscode.
   const kinds = await kindsFor(request);
   if (kinds === null) return null;
   const [first] = kinds;
-  const target = await vscode.window.showSaveDialog({
+  const target = await showSaveDialog({
     title: "Save the Document (it holds customer code)",
     defaultUri: vscode.Uri.file(join(homedir(), "Downloads", safeFileName(`${request.title}.${first}`))),
     filters: first === "md" ? { Markdown: ["md"] } : { PDF: ["pdf"] },
@@ -47,7 +48,7 @@ export async function saveChangeRequest(request: ChangeRequest): Promise<vscode.
   const files = kinds.map((kind, at) => ({ kind, uri: at === 0 ? target : vscode.Uri.file(`${base}.${kind}`) }));
   // The dialog asked only about the first file.
   const taken = files.slice(1).find(({ uri }) => existsSync(uri.fsPath));
-  if (taken !== undefined && (await vscode.window.showWarningMessage(`${taken.uri.fsPath} exists already. Replace it?`, { modal: true }, "Replace")) !== "Replace") return null;
+  if (taken !== undefined && (await showWarningMessage(`${taken.uri.fsPath} exists already. Replace it?`, { modal: true }, "Replace")) !== "Replace") return null;
   for (const { kind, uri } of files) await vscode.workspace.fs.writeFile(uri, kind === "md" ? new TextEncoder().encode(changeRequestMarkdown(request)) : changeRequestPdf(request));
   return files.map(({ uri }) => uri);
 }

@@ -6,8 +6,10 @@ import * as vscode from "vscode";
 import { cpqRelativePath } from "../../shared/validate.ts";
 import { isGlobalAllowProd, precheckDecision, publishGate } from "../../shared/publish-guard.ts";
 import type { PublishAction } from "../../shared/publish-guard.ts";
+import { noteCancelled, noteRefused } from "../action-scope.ts";
 import type { AiDescriptions } from "../ai-description.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import { log, metaPathOf } from "../files.ts";
 import { metadataSynced } from "../metadata-sync.ts";
 import { checkBeforeSending, readBack } from "../publish-check.ts";
@@ -29,7 +31,7 @@ function allowProdPublish(): boolean {
 }
 
 async function offerProdBlocked(verb: string): Promise<void> {
-  const choice = await vscode.window.showErrorMessage(
+  const choice = await showErrorMessage(
     `${verb} to PROD is turned off. Turn on argano.bml.${ALLOW_PROD_SETTING} to allow it.`,
     "Open Settings",
   );
@@ -40,7 +42,7 @@ async function offerProdBlocked(verb: string): Promise<void> {
 
 async function confirmPublish(target: ServerTarget, label: string, verb: string): Promise<boolean> {
   const relBml = cpqRelativePath(target.uri.fsPath) ?? target.uri.fsPath;
-  const choice = await vscode.window.showWarningMessage(`${verb} ${relBml} to ${label}?`, { modal: true }, verb);
+  const choice = await showWarningMessage(`${verb} ${relBml} to ${label}?`, { modal: true }, verb);
   return choice === verb;
 }
 
@@ -51,7 +53,7 @@ async function passDirtyCheck(target: ServerTarget, label: string, deps: ServerA
   if (precheckDecision(status) === "proceed") return true;
   const relBml = cpqRelativePath(target.uri.fsPath) ?? target.uri.fsPath;
   const reason = status === "unknown" ? "has never been validated" : status === "failed" ? "failed its last validation" : "has changes that were not validated";
-  const choice = await vscode.window.showWarningMessage(
+  const choice = await showWarningMessage(
     `${relBml} ${reason} on ${label}.`,
     { modal: true },
     "Validate First",
@@ -59,6 +61,7 @@ async function passDirtyCheck(target: ServerTarget, label: string, deps: ServerA
   );
   if (choice === "Validate First") {
     await validateBmlCommand(deps, target.uri);
+    noteCancelled();
     return false;
   }
   return choice === "Continue Anyway";
@@ -73,7 +76,7 @@ async function saveBeforePublish(target: ServerTarget, verb: string): Promise<bo
   const unsaved = vscode.workspace.textDocuments.filter((doc) => doc.isDirty && paths.has(doc.uri.fsPath));
   for (const doc of unsaved) {
     if (!(await doc.save())) {
-      void vscode.window.showErrorMessage(`${verb} cancelled: could not save ${doc.uri.fsPath}. Save it, then try again.`);
+      void showErrorMessage(`${verb} cancelled: could not save ${doc.uri.fsPath}. Save it, then try again.`);
       return false;
     }
   }
@@ -83,7 +86,8 @@ async function saveBeforePublish(target: ServerTarget, verb: string): Promise<bo
 /** True, after telling the user, when CPQ has another version that the user has not decided about: sending would replace it. */
 function stopForConflict(target: ServerTarget, verb: string, { versions }: ServerActionDeps): boolean {
   if (versions.conflict(target.uri.fsPath) === undefined) return false;
-  void vscode.window.showErrorMessage(`${verb} stopped: somebody changed or deleted this script on CPQ. Decide first which version to keep.`, "Resolve Conflict").then((choice) => {
+  noteRefused("conflict");
+  void showErrorMessage(`${verb} stopped: somebody changed or deleted this script on CPQ. Decide first which version to keep.`, "Resolve Conflict").then((choice) => {
     if (choice === "Resolve Conflict") void vscode.commands.executeCommand("argano.bml.resolveConflicts", target.uri);
   });
   return true;
@@ -104,6 +108,7 @@ export async function publishBmlCommand(publishAction: PublishAction, deps: Publ
   if (isStopped()) return;
   const gate = publishGate(target.selected.environment.type, publishAction, allowProdPublish());
   if (gate === "block") {
+    noteRefused("notAllowedByExtension");
     await offerProdBlocked(verb);
     return;
   }

@@ -12,6 +12,7 @@ import { scriptTargetOf } from "../../shared/pathing.ts";
 import { estimateTokens } from "../../shared/script-review-prompt.ts";
 import type { CalledLibrary, LibraryQuestion } from "../../shared/document-libraries.ts";
 import type { LibraryUse, LibraryUseParams } from "../../shared/library-users.ts";
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import { askForLibraries, calledLibraries, usageOf } from "../document-libraries.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
 import { serverScriptDocumentPath, workspaceScriptOf } from "../../shared/open-workspace.ts";
@@ -49,7 +50,7 @@ export const showDocumentPreview = (path: string): Thenable<unknown> => vscode.c
 /** An existing document can hold edits, so it is replaced only after a question, asked before anything is sent. */
 async function mayWrite(path: string | null, uri: vscode.Uri): Promise<boolean> {
   if (path === null || !(await fileExists(vscode.Uri.file(path)))) return true;
-  const answer = await vscode.window.showWarningMessage(`${basename(path)} already exists. Replace it with a new one?`, { modal: true, detail: "Changes you made in it are lost." }, "Open Existing", "Replace");
+  const answer = await showWarningMessage(`${basename(path)} already exists. Replace it with a new one?`, { modal: true, detail: "Changes you made in it are lost." }, "Open Existing", "Replace");
   if (answer === "Open Existing") await openPanelTab(uri, "document");
   return answer === "Replace";
 }
@@ -76,7 +77,7 @@ async function pickModel(name: string, code: string, prompt: string, libraries: 
   }
   const limit = choice.model.maxInputTokens;
   if (limit === undefined || tokens <= limit) return choice.model;
-  void vscode.window.showErrorMessage(`This script needs about ${tokens.toLocaleString("en-US")} tokens, more than ${choice.model.name} accepts (${limit.toLocaleString("en-US")}). Pick a model with a larger context${libraries.some((library) => library.code !== null) ? ", or leave out the code of the libraries" : ""}; nothing was sent.`);
+  void showErrorMessage(`This script needs about ${tokens.toLocaleString("en-US")} tokens, more than ${choice.model.name} accepts (${limit.toLocaleString("en-US")}). Pick a model with a larger context${libraries.some((library) => library.code !== null) ? ", or leave out the code of the libraries" : ""}; nothing was sent.`);
   return null;
 }
 
@@ -86,7 +87,7 @@ async function askModel(model: LmChatModel, name: string, code: string, prompt: 
     if (token.isCancellationRequested) return null;
     if (reply.ok) return reply.value;
     log(output, `Developer document: the model's reply could not be used (${reply.error}). Raw reply:\n${reply.raw}`);
-    void vscode.window.showErrorMessage(`The model's reply could not be used: ${reply.error} The raw reply is in the Oracle CPQ BML Workbench output.`);
+    void showErrorMessage(`The model's reply could not be used: ${reply.error} The raw reply is in the Oracle CPQ BML Workbench output.`);
     return null;
   });
 }
@@ -114,7 +115,7 @@ async function knownAttributes(codePath: string, output: vscode.OutputChannel): 
 async function createDocument(uri: vscode.Uri, deps: DocumentDeps): Promise<void> {
   const codePath = uri.fsPath;
   const code = await readLiveOrDiskText(uri);
-  if (code === null || code.trim() === "") return void vscode.window.showWarningMessage("The script is empty, so there is nothing to document.");
+  if (code === null || code.trim() === "") return void showWarningMessage("The script is empty, so there is nothing to document.");
   const path = documentPathOf(codePath);
   if (!(await mayWrite(path, uri))) return;
   const name = basename(codePath).replace(/\.bml$/i, "");
@@ -143,12 +144,12 @@ async function createDocument(uri: vscode.Uri, deps: DocumentDeps): Promise<void
 export async function createDeveloperDocumentCommand(deps: DocumentDeps, source?: vscode.Uri | { path?: string }): Promise<void> {
   const given = source === undefined ? undefined : "fsPath" in source ? source : source.path === undefined ? undefined : vscode.Uri.file(source.path);
   const uri = resolveTargetUri(given);
-  if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to create its developer document.");
-  if (deps.service.isUnselected(uri.fsPath)) return void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
+  if (uri === null) return void showWarningMessage("Open a .bml file to create its developer document.");
+  if (deps.service.isUnselected(uri.fsPath)) return void showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
   try {
     await createDocument(uri, deps);
   } catch (error) {
     log(deps.output, `Developer document of ${uri.fsPath} failed`, error);
-    void vscode.window.showErrorMessage(`Developer document failed: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`Developer document failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

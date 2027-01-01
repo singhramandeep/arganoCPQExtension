@@ -11,6 +11,7 @@ import { setupStepTitle } from "../shared/environment-setup.ts";
 import { pathIn } from "../shared/open-workspace.ts";
 import { ALL_CODE_FOLDER } from "../shared/pathing.ts";
 import { typeKey } from "../shared/script-types.ts";
+import { showQuickPick } from "./dialogs.ts";
 import { copyToOpenWorkspace } from "./open-workspace.ts";
 import { readAllCodeIndex, textAt } from "./workspace-target.ts";
 
@@ -41,7 +42,7 @@ export async function askForRule(root: string, segments: readonly string[], isSe
     label: `Whole rule: ${ruleOf(segments).name} (${counted(all.length, "script")})`,
     detail: `${typesText(all)}${made === undefined ? "" : `. The other scripts come from All Code of ${made.toLocaleDateString()} and can be older than CPQ.`}`,
   };
-  const answer = await vscode.window.showQuickPick([{ label: "This script only", detail: segments[segments.length - 1] }, wholeRule], {
+  const answer = await showQuickPick([{ label: "This script only", detail: segments[segments.length - 1] }, wholeRule], {
     title: "Edit in Open Workspace",
     placeHolder: "What do you want to copy?",
   });

@@ -13,10 +13,12 @@ import { isOnCpq, sameScript, withMetaOf } from "../shared/update-decision.ts";
 import { cpqRelativePath } from "../shared/validate.ts";
 import { extractZip } from "../shared/zip.ts";
 import type { ApplyDeps } from "./apply-download.ts";
+import { noteRefused } from "./action-scope.ts";
 import { askAboutConflicts } from "./commands/conflicts.ts";
 import { writeExtractedFiles } from "./commands/download.ts";
 import type { ServerTarget } from "./commands/validate.ts";
 import { downloadAdminMeta, fetchUtilLibrary } from "./cpq-api.ts";
+import { showErrorMessage, showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { withElapsed } from "./progress.ts";
@@ -84,7 +86,7 @@ async function readFromCpq({ uri, selected, password }: ServerTarget, deps: Chec
 /** Asks before sending in spite of a problem. Every other answer means no. */
 async function sendAnyway(verb: string, message: string, detail: string): Promise<boolean> {
   const button = `${verb} Anyway`;
-  return (await vscode.window.showWarningMessage(message, { modal: true, detail }, button)) === button;
+  return (await showWarningMessage(message, { modal: true, detail }, button)) === button;
 }
 
 /**
@@ -145,7 +147,7 @@ export async function checkBeforeSending(target: ServerTarget, upload: LibraryTe
     } catch (error) {
       // The change is certain, so there is no way to go on.
       log(output, `Could not store the version of ${name} on ${label}`, error);
-      void vscode.window.showErrorMessage(`${verb} stopped: somebody changed or deleted ${name} on CPQ, and that version could not be stored on this computer: ${reasonOf(error)}`);
+      void showErrorMessage(`${verb} stopped: somebody changed or deleted ${name} on CPQ, and that version could not be stored on this computer: ${reasonOf(error)}`);
       return false;
     }
   }
@@ -169,7 +171,8 @@ export async function checkBeforeSending(target: ServerTarget, upload: LibraryTe
   function stopIfChangedHere(): boolean {
     // An open Conflict has its own message.
     if (!versions.changedSince(path, since) || versions.conflict(path) !== undefined) return false;
-    void vscode.window.showWarningMessage(`${verb} stopped: ${name} was updated on this computer in the meantime, for example by a download. Nothing was sent. Look at the script, then try again.`);
+    noteRefused("conflict");
+    void showWarningMessage(`${verb} stopped: ${name} was updated on this computer in the meantime, for example by a download. Nothing was sent. Look at the script, then try again.`);
     return true;
   }
 }
@@ -184,7 +187,7 @@ export async function readBack({ uri, selected, password }: ServerTarget, upload
     // A later Save, download or decision: this answer says nothing about it.
     if (versions.changedSince(uri.fsPath, since)) return;
     await versions.setConflict(uri.fsPath, { bml, meta: upload.meta });
-    const choice = await vscode.window.showWarningMessage(`CPQ has other code for ${name} than you sent. Somebody saved it at the same time, or CPQ changed it.`, "Compare");
+    const choice = await showWarningMessage(`CPQ has other code for ${name} than you sent. Somebody saved it at the same time, or CPQ changed it.`, "Compare");
     if (choice === "Compare") await vscode.commands.executeCommand("argano.bml.resolveConflicts", uri);
   } catch (error) {
     log(output, `Could not read ${name} back after sending it`, error);

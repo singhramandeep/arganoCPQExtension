@@ -8,6 +8,7 @@ import { parse } from "../../shared/parser.ts";
 import { auditScriptForPublish, prePublishSummary } from "../../shared/pre-publish.ts";
 import type { PrePublishIssue } from "../../shared/pre-publish.ts";
 import { activePrints } from "../../shared/debug-prints.ts";
+import { showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, readTextFile } from "../files.ts";
 import { scriptResults } from "../script-results.ts";
@@ -74,5 +75,5 @@ export async function prePublishCheckCommand(service: EnvironmentService, output
 
   const pointer = allIssues.length > 0 ? " See Oracle CPQ BML Workbench output." : "";
   if (passed) void vscode.window.showInformationMessage(message);
-  else void vscode.window.showWarningMessage(`${message}${pointer}`);
+  else void showWarningMessage(`${message}${pointer}`);
 }

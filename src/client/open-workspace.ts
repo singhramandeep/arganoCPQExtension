@@ -19,6 +19,7 @@ import type { ScriptTarget } from "../shared/pathing.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
 import { COUNT_SERVER_SCRIPTS_SETTING, countedServerScripts } from "../shared/server-scripts.ts";
 import type { CountedScript } from "../shared/server-scripts.ts";
+import { showErrorMessage, showWarningMessage } from "./dialogs.ts";
 import { metaPathOf, replaceTextFile, writeTextFile } from "./files.ts";
 import { loadKnownCommerceAttributes } from "./meta-context.ts";
 import { trackMetadataSync } from "./metadata-sync.ts";
@@ -162,14 +163,14 @@ export async function deleteCopyCommand(source: vscode.Uri | { path?: string } |
   if (copy === null || copy.state.edited || descriptionOf(path) !== "") {
     const detail = copy === null ? "CPQ does not have this script. It goes to the Recycle Bin." : "Your copy will be removed from the Open Workspace and goes to the Recycle Bin. The CPQ version stays in All Code.";
     const button = copy === null ? "Delete" : "Delete Modifications";
-    if ((await vscode.window.showWarningMessage(copy === null ? `Delete ${name}?` : `Delete your modifications of ${name}?`, { modal: true, detail }, button)) !== button) return;
+    if ((await showWarningMessage(copy === null ? `Delete ${name}?` : `Delete your modifications of ${name}?`, { modal: true, detail }, button)) !== button) return;
   }
   try {
     await deleteCopy(path);
     void vscode.window.showInformationMessage(`${name} is removed from the Open Workspace.`);
   } catch (error) {
     output.appendLine(`Deleting ${path} failed: ${String(error)}`);
-    void vscode.window.showErrorMessage(`${name} could not be deleted. Close programs that use it, then try again.`);
+    void showErrorMessage(`${name} could not be deleted. Close programs that use it, then try again.`);
   }
 }
 

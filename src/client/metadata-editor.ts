@@ -3,6 +3,7 @@
 import { basename } from "node:path";
 import * as vscode from "vscode";
 import { isScriptFileOf, scriptTargetOf } from "../shared/pathing.ts";
+import { registerCommand } from "./register-command.ts";
 import { configTargetOf } from "./workspace-target.ts";
 import type { MetaTarget } from "./workspace-target.ts";
 import { log } from "./files.ts";
@@ -70,7 +71,7 @@ export function registerMetadataEditor(context: vscode.ExtensionContext, output:
     vscode.window.registerCustomEditorProvider(METADATA_EDITOR_VIEW_TYPE, new MetadataEditorProvider(output, deps), {
       webviewOptions: { retainContextWhenHidden: true },
     }),
-    vscode.commands.registerCommand("argano.bml.openMetadataUi", async (uri?: vscode.Uri) => {
+    registerCommand("argano.bml.openMetadataUi", async (uri?: vscode.Uri) => {
       const targetUri = uri ?? vscode.window.activeTextEditor?.document.uri;
       if (targetUri === undefined || !isMetaPath(targetUri.fsPath)) {
         void vscode.window.showInformationMessage("Open a -meta.json file to switch to the Metadata UI.");

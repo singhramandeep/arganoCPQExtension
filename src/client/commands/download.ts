@@ -5,6 +5,7 @@ import * as vscode from "vscode";
 import { counted } from "../../shared/counted.ts";
 import { ENV_MARKER, markerFor } from "../../shared/environments.ts";
 import { extractZip } from "../../shared/zip.ts";
+import { showWarningMessage } from "../dialogs.ts";
 import { runFetch } from "../environment-fetch.ts";
 import { chooseEnvironment } from "../choose-environment.ts";
 import type { SelectedEnvironment } from "../choose-environment.ts";
@@ -74,7 +75,7 @@ export async function downloadEnvironmentCode(
     if (loadDataTableUsage(root, output, selectedProcesses) !== null) {
       await save(`Counting the queries on data tables of ${label}...`, () => scanAndSaveDataTableUsage(root, output, false, selectedProcesses));
     }
-    if (missing.length > 0) void vscode.window.showWarningMessage(`The download from ${label} has no code for ${missing.map((process) => service.processTitle(selected.customer, environment.name, process)).join(", ")}. Check the name in Manage Customer Environments, or the process may have no BML yet.`);
+    if (missing.length > 0) void showWarningMessage(`The download from ${label} has no code for ${missing.map((process) => service.processTitle(selected.customer, environment.name, process)).join(", ")}. Check the name in Manage Customer Environments, or the process may have no BML yet.`);
     // The other scripts are saved, but the environment is not complete.
     if (summary.failed.length > 0) throw new Error(summaryText(summary));
     const leftOut = skipped.length === 0 ? "" : `Left out ${skipped.length} commerce process${skipped.length === 1 ? "" : "es"} that ${skipped.length === 1 ? "is" : "are"} not selected.`;

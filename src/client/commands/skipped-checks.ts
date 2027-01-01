@@ -11,9 +11,11 @@ import { isBmlPath } from "../../shared/file-kinds.ts";
 import { SKIPPED_CHECKS_REQUEST } from "../../shared/skipped-checks.ts";
 import type { SkippedChecks, SkippedChecksParams } from "../../shared/skipped-checks.ts";
 import { removeIgnoredRule, removeVerifyComment } from "../../shared/skipped-checks-edit.ts";
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { openScriptAtLine } from "../open-script.ts";
+import { registerCommand } from "../register-command.ts";
 import { skippedChecksHtml } from "../webviews/skipped-checks-html.ts";
 import { pickEnvironment, resolveSelectedEnvironment } from "../choose-environment.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
@@ -51,7 +53,7 @@ async function chooseTarget({ service, output }: SkippedChecksDeps, row: Environ
   const { customer, environment } = selected;
   const folder = service.environmentFolder(customer, environment.name);
   if (folder !== null) return { folder, place: placeFor(customer, environment) };
-  void vscode.window.showWarningMessage(`There is no code of ${environmentLabel(customer, environment)} in the open folder. Download it in BML: Manage Customer Environments first.`);
+  void showWarningMessage(`There is no code of ${environmentLabel(customer, environment)} in the open folder. Download it in BML: Manage Customer Environments first.`);
   return null;
 }
 
@@ -76,7 +78,7 @@ async function editComment(folder: string, { type, path, line, text, rule }: Pag
   if (change === null) return void vscode.window.showInformationMessage("This line has changed, so nothing was removed. The page now shows the current text.");
   const edit = new vscode.WorkspaceEdit();
   edit.replace(document.uri, new vscode.Range(document.positionAt(change.start), document.positionAt(change.end)), change.newText);
-  if (!(await vscode.workspace.applyEdit(edit))) void vscode.window.showErrorMessage("The comment could not be removed. Remove it in the editor.");
+  if (!(await vscode.workspace.applyEdit(edit))) void showErrorMessage("The comment could not be removed. Remove it in the editor.");
 }
 
 export function registerSkippedChecks(context: vscode.ExtensionContext, deps: SkippedChecksDeps): void {
@@ -89,7 +91,7 @@ export function registerSkippedChecks(context: vscode.ExtensionContext, deps: Sk
       return await server.sendRequest(SKIPPED_CHECKS_REQUEST, { folder });
     } catch (error) {
       log(output, `Could not list the skipped checks of ${folder}`, error);
-      void vscode.window.showErrorMessage("Could not list the skipped checks. See Output > Oracle CPQ BML Workbench for details, then try again.");
+      void showErrorMessage("Could not list the skipped checks. See Output > Oracle CPQ BML Workbench for details, then try again.");
       return null;
     }
   };
@@ -143,5 +145,5 @@ export function registerSkippedChecks(context: vscode.ExtensionContext, deps: Sk
     open(target, checks);
   };
 
-  context.subscriptions.push(vscode.commands.registerCommand("argano.bml.showSkippedChecks", show), { dispose: () => pages.forEach(({ panel }) => panel.dispose()) });
+  context.subscriptions.push(registerCommand("argano.bml.showSkippedChecks", show), { dispose: () => pages.forEach(({ panel }) => panel.dispose()) });
 }

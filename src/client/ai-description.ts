@@ -12,6 +12,7 @@ import { parse } from "../shared/parser.ts";
 import { normalizePath } from "../shared/pathing.ts";
 import { estimateTokens } from "../shared/script-review-prompt.ts";
 import { countLines } from "../shared/script-size.ts";
+import { showWarningMessage } from "./dialogs.ts";
 import { log, metaPathOf, readTextFile, replaceTextFile } from "./files.ts";
 import { withElapsed } from "./progress.ts";
 import { chooseModel, completeWithModel } from "./lm-models.ts";
@@ -57,7 +58,7 @@ export class AiDescriptions {
       if (description !== null) await this.apply(codePath, description);
     } catch (error) {
       log(this.output, `AI description for ${codePath} failed; the description stays as it is`, error);
-      void vscode.window.showWarningMessage(`The AI description failed, so your own description stays: ${error instanceof Error ? error.message : String(error)}`);
+      void showWarningMessage(`The AI description failed, so your own description stays: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -72,7 +73,7 @@ export class AiDescriptions {
       if (description !== null) await this.apply(codePath, description);
     } catch (error) {
       log(this.output, `AI description for ${codePath} failed; the description stays as it is`, error);
-      void vscode.window.showWarningMessage(`The AI description failed, so the description stays as it is: ${error instanceof Error ? error.message : String(error)}`);
+      void showWarningMessage(`The AI description failed, so the description stays as it is: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

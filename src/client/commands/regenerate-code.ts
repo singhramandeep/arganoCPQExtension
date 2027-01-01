@@ -9,11 +9,13 @@ import { parse } from "../../shared/parser.ts";
 import { buildRegeneratePrompt, extractRegeneratedCode, regenerateConsentText } from "../../shared/regenerate-code.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../../shared/selected-processes.ts";
 import { withLogLine } from "../author.ts";
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf } from "../files.ts";
 import { withElapsed } from "../progress.ts";
 import { chooseModel, completeWithModel, explainNoModel } from "../lm-models.ts";
 import type { LmChatModel } from "../lm-models.ts";
+import { registerCommand } from "../register-command.ts";
 import { SCRIPT_REVIEW_MODEL_KEY, SCRIPT_REVIEW_SETTING } from "../script-review.ts";
 import { openBmlEditor, replaceActiveBml } from "./code-actions.ts";
 
@@ -132,7 +134,7 @@ async function runRegenerate(
   const editor = await openBmlEditor(uri);
   if (editor === undefined) return;
   const doc = editor.document;
-  if (deps.service.isUnselected(doc.uri.fsPath)) return void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
+  if (deps.service.isUnselected(doc.uri.fsPath)) return void showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
   const code = doc.getText();
   const fileName = basename(doc.uri.fsPath || doc.fileName);
 
@@ -151,7 +153,7 @@ async function runRegenerate(
     took = tookText(startedAt);
   } catch (error) {
     log(deps.output, `Regenerate code failed for ${fileName}`, error);
-    void vscode.window.showErrorMessage(`Regenerate code failed: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`Regenerate code failed: ${error instanceof Error ? error.message : String(error)}`);
     return;
   }
 
@@ -163,6 +165,6 @@ export function registerRegenerateCode(context: vscode.ExtensionContext, output:
   context.subscriptions.push(
     provider,
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, provider),
-    vscode.commands.registerCommand("argano.bml.regenerateCode", (uri?: vscode.Uri) => runRegenerate(provider, { state: context.globalState, output, service }, uri)),
+    registerCommand("argano.bml.regenerateCode", (uri?: vscode.Uri) => runRegenerate(provider, { state: context.globalState, output, service }, uri)),
   );
 }

@@ -14,6 +14,7 @@ import { comparePlan, MAX_COMPARE, sameCodeMessage, titlesOf, zipPathsOf } from 
 import type { SelectedScript } from "../../shared/selected-scripts.ts";
 import { createZip } from "../../shared/zip.ts";
 import type { BmlTreeNode } from "../bml-tree-view.ts";
+import { showErrorMessage, showQuickPick, showSaveDialog, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { withElapsed } from "../progress.ts";
@@ -57,7 +58,7 @@ export class SelectedScripts {
       return script === null ? [] : [{ row, script }];
     });
     if (scripts.length <= MAX_COMPARE) return this.show(scripts.map(({ script }) => script));
-    const picked = await vscode.window.showQuickPick(
+    const picked = await showQuickPick(
       scripts.map(({ row, script }) => ({ label: returnTextOf(script.code)?.label ?? row.label, description: `${row.label} · ${script.name}`, script })),
       { title: "Compare Scripts", placeHolder: `Select 2 to ${MAX_COMPARE} scripts. The first one is compared with the others.`, canPickMany: true },
     );
@@ -67,7 +68,7 @@ export class SelectedScripts {
   private async show(scripts: readonly Script[]): Promise<void> {
     const [base, ...others] = scripts;
     if (base === undefined || others.length === 0) return void vscode.window.showInformationMessage("Select two or more scripts to compare: hold Ctrl and click them, then right-click one of them.");
-    if (scripts.length > MAX_COMPARE) return void vscode.window.showWarningMessage(`Select at most ${MAX_COMPARE} scripts to compare. You selected ${scripts.length}.`);
+    if (scripts.length > MAX_COMPARE) return void showWarningMessage(`Select at most ${MAX_COMPARE} scripts to compare. You selected ${scripts.length}.`);
     const titles = new Map(titlesOf(scripts).map((title, i) => [scripts[i], title]));
     const titleOf = (script: Script): string => titles.get(script) ?? script.name;
     const { different, same } = comparePlan([base, ...others]);
@@ -82,7 +83,7 @@ export class SelectedScripts {
     const rows = this.scriptRows(selected === undefined || selected.length === 0 ? [node] : selected);
     if (rows.length === 0) return void vscode.window.showInformationMessage("There are no scripts here to export.");
     const name = `${rows.length === 1 ? "script" : "scripts"}-${new Date().toISOString().slice(0, 10)}.zip`;
-    const target = await vscode.window.showSaveDialog({
+    const target = await showSaveDialog({
       title: `Export ${counted(rows.length, "script")} as Zip`,
       filters: { Zip: ["zip"] },
       ...(lastFolder === undefined ? {} : { defaultUri: vscode.Uri.joinPath(lastFolder, name) }),
@@ -113,7 +114,7 @@ export class SelectedScripts {
       if (answer === open) await vscode.commands.executeCommand("revealFileInOS", target);
     } catch (error) {
       log(this.output, "The export as zip failed", error);
-      void vscode.window.showErrorMessage(`The zip could not be written: ${error instanceof Error ? error.message : String(error)}`);
+      void showErrorMessage(`The zip could not be written: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

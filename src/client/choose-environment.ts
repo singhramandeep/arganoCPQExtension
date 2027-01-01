@@ -6,6 +6,7 @@ import { environmentKey, resolvePreselectedEnvironment } from "../shared/environ
 import type { Environment } from "../shared/environments.ts";
 import { kindWords } from "../shared/read-only.ts";
 import type { ScriptEnvironmentArg } from "../shared/features/hover-commands.ts";
+import { showErrorMessage, showInputBox, showQuickPick, showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { stepLock } from "./step-lock.ts";
@@ -30,10 +31,10 @@ export async function pickEnvironment(
     })),
   );
   if (items.length === 0) {
-    void vscode.window.showWarningMessage("No CPQ environments configured yet. Run 'BML: Manage Customer Environments' first.");
+    void showWarningMessage("No CPQ environments configured yet. Run 'BML: Manage Customer Environments' first.");
     return null;
   }
-  const picked = await vscode.window.showQuickPick(items, { placeHolder });
+  const picked = await showQuickPick(items, { placeHolder });
   return picked === undefined ? null : { customer: picked.customer, environment: picked.environment };
 }
 
@@ -55,7 +56,7 @@ export async function resolveSelectedEnvironment(
   else if (preselected === undefined) return null;
   if (resolved === null) {
     log(output, "Ignored unrecognized or unconfigured preselected environment argument.");
-    void vscode.window.showWarningMessage("The requested CPQ environment is not configured.");
+    void showWarningMessage("The requested CPQ environment is not configured.");
     return null;
   }
   return resolved;
@@ -64,7 +65,7 @@ export async function resolveSelectedEnvironment(
 export async function resolvePassword(service: EnvironmentService, selected: SelectedEnvironment): Promise<string | null> {
   const saved = await service.getPassword(selected.customer, selected.environment.name);
   if (saved !== undefined && saved !== "") return saved;
-  const entered = await vscode.window.showInputBox({
+  const entered = await showInputBox({
     prompt: `Password for ${selected.environment.username} (${environmentLabel(selected.customer, selected.environment)})`,
     password: true,
     ignoreFocusOut: true,
@@ -89,7 +90,7 @@ export async function chooseEnvironment(
   noFolder = "Open a workspace folder first.",
 ): Promise<ChosenEnvironment | null> {
   if ((vscode.workspace.workspaceFolders ?? []).length === 0) {
-    void vscode.window.showErrorMessage(noFolder);
+    void showErrorMessage(noFolder);
     return null;
   }
   const selected = await resolveSelectedEnvironment(service, output, preselected);

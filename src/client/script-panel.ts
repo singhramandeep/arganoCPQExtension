@@ -25,10 +25,12 @@ import { compareStored, historyOf, openStored, restoreStored } from "./commands/
 import type { ConflictDeps } from "./commands/conflicts.ts";
 import { documentPathOf, showDocumentPreview } from "./commands/developer-document.ts";
 import { readLiveOrDiskText } from "./commands/validate.ts";
+import { showErrorMessage } from "./dialogs.ts";
 import { log, readTextFile } from "./files.ts";
 import { buildMetadataTab, handleMetadataFormMessage } from "./metadata-form.ts";
 import type { MetadataTab } from "./metadata-form.ts";
 import { connectPanel } from "./panel-link.ts";
+import { registerCommand } from "./register-command.ts";
 import { onDidChangeRulesFiles } from "./rules-files.ts";
 import { buildCpqPlace, buildDetailsTab, buildWorkspaceVersions, detailsActionOf, detailsTargetOf, libraryPathOf, runDetailsAction } from "./script-details.ts";
 import type { DetailsTarget } from "./script-details.ts";
@@ -203,7 +205,7 @@ class ScriptPanel implements vscode.Disposable {
     const answer = async (): Promise<void> => void ((await vscode.window.showInformationMessage(message, "Show")) === "Show" && (await openScriptTab(uri, tab)));
     answer().catch((error: unknown) => {
       log(this.output, `Could not open ${uri.fsPath}`, error);
-      void vscode.window.showErrorMessage("The script could not be opened. It may be deleted.");
+      void showErrorMessage("The script could not be opened. It may be deleted.");
     });
   }
 
@@ -269,7 +271,7 @@ class ScriptPanel implements vscode.Disposable {
       await this.handle(target, message, webview);
     } catch (error) {
       log(this.output, `The Script panel could not do this for ${target.codePath}`, error);
-      void vscode.window.showErrorMessage(`This did not work: ${error instanceof Error ? error.message : String(error)}`);
+      void showErrorMessage(`This did not work: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -627,7 +629,7 @@ export function registerScriptPanel(context: vscode.ExtensionContext, output: vs
       const target = panelTargetOf(document.uri);
       if (target !== null) panel.closeIfTarget(target.codePath);
     }),
-    vscode.commands.registerCommand("argano.bml.openExplorerScript", (uri: vscode.Uri) => openExplorerScript(uri)),
+    registerCommand("argano.bml.openExplorerScript", (uri: vscode.Uri) => openExplorerScript(uri)),
   );
   panel.follow(vscode.window.activeTextEditor);
 }

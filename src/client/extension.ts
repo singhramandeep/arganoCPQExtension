@@ -14,6 +14,7 @@ import { BmlTreeDataProvider } from "./bml-tree-view.ts";
 import { parseSetupRecords, SETUP_RECORD_STATE_KEY } from "../shared/environment-setup.ts";
 import { parsePendingSteps, PENDING_STEPS_KEY, withoutPending } from "../shared/pending-steps.ts";
 import { tellAboutNestedFolders } from "./nested-folder-notice.ts";
+import { registerCommand } from "./register-command.ts";
 import { steadyState } from "./steady-state.ts";
 import { asStep, stepLock } from "./step-lock.ts";
 import type { BmlTreeNode } from "./bml-tree-view.ts";
@@ -32,6 +33,7 @@ import { CpqTaskStore } from "./cpq-tasks.ts";
 import { TaskCache } from "./task-cache.ts";
 import { LIBRARY_USE_REQUEST } from "../shared/library-users.ts";
 import type { LibraryUse, LibraryUseParams } from "../shared/library-users.ts";
+import type { CommandId } from "../shared/permissions.ts";
 import { registerScriptPanel } from "./script-panel.ts";
 import { registerLibrarySummaryHover } from "./library-directory.ts";
 import { registerOnboarding } from "./onboarding.ts";
@@ -174,7 +176,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerScriptPanel(context, output, { ...conflictDeps, libraryUse, reviews: registerScriptReview(context, environments, output) });
   registerOnboarding(context, environments, output);
   registerUpdates(context, output);
-  accessService = registerAccessService(context, output);
+  accessService = registerAccessService(context, output, environments);
   registerLibrarySummaryHover(context, output);
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);
@@ -260,19 +262,19 @@ export function activate(context: vscode.ExtensionContext): void {
     documentWatcher,
     documentWatcher.onDidCreate(refreshTreeSoon),
     documentWatcher.onDidDelete(refreshTreeSoon),
-    vscode.commands.registerCommand("argano.bml.refreshExplorer", () => {
+    registerCommand("argano.bml.refreshExplorer", () => {
       searches.forgetVersions();
       treeProvider.refresh();
     }),
-    vscode.commands.registerCommand("argano.bml.openInExplorer", async (uri: vscode.Uri) => {
+    registerCommand("argano.bml.openInExplorer", async (uri: vscode.Uri) => {
       await vscode.commands.executeCommand("argano.bml.openExplorerScript", uri);
       // The script is open already, so a row that cannot be selected is no reason for an error message.
       if (!(await selectRow(explorer, () => treeProvider.rowOf(uri.fsPath)))) log(output, `The Explorer has no row to select for ${uri.fsPath}`);
     }),
-    vscode.commands.registerCommand("argano.bml.openLocalVersion", ({ customerName, environmentName, resultIndex }: BmlTreeNode) => {
+    registerCommand("argano.bml.openLocalVersion", ({ customerName, environmentName, resultIndex }: BmlTreeNode) => {
       if (customerName !== undefined && environmentName !== undefined && resultIndex !== undefined) return searches.openResult(customerName, environmentName, resultIndex, "local");
     }),
-    vscode.commands.registerCommand("argano.bml.compareLibraries", (row?: BmlTreeNode) => compareLibrariesCommand({ service: environments, statuses: validationTracker, state: steadyState(context.globalState) }, row)),
+    registerCommand("argano.bml.compareLibraries", (row?: BmlTreeNode) => compareLibrariesCommand({ service: environments, statuses: validationTracker, state: steadyState(context.globalState) }, row)),
     // Every status change also refreshes the tree.
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (!e.affectsConfiguration("argano.bml.customers")) return;
@@ -282,8 +284,8 @@ export function activate(context: vscode.ExtensionContext): void {
     validationTracker.onDidChangeRecords(recountTreeSoon),
     versions,
     versions.onDidChange(refreshTreeSoon),
-    vscode.commands.registerCommand("argano.bml.deleteModifications", (source?: vscode.Uri | { path?: string }) => deleteCopyCommand(source, output)),
-    vscode.commands.registerCommand("argano.bml.deleteWorkspaceScript", (source?: vscode.Uri | { path?: string }) => deleteCopyCommand(source, output)),
+    registerCommand("argano.bml.deleteModifications", (source?: vscode.Uri | { path?: string }) => deleteCopyCommand(source, output)),
+    registerCommand("argano.bml.deleteWorkspaceScript", (source?: vscode.Uri | { path?: string }) => deleteCopyCommand(source, output)),
     tasks,
     tasks.onDidChange(refreshTreeSoon),
     taskWatcher.onDidChange(refreshTreeSoon),
@@ -311,13 +313,13 @@ export function activate(context: vscode.ExtensionContext): void {
       validationTracker.notifyFileChanged(document.uri.fsPath);
       if (isBmlPath(document.uri.fsPath) || isMetaPath(document.uri.fsPath)) recountTreeSoon();
     }),
-    vscode.commands.registerCommand(SHOW_VALIDATION_OUTPUT_CMD, () => output.show(true)),
-    vscode.commands.registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary({ service: environments, output, aiDescriptions, versions }, libraryPresetForGroup(node))),
-    vscode.commands.registerCommand("argano.bml.selectOccurrences", () => selectOccurrences()),
-    vscode.commands.registerCommand("argano.bml.manageEnvironments", (row?: { customerName?: string; environmentName?: string }) => manageEnvironments(context, environments, output, row)),
-    vscode.commands.registerCommand("argano.bml.copyVariableName", copyRowName),
-    vscode.commands.registerCommand("argano.bml.copyName", copyRowName),
-    vscode.commands.registerCommand("argano.bml.revealScript", revealScript),
+    registerCommand(SHOW_VALIDATION_OUTPUT_CMD, () => output.show(true)),
+    registerCommand("argano.bml.newLibrary", (node?: LibraryGroupNode) => newLibrary({ service: environments, output, aiDescriptions, versions }, libraryPresetForGroup(node))),
+    registerCommand("argano.bml.selectOccurrences", () => selectOccurrences()),
+    registerCommand("argano.bml.manageEnvironments", (row?: { customerName?: string; environmentName?: string }) => manageEnvironments(context, environments, output, row)),
+    registerCommand("argano.bml.copyVariableName", copyRowName),
+    registerCommand("argano.bml.copyName", copyRowName),
+    registerCommand("argano.bml.revealScript", revealScript),
     // What the user sees after a fetch, in one place: the steps only save files.
     onDidFetch(({ step, root }) => {
       if (step === "downloadEnvironment" || step === "getAllCode") searches.forgetVersions();
@@ -326,8 +328,8 @@ export function activate(context: vscode.ExtensionContext): void {
       if (step === "fetchSystemAttributes" || step === "fetchAttributes" || step === "fetchAttributeDetails") void refreshAttributesPanel();
       if (step === "fetchDataTables" || step === "downloadEnvironment") refreshDataTablePages(root, step === "fetchDataTables");
     }),
-    vscode.commands.registerCommand("argano.bml.downloadEnvironment", asStep("downloadEnvironment", async (preselected, options) => downloadEnvironmentCode(environments, output, conflictDeps, preselected, options))),
-    vscode.commands.registerCommand("argano.bml.getAllCode", asStep("getAllCode", async (source, options) => getAllCodeCommand(environments, output, source, options))),
+    registerCommand("argano.bml.downloadEnvironment", asStep("downloadEnvironment", async (preselected, options) => downloadEnvironmentCode(environments, output, conflictDeps, preselected, options))),
+    registerCommand("argano.bml.getAllCode", asStep("getAllCode", async (source, options) => getAllCodeCommand(environments, output, source, options))),
     stepLock,
     stepLock.onDidSucceed(({ action, place }) => {
       const state = steadyState(context.globalState);
@@ -337,8 +339,8 @@ export function activate(context: vscode.ExtensionContext): void {
       ["argano.bml.deleteEnvironmentFolder", deleteEnvironmentFolder],
       ["argano.bml.deleteEnvironment", (deps, row) => deleteFromSettings(deps, { customerName: row?.customerName, environmentName: row?.environmentName ?? "" })],
       ["argano.bml.deleteCustomer", (deps, row) => deleteFromSettings(deps, { customerName: row?.customerName })],
-    ] satisfies [string, (deps: DeleteDeps, row?: BmlTreeNode) => Promise<boolean>][]).map(([id, run]) =>
-      vscode.commands.registerCommand(id, async (row?: BmlTreeNode) => {
+    ] satisfies [CommandId, (deps: DeleteDeps, row?: BmlTreeNode) => Promise<boolean>][]).map(([id, run]) =>
+      registerCommand(id, async (row?: BmlTreeNode) => {
         const forgetTasks = (customer: string, environment: string): Promise<void> => {
           taskWatcher.stopAll(customer, environment);
           return tasks.forget(customer, environment);
@@ -352,34 +354,34 @@ export function activate(context: vscode.ExtensionContext): void {
         return true;
       }),
     ),
-    vscode.commands.registerCommand("argano.bml.openDownloadedLibrary", (row?: BmlTreeNode) => {
+    registerCommand("argano.bml.openDownloadedLibrary", (row?: BmlTreeNode) => {
       const library = row?.path === undefined ? undefined : treeProvider.downloadedMark(row.path)?.library;
       if (library) return vscode.commands.executeCommand("argano.bml.openInExplorer", vscode.Uri.file(library.path));
     }),
-    vscode.commands.registerCommand("argano.bml.describeCopy", (uri: vscode.Uri) => aiDescriptions.describe(uri.fsPath)),
+    registerCommand("argano.bml.describeCopy", (uri: vscode.Uri) => aiDescriptions.describe(uri.fsPath)),
     onDidChangeCopies(() => {
       searches.forgetVersions();
       treeProvider.refresh({ keepCounts: true });
     }),
     // The row of a copy says whether it was changed.
     vscode.workspace.onDidSaveTextDocument(({ uri }) => isOpenWorkspacePath(uri.fsPath) && treeProvider.refresh({ keepCounts: true })),
-    vscode.commands.registerCommand("argano.bml.compareSelected", (row?: BmlTreeNode, rows?: BmlTreeNode[]) => selectedScripts.compare(row, rows)),
-    vscode.commands.registerCommand("argano.bml.compareScripts", (row?: BmlTreeNode) => selectedScripts.compareFolder(row)),
-    vscode.commands.registerCommand("argano.bml.editRule", async (row?: BmlTreeNode) => {
+    registerCommand("argano.bml.compareSelected", (row?: BmlTreeNode, rows?: BmlTreeNode[]) => selectedScripts.compare(row, rows)),
+    registerCommand("argano.bml.compareScripts", (row?: BmlTreeNode) => selectedScripts.compareFolder(row)),
+    registerCommand("argano.bml.editRule", async (row?: BmlTreeNode) => {
       if (row?.path !== undefined && row.allCode !== undefined) await editRule(dirname(row.path), scriptsBelow(row.allCode), output);
     }),
-    vscode.commands.registerCommand("argano.bml.exportZip", (row?: BmlTreeNode, rows?: BmlTreeNode[]) => selectedScripts.exportZip(row, rows)),
-    vscode.commands.registerCommand("argano.bml.searchCode", (source?: unknown) => searches.run(source)),
-    vscode.commands.registerCommand("argano.bml.newWorkspaceScript", (node?: BmlTreeNode) => {
+    registerCommand("argano.bml.exportZip", (row?: BmlTreeNode, rows?: BmlTreeNode[]) => selectedScripts.exportZip(row, rows)),
+    registerCommand("argano.bml.searchCode", (source?: unknown) => searches.run(source)),
+    registerCommand("argano.bml.newWorkspaceScript", (node?: BmlTreeNode) => {
       if (node?.path === undefined) return false;
       return newWorkspaceScript(dirname(node.path), environments.selectedProcesses(node.path), output);
     }),
     searches.onDidSearch(() => treeProvider.refresh({ keepCounts: true })),
     savedSearches.onDidChange(() => treeProvider.refresh({ keepCounts: true })),
-    vscode.commands.registerCommand("argano.bml.openSavedSearch", ({ customerName, environmentName, savedId }: BmlTreeNode) => {
+    registerCommand("argano.bml.openSavedSearch", ({ customerName, environmentName, savedId }: BmlTreeNode) => {
       if (customerName !== undefined && environmentName !== undefined && savedId !== undefined) return searches.runSaved(customerName, environmentName, savedId);
     }),
-    vscode.commands.registerCommand("argano.bml.importSavedSearch", async (row?: BmlTreeNode) => {
+    registerCommand("argano.bml.importSavedSearch", async (row?: BmlTreeNode) => {
       if (row?.customerName !== undefined) await importSavedSearch(savedSearches, row.customerName);
     }),
     ...([
@@ -387,29 +389,29 @@ export function activate(context: vscode.ExtensionContext): void {
       ["argano.bml.duplicateSavedSearch", duplicateSavedSearch],
       ["argano.bml.exportSavedSearch", (_store, _customer, search) => exportSavedSearch(search)],
       ["argano.bml.deleteSavedSearch", deleteSavedSearch],
-    ] satisfies [string, (store: SavedSearches, customer: string, search: SavedSearch) => Promise<void>][]).map(([id, run]) =>
-      vscode.commands.registerCommand(id, async (row?: BmlTreeNode) => {
+    ] satisfies [CommandId, (store: SavedSearches, customer: string, search: SavedSearch) => Promise<void>][]).map(([id, run]) =>
+      registerCommand(id, async (row?: BmlTreeNode) => {
         const search = row?.customerName === undefined ? undefined : savedSearches.find(row.customerName, row.savedId);
         if (row?.customerName !== undefined && search !== undefined) await run(savedSearches, row.customerName, search);
       }),
     ),
-    vscode.commands.registerCommand("argano.bml.openSearchResult", ({ customerName, environmentName, resultIndex, side }: BmlTreeNode) => {
+    registerCommand("argano.bml.openSearchResult", ({ customerName, environmentName, resultIndex, side }: BmlTreeNode) => {
       if (customerName !== undefined && environmentName !== undefined && resultIndex !== undefined) return searches.openResult(customerName, environmentName, resultIndex, side);
     }),
     configPages,
-    vscode.commands.registerCommand("argano.bml.openConfigAttributes", (row?: BmlTreeNode) => configPages.open(row)),
-    vscode.commands.registerCommand("argano.bml.fetchConfigAttributes", asStep("fetchConfigAttributes", async (source, options) => fetchConfigAttributesCommand(environments, output, source, options))),
-    vscode.commands.registerCommand("argano.bml.fetchSystemAttributes", asStep("fetchSystemAttributes", async (preselected, options) => fetchSystemAttributesCommand(environments, output, preselected, options))),
-    vscode.commands.registerCommand("argano.bml.fetchCommerceAttributes", asStep("fetchAttributes", async (preselected, options) => fetchCommerceAttributesCommand(environments, output, preselected, options))),
-    vscode.commands.registerCommand("argano.bml.fetchAttributeDetails", asStep("fetchAttributeDetails", async (preselected, options) => fetchCommerceAttributeDetailsCommand(environments, output, preselected, options))),
-    vscode.commands.registerCommand(OPEN_SAVED_ATTRIBUTE_COMMAND, (arg?: Partial<SavedAttributeArg>) => openSavedAttributeCommand(environments, output, arg)),
-    vscode.commands.registerCommand(OPEN_SCRIPT_LINE_COMMAND, (arg?: Partial<ScriptLineArg>) => openScriptLineCommand(output, arg)),
-    vscode.commands.registerCommand("argano.bml.openAttributesPanel", (node?: BmlTreeNode) => openAttributesPanel(environments, output, node)),
-    vscode.commands.registerCommand("argano.bml.openGeneratedFile", openForReading),
-    vscode.commands.registerCommand("argano.bml.toggleAttributesSort", () => treeProvider.toggleAttributesSort()),
-    vscode.commands.registerCommand("argano.bml.fetchDataTables", asStep("fetchDataTables", async (preselected, options) => fetchDataTablesCommand(environments, output, preselected, options))),
-    vscode.commands.registerCommand("argano.bml.openDataTable", (args: OpenDataTableArgs) => openDataTableCommand(environments, output, args, () => treeProvider.refresh())),
-    vscode.commands.registerCommand("argano.bml.generateDataTablesReport", async (node?: { customerName?: string; environmentName?: string }) => {
+    registerCommand("argano.bml.openConfigAttributes", (row?: BmlTreeNode) => configPages.open(row)),
+    registerCommand("argano.bml.fetchConfigAttributes", asStep("fetchConfigAttributes", async (source, options) => fetchConfigAttributesCommand(environments, output, source, options))),
+    registerCommand("argano.bml.fetchSystemAttributes", asStep("fetchSystemAttributes", async (preselected, options) => fetchSystemAttributesCommand(environments, output, preselected, options))),
+    registerCommand("argano.bml.fetchCommerceAttributes", asStep("fetchAttributes", async (preselected, options) => fetchCommerceAttributesCommand(environments, output, preselected, options))),
+    registerCommand("argano.bml.fetchAttributeDetails", asStep("fetchAttributeDetails", async (preselected, options) => fetchCommerceAttributeDetailsCommand(environments, output, preselected, options))),
+    registerCommand(OPEN_SAVED_ATTRIBUTE_COMMAND, (arg?: Partial<SavedAttributeArg>) => openSavedAttributeCommand(environments, output, arg)),
+    registerCommand(OPEN_SCRIPT_LINE_COMMAND, (arg?: Partial<ScriptLineArg>) => openScriptLineCommand(output, arg)),
+    registerCommand("argano.bml.openAttributesPanel", (node?: BmlTreeNode) => openAttributesPanel(environments, output, node)),
+    registerCommand("argano.bml.openGeneratedFile", openForReading),
+    registerCommand("argano.bml.toggleAttributesSort", () => treeProvider.toggleAttributesSort()),
+    registerCommand("argano.bml.fetchDataTables", asStep("fetchDataTables", async (preselected, options) => fetchDataTablesCommand(environments, output, preselected, options))),
+    registerCommand("argano.bml.openDataTable", (args: OpenDataTableArgs) => openDataTableCommand(environments, output, args, () => treeProvider.refresh())),
+    registerCommand("argano.bml.generateDataTablesReport", async (node?: { customerName?: string; environmentName?: string }) => {
       const preselected = node?.customerName && node?.environmentName
         ? { customer: node.customerName, environmentName: node.environmentName }
         : undefined;
@@ -417,31 +419,31 @@ export function activate(context: vscode.ExtensionContext): void {
       // The report can save new record counts and a new scan.
       treeProvider.refresh();
     }),
-    vscode.commands.registerCommand("argano.bml.moveToLibrary", (uri?: vscode.Uri) => moveToCpqLibraryCommand(versions, environments, output, uri)),
-    vscode.commands.registerCommand("argano.bml.analyzeCode", asStep("analyzeCode", async (preselected) => {
+    registerCommand("argano.bml.moveToLibrary", (uri?: vscode.Uri) => moveToCpqLibraryCommand(versions, environments, output, uri)),
+    registerCommand("argano.bml.analyzeCode", asStep("analyzeCode", async (preselected) => {
       const ok = await analyzeCodeCommand(environments, output, preselected);
       if (ok) configPages.refresh();
       treeProvider.refresh();
       await refreshAttributesPanel();
       return ok;
     })),
-    vscode.commands.registerCommand("argano.bml.syncAiRules", () => syncAiRulesCommand(context, output)),
-    vscode.commands.registerCommand("argano.bml.setupClaudeCode", () => setupClaudeCodeCommand(context, output)),
-    vscode.commands.registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),
-    vscode.commands.registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", publishDeps, uri)),
-    vscode.commands.registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", publishDeps, uri)),
-    vscode.commands.registerCommand("argano.bml.createDeveloperDocument", (source?: vscode.Uri | { path?: string }) => createDeveloperDocumentCommand({ service: environments, output, state: context.globalState, libraryUse }, source)),
-    vscode.commands.registerCommand("argano.bml.openDeveloperDocument", openDeveloperDocument),
-    vscode.commands.registerCommand("argano.bml.saveDocumentAsPdf", (source?: vscode.Uri | { path?: string }) => saveDocumentAsPdfCommand({ service: environments, output }, source)),
-    vscode.commands.registerCommand("argano.bml.openOnServer", (source?: vscode.Uri | { path?: string }) => openOnServerCommand(linkDeps, source)),
-    vscode.commands.registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
-    vscode.commands.registerCommand("argano.bml.prePublishCheck", (uri?: vscode.Uri) => prePublishCheckCommand(environments, output, validationTracker, uri)),
-    vscode.commands.registerCommand(COMMANDS.leaveOutOfChecks, (source?: LeftOutSource) => leaveOutOfChecksCommand(environments, output, source)),
-    vscode.commands.registerCommand(COMMANDS.includeInChecks, (source?: LeftOutSource) => includeInChecksCommand(output, source)),
-    vscode.commands.registerCommand("argano.bml.commentAllPrints", (uri?: vscode.Uri) => commentAllPrintsCommand(environments, output, uri)),
-    vscode.commands.registerCommand("argano.bml.commentUnusedVariables", (uri?: vscode.Uri) => commentUnusedVariablesCommand(output, uri)),
-    vscode.commands.registerCommand("argano.bml.insertExample", () => insertExample(resources, output)),
-    vscode.commands.registerCommand("argano.bml.searchDocs", () => searchDocs(resources, output)),
+    registerCommand("argano.bml.syncAiRules", () => syncAiRulesCommand(context, output)),
+    registerCommand("argano.bml.setupClaudeCode", () => setupClaudeCodeCommand(context, output)),
+    registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),
+    registerCommand("argano.bml.saveToServer", (uri?: vscode.Uri) => publishBmlCommand("save", publishDeps, uri)),
+    registerCommand("argano.bml.deployToServer", (uri?: vscode.Uri) => publishBmlCommand("deploy", publishDeps, uri)),
+    registerCommand("argano.bml.createDeveloperDocument", (source?: vscode.Uri | { path?: string }) => createDeveloperDocumentCommand({ service: environments, output, state: context.globalState, libraryUse }, source)),
+    registerCommand("argano.bml.openDeveloperDocument", openDeveloperDocument),
+    registerCommand("argano.bml.saveDocumentAsPdf", (source?: vscode.Uri | { path?: string }) => saveDocumentAsPdfCommand({ service: environments, output }, source)),
+    registerCommand("argano.bml.openOnServer", (source?: vscode.Uri | { path?: string }) => openOnServerCommand(linkDeps, source)),
+    registerCommand("argano.bml.validateAllDirty", () => validateAllDirtyCommand(serverDeps)),
+    registerCommand("argano.bml.prePublishCheck", (uri?: vscode.Uri) => prePublishCheckCommand(environments, output, validationTracker, uri)),
+    registerCommand(COMMANDS.leaveOutOfChecks, (source?: LeftOutSource) => leaveOutOfChecksCommand(environments, output, source)),
+    registerCommand(COMMANDS.includeInChecks, (source?: LeftOutSource) => includeInChecksCommand(output, source)),
+    registerCommand("argano.bml.commentAllPrints", (uri?: vscode.Uri) => commentAllPrintsCommand(environments, output, uri)),
+    registerCommand("argano.bml.commentUnusedVariables", (uri?: vscode.Uri) => commentUnusedVariablesCommand(output, uri)),
+    registerCommand("argano.bml.insertExample", () => insertExample(resources, output)),
+    registerCommand("argano.bml.searchDocs", () => searchDocs(resources, output)),
   );
 }
 

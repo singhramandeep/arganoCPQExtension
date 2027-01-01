@@ -3,7 +3,9 @@
 import * as vscode from "vscode";
 import { addAttributeToMetaText, addLibraryToMetaText, addParameterToMetaText, regenerateMetaText } from "../../shared/meta-actions.ts";
 import type { AttributeList } from "../../shared/meta-actions.ts";
+import type { CommandId } from "../../shared/permissions.ts";
 import { parseMeta } from "../../shared/meta.ts";
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import { readCopy, syncConfigMeta } from "../open-workspace.ts";
 import { isWorkspaceLibraryCodePath, scriptTargetOf } from "../../shared/pathing.ts";
 import { COMMANDS } from "../../shared/quick-fixes.ts";
@@ -12,6 +14,7 @@ import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf, readTextFile, replaceTextFile, writeTextFile } from "../files.ts";
 import { loadKnownCommerceAttributes } from "../meta-context.ts";
 import { loadMetaSync, syncEnabled, trackMetadataSync } from "../metadata-sync.ts";
+import { registerCommand } from "../register-command.ts";
 import { openExplorerScript, showScriptPanel } from "../script-panel.ts";
 import { detailsTargetOf } from "../script-details.ts";
 import { configTargetOf, editableTargetOf } from "../workspace-target.ts";
@@ -34,25 +37,25 @@ function isEditableWorkspaceScript(codePath: string): boolean {
 async function editMeta(codePath: string, transform: Transform, output: vscode.OutputChannel): Promise<void> {
   if (!isEditableWorkspaceScript(codePath)) {
     log(output, `Refused metadata edit for non-workspace or non-library script path: ${String(codePath)}`);
-    void vscode.window.showErrorMessage("Metadata can only be updated for BML library scripts inside the open workspace.");
+    void showErrorMessage("Metadata can only be updated for BML library scripts inside the open workspace.");
     return;
   }
   const metaPath = metaPathOf(codePath);
   try {
     const text = await readTextFile(metaPath);
     if (text === null) {
-      void vscode.window.showErrorMessage("This script has no metadata file yet. Use 'BML: Generate / Update Metadata' first.");
+      void showErrorMessage("This script has no metadata file yet. Use 'BML: Generate / Update Metadata' first.");
       return;
     }
     const updated = transform(text);
     if (updated === null) {
-      void vscode.window.showErrorMessage("The metadata file is not valid JSON in the expected format; fix it first.");
+      void showErrorMessage("The metadata file is not valid JSON in the expected format; fix it first.");
       return;
     }
     if (updated !== text) await replaceTextFile(metaPath, updated);
   } catch (error) {
     log(output, `Could not update ${metaPath}`, error);
-    void vscode.window.showErrorMessage(`Could not update the metadata file: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`Could not update the metadata file: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -68,7 +71,7 @@ function resolveCodePath(target?: MetadataTarget): string | undefined {
 /** Tells the user when the script's commerce process is not selected; its metadata is then neither read nor changed. */
 function isRefused(service: EnvironmentService, codePath: string): boolean {
   if (!service.isUnselected(codePath)) return false;
-  void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
+  void showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
   return true;
 }
 
@@ -76,7 +79,7 @@ function isRefused(service: EnvironmentService, codePath: string): boolean {
 async function generateOrUpdateMetadata(codePath: string | undefined, output: vscode.OutputChannel, service: EnvironmentService): Promise<void> {
   const target = codePath === undefined ? null : editableTargetOf(codePath);
   if (codePath === undefined || target === null) {
-    void vscode.window.showErrorMessage("Open a script inside developerTools/bmlLibrary/<name>/ or a commerce libraries/<name>/ folder first.");
+    void showErrorMessage("Open a script inside developerTools/bmlLibrary/<name>/ or a commerce libraries/<name>/ folder first.");
     return;
   }
   if (isRefused(service, codePath)) return;
@@ -87,7 +90,7 @@ async function generateOrUpdateMetadata(codePath: string | undefined, output: vs
     const knownAttributes = await loadKnownCommerceAttributes(codePath, process, output);
     const existing = await readTextFile(metaPath);
     if (existing !== null && parseMeta(existing).meta === null) {
-      void vscode.window.showErrorMessage("The metadata file cannot be read, so it was not changed. Correct its JSON, or delete the file and run this again.");
+      void showErrorMessage("The metadata file cannot be read, so it was not changed. Correct its JSON, or delete the file and run this again.");
       return;
     }
     const updated = regenerateMetaText(existing, source, kind, varName, knownAttributes, readCopy(codePath)?.origin.code);
@@ -97,7 +100,7 @@ async function generateOrUpdateMetadata(codePath: string | undefined, output: vs
     void vscode.window.showInformationMessage(existing === null ? "Metadata generated. Check the parameters and return type with 'BML: Open Script Panel'." : "Metadata updated from the script and the attributes.");
   } catch (error) {
     log(output, `Could not generate or update ${metaPath}`, error);
-    void vscode.window.showErrorMessage(`Could not generate or update the metadata file: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`Could not generate or update the metadata file: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -112,7 +115,7 @@ function openScriptPanel(): void {
   const active = vscode.window.activeTextEditor?.document.uri;
   const codePath = activeScriptPath();
   const uri = active !== undefined && isBmlPath(active.fsPath) ? active : codePath === undefined ? undefined : vscode.Uri.file(codePath);
-  if (uri === undefined || !showScriptPanel(uri)) void vscode.window.showErrorMessage("Open a .bml script first.");
+  if (uri === undefined || !showScriptPanel(uri)) void showErrorMessage("Open a .bml script first.");
 }
 
 async function syncOnSave(document: vscode.TextDocument, output: vscode.OutputChannel, service: EnvironmentService): Promise<void> {
@@ -128,11 +131,11 @@ async function syncOnSave(document: vscode.TextDocument, output: vscode.OutputCh
 }
 
 export function registerMetaCommands(context: vscode.ExtensionContext, output: vscode.OutputChannel, service: EnvironmentService): void {
-  const register = (id: string, run: (...args: never[]) => unknown): void => {
-    context.subscriptions.push(vscode.commands.registerCommand(id, run));
+  const register = (id: CommandId, run: (...args: never[]) => unknown): void => {
+    context.subscriptions.push(registerCommand(id, run));
   };
   // The last two are the names until 0.1.102: the quick fix and the user's shortcuts use them.
-  for (const id of ["argano.bml.generateOrUpdateMetadata", COMMANDS.generateMetadata, "argano.bml.regenerateMetadata"]) {
+  for (const id of ["argano.bml.generateOrUpdateMetadata", COMMANDS.generateMetadata, "argano.bml.regenerateMetadata"] as const) {
     register(id, (target?: MetadataTarget) => {
       const codePath = resolveCodePath(target);
       const run = (): Promise<void> => generateOrUpdateMetadata(codePath, output, service);

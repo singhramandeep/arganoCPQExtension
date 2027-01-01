@@ -3,6 +3,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as vscode from "vscode";
 import { clockText } from "../shared/elapsed.ts";
+import { noteCancelled } from "./action-scope.ts";
 import type { Clock } from "../shared/elapsed.ts";
 
 /** Often enough that the seconds never look behind a watch; the notification is drawn only when its text changes. */
@@ -20,7 +21,10 @@ export function withElapsed<T>(options: vscode.ProgressOptions, task: (progress:
   // Read here: VS Code calls the function below from elsewhere.
   const own: Clock = { startedAt: Date.now() };
   const readClock = clocks.getStore() ?? (() => own);
-  return vscode.window.withProgress(options, async (progress, token) => {
+  // VS Code calls it from elsewhere too, and then an action would not learn what its work did.
+  const inAction = AsyncLocalStorage.snapshot();
+  return vscode.window.withProgress(options, (progress, token) => inAction(async () => {
+    if (options.cancellable === true) token.onCancellationRequested(() => inAction(noteCancelled));
     let message = "";
     let shown = "";
     const textNow = (): string => {
@@ -46,5 +50,5 @@ export function withElapsed<T>(options: vscode.ProgressOptions, task: (progress:
     } finally {
       clearInterval(timer);
     }
-  });
+  }));
 }

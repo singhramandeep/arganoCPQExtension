@@ -2,6 +2,7 @@
 
 import * as vscode from "vscode";
 import { bmlAssociationConflicts } from "../shared/file-associations.ts";
+import { showErrorMessage, showWarningMessage } from "./dialogs.ts";
 import { log } from "./files.ts";
 
 type AssociationScope = { target: vscode.ConfigurationTarget; value: unknown };
@@ -29,7 +30,7 @@ export async function checkBmlAssociations(output: vscode.OutputChannel): Promis
   const scopes = associationScopes();
   const conflicts = scopes.flatMap((s) => bmlAssociationConflicts(s.value));
   if (conflicts.length === 0) return;
-  const choice = await vscode.window.showWarningMessage(
+  const choice = await showWarningMessage(
     `Your files.associations setting (${conflicts.join(", ")}) opens .bml files as another language, so BML features are off for them. Remove it?`,
     "Remove it",
   );
@@ -39,6 +40,6 @@ export async function checkBmlAssociations(output: vscode.OutputChannel): Promis
     void vscode.window.showInformationMessage("Removed. Reopen your .bml files to get BML features.");
   } catch (error) {
     log(output, "Could not update files.associations", error);
-    void vscode.window.showErrorMessage(`Could not update files.associations: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`Could not update files.associations: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

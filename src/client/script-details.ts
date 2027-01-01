@@ -14,6 +14,7 @@ import { diffCounts, diffLines } from "../shared/line-diff.ts";
 import { countLines } from "../shared/script-size.ts";
 import { typeLabel } from "../shared/script-types.ts";
 import { loadConfigModel } from "./config-meta-form.ts";
+import { showErrorMessage, showWarningMessage } from "./dialogs.ts";
 import { readOnlyListsHtml } from "./webviews/metadata-html.ts";
 import { changeScriptType, chosenTypeOf } from "./script-type-commands.ts";
 import { log, metaPathOf } from "./files.ts";
@@ -112,7 +113,7 @@ export async function editRule(root: string, scripts: readonly string[][], outpu
     if (first !== undefined) await openScript(vscode.Uri.file(first));
   } catch (error) {
     log(output, "A rule could not be copied to the Open Workspace", error);
-    void vscode.window.showErrorMessage(`The rule could not be copied: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`The rule could not be copied: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -222,7 +223,7 @@ async function run(target: DetailsTarget, action: DetailsAction, output: vscode.
       return showChanges(path);
     case "reset": {
       const detail = `Your changes in this copy are lost.${existsSync(metaPathOf(path)) ? " Its metadata is made again from the code; your description and the names that you added stay." : ""}`;
-      const choice = await vscode.window.showWarningMessage(`Reset ${target.varName} to its CPQ version?`, { modal: true, detail }, "Reset");
+      const choice = await showWarningMessage(`Reset ${target.varName} to its CPQ version?`, { modal: true, detail }, "Reset");
       return choice === "Reset" ? resetCopy(path, output) : undefined;
     }
     case "review":
@@ -243,6 +244,6 @@ export async function runDetailsAction(target: DetailsTarget, action: DetailsAct
     await run(target, action, output);
   } catch (error) {
     log(output, `${action} for ${target.codePath} failed`, error);
-    void vscode.window.showErrorMessage(`This did not work: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`This did not work: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

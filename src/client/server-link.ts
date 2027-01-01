@@ -6,6 +6,7 @@ import type { ScriptTarget } from "../shared/pathing.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../shared/selected-processes.ts";
 import { serverLink } from "../shared/server-link.ts";
 import type { ServerLink } from "../shared/server-link.ts";
+import { showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import type { ValidationTracker } from "./validation-tracker.ts";
 
@@ -29,7 +30,7 @@ export async function openOnServerCommand(deps: ServerLinkDeps, source?: vscode.
   if (target === null || link === null) {
     void vscode.window.showInformationMessage("Open on CPQ Server works for a library script of an environment in BML: Manage Customer Environments.");
   } else if (deps.service.isUnselected(target.codePath)) {
-    void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
+    void showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
   } else if ("reason" in link) {
     void vscode.window.showInformationMessage(link.reason);
   } else {

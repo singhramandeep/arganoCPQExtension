@@ -25,8 +25,10 @@ import { mergeAnswers, problemWith, requestsFor, searchTitle, termsFrom } from "
 import { isNameMatch, matcherOf } from "../../shared/search-terms.ts";
 import { isExcludedScript } from "../../shared/server-scripts.ts";
 import { selectedProcessesOf } from "../../shared/selected-processes.ts";
+import { onPage } from "../action-scope.ts";
 import { authorName } from "../author.ts";
 import { searchScripts } from "../cpq-api.ts";
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { chooseModel, completeWithModel, explainNoModel } from "../lm-models.ts";
@@ -322,7 +324,7 @@ export class BmlSearches implements vscode.Disposable {
     const save = async (asNew: boolean): Promise<boolean> => {
       const problem = problemWith(draft.query);
       if (problem !== null) {
-        void vscode.window.showWarningMessage(problem);
+        void showWarningMessage(problem);
         return false;
       }
       const id = asNew ? undefined : (openId ?? undefined);
@@ -332,7 +334,7 @@ export class BmlSearches implements vscode.Disposable {
       if (name === undefined) return false;
       const now = id === undefined ? undefined : stored();
       if (now !== undefined && base !== undefined && !isSameDraft(now, base)) {
-        const answer = await vscode.window.showWarningMessage(`"${now.name}" was changed somewhere else since you opened it, such as on the page of another environment. Replace those changes?`, { modal: true, detail: "To keep both, cancel and use Save As." }, "Replace");
+        const answer = await showWarningMessage(`"${now.name}" was changed somewhere else since you opened it, such as on the page of another environment. Replace those changes?`, { modal: true, detail: "To keep both, cancel and use Save As." }, "Replace");
         if (answer !== "Replace") return false;
       }
       const saved = await this.saved.save(place.customer, { ...current(), name }, id);
@@ -345,7 +347,7 @@ export class BmlSearches implements vscode.Disposable {
     /** Whether the page may show something else now. */
     const mayLeave = async (): Promise<boolean> => {
       if (!isDirty()) return true;
-      const answer = await vscode.window.showWarningMessage(openId === null ? "Save this search first?" : `Save the changes to "${stored()?.name ?? draft.name}"?`, { modal: true, detail: "Without saving, the name, the texts and the call to action on the page are lost." }, "Save", "Don't Save");
+      const answer = await showWarningMessage(openId === null ? "Save this search first?" : `Save the changes to "${stored()?.name ?? draft.name}"?`, { modal: true, detail: "Without saving, the name, the texts and the call to action on the page are lost." }, "Save", "Don't Save");
       return answer === "Save" ? save(false) : answer === "Don't Save";
     };
     const openSaved = async (id: string): Promise<void> => {
@@ -403,7 +405,7 @@ export class BmlSearches implements vscode.Disposable {
         await say({ kind: "none" });
         if (error instanceof vscode.CancellationError) return;
         log(this.output, "The AI call to action failed", error);
-        void vscode.window.showWarningMessage(`The AI model gave no suggestion: ${error instanceof Error ? error.message : String(error)}`);
+        void showWarningMessage(`The AI model gave no suggestion: ${error instanceof Error ? error.message : String(error)}`);
       } finally {
         isAsking = false;
       }
@@ -425,7 +427,7 @@ export class BmlSearches implements vscode.Disposable {
       const at = this.searches.get(key)?.at ?? 0;
       if (running !== null || last() === undefined) return;
       if (Date.now() - at > FRESH_MS) {
-        const answer = await vscode.window.showWarningMessage("These results are more than 15 minutes old. Search again first?", { modal: true, detail: `CPQ was searched at ${formatTimestamp(new Date(at).toISOString())}. Your selection stays.` }, "Search Again", "Use These Results");
+        const answer = await showWarningMessage("These results are more than 15 minutes old. Search again first?", { modal: true, detail: `CPQ was searched at ${formatTimestamp(new Date(at).toISOString())}. Your selection stays.` }, "Search Again", "Use These Results");
         if (answer === undefined) return;
         if (answer === "Search Again") {
           draft = { ...draft, filters: view.filters, sort: view.sort };
@@ -435,13 +437,13 @@ export class BmlSearches implements vscode.Disposable {
       const search = last();
       const chosen = chosenRows(rows, view);
       if (search === undefined || chosen.length === 0) return void vscode.window.showInformationMessage("Select at least one script in the table.");
-      if (chosen.length > SHOWN_LIMIT) return void vscode.window.showWarningMessage(`A document can have ${SHOWN_LIMIT} scripts, and ${chosen.length} are selected. Select fewer, or use a filter.`);
+      if (chosen.length > SHOWN_LIMIT) return void showWarningMessage(`A document can have ${SHOWN_LIMIT} scripts, and ${chosen.length} are selected. Select fewer, or use a filter.`);
       try {
         const files = await saveChangeRequest(requestOf(search, chosen, this.searches.get(key)?.at ?? at));
         if (files !== null) void sayWhereSaved(files);
       } catch (error) {
         log(this.output, "The document could not be saved", error);
-        void vscode.window.showErrorMessage(`The document could not be saved: ${error instanceof Error ? error.message : String(error)}`);
+        void showErrorMessage(`The document could not be saved: ${error instanceof Error ? error.message : String(error)}`);
       }
     };
     const actions: Readonly<Record<string, () => Promise<unknown>>> = {
@@ -510,7 +512,7 @@ export class BmlSearches implements vscode.Disposable {
       changes.dispose();
       running?.abort();
     });
-    panel.webview.onDidReceiveMessage(async (message: PageMessage) => {
+    panel.webview.onDidReceiveMessage(onPage("bmlSearch", async (message: PageMessage) => {
       const text = (value: unknown): string => (typeof value === "string" ? value : "");
       if (message.type === "draft") {
         draft = { ...draft, name: cleanName(message.name), description: text(message.description), callToAction: text(message.callToAction), pairs: parsePairs(message.pairs), query: queryOf(message) };
@@ -522,7 +524,7 @@ export class BmlSearches implements vscode.Disposable {
       if (message.type === "search") {
         const next = queryOf(message);
         const problem = problemWith(next);
-        if (problem !== null) return void vscode.window.showWarningMessage(problem);
+        if (problem !== null) return void showWarningMessage(problem);
         await this.keepAlsoLocal(key, next.alsoLocal === true);
         return void (await start(next));
       }
@@ -564,7 +566,7 @@ export class BmlSearches implements vscode.Disposable {
       if (message.type !== "copy") return;
       await vscode.env.clipboard.writeText(result.code);
       await panel.webview.postMessage({ type: "copied", index: message.index });
-    });
+    }));
     show({ kind: "ready" });
     return page;
   }
@@ -574,7 +576,7 @@ export class BmlSearches implements vscode.Disposable {
       await editSearchResult(root, result, this.output);
     } catch (error) {
       log(this.output, "A search result could not be copied to the Open Workspace", error);
-      void vscode.window.showErrorMessage(`The copy could not be made: ${error instanceof Error ? error.message : String(error)}`);
+      void showErrorMessage(`The copy could not be made: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

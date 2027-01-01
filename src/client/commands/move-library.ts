@@ -15,6 +15,7 @@ import { regenerateMetaText } from "../../shared/meta-actions.ts";
 import { libraryFiles, normalizeLibraryVarName, validateVariableName } from "../../shared/new-library.ts";
 import { classifyScriptFile, type ScriptKind } from "../../shared/pathing.ts";
 import { authorName } from "../author.ts";
+import { showErrorMessage, showInputBox, showQuickPick, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { noteCreatedScript } from "../apply-download.ts";
 import { savedAttributes, savedSystemAttributes } from "../environment-metadata.ts";
@@ -64,11 +65,11 @@ export function classifyForEnvironment(envRoot: string, source: string, output: 
 async function pickEnvOption(service: EnvironmentService): Promise<EnvFolderOption | undefined> {
   const folders = environmentFolders(service);
   if (folders.length === 0) {
-    void vscode.window.showWarningMessage("No customer environment folders found. Configure one with 'BML: Manage Customer Environments' first.");
+    void showWarningMessage("No customer environment folders found. Configure one with 'BML: Manage Customer Environments' first.");
     return undefined;
   }
   if (folders.length === 1) return folders[0];
-  return vscode.window.showQuickPick(folders, { title: "Target CPQ environment" });
+  return showQuickPick(folders, { title: "Target CPQ environment" });
 }
 
 async function askTargetKind(detected: ScriptKind, matchedAttributes: readonly string[]): Promise<ScriptKind | undefined> {
@@ -86,7 +87,7 @@ async function askTargetKind(detected: ScriptKind, matchedAttributes: readonly s
     { label: "Util library", description: utilDesc, scriptKind: "util" as const },
   ];
   if (detected === "util") items.reverse();
-  return (await vscode.window.showQuickPick(items, { title: "Move BML file to CPQ Library" }))?.scriptKind;
+  return (await showQuickPick(items, { title: "Move BML file to CPQ Library" }))?.scriptKind;
 }
 
 export async function moveToCpqLibraryCommand(
@@ -97,7 +98,7 @@ export async function moveToCpqLibraryCommand(
 ): Promise<void> {
   const uri = target ?? vscode.window.activeTextEditor?.document.uri;
   if (uri === undefined || uri.scheme !== "file" || !isBmlPath(uri.fsPath)) {
-    void vscode.window.showErrorMessage("Select or open a .bml file to move into a CPQ library.");
+    void showErrorMessage("Select or open a .bml file to move into a CPQ library.");
     return;
   }
   if (classifyScriptFile(uri.fsPath) !== null) {
@@ -119,7 +120,7 @@ export async function moveToCpqLibraryCommand(
 
   const rawBase = basename(uri.fsPath, ".bml");
   const defaultVarName = validateVariableName(rawBase) === null ? normalizeLibraryVarName(kind, rawBase) : "";
-  const rawVarName = await vscode.window.showInputBox({
+  const rawVarName = await showInputBox({
     title: kind === "commerce" ? "Library variable name (_c will be appended automatically if missing)" : "Library variable name",
     value: defaultVarName,
     validateInput: (v) => validateVariableName(v),
@@ -130,7 +131,7 @@ export async function moveToCpqLibraryCommand(
   const files = libraryFiles({ kind, root, varName, displayName: varName, process, level: "transaction" });
   try {
     if (await fileExists(vscode.Uri.file(files.codePath))) {
-      void vscode.window.showErrorMessage(`A library named '${varName}' already exists at that location.`);
+      void showErrorMessage(`A library named '${varName}' already exists at that location.`);
       return;
     }
     const oldMetaPath = metaPathOf(uri.fsPath);
@@ -151,6 +152,6 @@ export async function moveToCpqLibraryCommand(
     void vscode.window.showInformationMessage(`Moved '${varName}.bml' to ${kind === "commerce" ? "Commerce (transaction)" : "Util"} library.`);
   } catch (error) {
     log(output, `Could not move ${uri.fsPath} to CPQ library`, error);
-    void vscode.window.showErrorMessage(`Move failed: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`Move failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

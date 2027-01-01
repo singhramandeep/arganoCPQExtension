@@ -19,11 +19,13 @@ import { reviewConsentText } from "../shared/script-review-view.ts";
 import { loadCatalog } from "./ai-setup.ts";
 import { readLiveOrDiskText, resolveTargetUri } from "./commands/validate.ts";
 import { PROCESS_NOT_SELECTED_MESSAGE } from "../shared/selected-processes.ts";
+import { showErrorMessage, showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log, metaPathOf } from "./files.ts";
 import { withElapsed } from "./progress.ts";
 import { chooseModel } from "./lm-models.ts";
 import type { LmChatModel } from "./lm-models.ts";
+import { registerCommand } from "./register-command.ts";
 import { compileRewrite, compileTargetFor } from "./script-review-compile.ts";
 import { loadReviewKnowledge, requestFindings, requestRewrite } from "./script-review-model.ts";
 import type { ReviewKnowledge, ReviewRequest } from "./script-review-model.ts";
@@ -83,8 +85,8 @@ export class ScriptReviewer implements vscode.Disposable {
   /** The command: review the open (or given) .bml file. Runs only on this call, never in the background. */
   async review(targetArg?: vscode.Uri): Promise<void> {
     const uri = resolveTargetUri(targetArg);
-    if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to review.");
-    if (this.deps.service.isUnselected(uri.fsPath)) return void vscode.window.showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
+    if (uri === null) return void showWarningMessage("Open a .bml file to review.");
+    if (this.deps.service.isUnselected(uri.fsPath)) return void showWarningMessage(PROCESS_NOT_SELECTED_MESSAGE);
     if (this.busy.has(uri.fsPath)) return void vscode.window.showInformationMessage("This script is already being reviewed.");
     this.cancelRewrite(uri.fsPath);
     this.busy.add(uri.fsPath);
@@ -92,7 +94,7 @@ export class ScriptReviewer implements vscode.Disposable {
       await this.runReview(uri);
     } catch (error) {
       log(this.deps.output, `Script review of ${uri.fsPath} failed`, error);
-      void vscode.window.showErrorMessage(`Script review failed: ${error instanceof Error ? error.message : String(error)}`);
+      void showErrorMessage(`Script review failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       this.busy.delete(uri.fsPath);
       this.onChange();
@@ -102,12 +104,12 @@ export class ScriptReviewer implements vscode.Disposable {
   /** The command: show the saved review of the open script, without calling a model. */
   async showLast(targetArg?: vscode.Uri): Promise<void> {
     const uri = resolveTargetUri(targetArg);
-    if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to see its last review.");
+    if (uri === null) return void showWarningMessage("Open a .bml file to see its last review.");
     if (isKeptInMemory(uri)) return void vscode.window.showInformationMessage("Reviews of search results are not saved. Run BML: Review Script again.");
     const location = locateReview(uri.fsPath);
     if (location === null) return void vscode.window.showInformationMessage("Reviews are saved per environment, and this script is not inside an environment folder.");
     const saved = await readSavedReview(location, this.deps.output);
-    if (saved.problem !== null) return void vscode.window.showWarningMessage(`Saved reviews could not be read: ${saved.problem}`);
+    if (saved.problem !== null) return void showWarningMessage(`Saved reviews could not be read: ${saved.problem}`);
     if (saved.entry === null) return void vscode.window.showInformationMessage("This script has no saved review yet. Run BML: Review Script.");
     await openPanelTab(uri, "review");
   }
@@ -126,11 +128,11 @@ export class ScriptReviewer implements vscode.Disposable {
     const uri = resolveTargetUri();
     const location = uri === null ? null : locateReview(uri.fsPath);
     if (location === null) return void vscode.window.showInformationMessage("Open a script inside an environment folder to clear that environment's saved reviews.");
-    const answer = await vscode.window.showWarningMessage(`Delete all saved Script reviews of ${location.envRoot}?`, { modal: true }, "Delete");
+    const answer = await showWarningMessage(`Delete all saved Script reviews of ${location.envRoot}?`, { modal: true }, "Delete");
     if (answer !== "Delete") return;
     const cleared = await clearSavedReviews(location.envRoot, this.deps.output);
     if (cleared) this.tab.forget(location.envRoot);
-    void (cleared ? vscode.window.showInformationMessage("Saved Script reviews deleted.") : vscode.window.showWarningMessage("The saved reviews file could not be changed. See the Oracle CPQ BML Workbench output."));
+    void (cleared ? vscode.window.showInformationMessage("Saved Script reviews deleted.") : showWarningMessage("The saved reviews file could not be changed. See the Oracle CPQ BML Workbench output."));
     this.onChange();
   }
 
@@ -168,7 +170,7 @@ export class ScriptReviewer implements vscode.Disposable {
       void this.runRewriteInBackground(uri, input, knowledge, entry, model);
     } catch (error) {
       log(this.deps.output, `Script review rewrite retry of ${uri.fsPath} failed`, error);
-      void vscode.window.showErrorMessage(`Script review rewrite failed: ${error instanceof Error ? error.message : String(error)}`);
+      void showErrorMessage(`Script review rewrite failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -240,7 +242,7 @@ export class ScriptReviewer implements vscode.Disposable {
   private async readInput(uri: vscode.Uri): Promise<ReviewInput | null> {
     const code = await readLiveOrDiskText(uri);
     if (code === null || code.trim() === "") {
-      void vscode.window.showWarningMessage("The script is empty, so there is nothing to review.");
+      void showWarningMessage("The script is empty, so there is nothing to review.");
       return null;
     }
     return { code, meta: await readLiveOrDiskText(metaPathOf(uri.fsPath)) };
@@ -267,7 +269,7 @@ export class ScriptReviewer implements vscode.Disposable {
     }
     const limit = choice.model.maxInputTokens;
     if (limit !== undefined && tokens > limit) {
-      void vscode.window.showErrorMessage(`This script needs about ${tokens.toLocaleString("en-US")} tokens, more than ${choice.model.name} accepts (${limit.toLocaleString("en-US")}). Pick a model with a larger context; nothing was sent.`);
+      void showErrorMessage(`This script needs about ${tokens.toLocaleString("en-US")} tokens, more than ${choice.model.name} accepts (${limit.toLocaleString("en-US")}). Pick a model with a larger context; nothing was sent.`);
       return null;
     }
     return choice.model;
@@ -285,7 +287,7 @@ export class ScriptReviewer implements vscode.Disposable {
 
   private reportBadReply(reply: Extract<ReviewRequest, { ok: false }>): void {
     log(this.deps.output, `Script review: the model's reply could not be used (${reply.error}). Raw reply:\n${reply.raw}`);
-    void vscode.window.showErrorMessage(`The model's reply could not be used: ${reply.error} The raw reply is in the Oracle CPQ BML Workbench output.`);
+    void showErrorMessage(`The model's reply could not be used: ${reply.error} The raw reply is in the Oracle CPQ BML Workbench output.`);
   }
 
   /** Adds the checks of the rewrite (CPQ server, then local rules) and the size comparison to a review. */
@@ -329,9 +331,9 @@ export function registerScriptReview(context: vscode.ExtensionContext, service: 
   refreshButton = registerReviewButton(context, output);
   context.subscriptions.push(
     reviewer,
-    vscode.commands.registerCommand("argano.bml.reviewScript", (uri?: vscode.Uri) => reviewer.review(uri)),
-    vscode.commands.registerCommand("argano.bml.showLastReview", (uri?: vscode.Uri) => reviewer.showLast(uri)),
-    vscode.commands.registerCommand("argano.bml.clearSavedReviews", () => reviewer.clearSaved()),
+    registerCommand("argano.bml.reviewScript", (uri?: vscode.Uri) => reviewer.review(uri)),
+    registerCommand("argano.bml.showLastReview", (uri?: vscode.Uri) => reviewer.showLast(uri)),
+    registerCommand("argano.bml.clearSavedReviews", () => reviewer.clearSaved()),
   );
   return reviewer.tab;
 }

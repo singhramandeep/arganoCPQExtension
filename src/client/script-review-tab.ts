@@ -10,6 +10,7 @@ import type { StoredReview } from "../shared/script-review-store.ts";
 import { applyDecision, reviewToMarkdown } from "../shared/script-review-view.ts";
 import { readLiveOrDiskText } from "./commands/validate.ts";
 import { withLogLine } from "./author.ts";
+import { showWarningMessage } from "./dialogs.ts";
 import { writeSavedReview } from "./script-review-store-io.ts";
 import { reviewHtml } from "./webviews/script-review-html.ts";
 import type { RewriteStatus } from "./webviews/script-review-html.ts";
@@ -121,17 +122,17 @@ export class ScriptReviewTab implements vscode.Disposable {
 
   /** Re-checks the script and the rewrite, then replaces the editor text as one undoable edit. Does not save. */
   private async apply(uri: vscode.Uri, { entry }: HeldReview): Promise<void> {
-    if (isReadOnly(uri)) return void vscode.window.showWarningMessage("This script is read-only. Choose Edit in Open Workspace in the Details tab, and review the copy.");
+    if (isReadOnly(uri)) return void showWarningMessage("This script is read-only. Choose Edit in Open Workspace in the Details tab, and review the copy.");
     const { rewrite } = entry.review;
     const text = await readLiveOrDiskText(uri);
     if (rewrite === null || text === null) return;
     const decision = applyDecision(entry, reviewState(entry, text));
     if (!decision.allowed) {
-      void vscode.window.showWarningMessage(decision.reason ?? "There is no rewrite to apply.");
+      void showWarningMessage(decision.reason ?? "There is no rewrite to apply.");
       this.changed.fire(uri);
       return;
     }
-    if (decision.needsConfirm && (await vscode.window.showWarningMessage(UNCHECKED_CONFIRM, { modal: true }, "Apply")) !== "Apply") return;
+    if (decision.needsConfirm && (await showWarningMessage(UNCHECKED_CONFIRM, { modal: true }, "Apply")) !== "Apply") return;
     const code = withLogLine(rewrite.code, "Rewritten after a script review");
     await this.replaceText(uri, code);
     const applied = markApplied(entry, new Date().toISOString(), code);

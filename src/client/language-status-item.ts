@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 import { languageStatusFor, MOVE_TO_LIBRARY_COMMAND } from "../shared/language-status.ts";
 import type { LanguageStatusInput } from "../shared/language-status.ts";
 import { classifyScriptFile } from "../shared/pathing.ts";
+import { showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { onDidChangeRulesFiles } from "./rules-files.ts";
 import { scriptRules } from "./script-rules.ts";
@@ -33,7 +34,7 @@ function severityFor(input: LanguageStatusInput): vscode.LanguageStatusSeverity 
 async function promptLooseScript(path: string, uri: vscode.Uri, prompted: Set<string>): Promise<void> {
   if (prompted.has(path) || workspaceScriptOf(path) !== null || !vscode.workspace.getConfiguration("argano.bml").get("showOutsideLibraryPrompt", true)) return;
   prompted.add(path);
-  const choice = await vscode.window.showWarningMessage(
+  const choice = await showWarningMessage(
     "This BML file is outside a Util library or Commerce library. Move it into an existing customer environment.",
     { modal: true, detail: "To turn this message off, clear the setting argano.bml.showOutsideLibraryPrompt." },
     MOVE_BUTTON,

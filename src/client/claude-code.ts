@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { composeRulesFromSettings } from "./ai-setup.ts";
 import { buildClaudeAgent, buildClaudeSkill, hasMcpServer, hookWrapper, mcpServerEntry, toolReferenceMap, upsertClaudeHook, upsertMcpServer } from "../shared/claude-setup.ts";
+import { showErrorMessage } from "./dialogs.ts";
 import { writeFileIfChanged } from "./user-file.ts";
 import { startMcpBridge } from "./mcp-bridge.ts";
 import type { ToolHandlers } from "./mcp-bridge.ts";
@@ -83,7 +84,7 @@ export async function setupClaudeCodeCommand(context: vscode.ExtensionContext, o
     );
   } catch (error) {
     output.appendLine(`Claude Code setup failed: ${error instanceof Error ? error.message : String(error)}`);
-    await vscode.window.showErrorMessage(`Could not set up Claude Code: ${error instanceof Error ? error.message : String(error)}`);
+    await showErrorMessage(`Could not set up Claude Code: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 

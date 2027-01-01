@@ -1,0 +1,98 @@
+// Runs every command, page action and AI tool, and tells the recorder how it ended. The code below an action adds what it
+// learns with the note functions; outside an action they do nothing. Without VS Code, because cpq-api.ts uses it. Recording can never make an action fail or wait.
+
+import { AsyncLocalStorage } from "node:async_hooks";
+import { ActionNotes } from "../shared/activity.ts";
+import { isPageAction, isToolAction, type ActionId } from "../shared/permissions.ts";
+import type { ReasonCode } from "../shared/service-contract.ts";
+
+interface Scope {
+  action: ActionId;
+  notes: ActionNotes;
+}
+
+export interface FinishedAction extends Scope {
+  startedAt: number;
+  endedAt: number;
+  thrown: unknown;
+}
+
+export interface ActivitySink {
+  started(action: ActionId, notes: ActionNotes): void;
+  ended(action: FinishedAction): void;
+  generated(action: ActionId | "other", model: string): void;
+}
+
+const scopes = new AsyncLocalStorage<Scope>();
+let sink: ActivitySink | undefined;
+
+/** Null stops it. */
+export function recordActivityWith(next: ActivitySink | null): void {
+  sink = next ?? undefined;
+}
+
+function quietly(run: () => void): void {
+  try {
+    run();
+  } catch {
+    // The action counts, not the record of it.
+  }
+}
+
+const isThenable = (value: unknown): value is PromiseLike<unknown> => typeof (value as { then?: unknown } | null | undefined)?.then === "function";
+
+export function runAction<T>(action: ActionId, run: () => T): T {
+  const scope: Scope = { action, notes: new ActionNotes() };
+  const startedAt = Date.now();
+  quietly(() => sink?.started(action, scope.notes));
+  const end = (thrown?: unknown): void => quietly(() => sink?.ended({ ...scope, startedAt, endedAt: Date.now(), thrown }));
+  return scopes.run(scope, () => {
+    let answer: T;
+    try {
+      answer = run();
+    } catch (error) {
+      end(error ?? new Error());
+      throw error;
+    }
+    // The caller gets the same promise, so nothing waits for the record.
+    if (isThenable(answer)) answer.then(() => end(), (error: unknown) => end(error ?? new Error()));
+    else end();
+    return answer;
+  });
+}
+
+/** The messages of a page: those in PAGE_ACTIONS are recorded, the others only change what the page shows. */
+export function onPage<M>(page: string, handle: (message: M) => unknown): (message: M) => unknown {
+  return (message) => {
+    const name = `${page}.${String((message as { type?: unknown } | undefined)?.type)}`;
+    return isPageAction(name) ? runAction(name, () => handle(message)) : handle(message);
+  };
+}
+
+/** A tool that Copilot or Claude Code uses. */
+export const runTool = <T>(name: string, run: () => T): T => (isToolAction(name) ? runAction(name, run) : run());
+
+const note = (add: (notes: ActionNotes) => void): void => {
+  const scope = scopes.getStore();
+  if (scope !== undefined) quietly(() => add(scope.notes));
+};
+
+export const noteRequest = (url: string): void => note((notes) => notes.asksCpq(url));
+export const noteRequestFailed = (reason: ReasonCode): void => note((notes) => notes.requestFailed(reason));
+export const noteCancelled = (): void => note((notes) => notes.cancelled());
+export const noteRefused = (reason: ReasonCode): void => note((notes) => notes.refused(reason));
+export const noteFailed = (reason?: ReasonCode): void => note((notes) => notes.failed(reason));
+export const noteScript = (path: string): void => note((notes) => (notes.path = path));
+export const noteGeneration = (model: string): void => quietly(() => sink?.generated(scopes.getStore()?.action ?? "other", model));
+
+/** What the first argument says: a script as a path, a file of VS Code or a row, and the environment of a row. */
+export function noteArguments([first]: readonly unknown[]): void {
+  const row = (typeof first === "object" && first !== null ? first : {}) as Partial<Record<"fsPath" | "path" | "customer" | "customerName" | "environment" | "environmentName", unknown>>;
+  const script = [first, row.fsPath, row.path].find((value): value is string => typeof value === "string" && /\.bml$/i.test(value));
+  const customer = row.customerName ?? row.customer;
+  const environment = row.environmentName ?? (row.environment as { name?: unknown } | undefined)?.name ?? row.environment;
+  note((notes) => {
+    if (script !== undefined) notes.path = script;
+    if (typeof customer === "string" && typeof environment === "string") notes.named = { customer, environment };
+  });
+}

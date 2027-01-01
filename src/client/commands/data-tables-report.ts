@@ -8,6 +8,7 @@ import { buildDataTablesReport, renderDataTablesReportMarkdown, renderDataTables
 import { withTook } from "../../shared/elapsed.ts";
 import { loadDataTableUsage, scanAndSaveDataTableUsage } from "../data-table-usage-store.ts";
 import { selectedProcessesOf } from "../../shared/selected-processes.ts";
+import { showErrorMessage, showQuickPick, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, writeTextFile } from "../files.ts";
 import { withElapsed } from "../progress.ts";
@@ -29,7 +30,7 @@ export async function generateDataTablesReportCommand(
     await runDataTablesReport(service, output, preselected);
   } catch (error) {
     log(output, "Data Tables Report failed", error);
-    void vscode.window.showErrorMessage("Could not generate the Data Tables Report. See Output > Oracle CPQ BML Workbench for details.");
+    void showErrorMessage("Could not generate the Data Tables Report. See Output > Oracle CPQ BML Workbench for details.");
   }
 }
 
@@ -43,12 +44,12 @@ async function runDataTablesReport(
   const { label, root: envRoot } = selected;
   const saved = savedTables(envRoot, output);
   if (saved.status === "missing") {
-    void vscode.window.showWarningMessage(`No metadata/dataTables.json found for ${label}. Run 'BML: Fetch Data Tables Metadata' first.`);
+    void showWarningMessage(`No metadata/dataTables.json found for ${label}. Run 'BML: Fetch Data Tables Metadata' first.`);
     return;
   }
 
   if (saved.status === "invalid") {
-    void vscode.window.showErrorMessage(`The saved data tables of ${label} are damaged. Run 'BML: Fetch Data Tables Metadata' again.`);
+    void showErrorMessage(`The saved data tables of ${label} are damaged. Run 'BML: Fetch Data Tables Metadata' again.`);
     return;
   }
   let dataTables = saved.file;
@@ -58,7 +59,7 @@ async function runDataTablesReport(
     usageFile = await scanAndSaveDataTableUsage(envRoot, output, false, selectedProcessesOf(selected.environment));
   }
 
-  const mode = await vscode.window.showQuickPick(
+  const mode = await showQuickPick(
     [
       { label: "Use cached row counts only", id: "cached", description: "Fast, works offline" },
       { label: "Fetch live row counts for missing-index tables", id: "missing", description: "Calls CPQ only for tables with missing indexes" },

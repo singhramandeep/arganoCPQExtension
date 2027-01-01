@@ -8,6 +8,7 @@ import { COMMON_VARIABLES_MD } from "../shared/metadata-files.ts";
 import { DOCUMENT_FOLDER } from "../shared/pathing.ts";
 import { isInUnselectedProcess } from "../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../shared/selected-processes.ts";
+import { showWarningMessage } from "./dialogs.ts";
 import { log } from "./files.ts";
 
 const CODE_PARENT = join("commerceAndDocuments", "processDefinition");
@@ -32,7 +33,7 @@ export async function askAboutUnselected<T extends string>(folders: readonly str
   const detail =
     `${folders.map((f) => f.replace(/\\/g, "/")).join("\n")}\n\n` +
     "They go to the Recycle Bin, with any changes you have not deployed and any User Descriptions, attribute order and marks, or developer document text you typed. If you keep them, they stay on disk but are not used.";
-  return vscode.window.showWarningMessage(`Delete the folders of commerce processes that are not selected for ${label}?`, { modal: true, detail }, ...answers);
+  return showWarningMessage(`Delete the folders of commerce processes that are not selected for ${label}?`, { modal: true, detail }, ...answers);
 }
 
 /** Deletes the folders only when the user agrees; `agreed` holds those that were agreed before. They go to the Recycle Bin. */
@@ -51,5 +52,5 @@ export async function offerToDeleteUnselected(root: string, label: string, selec
       log(output, `Could not delete ${join(root, folder)}`, error);
     }
   }
-  if (failed.length > 0) void vscode.window.showWarningMessage(`Could not delete ${failed.join(", ")}. Close any open files in it and delete it yourself; it is not used.`);
+  if (failed.length > 0) void showWarningMessage(`Could not delete ${failed.join(", ")}. Close any open files in it and delete it yourself; it is not used.`);
 }

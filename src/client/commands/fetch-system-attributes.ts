@@ -10,6 +10,7 @@ import { selectedProcessesOf } from "../../shared/selected-processes.ts";
 import type { SelectedProcesses } from "../../shared/selected-processes.ts";
 import type { SystemAttribute } from "../../shared/system-attributes.ts";
 import { fetchSystemAttributes } from "../cpq-api.ts";
+import { showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { updateAttributeNotes } from "../attribute-notes-store.ts";
 import { saveSystemAttributes, savedSystemAttributes } from "../environment-metadata.ts";
@@ -23,7 +24,7 @@ export async function requireSystemAttributes(envRoot: string, label: string, se
   const existing = savedSystemAttributes(envRoot);
   if (existing !== null) return existing;
   const action = "Fetch system attributes";
-  const choice = await vscode.window.showWarningMessage(`Fetch the system attributes of ${label} first (${setupStepTitle("fetchSystemAttributes")}).`, action);
+  const choice = await showWarningMessage(`Fetch the system attributes of ${label} first (${setupStepTitle("fetchSystemAttributes")}).`, action);
   if (choice !== action || (await vscode.commands.executeCommand<boolean>("argano.bml.fetchSystemAttributes", selected, { isPart: true })) !== true) return null;
   return savedSystemAttributes(envRoot);
 }

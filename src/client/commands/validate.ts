@@ -11,8 +11,10 @@ import type { ServerAction } from "../../shared/script-status.ts";
 import { createZip, extractZip } from "../../shared/zip.ts";
 import { autoValidateDecision } from "../../shared/auto-validate.ts";
 import type { ZipFileEntry } from "../../shared/zip.ts";
+import { noteFailed, noteScript, runAction } from "../action-scope.ts";
 import { postAdminMetaAction } from "../cpq-api.ts";
 import type { AdminMetaAction } from "../cpq-api.ts";
+import { showErrorMessage, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log, metaPathOf, readTextFile } from "../files.ts";
 import { withElapsed } from "../progress.ts";
@@ -167,7 +169,7 @@ export async function resolveEnvironment(service: EnvironmentService, bmlPath: s
   if (detected !== null) return { customer: detected.customer.name, environment: detected.environment };
   const picked = await pickEnvironment(service, "This file is not inside a known environment folder. Choose the CPQ environment to send it to");
   if (picked === null || !isInUnselectedProcess(bmlPath, selectedProcessesOf(picked.environment))) return picked;
-  void vscode.window.showErrorMessage(PROCESS_NOT_SELECTED_MESSAGE);
+  void showErrorMessage(PROCESS_NOT_SELECTED_MESSAGE);
   return null;
 }
 
@@ -175,19 +177,19 @@ export async function resolveEnvironment(service: EnvironmentService, bmlPath: s
 export async function resolveServerTarget(service: EnvironmentService, targetArg?: vscode.Uri): Promise<ServerTarget | null> {
   const uri = resolveTargetUri(targetArg);
   if (uri === null) {
-    void vscode.window.showWarningMessage("Open or select a .bml file to send to the CPQ server.");
+    void showWarningMessage("Open or select a .bml file to send to the CPQ server.");
     return null;
   }
   if (workspaceScriptOf(uri.fsPath) !== null) {
-    void vscode.window.showErrorMessage(SERVER_COPY_MESSAGE);
+    void showErrorMessage(SERVER_COPY_MESSAGE);
     return null;
   }
   if (cpqRelativePath(uri.fsPath) === null) {
-    void vscode.window.showErrorMessage(OUTSIDE_LAYOUT_MESSAGE);
+    void showErrorMessage(OUTSIDE_LAYOUT_MESSAGE);
     return null;
   }
   if (service.isUnselected(uri.fsPath)) {
-    void vscode.window.showErrorMessage(PROCESS_NOT_SELECTED_MESSAGE);
+    void showErrorMessage(PROCESS_NOT_SELECTED_MESSAGE);
     return null;
   }
   const selected = await resolveEnvironment(service, uri.fsPath);
@@ -240,7 +242,7 @@ export function notifyValidationResult(
     output.show(true);
   }
   const firstError = result.errors[0]?.message ?? "Check failed.";
-  void vscode.window.showErrorMessage(`${copy.failMessage} on ${label}: ${firstError}`, "Show Problems", "Show Output").then((choice) => {
+  void showErrorMessage(`${copy.failMessage} on ${label}: ${firstError}`, "Show Problems", "Show Output").then((choice) => {
     if (choice === "Show Problems") void vscode.commands.executeCommand("workbench.actions.view.problems");
     else if (choice === "Show Output") output.show(true);
   });
@@ -316,12 +318,12 @@ export async function runServerAction(
   const { uri, selected, password } = target;
   const relBml = cpqRelativePath(uri.fsPath);
   if (relBml === null) {
-    void vscode.window.showErrorMessage(OUTSIDE_LAYOUT_MESSAGE);
+    void showErrorMessage(OUTSIDE_LAYOUT_MESSAGE);
     return null;
   }
   const upload = await buildScriptUpload(uri.fsPath, relBml, deps.output);
   if (upload === null) {
-    void vscode.window.showErrorMessage(`Could not read ${uri.fsPath}.`);
+    void showErrorMessage(`Could not read ${uri.fsPath}.`);
     return null;
   }
   if (options.beforeSend !== undefined && !(await options.beforeSend(upload))) return null;
@@ -345,6 +347,7 @@ export async function runServerAction(
     const combinedLog = combinedLogOf(responseZip);
     const result = parseValidationLog(combinedLog);
 
+    if (!result.valid) noteFailed("validationFailed");
     log(deps.output, formatValidationSummary(relBml, label, result));
     publishDiagnostics(deps.diagnostics, uri, result.errors);
     const issues = result.errors.map(({ line, message }) => ({ line, message, severity: "error" as const }));
@@ -367,9 +370,10 @@ export async function runServerAction(
     const message = error instanceof Error ? error.message : String(error);
     scriptResults.set(uri.fsPath, "server", { title: ACTION_TITLES[STATUS_ACTION[action]], place: label, passed: false, issues: [{ line: null, message, severity: "error" }], code: upload.bmlText });
     deps.statusBar.showFail(uri.fsPath, environmentTitle(selected.environment), false, copy.statusFail);
+    noteFailed();
     if (quiet) return null;
     deps.output.show(true);
-    void vscode.window.showErrorMessage(`${copy.errorPrefix}: ${message}`);
+    void showErrorMessage(`${copy.errorPrefix}: ${message}`);
     return null;
   }
 }
@@ -445,7 +449,10 @@ export async function autoValidateBmlFile(deps: ServerActionDeps, uri: vscode.Ur
   });
   if (decision !== "run" || detected === null || password === undefined) return;
   const selected = { customer: detected.customer.name, environment: detected.environment };
-  await runServerAction("validate", VALIDATE_COPY, { uri, selected, password }, deps, { quiet: true });
+  await runAction("autoValidate", () => {
+    noteScript(uri.fsPath);
+    return runServerAction("validate", VALIDATE_COPY, { uri, selected, password }, deps, { quiet: true });
+  });
 }
 
 /**
@@ -541,6 +548,6 @@ export async function validateAllDirtyCommand(deps: ServerActionDeps): Promise<v
     void vscode.window.showInformationMessage(withTook(`Validated ${passed} modified BML file(s): all passed.`, startedAt));
   } else {
     deps.output.show(true);
-    void vscode.window.showWarningMessage(`Validated ${passed + failed} modified BML file(s): ${passed} passed, ${failed} failed.`);
+    void showWarningMessage(`Validated ${passed + failed} modified BML file(s): ${passed} passed, ${failed} failed.`);
   }
 }

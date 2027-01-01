@@ -9,7 +9,11 @@ import { EventQueue } from "../shared/event-queue.ts";
 import { SERVICE_ADDRESS, type ServiceAddress } from "../shared/service-address.ts";
 import { CONTRACT_VERSION, EDITORS, type AccessSnapshot, type ActivityEvent, type EditorId } from "../shared/service-contract.ts";
 import { AccessFolder, type PersonDetails, type SavedAccess } from "./access-folder.ts";
+import { recordActivityWith } from "./action-scope.ts";
+import { ActivityRecorder } from "./activity-recorder.ts";
 import { authorName } from "./author.ts";
+import type { EnvironmentService } from "./environment-service.ts";
+import { showInputBox } from "./dialogs.ts";
 import { log } from "./files.ts";
 import { serviceApi, ServiceError, type ServiceApi } from "./service-api.ts";
 
@@ -176,7 +180,7 @@ export class AccessService implements vscode.Disposable {
 export async function askForPerson(folder: AccessFolder): Promise<void> {
   if (!folder.claimQuestion()) return;
   const ask = (prompt: string, value: string, max: number, problemOf: (text: string) => string | undefined) =>
-    vscode.window.showInputBox({
+    showInputBox({
       title: "Oracle CPQ BML Workbench",
       prompt,
       value,
@@ -217,7 +221,7 @@ function setupOf(context: vscode.ExtensionContext): { address: ServiceAddress; f
 }
 
 /** Undefined while there is no service: nothing is asked, recorded or refused. */
-export function registerAccessService(context: vscode.ExtensionContext, output: vscode.LogOutputChannel): AccessService | undefined {
+export function registerAccessService(context: vscode.ExtensionContext, output: vscode.LogOutputChannel, environments: EnvironmentService): AccessService | undefined {
   const setup = setupOf(context);
   if (setup === undefined) return undefined;
   const folder = new AccessFolder(setup.folder);
@@ -230,11 +234,14 @@ export function registerAccessService(context: vscode.ExtensionContext, output: 
   };
   const report = (message: string, error: unknown): void => log(output, message, error);
   const service = new AccessService({ api: serviceApi(setup.address), folder, computer: () => computer, now: Date.now, report });
+  const source = { version: computer.extensionVersion, editor: computer.editor };
+  recordActivityWith(new ActivityRecorder({ record: (event) => service.record(event), environments, source, now: Date.now }));
   const tick = (): void => void service.tick(vscode.window.state.focused);
   const timer = setInterval(tick, SYNC_EVERY_MS);
   context.subscriptions.push(
     service,
     { dispose: () => clearInterval(timer) },
+    { dispose: () => recordActivityWith(null) },
     vscode.window.onDidChangeWindowState((state) => {
       if (state.focused) void service.focused();
     }),

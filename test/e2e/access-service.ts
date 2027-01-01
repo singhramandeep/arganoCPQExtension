@@ -92,6 +92,14 @@ export async function accessServiceChecks(root: string, check: Check, until: Unt
       await until("the saved access", () => (existsSync(join(folder, "access.json")) && readFileSync(join(folder, "access.json"), "utf8").includes(service.access.revision) ? true : undefined));
       assert.deepEqual(service.problems, []);
     });
+
+    await check("a command that the user starts arrives as activity, without a path or a text", async () => {
+      await vscode.commands.executeCommand("argano.bml.showLegend");
+      const event = await until("the activity", () => service.synced.flatMap((request) => request.events).find((e) => e.type === "action" && e.action === "showLegend"), 70_000);
+      assert.equal(event.type === "action" && event.result, "done");
+      assert.doesNotMatch(JSON.stringify(service.synced), new RegExp(JSON.stringify(root).slice(1, -1).replaceAll("\\", "\\\\"), "i"));
+      assert.deepEqual(service.problems, []);
+    });
   } finally {
     service.stop();
   }

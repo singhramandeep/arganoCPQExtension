@@ -10,6 +10,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { runTool } from "./action-scope.ts";
 
 export type ToolHandlers = Record<string, (input: Record<string, unknown>) => Promise<string>>;
 
@@ -56,7 +57,7 @@ export function startMcpBridge(context: vscode.ExtensionContext, handlers: ToolH
         const handler = typeof name === "string" ? handlers[name] : undefined;
         if (handler === undefined) return reply(404, `Unknown tool: ${String(name)}`);
         output.appendLine(`MCP tool call: ${String(name)}`);
-        reply(200, await handler(input && typeof input === "object" ? (input as Record<string, unknown>) : {}));
+        reply(200, await runTool(String(name), () => handler(input && typeof input === "object" ? (input as Record<string, unknown>) : {})));
       })
       .catch((error: unknown) => reply(500, error instanceof Error ? error.message : String(error)));
   });

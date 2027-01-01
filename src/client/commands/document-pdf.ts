@@ -9,6 +9,7 @@ import { safeFileName } from "../../shared/cpq-tasks.ts";
 import { isDocumentPath } from "../../shared/developer-document.ts";
 import { markdownPdf } from "../../shared/markdown-pdf.ts";
 import { unprintableIn, unprintableText } from "../../shared/pdf-text.ts";
+import { showErrorMessage, showSaveDialog, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { sayWhereSaved } from "./change-request.ts";
@@ -19,7 +20,7 @@ export async function saveDocumentAsPdfCommand({ service, output }: { service: E
   const given = source === undefined ? undefined : "fsPath" in source ? source : source.path === undefined ? undefined : vscode.Uri.file(source.path);
   const isDocument = given !== undefined && isDocumentPath(given.fsPath);
   const uri = isDocument ? given : resolveTargetUri(given);
-  if (uri === null) return void vscode.window.showWarningMessage("Open a .bml file to save its developer document as a PDF.");
+  if (uri === null) return void showWarningMessage("Open a .bml file to save its developer document as a PDF.");
   try {
     const path = isDocument ? uri.fsPath : documentPathOf(uri.fsPath);
     const markdown = path === null ? null : await readLiveOrDiskText(vscode.Uri.file(path));
@@ -30,11 +31,11 @@ export async function saveDocumentAsPdfCommand({ service, output }: { service: E
     }
     const missing = unprintableIn(markdown);
     if (missing.length > 0) {
-      const answer = await vscode.window.showWarningMessage("A PDF cannot show some characters of this document.", { modal: true, detail: unprintableText(missing) }, "Save Anyway");
+      const answer = await showWarningMessage("A PDF cannot show some characters of this document.", { modal: true, detail: unprintableText(missing) }, "Save Anyway");
       if (answer !== "Save Anyway") return;
     }
     const name = basename(path).replace(/\.md$/i, "");
-    const target = await vscode.window.showSaveDialog({
+    const target = await showSaveDialog({
       title: "Save the Developer Document (it holds customer code)",
       defaultUri: vscode.Uri.file(join(homedir(), "Downloads", safeFileName(`${name}.pdf`))),
       filters: { PDF: ["pdf"] },
@@ -45,6 +46,6 @@ export async function saveDocumentAsPdfCommand({ service, output }: { service: E
     await sayWhereSaved([target]);
   } catch (error) {
     log(output, "The developer document could not be saved as a PDF", error);
-    void vscode.window.showErrorMessage(`The PDF could not be saved: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`The PDF could not be saved: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

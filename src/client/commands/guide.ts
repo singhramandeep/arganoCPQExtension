@@ -4,8 +4,10 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import * as vscode from "vscode";
 import { OPEN_GUIDE_PAGE, searchGuides } from "../../shared/guides.ts";
+import { showErrorMessage } from "../dialogs.ts";
 import { loadGuides } from "../guide-files.ts";
 import { log } from "../files.ts";
+import { registerCommand } from "../register-command.ts";
 import { guideHtml, hitsHtml } from "../webviews/guide-html.ts";
 
 interface Manifest {
@@ -82,7 +84,7 @@ export function registerGuides(context: vscode.ExtensionContext, resources: stri
       panel.reveal(undefined, false);
     } catch (error) {
       log(output, "Could not open the guides", error);
-      void vscode.window.showErrorMessage("Could not open the guides. See Output > Oracle CPQ BML Workbench.");
+      void showErrorMessage("Could not open the guides. See Output > Oracle CPQ BML Workbench.");
     }
   };
 
@@ -93,9 +95,9 @@ export function registerGuides(context: vscode.ExtensionContext, resources: stri
   };
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("argano.bml.openUserGuide", () => go(HOME)),
-    vscode.commands.registerCommand(OPEN_GUIDE_PAGE, (ref?: unknown, anchor?: unknown) => go({ ref: asText(ref), anchor: asText(anchor) })),
-    vscode.commands.registerCommand("argano.bml.searchGuides", () => searchGuidesCommand(resources, output)),
+    registerCommand("argano.bml.openUserGuide", () => go(HOME)),
+    registerCommand(OPEN_GUIDE_PAGE, (ref?: unknown, anchor?: unknown) => go({ ref: asText(ref), anchor: asText(anchor) })),
+    registerCommand("argano.bml.searchGuides", () => searchGuidesCommand(resources, output)),
   );
 }
 
@@ -124,6 +126,6 @@ function searchGuidesCommand(resources: string, output: vscode.OutputChannel): v
     picker.show();
   } catch (error) {
     log(output, "Could not search the guides", error);
-    void vscode.window.showErrorMessage("Could not search the guides. See Output > Oracle CPQ BML Workbench.");
+    void showErrorMessage("Could not search the guides. See Output > Oracle CPQ BML Workbench.");
   }
 }

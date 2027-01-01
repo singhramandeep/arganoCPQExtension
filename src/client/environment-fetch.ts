@@ -8,6 +8,7 @@ import { setupStepName } from "../shared/environment-setup.ts";
 import type { AnySetupStep } from "../shared/environment-setup.ts";
 import { resolvePassword } from "./choose-environment.ts";
 import type { ChosenEnvironment } from "./choose-environment.ts";
+import { showErrorMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { withElapsed } from "./progress.ts";
@@ -117,7 +118,7 @@ export async function runFetch({ step, service, output, selected, options }: Fet
       return false;
     }
     log(output, `${name} from ${label} failed`, error);
-    void vscode.window.showErrorMessage(`${name} failed: ${sentence(error instanceof Error ? error.message : String(error))} ${left}`);
+    void showErrorMessage(`${name} failed: ${sentence(error instanceof Error ? error.message : String(error))} ${left}`);
     return false;
   } finally {
     if (isSaving || parts.length > 0) fetched.fire({ step, root });

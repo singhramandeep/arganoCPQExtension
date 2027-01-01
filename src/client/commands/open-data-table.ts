@@ -7,8 +7,10 @@ import { placeFor } from "../../shared/environment-tags.ts";
 import { dataTableDetailViewModel } from "../../shared/data-tables-explorer.ts";
 import { withTook } from "../../shared/elapsed.ts";
 import { csvToXlsx } from "../../shared/xlsx-writer.ts";
+import { onPage } from "../action-scope.ts";
 import { exportDataTableCsv } from "../cpq-api.ts";
 import { loadDataTableUsage } from "../data-table-usage-store.ts";
+import { showErrorMessage, showSaveDialog, showWarningMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { withElapsed } from "../progress.ts";
@@ -47,14 +49,14 @@ async function exportTable(
 ): Promise<void> {
   const selected = service.findEnvironment(args.customer, args.environmentName);
   if (selected === null) {
-    void vscode.window.showErrorMessage("Environment is no longer configured.");
+    void showErrorMessage("Environment is no longer configured.");
     return;
   }
   const password = await resolvePassword(service, selected);
   if (password === null) return;
 
   const defaultUri = vscode.Uri.file(join(args.envPath, "exports", `${args.tableName}.${format}`));
-  const targetUri = await vscode.window.showSaveDialog({
+  const targetUri = await showSaveDialog({
     defaultUri,
     filters: format === "csv" ? { CSV: ["csv"] } : { Excel: ["xlsx"] },
     saveLabel: format === "csv" ? "Save CSV" : "Save Excel",
@@ -89,7 +91,7 @@ async function exportTable(
     }
   } catch (error) {
     log(output, `Export of ${args.tableName} failed`, error);
-    void vscode.window.showErrorMessage(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
+    void showErrorMessage(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -109,7 +111,7 @@ export async function openDataTableCommand(
 ): Promise<void> {
   const table = loadTable(args.envPath, args.tableName, output);
   if (table === null) {
-    void vscode.window.showWarningMessage(
+    void showWarningMessage(
       `Data table "${args.tableName}" was not found in metadata/dataTables.json. Fetch data tables metadata first.`,
     );
     return;
@@ -153,7 +155,7 @@ export async function openDataTableCommand(
     settingChanges.dispose();
   });
 
-  panel.webview.onDidReceiveMessage(async (message: DataTableWebviewMessage) => {
+  panel.webview.onDidReceiveMessage(onPage("dataTable", async (message: DataTableWebviewMessage) => {
     if (message.type === "openScript" && typeof message.relativePath === "string") {
       await openScriptAtLine(args.envPath, message.relativePath, typeof message.line === "number" ? message.line : 1, output);
       return;
@@ -165,7 +167,7 @@ export async function openDataTableCommand(
         old = await reanalyzeTable(output, args, { selected, password, processes: processes() });
       } catch (error) {
         log(output, `Reanalyze table ${args.tableName} failed`, error);
-        void vscode.window.showErrorMessage(`Could not reanalyze ${args.tableName}: ${error instanceof Error ? error.message : String(error)}`);
+        void showErrorMessage(`Could not reanalyze ${args.tableName}: ${error instanceof Error ? error.message : String(error)}`);
       }
       if (!closed) render();
       onReanalyzed?.();
@@ -179,5 +181,5 @@ export async function openDataTableCommand(
       await exportTable(service, output, args, "xlsx");
       return;
     }
-  });
+  }));
 }

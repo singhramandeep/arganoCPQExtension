@@ -8,6 +8,7 @@ import { environmentKey } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { readConfigAttributes, readConfigUses } from "../config-attributes.ts";
 import { fetchConfigMenuItems } from "../cpq-api.ts";
+import { showErrorMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { configAttributesHtml, menuOptionsHtml } from "../webviews/config-attributes-html.ts";
@@ -109,7 +110,7 @@ export class ConfigAttributesPages implements vscode.Disposable {
       return menuOptionsHtml(items.map(optionOf));
     } catch (error) {
       log(this.output, `The options of ${name} could not be read`, error);
-      void vscode.window.showErrorMessage(`The options of ${name} could not be read: ${error instanceof Error ? error.message : String(error)}`);
+      void showErrorMessage(`The options of ${name} could not be read: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
   }
