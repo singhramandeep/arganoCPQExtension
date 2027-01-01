@@ -154,6 +154,10 @@ _Avoid_: concat string, commerce output string
 **Customer**:
 A client of Argano. Has any number of **Environments**, also none.
 
+**Customer notes**:
+Short background about one **Customer**, written by developers for each other and for AI assistants, such as which product model is used for what, or that approvals are not in use. There is one text per **Customer** and none per **Environment**.
+_Avoid_: knowledge file, environment notes, attribute notes
+
 **Environment**:
 A CPQ site of a **Customer**, with a name, an **Environment tag**, a type (`non-prod` or `prod`), a platform (**Standalone CPQ** or **Fusion CPQ**), a URL and credentials (username/password for Standalone, or OAuth 2.0 client credentials for Fusion). Secrets are stored in OS secure storage, never in settings.
 
@@ -320,6 +324,44 @@ _Avoid_: redeclaration, double declaration
 **New version**:
 The newest release of the extension, when it is higher than the version that runs in this window. Installed but not yet running, it needs only a reload.
 _Avoid_: upgrade, patch
+
+## Access and activity
+
+**Person**:
+Someone who uses the extension, with one or more **Computers**. **Access levels** and **Permissions** belong to a person, not to a computer.
+_Avoid_: user (a CPQ user is an account on a CPQ site), account
+
+**Computer**:
+A machine on which the extension runs, known by its machine name.
+_Avoid_: device, client
+
+**Super admin**:
+A person who sees **Activity** and manages access in the **Console**. Being allowed to deploy does not make someone a super admin.
+_Avoid_: admin, administrator (a right of a CPQ user)
+
+**Console**:
+The page where a **Super admin** works. It is not part of the extension.
+_Avoid_: dashboard, admin panel
+
+**Access level**:
+What a **Person** may do on one **Environment** through the extension: **No access**, **Read-only** or **Read and write**. It never locks files on the computer.
+_Avoid_: role, mode (which belongs to the environment, for everybody who uses those settings)
+
+**Permission**:
+Whether a **Person** may use one feature of the extension, such as Deploy scripts, on any **Environment**.
+_Avoid_: right, access level
+
+**Group**:
+People who share the same **Access levels**, **Permissions** and limits. A person is in at most one.
+_Avoid_: team, **Rule group**, user group (which is on a CPQ site)
+
+**Activity**:
+What a **Person** did with the extension: which action, when, on which **Environment** and script, and with what result. It never holds code.
+_Avoid_: usage (used for data tables and attributes), telemetry, log
+
+**Generation**:
+One AI answer from a button, or one chat request that changed at least one **Script**.
+_Avoid_: AI call, prompt
 
 ## Editor checks
 

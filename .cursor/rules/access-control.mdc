@@ -1,0 +1,18 @@
+---
+description: Access control, activity recording, the access service and the admin console
+globs: service/**,console/**,src/shared/access.ts,src/shared/permissions.ts,src/shared/activity.ts,src/shared/line-origin.ts,src/shared/service-contract.ts,src/client/service-api.ts,src/client/access-service.ts,src/client/activity-recorder.ts
+alwaysApply: false
+---
+
+The design is in `specs/access-control/SPEC.md` (ignored by Git, only in the main checkout). Do not change a decision there; ask the user.
+
+- No PIN, code or sign-in for users. Without the service, work goes on with the last known access; only production writes stop, after 24 hours.
+- `src/shared/access.ts` alone decides what is allowed and why. Commands, pages and the console never repeat that logic.
+- `src/shared/permissions.ts` alone links commands and AI tools to permissions. Writes to CPQ come from `src/shared/cpq-calls.ts`.
+- `src/client/service-api.ts` alone calls the service. `src/client/cpq-api.ts` alone calls CPQ.
+- An environment is recognised by the host name of its CPQ address, never by its name.
+- The computer key goes to the service only, never to a log or a page.
+- Never send code, prompts, search texts, attribute values, file paths, CPQ user names, passwords or error texts. Allowed fields are only in `src/shared/activity.ts`.
+- Recording must never slow down, block or fail what the user does.
+- The Supabase secret key is never in this repository, the extension or the console.
+- Files in `src/shared/` stay pure: no `vscode`, no network, no disk.
