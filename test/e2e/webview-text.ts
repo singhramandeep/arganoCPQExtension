@@ -72,6 +72,11 @@ export async function workbenchText(): Promise<string> {
   return evaluate(await workbench(), `[...document.querySelectorAll(".pane-body .monaco-list-row")].map((r) => r.textContent).join("\\n")`);
 }
 
+/** The title and the message of the input box that is open; empty when there is none. */
+export async function inputBoxText(): Promise<string> {
+  return evaluate(await workbench(), `[...document.querySelectorAll(".quick-input-widget")].filter((w) => w.offsetParent !== null || w.getClientRects().length > 0).map((w) => w.textContent).join("\\n")`);
+}
+
 /** Right-clicks a row, reads the menu and closes it again. Undefined when there is no menu yet. */
 export async function menuOfRow(name: string): Promise<string[] | undefined> {
   if ((await clickRow(name, "menu")) === undefined) return undefined;

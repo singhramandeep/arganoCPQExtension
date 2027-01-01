@@ -13,7 +13,9 @@ const FORBIDDEN = [/\bfetch\s*\(/, /\bnode:https?\b/, /\bhttps?\.request\b/, /\b
 const LOOPBACK_ONLY = ["src/mcp/stdio.ts", "src/client/mcp-bridge.ts"];
 // Looks for a new version of the extension (ADR 0018); its addresses are in update-check.ts (checked below).
 const UPDATES = ["src/client/update-source.ts", "src/shared/update-check.ts"];
-const ALLOWED = new Set(["src/client/cpq-api.ts", UPDATES[0], ...LOOPBACK_ONLY]);
+// Asks the access service (specs of access control); its address is in service-address.ts (checked below).
+const SERVICE = ["src/client/service-api.ts", "src/shared/service-address.ts"];
+const ALLOWED = new Set(["src/client/cpq-api.ts", UPDATES[0], SERVICE[0], ...LOOPBACK_ONLY]);
 
 function walkTs(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -41,6 +43,13 @@ test("the MCP server and bridge use only 127.0.0.1", () => {
     assert.match(text, /"127\.0\.0\.1"/, rel);
     assert.doesNotMatch(text, /https:|\bfetch\s*\(|0\.0\.0\.0|localhost/, rel);
   }
+});
+
+test("the access service has one fixed address, and no secret key is in the extension", () => {
+  const [api, address] = SERVICE.map((rel) => readFileSync(join(root, rel), "utf8"));
+  assert.doesNotMatch(api, /https?:\/\/[a-z]/);
+  assert.doesNotMatch(`${api}${address}`, /http:\/\/|process\.env|getConfiguration/);
+  for (const file of walkTs(join(root, "src"))) assert.doesNotMatch(readFileSync(file, "utf8"), /sb_secret_|service_role/, file);
 });
 
 test("the update check knows only the three addresses of GitHub", () => {

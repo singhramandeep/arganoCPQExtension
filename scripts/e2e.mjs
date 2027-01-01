@@ -14,7 +14,7 @@ import { build } from "esbuild";
 import { downloadAndUnzipVSCode, runTests } from "@vscode/test-electron";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const PARTS = ["editor", "cpq"];
+const PARTS = ["editor", "cpq", "access"];
 
 function seedWorkspace(workspace) {
   const write = (relative, text) => {
@@ -90,6 +90,8 @@ async function runPart(part, vscodeExecutablePath) {
   // Menus drawn by VS Code can be read in a test. Changing this later restarts the window.
   mkdirSync(join(profile, "User"));
   writeFileSync(join(profile, "User/settings.json"), JSON.stringify({ "window.menuStyle": "custom" }));
+  // Only the part "access" has an access service; the others work without one.
+  const service = part === "access" ? { BML_SERVICE_URL: `http://127.0.0.1:${await freePort()}`, BML_SERVICE_KEY: "e2e-key", BML_SERVICE_FOLDER: join(profile, "argano-bml") } : {};
   const report = join(profile, "report.txt");
   writeFileSync(report, "");
   try {
@@ -99,7 +101,7 @@ async function runPart(part, vscodeExecutablePath) {
       vscodeExecutablePath,
       extensionDevelopmentPath: root,
       extensionTestsPath: join(root, "dist-test/suite.cjs"),
-      extensionTestsEnv: { BML_E2E_DEBUG_PORT: String(debugPort), BML_E2E_PART: part, BML_E2E_REPORT: report, BML_E2E_ONLY: only },
+      extensionTestsEnv: { BML_E2E_DEBUG_PORT: String(debugPort), BML_E2E_PART: part, BML_E2E_REPORT: report, BML_E2E_ONLY: only, ...service },
       launchArgs: [workspace, "--disable-extensions", "--disable-workspace-trust", `--user-data-dir=${profile}`, `--remote-debugging-port=${debugPort}`],
     });
   } finally {

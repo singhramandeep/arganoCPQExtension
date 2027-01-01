@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { hasClipboard } from "./clipboard.ts";
 import { cpqServerChecks } from "./cpq-server.ts";
+import { accessServiceChecks } from "./access-service.ts";
 import { offerVersion } from "./github.ts";
 import { clickInMessage, clickInPage, inWebview, webviewPages } from "./webview-text.ts";
 
@@ -73,6 +74,7 @@ async function runChecks(): Promise<void> {
     for (const command of COMMANDS) assert.ok(registered.has(command), `${command} is missing`);
   });
 
+  if (process.env.BML_E2E_PART === "access") return accessServiceChecks(root, check, until);
   if (process.env.BML_E2E_PART === "cpq") return cpqServerChecks(root, check, until, report);
 
   const caller = vscode.Uri.file(join(root, "acme/dev/developerTools/bmlLibrary/caller/caller.bml"));

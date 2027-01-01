@@ -3,6 +3,7 @@
 import { dirname } from "node:path";
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
+import { registerAccessService, type AccessService } from "./access-service.ts";
 import { knowledgeToolHandlers, registerAiKnowledge, syncAiRulesCommand } from "./ai-setup.ts";
 import { agentToolHandlers, registerAiTools } from "./ai-tools.ts";
 import { registerClaudeCode, setupClaudeCodeCommand } from "./claude-code.ts";
@@ -109,6 +110,7 @@ import type { LibraryGroupNode } from "../shared/new-library.ts";
 import { registerActiveEditorSync } from "./active-editor-sync.ts";
 
 let client: LanguageClient | undefined;
+let accessService: AccessService | undefined;
 
 function startLanguageClient(context: vscode.ExtensionContext, output: vscode.LogOutputChannel): LanguageClient {
   const module = context.asAbsolutePath("dist/server.cjs");
@@ -172,6 +174,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerScriptPanel(context, output, { ...conflictDeps, libraryUse, reviews: registerScriptReview(context, environments, output) });
   registerOnboarding(context, environments, output);
   registerUpdates(context, output);
+  accessService = registerAccessService(context, output);
   registerLibrarySummaryHover(context, output);
   registerBmlTasks(context, output);
   registerTopicsBrowser(context, resources, output);
@@ -443,5 +446,5 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export async function deactivate(): Promise<void> {
-  await client?.stop();
+  await Promise.all([client?.stop(), accessService?.close()]);
 }
