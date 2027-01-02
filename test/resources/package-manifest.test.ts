@@ -88,6 +88,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.downloadEnvironment",
     "argano.bml.duplicateSavedSearch",
     "argano.bml.editRule",
+    "argano.bml.editUser",
     "argano.bml.exportSavedSearch",
     "argano.bml.exportZip",
     "argano.bml.fetchAttributeDetails",
@@ -208,6 +209,13 @@ test("the copy, reveal and environment entries show only on the right rows of th
   assert.deepEqual(rowsWith("deleteCustomer"), ["bmlCustomer"]);
   assert.deepEqual(rowsWith("deleteEnvironment"), ["bmlEnvironment"]);
   assert.deepEqual(rowsWith("deleteUsersAndGroups"), ["usersGroup", "userGroupsGroup"]);
+  assert.deepEqual(rowsWith("editUser"), ["cpqUserActive", "cpqUserInactive", "cpqUserStatusNotKnown"]);
+});
+
+test("nothing that changes a CPQ user has a key or an AI tool", () => {
+  const { keybindings, languageModelTools } = manifest.contributes;
+  assert.ok(!keybindings.some(({ command }: { command: string }) => command === "argano.bml.editUser"));
+  assert.ok(!languageModelTools.some(({ name }: { name: string }) => /user/i.test(name)));
 });
 
 test("with several rows selected the menu has only the commands that use all of them", () => {

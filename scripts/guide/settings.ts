@@ -132,6 +132,11 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
         why: "Turn it on only for the time that you deploy to production.",
         effect: "Each save and deploy there asks for confirmation, and then changes the live site.",
       },
+      "argano.bml.users.allowProduction": {
+        what: "Allows changing CPQ users on production.",
+        why: "Turn it on only for the time that you change users on production.",
+        effect: "Each change there asks for confirmation, and then changes the live site.",
+      },
     },
   },
   {

@@ -9,7 +9,7 @@ import { userPropertyTitle } from "./user-changes.ts";
 import { ownLoginOf } from "./user-gate.ts";
 import type { OwnLogin } from "./user-gate.ts";
 
-const TEXT_FIELDS = ["firstName", "lastName", "email", "jobTitle", "phone", "externalSsoId"] as const;
+export const TEXT_FIELDS = ["firstName", "lastName", "email", "jobTitle", "phone", "externalSsoId"] as const;
 /** The values that a site has a list of. They can be changed, but not emptied. */
 export const CODED_FIELDS = ["type", "language", "currency", "timeZone", "numberFormat", "dateFormat", "units"] as const;
 /** Shown in their own section, with a warning. */
@@ -18,7 +18,7 @@ export const ADMIN_RIGHTS = ["isUserAdmin", "isAccessAdmin", "isApplicationAdmin
 const FIELDS = ["firstName", "lastName", "email", "jobTitle", "phone", ...CODED_FIELDS, "sso", "externalSsoId", ...ADMIN_RIGHTS] as const;
 
 type TextField = (typeof TEXT_FIELDS)[number];
-type CodedField = (typeof CODED_FIELDS)[number];
+export type CodedField = (typeof CODED_FIELDS)[number];
 export type AdminRight = (typeof ADMIN_RIGHTS)[number];
 export type UserField = (typeof FIELDS)[number];
 
@@ -71,13 +71,28 @@ const wordsOf = (value: UserValues[UserField]): string =>
 
 /** The company of a group is not always known; then the name is enough. */
 const isSameGroup = (a: GroupRef, b: GroupRef): boolean => a.variableName === b.variableName && (a.company === null || b.company === null || a.company === b.company);
-const without = (groups: readonly GroupRef[], others: readonly GroupRef[]): GroupRef[] => groups.filter((group) => !others.some((other) => isSameGroup(group, other)));
+export const isMember = (groups: readonly GroupRef[], group: GroupRef): boolean => groups.some((other) => isSameGroup(other, group));
+const without = (groups: readonly GroupRef[], others: readonly GroupRef[]): GroupRef[] => groups.filter((group) => !isMember(others, group));
 const groupName = ({ name, variableName }: GroupRef): string => name || variableName;
 
 /** The permissions that are given, or null when that is not certain. One without access is the same as none. */
 function givenOf(permissions: readonly AccessPermission[] | null): AccessPermission[] | null {
   const isCertain = permissions?.every(({ type, hasAccess }) => type !== null && hasAccess !== null) === true;
   return isCertain ? permissions.filter(({ hasAccess }) => hasAccess) : null;
+}
+export const hasKnownPermissions = (permissions: readonly AccessPermission[] | null): boolean => givenOf(permissions) !== null;
+const isSamePermission = (a: AccessPermission, b: AccessPermission): boolean => a.type === b.type && a.variableName === b.variableName;
+/** The list with this permission given or not. One that is not in it is added only when it is given. */
+export function withPermission(permissions: readonly AccessPermission[], permission: AccessPermission, hasAccess: boolean): AccessPermission[] {
+  if (permissions.some((other) => isSamePermission(other, permission))) return permissions.map((other) => (isSamePermission(other, permission) ? { ...other, hasAccess } : other));
+  return hasAccess ? [...permissions, { ...permission, hasAccess }] : [...permissions];
+}
+/** Each permission that the two lists give differently; null when one of them is not certain. */
+function permissionChanges(before: readonly AccessPermission[] | null, wanted: readonly AccessPermission[] | null): AccessPermission[] | null {
+  const [old, next] = [givenOf(before), givenOf(wanted)];
+  if (old === null || next === null) return null;
+  const only = (list: AccessPermission[], others: AccessPermission[], hasAccess: boolean): AccessPermission[] => list.filter((one) => !others.some((other) => isSamePermission(one, other))).map((one) => ({ ...one, hasAccess }));
+  return [...only(next, old, true), ...only(old, next, false)];
 }
 const permissionsKey = (permissions: readonly AccessPermission[] | null): string =>
   JSON.stringify(givenOf(permissions)?.map(({ type, variableName }) => `${type}/${variableName}`).sort() ?? permissions);
@@ -99,21 +114,28 @@ interface Cell {
   title: string;
   key: (values: UserValues) => string;
   words: (values: UserValues) => string;
+  /** `into` with this one thing as it is in `from`. */
+  take: (into: UserValues, from: UserValues) => UserValues;
 }
 
 function memberCell(group: GroupRef): Cell {
-  const words = ({ groups }: UserValues): string => (groups === null ? NOT_KNOWN : groups.some((other) => isSameGroup(group, other)) ? "Member" : "Not a member");
-  return { title: `Group ${groupName(group)}`, key: words, words };
+  const words = ({ groups }: UserValues): string => (groups === null ? NOT_KNOWN : isMember(groups, group) ? "Member" : "Not a member");
+  const take = (into: UserValues, from: UserValues): UserValues => {
+    if (into.groups === null || from.groups === null || words(into) === words(from)) return into;
+    return { ...into, groups: isMember(from.groups, group) ? [...into.groups, group] : without(into.groups, [group]) };
+  };
+  return { title: `Group ${groupName(group)}`, key: words, words, take };
 }
 
 const PERMISSIONS: Cell = {
   title: "Access permissions",
   key: ({ accessPermissions }) => permissionsKey(accessPermissions),
   words: ({ accessPermissions }) => givenOf(accessPermissions)?.map(({ name, variableName }) => name || variableName).join(", ").replace(/^$/, "None") ?? NOT_KNOWN,
+  take: (into, { accessPermissions }) => ({ ...into, accessPermissions }),
 };
 
 const cellsOf = ({ fields, joins, leaves, hasPermissions }: UserEdit): Cell[] => [
-  ...fields.map((field): Cell => ({ title: fieldTitle(field), key: (values) => keyOf(values[field]), words: (values) => wordsOf(values[field]) })),
+  ...fields.map((field): Cell => ({ title: fieldTitle(field), key: (values) => keyOf(values[field]), words: (values) => wordsOf(values[field]), take: (into, from) => ({ ...into, [field]: from[field] }) })),
   ...[...joins, ...leaves].map(memberCell),
   ...(hasPermissions ? [PERMISSIONS] : []),
 ];
@@ -121,6 +143,25 @@ const cellsOf = ({ fields, joins, leaves, hasPermissions }: UserEdit): Cell[] =>
 /** For the question: what changes from which value to which. */
 export const editRows = (edit: UserEdit, before: UserValues, wanted: UserValues): { title: string; before: string; after: string }[] =>
   cellsOf(edit).map(({ title, words }) => ({ title, before: words(before), after: words(wanted) }));
+
+/** As `editRows`, with one row for each access permission instead of the two whole lists. */
+export function questionRows(before: UserValues, wanted: UserValues): { title: string; before: string; after: string }[] {
+  const edit = editOf(before, wanted);
+  const changes = permissionChanges(before.accessPermissions, wanted.accessPermissions);
+  if (changes === null) return editRows(edit, before, wanted);
+  const access = changes.map(({ name, variableName, hasAccess }) => ({ title: `Access to ${name || variableName}`, before: hasAccess ? "No" : "Yes", after: hasAccess ? "Yes" : "No" }));
+  return [...editRows({ ...edit, hasPermissions: false }, before, wanted), ...access];
+}
+
+/** What the user changed, on top of what CPQ has now: nothing that was typed is lost when CPQ was changed meanwhile. */
+export function reapplied(before: UserValues, wanted: UserValues, now: UserValues): UserValues {
+  const edit = editOf(before, wanted);
+  const values = cellsOf({ ...edit, hasPermissions: false }).reduce((into, { take }) => take(into, wanted), now);
+  // A colleague can have changed another permission, so the list of the user does not replace this one.
+  const changes = hasKnownPermissions(now.accessPermissions) ? permissionChanges(before.accessPermissions, wanted.accessPermissions) : null;
+  const accessPermissions = (changes ?? []).reduce<AccessPermission[] | null>((list, one) => list && withPermission(list, one, one.hasAccess === true), values.accessPermissions);
+  return { ...values, accessPermissions };
+}
 
 /** The administrator rights that are turned on, in words: the question names each one. */
 export const rightsTurnedOn = ({ fields }: UserEdit, wanted: UserValues): string[] => ADMIN_RIGHTS.filter((right) => fields.includes(right) && wanted[right] === true).map(fieldTitle);
@@ -136,6 +177,19 @@ export interface Drift {
 
 export const driftOf = (edit: UserEdit, { before, wanted, now }: Record<"before" | "wanted" | "now", UserValues>): Drift[] =>
   cellsOf(edit).filter(({ key }) => key(before) !== key(now)).map(({ title, words }) => ({ title, before: words(before), now: words(now), wanted: words(wanted) }));
+
+/** One drift with the way out of it. */
+export interface DriftChoice extends Drift {
+  /** The values with what CPQ has for this one thing. */
+  useCpq: (values: UserValues) => UserValues;
+}
+
+/** As `driftOf`, for the page. `wanted` in words is what would be sent now. */
+export function driftChoices(before: UserValues, wanted: UserValues, now: UserValues): DriftChoice[] {
+  const next = reapplied(before, wanted, now);
+  return cellsOf(editOf(before, wanted)).filter(({ key }) => key(before) !== key(now))
+    .map(({ title, words, take }) => ({ title, before: words(before), now: words(now), wanted: words(next), useCpq: (values) => take(values, now) }));
+}
 
 const ACTIVITY = { true: "Active", false: "Inactive", null: NOT_KNOWN } as const;
 /** Null when the user still has the other status. */

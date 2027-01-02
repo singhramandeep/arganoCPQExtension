@@ -9,6 +9,7 @@ import type { UserDirectory } from "../../shared/user-directory.ts";
 import { changesParts } from "./changes-tab-html.ts";
 import { groupsParts } from "./groups-tab-html.ts";
 import { escapeHtml, note, page, part } from "./html.ts";
+import { noticeHtml } from "./user-notice-html.ts";
 import { actButton, searchStateHtml, USERS_TABS } from "./users-pieces-html.ts";
 import type { FetchedState, UsersPageState, UsersTab } from "./users-pieces-html.ts";
 import { usersParts } from "./users-tab-html.ts";
@@ -50,6 +51,7 @@ export function usersPageDraw(state: UsersPageState): UsersPageDraw {
   const frame = {
     fetched: bandHtml(state),
     status: directory === null ? notFetchedHtml(state) : open === null && tab !== "changes" ? searchStateHtml(state) : "",
+    notice: noticeHtml(state.notice),
     "count-users": count(directory?.users),
     "count-groups": count(directory?.groups),
   };
@@ -144,7 +146,10 @@ window.addEventListener('message', ({ data }) => {
   for (const id of ['content', 'remove', 'panels']) field(id).hidden = !data.hasData;
   showTab(data.tab);
   for (const list of ['users', 'groups']) field(list + '-list').hidden = !data.lists[list];
+  const hadNotice = shown.notice;
   for (const [id, html] of Object.entries(data.parts)) fill(id, html);
+  // The answer of CPQ is at the top, and the button can be far below it.
+  if (data.parts.notice && data.parts.notice !== hadNotice) window.scrollTo(0, 0);
   if (!isOther) return;
   view = data.view;
   // A list is where the user left it; details start at the top.
@@ -182,7 +187,7 @@ export function usersAndGroupsHtml({ state: { place, tab, users, groups }, nonce
   return page({
     band: { title: "Users and Groups", place, controls: `<div id="fetched" class="bar"></div>` },
     help: HELP.usersAndGroups,
-    body: `<div id="content" hidden><div class="tabs" role="tablist" aria-label="Users, groups and changes">${USERS_TABS.map(tabButton).join("")}</div></div><div id="status"></div><div id="panels" hidden>${panels}</div><div id="remove" hidden>${REMOVE}</div>`,
+    body: `<div id="content" hidden><div class="tabs" role="tablist" aria-label="Users, groups and changes">${USERS_TABS.map(tabButton).join("")}</div></div><div id="notice" role="status"></div><div id="status"></div><div id="panels" hidden>${panels}</div><div id="remove" hidden>${REMOVE}</div>`,
     script: SCRIPT,
     nonce,
     cspSource,

@@ -55,6 +55,9 @@ import type { SavedSearch } from "../shared/saved-searches.ts";
 import { SelectedScripts } from "./commands/selected-scripts.ts";
 import { getAllCodeCommand } from "./commands/get-all-code.ts";
 import { getUsersAndGroupsCommand, onDidFindUserChanges } from "./commands/get-users-and-groups.ts";
+import { EditUserPages } from "./commands/edit-user.ts";
+import type { EditUserRow } from "./commands/edit-user.ts";
+import { onDidChangeUser } from "./change-user.ts";
 import { deleteUsersAndGroups } from "./commands/delete-users-and-groups.ts";
 import { onDidOpenByLink, UserPages } from "./commands/users-and-groups.ts";
 import type { UserPagesRow } from "./commands/users-and-groups.ts";
@@ -186,6 +189,7 @@ export function activate(context: vscode.ExtensionContext): void {
   void keepUsersTidy(context, users, output);
   const userReferences = new UserReferenceSearches({ service: environments, users, output });
   const userPages = new UserPages({ service: environments, users, references: userReferences, lock: stepLock, output });
+  const editPages = new EditUserPages({ service: environments, users, output });
   const taskWatcher = registerTasks(context, { service: environments, output, tasks });
   registerCommerceOperations(context, { service: environments, output, tasks });
   registerMetadataEditor(context, output, linkDeps);
@@ -346,6 +350,11 @@ export function activate(context: vscode.ExtensionContext): void {
     // What the user sees after a fetch, in one place: the steps only save files.
     userReferences,
     userPages,
+    editPages,
+    onDidChangeUser(({ place, isRenamed }) => {
+      if (isRenamed) void userReferences.start(place);
+    }),
+    registerCommand("argano.bml.editUser", (row?: EditUserRow) => editPages.show(row)),
     users.onDidChange(refreshTreeSoon),
     userReferences.onDidChange(refreshTreeSoon),
     onDidOpenByLink(personSelector(explorer, treeProvider, environments, output)),

@@ -69,7 +69,7 @@ export class FakeCpq {
     const route = path.slice(REST.length);
     if (/^\/(companies|groups)\b/.test(route)) {
       // It knows `v19` and needs the address as it was sent.
-      const answer = await this.people.fetch(`http://localhost${(request.url ?? "").replace(REST, "/rest/v19")}`, { method: request.method });
+      const answer = await this.people.fetch(`http://localhost${(request.url ?? "").replace(REST, "/rest/v19")}`, { method: request.method, body: body.length > 0 ? body.toString() : undefined });
       return json(await answer.json(), answer.status);
     }
     if (route === "/adminMeta/actions/validate") return send(200, "application/zip", new Uint8Array(createZip([{ path: "validation.log", data: new TextEncoder().encode("No errors\n") }])));

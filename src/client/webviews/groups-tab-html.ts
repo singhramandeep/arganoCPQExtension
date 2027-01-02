@@ -7,7 +7,7 @@ import { GROUP_COLUMNS, groupFilterOptions, groupSummary, NEW_USER_VIEW, SHOWN_L
 import type { GroupFilters } from "../../shared/user-search.ts";
 import { accessPartHtml, loadAccessHtml } from "./group-access-html.ts";
 import { escapeHtml, facts, note, part } from "./html.ts";
-import { actButton, choicesOf, contextOf, detailsHead, foundIn, groupLink, referencesHtml, selectField, soft, sortedTable, summaryHtml, userLink, useWords, words } from "./users-pieces-html.ts";
+import { actButton, changeButton, choicesOf, contextOf, detailsHead, foundIn, groupLink, referencesHtml, selectField, soft, sortedTable, summaryHtml, userLink, useWords, whyNotHtml, words } from "./users-pieces-html.ts";
 import type { FetchedState } from "./users-pieces-html.ts";
 
 /** Above this the users of a group have a search field. */
@@ -43,16 +43,19 @@ function propertiesHtml(directory: UserDirectory, row: GroupRow): string {
 }
 
 /** The heading and the search field. The list is a part of its own, so that typing does not draw the field again. */
-function membersHeadHtml(row: GroupRow): string {
+function membersHeadHtml(state: FetchedState, row: GroupRow): string {
+  const isReadOnly = row.group.isReadOnly === true;
   const incomplete = row.isComplete ? "" : note("<strong>Not complete.</strong> CPQ did not say of every user which groups it has, so more users can be in this group.", "warning");
   const search = row.members.length > MEMBERS_WITHOUT_SEARCH ? `<div class="field"><label for="members-text">Search these users</label><input type="text" id="members-text" data-members="${escapeHtml(row.key)}"></div>` : "";
-  return part(`Users (${sizeWords(row)})`, `${incomplete}${search}`);
+  const why = state.whyNotChange === null && isReadOnly ? `<p>${soft("This group is read-only on CPQ, so no user can be added to it.")}</p>` : whyNotHtml(state);
+  return part(`Users (${sizeWords(row)})`, `${why}${incomplete}${search}`, changeButton(state, "addUser", "Add User...", { key: row.key }, { isOff: isReadOnly }));
 }
 
-function membersHtml({ memberText }: FetchedState, { members }: GroupRow): string {
+function membersHtml(state: FetchedState, { key, members }: GroupRow): string {
+  const { memberText } = state;
   if (members.length === 0) return "<p>No user.</p>";
   const rows = visibleUsers({ users: members }, { ...NEW_USER_VIEW, filters: { ...NEW_USER_VIEW.filters, text: memberText } }, { references: null, now: 0 });
-  const list = rows.slice(0, SHOWN_LIMIT).map((row) => `<li><span>${userLink(row)} ${soft(row.user.login)}</span><span>${words(row.status)}</span></li>`);
+  const list = rows.slice(0, SHOWN_LIMIT).map((row) => `<li><span>${userLink(row)} ${soft(row.user.login)}</span><span class="bar">${words(row.status)} ${changeButton(state, "removeUser", "Remove", { key, user: row.key }, { name: row.name })}</span></li>`);
   const count = rows.length < members.length || rows.length > SHOWN_LIMIT ? `<p role="status">${rows.length.toLocaleString("en-US")} of ${members.length.toLocaleString("en-US")}${rows.length > SHOWN_LIMIT ? `. The first ${SHOWN_LIMIT} are shown.` : ""}</p>` : "";
   return `${count}<ul class="rows">${list.join("")}</ul>`;
 }
@@ -66,7 +69,7 @@ function detailParts(state: FetchedState, key: string): Record<string, string> {
   return {
     "groups-details": `${detailsHead(row.name)}${propertiesHtml(state.directory, row)}`,
     "groups-segments": accessPartHtml(state, row),
-    "groups-members-head": membersHeadHtml(row),
+    "groups-members-head": membersHeadHtml(state, row),
     "groups-members": membersHtml(state, row),
     "groups-more": referencesHtml(state, foundIn(state)?.groups.get(key)),
   };

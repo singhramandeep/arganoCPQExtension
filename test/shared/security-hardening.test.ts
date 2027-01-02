@@ -21,6 +21,7 @@ import { signatureHelpAt } from "../../src/shared/features/signature-help.ts";
 import { DEFAULT_OPTIONS } from "../../src/shared/options.ts";
 import { parse } from "../../src/shared/parser.ts";
 import { isWorkspaceLibraryCodePath } from "../../src/shared/pathing.ts";
+import { ALLOW_PRODUCTION_USERS_SETTING } from "../../src/shared/user-gate.ts";
 import { isGlobalAllowProd } from "../../src/shared/publish-guard.ts";
 import { undefinedVariableRule } from "../../src/shared/rules/variables.ts";
 import { createScriptContext } from "../../src/shared/script-context.ts";
@@ -100,6 +101,12 @@ test("markdown helpers escape command links and backtick breakouts in metadata h
 
   const links = scriptLinks(["/ws/a](command:argano.bml.fetchDataTables)/foo.bml"]);
   assert.ok(!links.includes("](command:argano.bml.fetchDataTables)"));
+});
+
+test("argano.bml.users.allowProduction is application-scoped and off", () => {
+  const manifest = JSON.parse(readRepo("package.json")) as { contributes: { configuration: { properties: Record<string, { scope?: string; default?: unknown }> } } };
+  const { scope, default: isOn } = manifest.contributes.configuration.properties[`argano.bml.${ALLOW_PRODUCTION_USERS_SETTING}`];
+  assert.deepEqual([scope, isOn], ["application", false]);
 });
 
 test("argano.bml.publish.allowProd is application-scoped and ignores workspace overrides", () => {

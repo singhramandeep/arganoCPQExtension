@@ -11,6 +11,12 @@ The CPQ users of an environment, its user groups, and what changed since the las
 
 Select a user or group to see its details. **Back to List** brings you back, with the same filters. **Show All Details** reads everything that CPQ has about that user. It is not stored.
 
+## Change a user
+
+Select **Edit User...** in the details of a user, or right-click the user in the CPQ Explorer. The extension shows each change before it sends it to CPQ. In the details of a group, **Add User...** and **Remove** change one user at a time.
+
+A **Read-only** environment refuses this. On production, turn on [`argano.bml.users.allowProduction`](settings.md#save-and-deploy) first.
+
 ## Changes
 
 When a fetch finds changes, the page opens with the **Changes** tab: what changed, with the old and the new value. The last 10 fetches with changes are kept, for 90 days.

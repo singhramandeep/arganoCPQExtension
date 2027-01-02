@@ -1,18 +1,22 @@
 // "BML: Show Users and Groups": one page for each environment with its CPQ users, its groups and what changed. The page reads
-// the stored data; only Show All Details asks CPQ, for one user, and `GroupAccessReader`, for the access of groups. No name, login or email goes to a log line or a message.
+// the stored data; only Show All Details asks CPQ, for one user, `GroupAccessReader`, for the access of groups, and a change of who is in a
+// group. No name, login or email goes to a log line or a notification.
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { environmentTitle, placeFor } from "../../shared/environment-tags.ts";
 import { environmentKey } from "../../shared/environments.ts";
-import type { UserDetails, UsersAndGroups } from "../../shared/cpq-users.ts";
+import { userKey } from "../../shared/cpq-users.ts";
+import type { CpqGroup, CpqUser, UserDetails, UsersAndGroups } from "../../shared/cpq-users.ts";
 import { COUNT_SERVER_SCRIPTS_SETTING } from "../../shared/server-scripts.ts";
 import type { UserChanges } from "../../shared/user-changes.ts";
 import { directoryOf } from "../../shared/user-directory.ts";
 import type { UserDirectory } from "../../shared/user-directory.ts";
 import { GROUP_COLUMNS, NEW_GROUP_VIEW, NEW_USER_VIEW, parseGroupFilters, parseUserFilters, USER_COLUMNS, withColumn } from "../../shared/user-search.ts";
 import type { GroupColumn, GroupFilters, UserColumn, UserFilters } from "../../shared/user-search.ts";
+import { onDidChangeAccess } from "../access-gate.ts";
 import { onPage } from "../action-scope.ts";
+import { onDidChangeUser } from "../change-user.ts";
 import { resolvePassword, resolveSelectedEnvironment } from "../choose-environment.ts";
 import type { SelectedEnvironment } from "../choose-environment.ts";
 import { CpqHttpError, fetchUserDetails } from "../cpq-api.ts";
@@ -21,9 +25,11 @@ import { showErrorMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
 import { GroupAccessReader } from "../group-access.ts";
+import { changeMembership, pickGroup, pickUser } from "../group-membership.ts";
 import { openScriptAtLine } from "../open-script.ts";
 import { withElapsed } from "../progress.ts";
 import type { StepLock } from "../step-lock.ts";
+import { stopForUserChange, whyNotChangeUser } from "../user-change-gate.ts";
 import { exportFromPage } from "../users-export.ts";
 import type { UserReferenceSearches } from "../user-reference-searches.ts";
 import type { UsersPlace, UsersStore } from "../users-store.ts";
@@ -65,7 +71,7 @@ export const onDidOpenByLink = openedByLink.event;
 
 /** The page can send anything, so each value is checked where it is used. */
 type PageMessage = Readonly<Record<string, unknown>>;
-type OwnState = Omit<UsersPageState, "place" | "directory" | "references" | "now" | "changes" | "access">;
+type OwnState = Omit<UsersPageState, "place" | "directory" | "references" | "now" | "changes" | "access" | "whyNotChange">;
 
 const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
 const listOf = (value: unknown): ListName | null => (value === "users" || value === "groups" ? value : null);
@@ -78,7 +84,8 @@ class UsersPage {
   private readonly closed = new AbortController();
   private readonly details = new Map<string, UserDetails>();
   private readonly access: GroupAccessReader;
-  private state: OwnState = { tab: "users", users: NEW_USER_VIEW, groups: NEW_GROUP_VIEW, openUser: null, openGroup: null, memberText: "", details: this.details, changesAt: null, changesShown: CHANGES_STEP };
+  private state: OwnState = { tab: "users", users: NEW_USER_VIEW, groups: NEW_GROUP_VIEW, openUser: null, openGroup: null, memberText: "", details: this.details, changesAt: null, changesShown: CHANGES_STEP, notice: null };
+  private isChanging = false;
   private prepared: { data: UsersAndGroups; directory: UserDirectory } | null = null;
 
   constructor(deps: UserPagesDeps, selected: SelectedEnvironment, target: UserPagesTarget | undefined, onClosed: () => void) {
@@ -115,6 +122,11 @@ class UsersPage {
       references.onDidChange(({ customer, environment }) => {
         if (customer === this.place.customer && environment === this.place.environment) void this.draw();
       }),
+      onDidChangeAccess(() => void this.draw()),
+      onDidChangeUser(({ place, id }) => {
+        // What Show All Details read is old now.
+        if (place.customer === this.place.customer && place.environment === this.place.environment && this.details.delete(userKey(id))) void this.draw();
+      }),
       vscode.workspace.onDidChangeConfiguration((event) => this.followSettings(event)),
     ];
   }
@@ -127,6 +139,8 @@ class UsersPage {
     const isSame = now !== null && ownerKey(now) === ownerKey(this.selected) && JSON.stringify(placeFor(customer, now.environment)) === JSON.stringify(placeFor(customer, environment));
     if (!isSame) return this.panel.dispose();
     if (event.affectsConfiguration(COUNT_SERVER_SCRIPTS_SETTING)) void this.deps.references.start(this.place);
+    // Whether production users can be changed is a setting too.
+    void this.draw();
   }
 
   private open(target: UserPagesTarget | undefined): void {
@@ -181,7 +195,7 @@ class UsersPage {
   private fullState(): UsersPageState {
     const { users, references } = this.deps;
     const directory = this.directory();
-    return { ...this.state, place: placeFor(this.selected.customer, this.selected.environment), directory, references: references.stateOf(this.place), now: Date.now(), changes: users.changesOf(this.place), access: this.access.state() };
+    return { ...this.state, place: placeFor(this.selected.customer, this.selected.environment), directory, references: references.stateOf(this.place), now: Date.now(), changes: users.changesOf(this.place), access: this.access.state(), whyNotChange: whyNotChangeUser(this.deps.service, this.place, "edit", "no") };
   }
 
   private async draw(): Promise<void> {
@@ -203,13 +217,48 @@ class UsersPage {
     if (type === "readAccess") return this.access.read(textOf(message.key));
     if (type === "loadAllAccess") return this.access.loadAll();
     if (type === "export") return this.export(message.list);
+    if (type === "editUser") return void (await vscode.commands.executeCommand("argano.bml.editUser", { ...row, userKey: textOf(message.key) }));
+    if (type === "addGroup" || type === "removeGroup" || type === "addUser" || type === "removeUser") return this.changeGroup(type, message);
     if (this.navigate(message)) await this.draw();
+  }
+
+  /** Puts one user in one group, or takes it out. A second click while the first one runs does nothing. */
+  private async changeGroup(type: "addGroup" | "removeGroup" | "addUser" | "removeUser", message: PageMessage): Promise<void> {
+    if (this.isChanging) return;
+    this.isChanging = true;
+    try {
+      const pair = await this.membersOf(type, message);
+      if (pair === null) return;
+      const notice = await changeMembership(this.deps, this.place, { ...pair, isAdded: type === "addGroup" || type === "addUser" });
+      this.change({ notice });
+      await this.draw();
+    } finally {
+      this.isChanging = false;
+    }
+  }
+
+  /** The user and the group of a button. What the button does not say is asked. */
+  private async membersOf(type: string, { key, user, group }: PageMessage): Promise<{ user: CpqUser; group: CpqGroup } | null> {
+    const directory = this.directory();
+    if (directory === null) return null;
+    const isOfUser = type === "addGroup" || type === "removeGroup";
+    const knownUser = directory.userByKey.get(textOf(isOfUser ? key : user))?.user;
+    const knownGroup = directory.groupByKey.get(textOf(isOfUser ? group : key))?.group;
+    const { users, groups } = directory.data;
+    const isAsked = type === "addGroup" || type === "addUser";
+    // Before the choice, so that nobody chooses for nothing.
+    if (isAsked && stopForUserChange(this.deps.service, this.place, "edit", "no")) return null;
+    const chosenUser = type === "addUser" && knownGroup !== undefined ? await pickUser(knownGroup, users) : knownUser;
+    const chosenGroup = type === "addGroup" && knownUser !== undefined ? await pickGroup(knownUser, groups) : knownGroup;
+    return chosenUser === undefined || chosenGroup === undefined ? null : { user: chosenUser, group: chosenGroup };
   }
 
   /** What only changes the page. False when there is nothing to draw. */
   private navigate({ type, ...message }: PageMessage): boolean {
     const [key, list] = [textOf(message.key), listOf(message.list)];
     if (type === "ready") return true;
+    // It was about what was open.
+    if (type !== "members") this.change({ notice: null });
     if (type === "tab") this.change({ tab: USERS_TABS.find((tab): tab is UsersTab => tab === message.tab) ?? this.state.tab });
     else if (type === "filter" || type === "summary") list !== null && this.setFilters(list, message.filters);
     else if (type === "sort") list !== null && this.sort(list, textOf(message.column));

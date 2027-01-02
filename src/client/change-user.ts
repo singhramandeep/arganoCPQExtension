@@ -1,7 +1,7 @@
 // The only way to change a CPQ user. The page or command asks the user first; this checks everything once more, reads the
 // user, sends each request once and reads the user again. A log line here never says who was changed, or what.
 
-import type * as vscode from "vscode";
+import * as vscode from "vscode";
 import { createWrite, fieldsWrite, groupWrite, NO_SUCH_USER_STATUS, passwordWrite, permissionsWrite, statusWrite } from "../shared/cpq-user-writes.ts";
 import type { ChosenPassword, UserWrite } from "../shared/cpq-user-writes.ts";
 import { isActive, userKey } from "../shared/cpq-users.ts";
@@ -11,7 +11,7 @@ import type { Environment } from "../shared/environments.ts";
 import { changeText, outcomeOf } from "../shared/user-change-result.ts";
 import type { ChangeOutcome, ChangeReport } from "../shared/user-change-result.ts";
 import { driftOf, editOf, editOfNewUser, editProblems, fieldTitle, isEmptyEdit, newUserProblems, notTaken, statusDrift, takesUserAdmin, userForChange, withUser } from "../shared/user-edit.ts";
-import type { Drift, NewUser, UserForChange, UserValues } from "../shared/user-edit.ts";
+import type { Drift, NewUser, UserField, UserForChange, UserValues } from "../shared/user-edit.ts";
 import type { OwnLogin, UserAction } from "../shared/user-gate.ts";
 import { askAccessNow } from "./access-gate.ts";
 import { noteFailed, noteRefused } from "./action-scope.ts";
@@ -58,6 +58,22 @@ interface Step {
   what: string;
   write: UserWrite;
 }
+
+/** A change that was sent, whether CPQ took all of it or not. */
+export interface ChangedUser {
+  place: UsersPlace;
+  id: UserId;
+  /** As CPQ has the user now; null when that could not be read. */
+  now: UserForChange | null;
+  /** BML can name the user by what changed. */
+  isRenamed: boolean;
+}
+const changed = new vscode.EventEmitter<ChangedUser>();
+/** For what shows this user elsewhere. The stored data has the change already. */
+export const onDidChangeUser = changed.event;
+
+const NAMES: readonly UserField[] = ["firstName", "lastName", "email"];
+const isRenaming = (request: UserChangeRequest): boolean => request.kind === "create" || (request.kind === "edit" && editOf(request.before.values, request.wanted).fields.some((field) => NAMES.includes(field)));
 
 interface Plan {
   steps: Step[];
@@ -227,6 +243,7 @@ async function change(deps: ChangeUserDeps, place: UsersPlace, request: UserChan
   if (sent === null) return STOPPED;
   const now = await readAgain(site, idOf(request));
   if (typeof now === "object") await store(deps, place, now);
+  changed.fire({ place, id: idOf(request), now: typeof now === "object" ? now : null, isRenamed: isRenaming(request) });
   const isAccepted = sent.failed === null && sent.notSent.length === 0;
   const report: ChangeReport = { ...sent, notTaken: isAccepted && typeof now === "object" ? plan.missingIn(now) : [], now: typeof now === "object" ? "read" : now };
   const outcome = outcomeOf(report);

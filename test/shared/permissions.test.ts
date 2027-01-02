@@ -45,9 +45,15 @@ test("what changes CPQ needs a permission", () => {
     repopulateColumnData: "commerceOperations",
     "tasks.cancel": "cancelDeleteTasks",
     "tasks.deleteTasks": "cancelDeleteTasks",
+    editUser: "manageCpqUsers",
+    "editUser.save": "manageCpqUsers",
+    "users.addGroup": "manageCpqUsers",
+    "users.removeGroup": "manageCpqUsers",
+    "users.addUser": "manageCpqUsers",
+    "users.removeUser": "manageCpqUsers",
   };
   for (const [action, permission] of Object.entries(needed)) assert.equal(permissionOf(action as ActionId), permission);
-  // Production is asked beside save and deploy. CPQ users cannot be changed yet.
+  // Production is asked beside save and deploy.
   const used = new Set<string | null>(Object.values({ ...COMMAND_ACTIONS, ...PAGE_ACTIONS, ...TOOL_ACTIONS }).map(({ permission }) => permission));
-  assert.deepEqual(PERMISSIONS.filter((id) => !used.has(id)), ["changeProduction", "manageCpqUsers"]);
+  assert.deepEqual(PERMISSIONS.filter((id) => !used.has(id)), ["changeProduction"]);
 });

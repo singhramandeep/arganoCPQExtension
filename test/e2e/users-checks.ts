@@ -10,9 +10,10 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import type { FakeUsersSite } from "../helpers/fake-users-site.ts";
 import type { answerDialogs } from "./cpq-server.ts";
+import { editUserChecks } from "./edit-user-checks.ts";
 import { clickInMessage, clickInPage, clickRow, closeOtherLists, inWebview, isInPage, menuOfRow, scrollExplorer, selectedRow, workbenchText } from "./webview-text.ts";
 
-interface UsersCheckDeps {
+export interface UsersCheckDeps {
   /** The folder of the environment. */
   site: string;
   people: FakeUsersSite;
@@ -272,6 +273,7 @@ export async function usersChecks({ site, people, said, setEnvironment, check, u
 
   await usersPageChecks({ people, check, until, fetchUsers });
   await groupAccessChecks({ people, said, check, until });
+  await editUserChecks({ people, said, setEnvironment, check, until });
   await explorerRowChecks({ people, said, setEnvironment, check, until, fetchUsers });
 
   await check("Get Users and Groups keeps production users on this computer only with the tick", async () => {

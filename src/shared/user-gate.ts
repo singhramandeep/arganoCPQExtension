@@ -44,9 +44,14 @@ export function userChangeRefusal({ action, environment, allowsProduction, own }
   if (isReadOnly(environment)) return { reason: "environmentReadOnly", text: READ_ONLY_USERS };
   // A type that is not known counts as production, as everywhere.
   if (environment.type !== "non-prod" && !allowsProduction) return { reason: "notAllowedByExtension", text: PRODUCTION_USERS };
+  const text = lockOutText(action, own);
+  return text === null ? null : { reason: "notAllowedByExtension", text };
+}
+
+/** Why this action is never possible for the own login; null when it does not lock the extension out. */
+export function lockOutText(action: UserAction, own: OwnLogin): string | null {
   const what = LOCKS_OUT[action];
-  if (own !== "yes" || what === undefined) return null;
-  return { reason: "notAllowedByExtension", text: `The extension signs in to CPQ as this user, so this user cannot ${what} here: the extension would lock itself out.` };
+  return own !== "yes" || what === undefined ? null : `The extension signs in to CPQ as this user, so this user cannot ${what} here: the extension would lock itself out.`;
 }
 
 /** For the question before the change; null when there is nothing to warn about. */

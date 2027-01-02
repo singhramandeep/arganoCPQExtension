@@ -542,6 +542,11 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.editUser",
+        "title": "Edit User...",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.deleteUsersAndGroups",
         "title": "Delete Users and Groups Data...",
         "category": "BML"
@@ -1089,6 +1094,11 @@
           "group": "9_delete@1"
         },
         {
+          "command": "argano.bml.editUser",
+          "when": "view == argano.bml.explorer && (viewItem == cpqUserActive || viewItem == cpqUserInactive || viewItem == cpqUserStatusNotKnown) && !listMultiSelection",
+          "group": "1_open@1"
+        },
+        {
           "command": "argano.bml.deleteUsersAndGroups",
           "when": "view == argano.bml.explorer && (viewItem == usersGroup || viewItem == userGroupsGroup) && !listMultiSelection",
           "group": "9_delete@1"
@@ -1555,6 +1565,10 @@
         },
         {
           "command": "argano.bml.getUsersAndGroups",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.editUser",
           "when": "false"
         },
         {
@@ -2057,6 +2071,12 @@
           "scope": "application",
           "default": false,
           "description": "Allow Save to CPQ Server and Deploy to CPQ Server on prod environments. Off by default; when on, each prod save or deploy asks for confirmation first."
+        },
+        "argano.bml.users.allowProduction": {
+          "type": "boolean",
+          "scope": "application",
+          "default": false,
+          "description": "Allow changing CPQ users on prod environments: edit, create, inactivate, activate and reset a password. Off by default; when on, each change asks for confirmation first."
         },
         "argano.bml.publish.checkCpqFirst": {
           "type": "boolean",

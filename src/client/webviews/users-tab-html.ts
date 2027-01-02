@@ -9,7 +9,7 @@ import type { UserDirectory, UserRow } from "../../shared/user-directory.ts";
 import { ADMIN_CHOICES, LAST_LOGIN_CHOICES, SHOWN_LIMIT, sharedAmong, SSO_CHOICES, USE_CHOICES, USER_COLUMNS, userOptions, userSummary, visibleUsers, YES_NO } from "../../shared/user-search.ts";
 import type { UserFilters } from "../../shared/user-search.ts";
 import { escapeHtml, facts, part } from "./html.ts";
-import { actButton, choicesOf, contextOf, detailsHead, foundIn, groupLink, referencesHtml, selectField, soft, sortedTable, summaryHtml, tag, tickField, userLink, words } from "./users-pieces-html.ts";
+import { actButton, changeButton, choicesOf, contextOf, detailsHead, foundIn, groupLink, referencesHtml, selectField, soft, sortedTable, summaryHtml, tag, tickField, userLink, whyNotHtml, words } from "./users-pieces-html.ts";
 import type { FetchedState } from "./users-pieces-html.ts";
 
 /** Last login has its choices in an order of its own: a list of numbers as keys comes first in JavaScript, and "never" after it. */
@@ -55,14 +55,17 @@ function tableHtml(state: FetchedState): string {
   return `${table}${users.filters.sameEmail ? sameEmailHtml(directory, rows) : ""}`;
 }
 
-function groupsHtml({ groupByKey }: UserDirectory, { user }: UserRow): string {
+function groupsHtml(state: FetchedState, { user, key }: UserRow): string {
+  const { groupByKey } = state.directory;
   if (user.groups === null) return `<p>${soft(`${NOT_KNOWN}. CPQ did not send the groups of this user.`)}</p>`;
   if (user.groups.length === 0) return "<p>No group.</p>";
   const items = user.groups.map((group) => {
     const known = groupByKey.get(groupKey(group));
-    return `<li>${known === undefined ? escapeHtml(group.name || group.variableName) : groupLink(known)} ${soft(group.variableName)}</li>`;
+    // A group that is not in the last fetch has no address on CPQ.
+    const remove = known === undefined ? "" : changeButton(state, "removeGroup", "Remove", { key, group: known.key }, { name: known.name });
+    return `<li><span>${known === undefined ? escapeHtml(group.name || group.variableName) : groupLink(known)} ${soft(group.variableName)}</span>${remove}</li>`;
   });
-  return `<ul>${items.join("")}</ul>`;
+  return `<ul class="rows">${items.join("")}</ul>`;
 }
 
 function accessHtml(permissions: readonly AccessPermission[] | null): string {
@@ -95,10 +98,11 @@ function detailsHtml(state: FetchedState, key: string): string {
   if (row === undefined) return `${detailsHead("User")}<p>This user is not in the last fetch.</p>`;
   const sections = userSections(row.user, companyTitle(directory, row.user.company)).map(({ title, rows }) => part(title, facts(rows.map(([name, value]) => [name, words(value)]))));
   return [
-    detailsHead(row.name),
+    detailsHead(row.name, changeButton(state, "editUser", "Edit User...", { key })),
+    whyNotHtml(state),
     ...(row.hasSeveralEmails ? [`<p>${tag("Several emails")}</p>`] : []),
     ...sections,
-    part("Groups", groupsHtml(directory, row)),
+    part("Groups", groupsHtml(state, row), row.user.groups === null ? "" : changeButton(state, "addGroup", "Add Group...", { key })),
     part("Access permissions", accessHtml(row.user.accessPermissions)),
     sharingHtml(directory, row),
     referencesHtml(state, foundIn(state)?.users.get(key)),

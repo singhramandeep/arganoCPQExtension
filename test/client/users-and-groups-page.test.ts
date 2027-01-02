@@ -220,6 +220,64 @@ test("details that cannot be read are told without the user", async () => {
   assert.deepEqual(leaksIn([...seen.messages, ...seen.logs].join("\n").replace(/https:\/\/[\w.]+/g, "").replaceAll("Acme / DEV", "")), []);
 });
 
+const sentTo = (): unknown[] => site.writes.map(({ path, body }) => [path, body.operations[0].op]);
+/** The user answers every question with yes. */
+const sayYes = (asked: string[] = []): void => void (stub.showWarningMessage = async (message: string, options?: { modal?: boolean }) => (options?.modal === true ? (asked.push(message), "Save to CPQ") : void seen.messages.push(message)));
+
+test("group details add one user and remove one, each with a question and one call", async () => {
+  const asked: string[] = [];
+  const { send } = await open(dataOf(PEOPLE), { target: { group: SALES } });
+  sayYes(asked);
+  assert.match(draw().parts["groups-members"], /aria-label="Remove jones, John"/);
+  seen.pick = "smith";
+  await send({ type: "addUser", key: SALES });
+  assert.match(asked[0], /\(msmith\) on Acme \/ DEV/);
+  assert.match(draw().parts.notice, /added to the group Sales East/);
+  await send({ type: "removeUser", key: SALES, user: JONES });
+  assert.deepEqual(sentTo(), [["/companies/_host/groups/salesEast/users", "add"], ["/companies/_host/groups/salesEast/users", "remove"]]);
+  assert.deepEqual(site.groups[0].members, ["msmith"]);
+  await send({ type: "openUser", key: JONES });
+  assert.equal(draw().parts.notice, "");
+});
+
+test("user details add and remove a group, and open the edit page", async () => {
+  const { send } = await open(dataOf(PEOPLE), { target: { user: JONES } });
+  sayYes();
+  seen.pick = "Test Group";
+  await send({ type: "addGroup", key: JONES });
+  await send({ type: "removeGroup", key: JONES, group: SALES });
+  assert.deepEqual(site.groups.map(({ members }) => members), [[], ["msmith", "jjones"]]);
+  assert.match(html(), /Test Group One/);
+  await send({ type: "editUser", key: JONES });
+  assert.deepEqual(seen.commands.at(-1), ["argano.bml.editUser", { ...ROW, userKey: JONES }]);
+});
+
+test("a second click while a group is changed does nothing, and a group that CPQ changed already is not sent", async () => {
+  const { send } = await open(dataOf(PEOPLE), { target: { group: SALES } });
+  sayYes();
+  await Promise.all([send({ type: "removeUser", key: SALES, user: JONES }), send({ type: "removeUser", key: SALES, user: JONES })]);
+  assert.equal(site.writes.length, 1);
+  site.groups[1].members.push("jjones");
+  seen.pick = "Jones";
+  await send({ type: "addUser", key: groupKey({ company: "_host", variableName: "testGroup" }) });
+  assert.match(draw().parts.notice, /in this group already/);
+  assert.equal(site.writes.length, 1);
+});
+
+test("where users cannot be changed the buttons are off and the page says why (R)", async () => {
+  await service.saveCustomers([{ name: "Acme", environments: [{ name: "DEV", type: "non-prod", mode: "read-only", url: "https://dev.example.com", username: "u", restVersion: 19 }] }] as Customer[]);
+  const { send } = await open(dataOf(PEOPLE), { target: { user: JONES } });
+  assert.match(html(), /disabled>Edit User\.\.\.</);
+  assert.match(html(), /read-only in this extension/);
+  sayYes();
+  await send({ type: "removeGroup", key: JONES, group: SALES });
+  await send({ type: "openGroup", key: SALES });
+  assert.match(draw().parts["groups-members-head"], /disabled>Add User/);
+  assert.match(draw().parts["groups-members-head"], /read-only in this extension/);
+  await send({ type: "addUser", key: SALES });
+  assert.deepEqual(site.writes, []);
+});
+
 test("references: a link to the line, what was not searched, and never 'not used'", async () => {
   write(script("alpha", "one"), 'x = 1;\nreturn find(_system_user_groups, "salesEast");');
   const { send } = await open(dataOf(PEOPLE), { target: { group: SALES } });

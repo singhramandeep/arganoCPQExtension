@@ -168,6 +168,14 @@ Allows Save and Deploy on production.
 - **Why change it:** Turn it on only for the time that you deploy to production.
 - **Effect:** Each save and deploy there asks for confirmation, and then changes the live site.
 
+### `argano.bml.users.allowProduction`
+
+Allows changing CPQ users on production.
+
+- Default: off. Only in your user settings.
+- **Why change it:** Turn it on only for the time that you change users on production.
+- **Effect:** Each change there asks for confirmation, and then changes the live site.
+
 ## Global BML Workspace
 
 ### `argano.bml.globalWorkspace.countInAnalysis`

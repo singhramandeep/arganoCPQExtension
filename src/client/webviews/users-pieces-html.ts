@@ -17,6 +17,7 @@ import type { GroupAccessState } from "../group-access.ts";
 import type { FoundUserReferences } from "../user-references.ts";
 import type { ReferencesState } from "../user-reference-searches.ts";
 import { escapeHtml, note, part } from "./html.ts";
+import type { UserNotice } from "./user-notice-html.ts";
 
 export const USERS_TABS = ["users", "groups", "changes"] as const;
 export type UsersTab = (typeof USERS_TABS)[number];
@@ -46,6 +47,10 @@ export interface UsersPageState {
   /** The date of the chosen summary; null for the newest. */
   changesAt: string | null;
   changesShown: number;
+  /** Why the users cannot be changed now, or null. */
+  whyNotChange: string | null;
+  /** How the last change of a group ended. */
+  notice: UserNotice | null;
 }
 
 /** A page that has data. */
@@ -141,6 +146,11 @@ export function referencesHtml(state: Pick<UsersPageState, "references">, refere
   const list = references.length === 0 ? `<p>No reference found. A name that a script builds while it runs cannot be found.</p>` : `<ul class="rows">${references.slice(0, SHOWN_LIMIT).map(referenceRow).join("")}</ul>${references.length > SHOWN_LIMIT ? `<p class="soft">The first ${SHOWN_LIMIT} of ${references.length.toLocaleString("en-US")}.</p>` : ""}`;
   return part("References in BML", `${searchStateHtml(state)}${isKnown ? list : ""}`);
 }
+
+/** A button that changes a user or opens the page for it. When that is not possible it is off, and `whyNotHtml` says why. */
+export const changeButton = ({ whyNotChange }: Pick<UsersPageState, "whyNotChange">, act: string, label: string, data: Readonly<Record<string, string>>, { name = "", isOff = false } = {}): string =>
+  actButton(act, label, data, [...(name === "" ? [] : [`aria-label="${escapeHtml(`${label} ${name}`)}"`]), ...(whyNotChange !== null || isOff ? ["disabled"] : [])].join(" "));
+export const whyNotHtml = ({ whyNotChange }: Pick<UsersPageState, "whyNotChange">): string => (whyNotChange === null ? "" : `<p>${soft(whyNotChange)}</p>`);
 
 /** The first line of the details of a user or group. */
 export const detailsHead = (name: string, more = ""): string => `<div class="head"><h2>${escapeHtml(name)}</h2><div class="bar">${more}${actButton("back", "Back to List")}</div></div>`;
