@@ -276,7 +276,7 @@ test("Clear Cache asks first and removes everything of the environment", async (
   server = [cpqTask(1)];
   const page = await openPage();
   await page.send({ type: "search", criteria: ["26"] });
-  await until("the cache", () => store.cacheSize() > 0);
+  // At once, while the list is still being written: that one counts too.
   await page.send({ type: "clearCache" });
   assert.match(asked[0].text, /Clear the task cache of Acme \/ DEV \(\d+ B\)/);
   assert.deepEqual(ids(page), ["t1"]);

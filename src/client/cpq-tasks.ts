@@ -162,6 +162,11 @@ export class CpqTaskStore implements vscode.Disposable {
     return this.cache.size(owner === undefined ? undefined : cacheOwner(owner)) + mine.reduce((sum, [, { data }]) => sum + data.byteLength, 0);
   }
 
+  /** Resolves when the cache on disk has everything that was kept before. */
+  cacheWritten(): Promise<void> {
+    return this.cache.settled();
+  }
+
   async clearCache(owner?: TaskOwner): Promise<void> {
     await this.cache.clear(owner === undefined ? undefined : cacheOwner(owner));
     if (owner === undefined) {

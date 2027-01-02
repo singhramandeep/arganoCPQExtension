@@ -4,7 +4,7 @@
 import { safeFileName } from "./cpq-tasks.ts";
 import { groupKey } from "./cpq-users.ts";
 import type { AccessPermission } from "./cpq-users.ts";
-import { toCsv } from "./csv.ts";
+import { toCsv, toWorkbookCsv } from "./csv.ts";
 import { formatTimestamp } from "./script-status.ts";
 import { OTHER_LOGIN_WARNING, permissionTypeWords, STATE_WORDS } from "./user-changes.ts";
 import type { ChangedItem, UserChanges } from "./user-changes.ts";
@@ -99,7 +99,7 @@ const CUT = "... (cut here: the CSV file has all of it)";
 const fitsExcel = (text: string): string => (text.length <= MAX_EXCEL_TEXT ? text : `${text.slice(0, MAX_EXCEL_TEXT - CUT.length)}${CUT}`);
 
 export function exportBytes(table: ExportTable, format: ExportFormat, sheetName: string): Uint8Array {
-  return format === "csv" ? new TextEncoder().encode(toCsv(table)) : csvToXlsx(toCsv(table.map((row) => row.map(fitsExcel))), sheetName);
+  return format === "csv" ? new TextEncoder().encode(toCsv(table)) : csvToXlsx(toWorkbookCsv(table.map((row) => row.map(fitsExcel))), sheetName);
 }
 
 /** `place` as the user knows it, and the date of the data: of the fetch, or of the summary. */

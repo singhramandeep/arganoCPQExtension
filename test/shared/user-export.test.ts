@@ -107,6 +107,13 @@ test("a name that looks like a formula or a tag is plain text in both files", ()
   assert.doesNotMatch(sheet, /<f>|<t[^>]*>\s*[=+\-@]/);
 });
 
+test("a formula after a semicolon is text in the CSV, and the workbook keeps the value", () => {
+  const table = [["Name"], ["x;=1+1"]];
+  assert.match(new TextDecoder().decode(exportBytes(table, "csv", "Users")), /"x;'=1\+1"/);
+  const sheet = extractZip(exportBytes(table, "xlsx", "Users")).find(({ path }) => path.endsWith("sheet1.xml"))!;
+  assert.match(new TextDecoder().decode(sheet.data), /<t>x;=1\+1<\/t>/);
+});
+
 test("a text that is longer than Excel can open is cut there, and says so; the CSV has all of it", () => {
   const table = [["Groups"], ["x".repeat(40_000)]];
   const sheet = new TextDecoder().decode(extractZip(exportBytes(table, "xlsx", "Users")).find(({ path }) => path.endsWith("sheet1.xml"))!.data);

@@ -112,7 +112,12 @@ export class TaskCache {
     return true;
   }
 
-  /** Bytes of one environment, or of all. */
+  /** Resolves when every change that was asked for before has ended, also one that failed. */
+  async settled(): Promise<void> {
+    await this.queue.catch(() => undefined);
+  }
+
+  /** Bytes of one environment, or of all. While a file is being written it can be missing here: see `settled`. */
   size(owner?: CacheOwner): number {
     return this.stored(owner === undefined ? undefined : folderName(owner)).reduce((sum, { bytes }) => sum + bytes, 0);
   }
