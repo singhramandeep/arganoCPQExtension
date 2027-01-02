@@ -63,6 +63,8 @@ export interface GroupFilters {
   status: string;
   company: string;
   size: `${Choice<typeof SIZE_CHOICES>}`;
+  /** The key of a `SegmentPlace`. */
+  segment: string;
   use: Choice<typeof USE_CHOICES>;
 }
 
@@ -70,7 +72,7 @@ export const NO_USER_FILTERS: UserFilters = {
   text: "", type: "", status: "", domain: "", group: "", admin: "", access: "", company: "", timeZone: "", sso: "", webServices: "", lastLogin: "", use: "",
   severalEmails: false, sameEmail: false, noGroup: false,
 };
-export const NO_GROUP_FILTERS: GroupFilters = { text: "", type: "", status: "", company: "", size: "", use: "" };
+export const NO_GROUP_FILTERS: GroupFilters = { text: "", type: "", status: "", company: "", size: "", segment: "", use: "" };
 
 /** Who can log in and did not for a long time, and who cannot log in. The page has a button for each. */
 export const NOT_ACTIVE_LATELY: Partial<UserFilters> = { status: ACTIVE, lastLogin: "90OrNever" };
@@ -150,6 +152,7 @@ const GROUP_TESTS: Tests<GroupRow, GroupFilters> = {
   status: (row, wanted) => row.status === wanted,
   company: ({ group }, wanted) => (group.company ?? NOT_KNOWN) === wanted,
   size: hasSize,
+  segment: ({ segments }, wanted) => segments?.some(({ key, state }) => key === wanted && (state === "on" || state === "partly")) === true,
   use: ({ key }, wanted, { references }) => useOf(references?.groups, key) === wanted,
 };
 
@@ -262,7 +265,13 @@ function groupOptions(directory: UserDirectory): Option[] {
 
 /** The filters whose choices come from the data. */
 export type UserOptions = Readonly<Record<"type" | "status" | "domain" | "timeZone" | "group" | "access" | "company", Option[]>>;
-export type GroupOptions = Readonly<Record<"type" | "status" | "company", Option[]>>;
+export type GroupOptions = Readonly<Record<"type" | "status" | "company" | "segment", Option[]>>;
+
+/** The segments of every group whose access was loaded. */
+function segmentOptions({ groups }: UserDirectory): Option[] {
+  const labels = new Map(groups.flatMap(({ segments }) => (segments ?? []).map(({ key, label }) => [key, label] as const)));
+  return optionsOf(labels.keys(), (key) => labels.get(key) ?? key);
+}
 
 export const userOptions = (directory: UserDirectory): UserOptions => ({
   type: optionsOf(directory.users.map(({ type }) => type)),
@@ -278,6 +287,7 @@ export const groupFilterOptions = (directory: UserDirectory): GroupOptions => ({
   type: optionsOf(directory.groups.map(({ type }) => type)),
   status: optionsOf(directory.groups.map(({ status }) => status)),
   company: companyOptions(directory, directory.groups.map(({ group }) => group.company)),
+  segment: segmentOptions(directory),
 });
 
 // ---- summary ----

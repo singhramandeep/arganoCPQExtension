@@ -273,7 +273,7 @@ function userChanges(comparison: Comparison): UserChange[] {
 
 // ---- groups ----
 
-const STATE_WORDS: Readonly<Record<SegmentState, string>> = { on: "On", partly: "Partly", off: "Off" };
+export const STATE_WORDS: Readonly<Record<SegmentState, string>> = { on: "On", partly: "Partly", off: "Off" };
 
 /** A segment above one that changed is not listed: its state only follows. One that is in one version only is not known in the other. */
 function segmentRows(before: readonly AccessSegment[], after: readonly AccessSegment[], above: readonly string[] = []): Row[] {
@@ -334,6 +334,9 @@ export function readUserChanges(raw: unknown): UserChanges | null {
   if (!isRecord(raw) || !isTime(raw.from) || !isTime(raw.to) || typeof raw.isOtherLogin !== "boolean") return null;
   return Array.isArray(raw.changes) && raw.changes.every(isChange) ? (raw as unknown as UserChanges) : null;
 }
+
+/** Only access: found when groups were read again, and not by a fetch, which does not read it. */
+export const isAccessOnly = ({ changes }: Pick<UserChanges, "changes">): boolean => changes.length > 0 && changes.every(({ kind }) => kind === "accessChanged");
 
 export const hasChanges = ({ changes }: Pick<UserChanges, "changes">): boolean => changes.length > 0;
 

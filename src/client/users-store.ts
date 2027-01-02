@@ -102,13 +102,19 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
     });
   }
 
-  /** Changes a part, such as the segments of one group. `change` gets what is stored at that moment; null when there is nothing. */
-  update(place: UsersPlace, change: (now: UsersAndGroups) => UsersAndGroups): Promise<UsersAndGroups | null> {
+  /**
+   * Changes a part, such as the segments of one group. `change` gets what is stored at that moment, and gives null to leave
+   * it as it is. `found` gives a summary for the changes, when there is one. Null when nothing was stored.
+   */
+  update(place: UsersPlace, change: (now: UsersAndGroups) => UsersAndGroups | null, found?: (now: UsersAndGroups) => DatedChange<Summary> | null): Promise<UsersAndGroups | null> {
     return this.change(async () => {
       const now = this.dataOf(place);
       if (now === null) return null;
       const data = change(now);
-      await this.put(place, { data, changes: this.changesOf(place) });
+      if (data === null) return null;
+      const summary = found?.(data) ?? null;
+      const changes = this.changesOf(place);
+      await this.put(place, { data, changes: summary === null ? changes : withChange(changes, summary, Date.now()) });
       return data;
     });
   }

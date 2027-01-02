@@ -4,6 +4,7 @@ import { companyTitle, hasSeveralCompanies, NOT_KNOWN } from "../../shared/user-
 import type { GroupRow, UserDirectory } from "../../shared/user-directory.ts";
 import { GROUP_COLUMNS, groupFilterOptions, groupSummary, NEW_USER_VIEW, SHOWN_LIMIT, SIZE_CHOICES, USE_CHOICES, visibleGroups, visibleUsers } from "../../shared/user-search.ts";
 import type { GroupFilters } from "../../shared/user-search.ts";
+import { accessPartHtml, loadAccessHtml } from "./group-access-html.ts";
 import { escapeHtml, facts, note, part } from "./html.ts";
 import { actButton, choicesOf, contextOf, detailsHead, foundIn, groupLink, referencesHtml, selectField, soft, sortedTable, summaryHtml, userLink, useWords, words } from "./users-pieces-html.ts";
 import type { FetchedState } from "./users-pieces-html.ts";
@@ -18,6 +19,7 @@ function filtersHtml(directory: UserDirectory, filters: GroupFilters): string {
     field("type", "Type", options.type),
     field("status", "Status", options.status),
     field("size", "Number of users", choicesOf(SIZE_CHOICES)),
+    field("segment", "Access segment", options.segment),
     field("use", "Use in BML", choicesOf(USE_CHOICES)),
     ...(hasSeveralCompanies(directory) ? [field("company", "Company", options.company)] : []),
   ];
@@ -59,11 +61,16 @@ function membersHtml({ memberText }: FetchedState, { members }: GroupRow): strin
   return `${count}<ul class="rows">${list.join("")}</ul>`;
 }
 
+/** The details of a group, empty while the list is shown. */
+const NO_DETAILS = { "groups-details": "", "groups-segments": "", "groups-members-head": "", "groups-members": "", "groups-more": "" };
+
 function detailParts(state: FetchedState, key: string): Record<string, string> {
   const row = state.directory.groupByKey.get(key);
-  if (row === undefined) return { "groups-details": `${detailsHead("Group")}<p>This group is not in the last fetch.</p>`, "groups-members": "", "groups-more": "" };
+  if (row === undefined) return { ...NO_DETAILS, "groups-details": `${detailsHead("Group")}<p>This group is not in the last fetch.</p>` };
   return {
-    "groups-details": `${detailsHead(row.name)}${propertiesHtml(state.directory, row)}${membersHeadHtml(row)}`,
+    "groups-details": `${detailsHead(row.name)}${propertiesHtml(state.directory, row)}`,
+    "groups-segments": accessPartHtml(state, row),
+    "groups-members-head": membersHeadHtml(row),
     "groups-members": membersHtml(state, row),
     "groups-more": referencesHtml(state, foundIn(state)?.groups.get(key)),
   };
@@ -74,9 +81,10 @@ export function groupsParts(state: FetchedState): Record<string, string> {
   const { directory, groups, openGroup } = state;
   if (openGroup !== null) return detailParts(state, openGroup);
   return {
-    "groups-details": "", "groups-members": "", "groups-more": "",
+    ...NO_DETAILS,
     "groups-summary": summaryHtml("groups", groupSummary(directory, contextOf(state))),
     "groups-filters": filtersHtml(directory, groups.filters),
+    "groups-load": loadAccessHtml(state),
     "groups-table": tableHtml(state),
   };
 }

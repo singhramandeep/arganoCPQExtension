@@ -1,7 +1,7 @@
 // The Changes tab of the Users and Groups page: what a fetch found that the one before it did not have.
 
 import { formatTimestamp } from "../../shared/script-status.ts";
-import { OTHER_LOGIN_WARNING, totalsLine } from "../../shared/user-changes.ts";
+import { isAccessOnly, OTHER_LOGIN_WARNING, totalsLine } from "../../shared/user-changes.ts";
 import type { ChangedItem, UserChange, UserChanges } from "../../shared/user-changes.ts";
 import type { UserDirectory } from "../../shared/user-directory.ts";
 import { escapeHtml, note, table } from "./html.ts";
@@ -28,8 +28,9 @@ function summaryHtml({ directory, changesShown }: FetchedState, summary: UserCha
   const { changes, from, to, isOtherLogin } = summary;
   const warning = isOtherLogin ? note(`<strong>Another CPQ login.</strong> ${escapeHtml(OTHER_LOGIN_WARNING)}`, "warning") : "";
   const rest = changes.length - changesShown;
+  const between = isAccessOnly(summary) ? `The access was read on ${formatTimestamp(from)} and again on ${formatTimestamp(to)}.` : `Between the fetch of ${formatTimestamp(from)} and the one of ${formatTimestamp(to)}.`;
   const more = rest > 0 ? `<p class="more">${actButton("moreChanges", `Show ${Math.min(rest, CHANGES_STEP)} More`)} ${soft(`${changesShown} of ${changes.length.toLocaleString("en-US")} are shown.`)}</p>` : "";
-  return `${warning}<p><strong>${escapeHtml(totalsLine(summary))}</strong></p><p class="soft">Between the fetch of ${formatTimestamp(from)} and the one of ${formatTimestamp(to)}.</p>${table(["Change", "User", "Group", "Before", "After"], changes.slice(0, changesShown).map((change) => rowHtml(directory, change)))}${more}`;
+  return `${warning}<p><strong>${escapeHtml(totalsLine(summary))}</strong></p><p class="soft">${between}</p>${table(["Change", "User", "Group", "Before", "After"], changes.slice(0, changesShown).map((change) => rowHtml(directory, change)))}${more}`;
 }
 
 export function changesParts(state: FetchedState): Record<string, string> {

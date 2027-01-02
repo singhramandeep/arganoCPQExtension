@@ -123,10 +123,10 @@ const fill = (id, html) => {
   shown[id] = html;
   const node = field(id);
   const active = node.contains(document.activeElement) ? document.activeElement : null;
-  const open = all('details[open]', node);
+  const were = all('details', node);
   const typed = all('input[type="text"]', node);
   node.innerHTML = html;
-  for (const details of all('details', node)) details.open = open.some((old) => same(old, details));
+  for (const details of all('details', node)) details.open = were.find((old) => same(old, details))?.open ?? details.open;
   for (const input of all('input[type="text"]', node)) input.value = typed.find((old) => same(old, input))?.value ?? '';
   if (active) all(active.tagName, node).find((other) => same(active, other))?.focus();
 };
@@ -154,8 +154,8 @@ window.addEventListener('message', ({ data }) => {
 vscode.postMessage({ type: 'ready' });
 `;
 
-const listHtml = (list: "users" | "groups", label: string, text: string): string =>
-  `<div id="${list}-list"><div id="${list}-summary"></div><div class="part"><div class="field"><label for="${list}-text">${label}</label><input type="text" id="${list}-text" data-list="${list}" data-filter="text" value="${escapeHtml(text)}"></div><div id="${list}-filters" class="more"></div><div id="${list}-table"></div></div></div>`;
+const listHtml = (list: "users" | "groups", label: string, text: string, more = ""): string =>
+  `<div id="${list}-list"><div id="${list}-summary"></div><div class="part"><div class="field"><label for="${list}-text">${label}</label><input type="text" id="${list}-text" data-list="${list}" data-filter="text" value="${escapeHtml(text)}"></div><div id="${list}-filters" class="more"></div>${more}<div id="${list}-table"></div></div></div>`;
 
 const REMOVE = part(
   "Remove",
@@ -174,7 +174,7 @@ export function usersAndGroupsHtml({ state: { place, tab, users, groups }, nonce
     `<button type="button" role="tab" id="tab-${name}" data-tab="${name}" aria-controls="panel-${name}" aria-selected="${name === tab}" tabindex="${name === tab ? 0 : -1}">${TAB_TITLES[name]}<span id="count-${name}"></span></button>`;
   const content: Readonly<Record<UsersTab, string>> = {
     users: `${listHtml("users", "Name, login or email", users.filters.text)}<div id="users-details"></div>`,
-    groups: `${listHtml("groups", "Name or variable name", groups.filters.text)}<div id="groups-details"></div><div id="groups-members"></div><div id="groups-more"></div>`,
+    groups: `${listHtml("groups", "Name or variable name", groups.filters.text, `<div id="groups-load"></div>`)}<div id="groups-details"></div><div id="groups-segments"></div><div id="groups-members-head"></div><div id="groups-members"></div><div id="groups-more"></div>`,
     changes: `<div id="changes-list"></div>`,
   };
   const panels = USERS_TABS.map((name) => `<div role="tabpanel" id="panel-${name}" aria-labelledby="tab-${name}"${name === tab ? "" : " hidden"}>${content[name]}</div>`).join("");

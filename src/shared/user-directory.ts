@@ -3,6 +3,8 @@
 
 import { addressesOf, domainOf, groupKey, hasSeveralEmails, HOST_COMPANY, isActive, personName, sharedEmails, userKey } from "./cpq-users.ts";
 import type { CodedValue, CpqGroup, CpqUser, UsersAndGroups } from "./cpq-users.ts";
+import { segmentPlaces } from "./group-access.ts";
+import type { SegmentPlace } from "./group-access.ts";
 
 /** What the page says for a value that CPQ did not send. It is never "empty" or "no". */
 export const NOT_KNOWN = "Not known";
@@ -39,6 +41,8 @@ export interface GroupRow {
   members: readonly UserRow[];
   /** False when a user can be in it without being in `members`, because the groups of that user are not fully known. */
   isComplete: boolean;
+  /** Every access segment of the group; null when its access was not loaded. */
+  segments: readonly SegmentPlace[] | null;
   searched: string;
 }
 
@@ -116,6 +120,7 @@ export function directoryOf(data: UsersAndGroups): UserDirectory {
     status: codedWords(group.status),
     members: members.get(groupKey(group)) ?? [],
     isComplete: isEveryListKnown && (group.company === null || !unclear.has(group.variableName)),
+    segments: group.access === null ? null : segmentPlaces(group.access.segments),
     searched: `${group.name ?? ""}\n${group.variableName}`.toLowerCase(),
   });
   const groupByKey = rowsByKey(data.groups.map(groupRow));

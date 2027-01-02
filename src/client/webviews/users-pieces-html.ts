@@ -13,6 +13,7 @@ import type { GroupRow, UserDirectory, UserRow } from "../../shared/user-directo
 import { SHOWN_LIMIT, SUMMARY_LIMIT, useOf } from "../../shared/user-search.ts";
 import type { GroupView, Option, SearchContext, Sort, SummaryRow, UserView } from "../../shared/user-search.ts";
 import type { ScriptReference } from "../../shared/user-references.ts";
+import type { GroupAccessState } from "../group-access.ts";
 import type { FoundUserReferences } from "../user-references.ts";
 import type { ReferencesState } from "../user-reference-searches.ts";
 import { escapeHtml, note, part } from "./html.ts";
@@ -36,6 +37,8 @@ export interface UsersPageState {
   openGroup: string | null;
   /** What is typed above the users of the open group. */
   memberText: string;
+  /** Which groups are read now, and which could not be. */
+  access: GroupAccessState;
   /** What Show All Details read, by `userKey`. It is never stored. */
   details: ReadonlyMap<string, UserDetails>;
   /** Newest first. */

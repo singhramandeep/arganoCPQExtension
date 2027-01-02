@@ -118,6 +118,17 @@ test("an update changes what is stored now, and does nothing without data", asyn
   assert.equal(store.changesOf(DEV).length, 1);
 });
 
+test("an update can leave everything as it is, or add a summary with a date of its own", async () => {
+  await store.save(DEV, data(), "1 added");
+  const before = readFileSync(join(folder, "users-and-groups.json"), "utf8");
+  assert.equal(await store.update(DEV, () => null, () => assert.fail("nothing changed")), null);
+  assert.equal(readFileSync(join(folder, "users-and-groups.json"), "utf8"), before);
+  const date = new Date().toISOString();
+  await store.update(DEV, (now) => now, () => ({ date, summary: "1 access change" }));
+  assert.deepEqual(store.changesOf(DEV).find((change) => change.date === date)?.summary, "1 access change");
+  assert.equal(store.changesOf(DEV).length, 2);
+});
+
 test("a fetch gets what is stored when it is saved, so that segments read in between are not lost", async () => {
   await store.save(DEV, data());
   const updating = store.update(DEV, (now) => ({ ...now, fetchedBy: "read in between" }));

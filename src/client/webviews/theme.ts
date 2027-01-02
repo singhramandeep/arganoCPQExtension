@@ -87,6 +87,9 @@ tbody tr:last-child td, .rows > li:last-child { border-bottom: 0; }
 pre.file { margin: 0; max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rows details { flex-basis: 100%; } .rows details pre { margin: 8px 0; white-space: pre-wrap; }
 
+/* Things inside things. A row without any below it starts where the text of the others does. */
+.tree { list-style: none; margin: 0; padding-left: 0; } .tree .tree { padding-left: 20px; } .tree li { max-width: none; } .tree .leaf { padding-left: 16px; }
+
 /* The band at the top of every page: where you are. */
 .band { color: var(--band-text); background: var(--band); padding: 16px 24px; }
 .band.prod { background: var(--band-prod); }

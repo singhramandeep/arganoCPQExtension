@@ -71,8 +71,10 @@ beforeEach(async () => {
   links = [];
 });
 const listener = onDidOpenByLink((opened) => void links.push(opened));
-afterEach(() => {
+afterEach(async () => {
   pages.dispose();
+  // The access of a group that was opened can still be on its way to the disk.
+  await store.settled();
   globalThis.fetch = realFetch;
 });
 process.on("exit", () => listener.dispose());
@@ -246,11 +248,11 @@ test("references: without any script the page points to the download, and it say
 test("typing in the users of a large group narrows the list and does not draw the field again", async () => {
   const many = Array.from({ length: 30 }, (_, i) => person(`uperson${i}`, `P${i}`, member("salesEast")));
   const { send } = await open(dataOf(many), { target: { group: SALES } });
-  const field = draw().parts["groups-details"];
+  const field = draw().parts["groups-members-head"];
   assert.match(field, /data-members=/);
   await send({ type: "members", key: SALES, text: "person7" });
   assert.match(draw().parts["groups-members"], /1 of 30/);
-  assert.equal(draw().parts["groups-details"], field);
+  assert.equal(draw().parts["groups-members-head"], field);
 });
 
 test("the data can be deleted from the page, after a question", async () => {

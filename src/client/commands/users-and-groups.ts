@@ -1,5 +1,5 @@
 // "BML: Show Users and Groups": one page for each environment with its CPQ users, its groups and what changed. The page reads
-// the stored data; only Show All Details asks CPQ, for one user. No name, login or email goes to a log line or a message.
+// the stored data; only Show All Details asks CPQ, for one user, and `GroupAccessReader`, for the access of groups. No name, login or email goes to a log line or a message.
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
@@ -20,6 +20,7 @@ import { ownerKey } from "../cpq-tasks.ts";
 import { showErrorMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
+import { GroupAccessReader } from "../group-access.ts";
 import { openScriptAtLine } from "../open-script.ts";
 import { withElapsed } from "../progress.ts";
 import type { StepLock } from "../step-lock.ts";
@@ -63,7 +64,7 @@ export const onDidOpenByLink = openedByLink.event;
 
 /** The page can send anything, so each value is checked where it is used. */
 type PageMessage = Readonly<Record<string, unknown>>;
-type OwnState = Omit<UsersPageState, "place" | "directory" | "references" | "now" | "changes">;
+type OwnState = Omit<UsersPageState, "place" | "directory" | "references" | "now" | "changes" | "access">;
 
 const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
 const listOf = (value: unknown): ListName | null => (value === "users" || value === "groups" ? value : null);
@@ -75,6 +76,7 @@ class UsersPage {
   private readonly place: UsersPlace;
   private readonly closed = new AbortController();
   private readonly details = new Map<string, UserDetails>();
+  private readonly access: GroupAccessReader;
   private state: OwnState = { tab: "users", users: NEW_USER_VIEW, groups: NEW_GROUP_VIEW, openUser: null, openGroup: null, memberText: "", details: this.details, changesAt: null, changesShown: CHANGES_STEP };
   private prepared: { data: UsersAndGroups; directory: UserDirectory } | null = null;
 
@@ -83,6 +85,7 @@ class UsersPage {
     this.deps = deps;
     this.selected = selected;
     this.place = { customer, environment: environment.name };
+    this.access = new GroupAccessReader(deps, this.place, this.closed.signal, () => void this.draw());
     this.panel = vscode.window.createWebviewPanel("argano.bml.usersAndGroups", `Users and Groups: ${environmentTitle(environment)}`, vscode.ViewColumn.Active, { ...PAGE_OPTIONS, enableFindWidget: true, retainContextWhenHidden: true });
     const listeners = this.listen();
     this.panel.onDidDispose(() => {
@@ -146,6 +149,7 @@ class UsersPage {
 
   private openGroup(key: string): void {
     this.change({ tab: "groups", openGroup: key, memberText: "" });
+    this.access.opened(key);
   }
 
   private setFilters(list: ListName, raw: unknown): void {
@@ -164,7 +168,10 @@ class UsersPage {
   private directory(): UserDirectory | null {
     const data = this.deps.users.dataOf(this.place);
     if (data !== this.prepared?.data) {
-      if (data?.fetchedAt !== this.prepared?.data.fetchedAt) this.details.clear();
+      if (data?.fetchedAt !== this.prepared?.data.fetchedAt) {
+        this.details.clear();
+        this.access.forgetFailures();
+      }
       this.prepared = data === null ? null : { data, directory: directoryOf(data) };
     }
     return this.prepared?.directory ?? null;
@@ -173,7 +180,7 @@ class UsersPage {
   private fullState(): UsersPageState {
     const { users, references } = this.deps;
     const directory = this.directory();
-    return { ...this.state, place: placeFor(this.selected.customer, this.selected.environment), directory, references: references.stateOf(this.place), now: Date.now(), changes: users.changesOf(this.place) };
+    return { ...this.state, place: placeFor(this.selected.customer, this.selected.environment), directory, references: references.stateOf(this.place), now: Date.now(), changes: users.changesOf(this.place), access: this.access.state() };
   }
 
   private async draw(): Promise<void> {
@@ -192,6 +199,8 @@ class UsersPage {
     if (type === "searchScripts") return this.deps.references.start(this.place);
     if (type === "openScript") return this.openScript(message);
     if (type === "showAllDetails") return this.showAllDetails(textOf(message.key));
+    if (type === "readAccess") return this.access.read(textOf(message.key));
+    if (type === "loadAllAccess") return this.access.loadAll();
     if (this.navigate(message)) await this.draw();
   }
 

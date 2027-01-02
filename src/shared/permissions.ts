@@ -172,6 +172,8 @@ export const PAGE_ACTIONS = {
   "tasks.refresh": FREE,
   "tasks.search": FREE,
   "users.deleteData": FREE,
+  "users.loadAllAccess": FREE,
+  "users.readAccess": FREE,
   "users.showAllDetails": FREE,
 } as const satisfies Record<string, ActionInfo>;
 

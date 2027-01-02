@@ -1,4 +1,5 @@
-// Checks of the step Get Users and Groups: what Git sees, what a failed fetch leaves, and where production users are kept.
+// Checks of the step Get Users and Groups: what Git sees, what a failed fetch leaves, and where production users are kept;
+// and of its page, with the access of the groups.
 // The people are made up (`FakeUsersSite`).
 
 import assert from "node:assert/strict";
@@ -9,7 +10,7 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import type { FakeUsersSite } from "../helpers/fake-users-site.ts";
 import type { answerDialogs } from "./cpq-server.ts";
-import { clickInPage, inWebview, isInPage } from "./webview-text.ts";
+import { clickInMessage, clickInPage, inWebview, isInPage } from "./webview-text.ts";
 
 interface UsersCheckDeps {
   /** The folder of the environment. */
@@ -90,6 +91,72 @@ async function usersPageChecks({ people, check, until, fetchUsers }: Pick<UsersC
   });
 }
 
+/** The access of the groups on the page. */
+async function groupAccessChecks({ people, said, check, until }: Pick<UsersCheckDeps, "people" | "said" | "check" | "until">): Promise<void> {
+  const shows = (what: string, selector: string, words: string): Promise<true> =>
+    until(what, () => isInPage(selector, `doc.querySelector(${JSON.stringify(selector)}).textContent.replace(/\\s+/g, " ").includes(${JSON.stringify(words)})`));
+  const asked = (group: string): number => people.sent.filter(({ path }) => path === `/companies/_host/groups/${group}/segments`).length;
+  const openPage = (target: object): Thenable<unknown> => vscode.commands.executeCommand("argano.bml.showUsersAndGroups", { customerName: "acme", environmentName: "site", target });
+
+  await check("Users and Groups reads the access of a group when it is opened the first time, and opens what is on or partly on", async () => {
+    await openPage({ tab: "groups", filters: {} });
+    await until("the list of groups", () => isInPage('#groups-table [data-key*="salesEast"]', "true"));
+    await clickInPage('#groups-table [data-act="openGroup"][data-key*="salesEast"]');
+    await shows("the access", "#groups-segments", "Developer Tools _developerTools Partly");
+    await until("the folder that is partly on to be open", () => isInPage("#groups-segments details", 'doc.querySelector("#groups-segments details").open && doc.querySelector("#groups-segments .leaf").textContent.includes("Secret Folder secretFolder Off")'));
+    await clickInPage("#groups-segments summary");
+    await clickInPage('#groups-details [data-act="back"]');
+    await until("the list again", () => isInPage("#groups-list", '!doc.getElementById("groups-list").hidden'));
+    await clickInPage('#groups-table [data-act="openGroup"][data-key*="salesEast"]');
+    await shows("the access again", "#groups-segments", "Secret Folder");
+    assert.equal(asked("salesEast"), 1);
+  });
+
+  await check("Users and Groups finds a changed access segment with Refresh, and shows it under Changes", async () => {
+    try {
+      people.override = ({ path }) => (path.endsWith("/segments") ? { status: 200, body: { items: [{ title: "Developer Tools", variableName: "_developerTools", status: 1, segments: { items: [{ title: "Secret Folder", variableName: "secretFolder", status: 2 }] } }] } } : undefined);
+      await clickInPage('#groups-segments [data-act="readAccess"]');
+      await shows("the change", "#groups-segments", "1 access change since it was read before");
+      await clickInPage('[data-tab="changes"]');
+      await until("its row with both values", () => isInPage("#changes-list tbody", `[...doc.querySelectorAll("#changes-list tbody tr")].map((row) => [...row.cells].map((cell) => cell.textContent.trim()).join("|")).join() === "Access to Developer Tools > Secret Folder||Sales East salesEast|Off|On"`));
+    } finally {
+      people.override = () => undefined;
+    }
+  });
+
+  await check("Load Access of All Groups keeps what was read after an error and after Cancel", async () => {
+    const { fetch } = people;
+    let release = (): void => undefined;
+    try {
+      await clickInPage('[data-tab="groups"]');
+      await clickInPage('#groups-details [data-act="back"]');
+      await shows("how many are loaded", "#groups-load", "Access is loaded for 1 of 2 groups.");
+      people.override = ({ path }) => (path.endsWith("/testGroup/segments") ? { status: 500 } : undefined);
+      await clickInPage('[data-act="loadAllAccess"]');
+      await until("the message with the failed group", () => (/^Access is loaded for 1 of 2 groups of acme \/ site \(DEV\)\. 1 could not be read\./.test(said.messages.at(-1) ?? "") ? true : undefined));
+      people.override = () => undefined;
+      // The group that was read before is asked for last, and CPQ does not answer until the user has cancelled.
+      const before = asked("salesEast");
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      people.fetch = async (url, init) => {
+        const answer = await fetch(url, init);
+        if (String(url).includes("/salesEast/segments")) await gate;
+        return answer;
+      };
+      await clickInPage('[data-act="loadAllAccess"]');
+      await until("the question for the last group", () => (asked("salesEast") > before ? true : undefined));
+      await until("the Cancel button", () => clickInMessage("Cancel"));
+      await until("the message after the cancel", () => (/^Loading was cancelled\. Access is loaded for 2 of 2 groups/.test(said.messages.at(-1) ?? "") ? true : undefined));
+      await shows("what was read", "#groups-load", "Access is loaded for 2 of 2 groups.");
+    } finally {
+      release();
+      people.fetch = fetch;
+      people.override = () => undefined;
+    }
+    await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap(({ tabs }) => tabs).filter(({ label }) => label.startsWith("Users and Groups")));
+  });
+}
+
 export async function usersChecks({ site, people, said, setEnvironment, check, until }: UsersCheckDeps): Promise<void> {
   const folder = join(site, "users-and-groups");
   const fetchUsers = (): Thenable<unknown> => vscode.commands.executeCommand("argano.bml.getUsersAndGroups", { customerName: "acme", environmentName: "site" });
@@ -130,6 +197,7 @@ export async function usersChecks({ site, people, said, setEnvironment, check, u
   });
 
   await usersPageChecks({ people, check, until, fetchUsers });
+  await groupAccessChecks({ people, said, check, until });
 
   await check("Get Users and Groups keeps production users on this computer only with the tick", async () => {
     let isKept = false;
