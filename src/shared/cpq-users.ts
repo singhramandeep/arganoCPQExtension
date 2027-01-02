@@ -312,7 +312,7 @@ export function hasSso({ sso }: Pick<CpqUser, "sso">): boolean | null {
 }
 // ---------------------------------------------------------- end of what is assumed about CPQ --------------------------
 
-function groupedBy<T>(rows: readonly T[], keysOf: (row: T) => readonly string[]): Map<string, T[]> {
+export function groupedBy<T>(rows: readonly T[], keysOf: (row: T) => readonly string[]): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
     for (const key of keysOf(row)) {

@@ -8,6 +8,7 @@
 !dist/claude-hook.cjs
 !dist/assistant-write-hook.cjs
 !resources/*.json
+!resources/password-words.json
 !resources/ai/*.md
 !resources/guide/contents.json
 !resources/guide/getting-started/*.md
