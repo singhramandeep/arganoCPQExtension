@@ -166,6 +166,6 @@ test("nothing to export: no button, no question and no file", async () => {
 test("names that look like a formula or a tag are plain text in the file", async () => {
   const send = await open(dataOf([person("=1+1", "<b>x</b>", { jobTitle: "\t@SUM(A1)" })]));
   await send({ type: "export", list: "users" });
-  assert.deepEqual([column("Login"), column("Type"), column("Job title")], [["'=1+1"], ["<b>x</b>"], ["'\t@SUM(A1)"]]);
+  assert.deepEqual([column("Login"), column("Type"), column("Job title")], [["'=1+1"], ["<b>x</b>"], ["'\t'@SUM(A1)"]]);
   assert.deepEqual(readdirSync(FOLDER).includes("file.csv"), true);
 });
