@@ -69,6 +69,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     .map((m: { command: string }) => m.command)
     .sort();
   assert.deepEqual(hidden, [
+    "argano.bml.activateUser",
     "argano.bml.analyzeCode",
     "argano.bml.compareLibraries",
     "argano.bml.compareScripts",
@@ -101,6 +102,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.getAllCode",
     "argano.bml.getUsersAndGroups",
     "argano.bml.importSavedSearch",
+    "argano.bml.inactivateUser",
     "argano.bml.moveToLibrary",
     "argano.bml.newWorkspaceScript",
     "argano.bml.openDataTable",
@@ -117,6 +119,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.regenerateMetadata",
     "argano.bml.renameSavedSearch",
     "argano.bml.repopulateColumnData",
+    "argano.bml.resetUserPassword",
     "argano.bml.revealScript",
     "argano.bml.revertAllToFetched",
     "argano.bml.saveToServer",
@@ -210,12 +213,14 @@ test("the copy, reveal and environment entries show only on the right rows of th
   assert.deepEqual(rowsWith("deleteCustomer"), ["bmlCustomer"]);
   assert.deepEqual(rowsWith("deleteEnvironment"), ["bmlEnvironment"]);
   assert.deepEqual(rowsWith("deleteUsersAndGroups"), ["usersGroup", "userGroupsGroup"]);
-  for (const command of ["editUser", "createSimilarUser"]) assert.deepEqual(rowsWith(command), ["cpqUserActive", "cpqUserInactive", "cpqUserStatusNotKnown"]);
+  for (const command of ["editUser", "createSimilarUser", "resetUserPassword"]) assert.deepEqual(rowsWith(command), ["cpqUserActive", "cpqUserInactive", "cpqUserStatusNotKnown"]);
+  // Without a status it is not known which of the two would be right, so that row has neither.
+  assert.deepEqual([rowsWith("inactivateUser"), rowsWith("activateUser")], [["cpqUserActive"], ["cpqUserInactive"]]);
 });
 
 test("nothing that changes a CPQ user has a key or an AI tool", () => {
   const { keybindings, languageModelTools } = manifest.contributes;
-  assert.ok(!keybindings.some(({ command }: { command: string }) => ["argano.bml.editUser", "argano.bml.createSimilarUser"].includes(command)));
+  assert.ok(!keybindings.some(({ command }: { command: string }) => ["editUser", "createSimilarUser", "resetUserPassword", "inactivateUser", "activateUser"].includes(command.replace("argano.bml.", ""))));
   assert.ok(!languageModelTools.some(({ name }: { name: string }) => /user/i.test(name)));
 });
 

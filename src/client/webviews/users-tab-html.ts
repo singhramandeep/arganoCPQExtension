@@ -6,8 +6,9 @@ import { groupKey } from "../../shared/cpq-users.ts";
 import { detailRows, lastLoginWords, userSections } from "../../shared/user-details.ts";
 import { companyTitle, hasSeveralCompanies, NOT_KNOWN } from "../../shared/user-directory.ts";
 import type { UserDirectory, UserRow } from "../../shared/user-directory.ts";
-import { ADMIN_CHOICES, LAST_LOGIN_CHOICES, SHOWN_LIMIT, sharedAmong, SSO_CHOICES, USE_CHOICES, USER_COLUMNS, userOptions, userSummary, visibleUsers, YES_NO } from "../../shared/user-search.ts";
-import type { UserFilters } from "../../shared/user-search.ts";
+import { ownLoginOf, lockOutText } from "../../shared/user-gate.ts";
+import { ACTIVITY_BUTTONS, activityCount, ADMIN_CHOICES, INACTIVE_USERS, isActivityShown, LAST_LOGIN_CHOICES, SHOWN_LIMIT, sharedAmong, SSO_CHOICES, USE_CHOICES, USER_COLUMNS, userOptions, userSummary, visibleUsers, YES_NO } from "../../shared/user-search.ts";
+import type { ActivityButton, Option, UserFilters } from "../../shared/user-search.ts";
 import { escapeHtml, facts, part } from "./html.ts";
 import { actButton, changeButton, choicesOf, contextOf, detailsHead, foundIn, groupLink, referencesHtml, selectField, soft, sortedTable, summaryHtml, tag, tickField, userLink, whyNotHtml, words } from "./users-pieces-html.ts";
 import type { FetchedState } from "./users-pieces-html.ts";
@@ -15,29 +16,59 @@ import type { FetchedState } from "./users-pieces-html.ts";
 /** Last login has its choices in an order of its own: a list of numbers as keys comes first in JavaScript, and "never" after it. */
 const LAST_LOGINS = choicesOf(LAST_LOGIN_CHOICES);
 
-function filtersHtml(directory: UserDirectory, filters: UserFilters): string {
+type ListFilter = readonly [name: keyof UserFilters, label: string, choices: readonly Option[]];
+/** These stay in sight; the others are behind More filters. */
+const FIRST_FILTERS = 4;
+const TICKS = [["severalEmails", "Several emails"], ["sameEmail", "Same email"], ["noGroup", "No group"]] as const;
+
+function listFilters(directory: UserDirectory): ListFilter[] {
   const options = userOptions(directory);
-  const field = (name: keyof UserFilters, label: string, choices: Parameters<typeof selectField>[3]): string => selectField("users", name, label, choices, String(filters[name]));
-  const first = [field("type", "Type", options.type), field("status", "Status", options.status), field("domain", "Email domain", options.domain), field("timeZone", "Time zone", options.timeZone)];
-  const more = [
-    field("group", "Group", options.group),
-    field("access", "Can access", options.access),
-    field("admin", "Administrator rights", choicesOf(ADMIN_CHOICES)),
-    field("lastLogin", "Last login", LAST_LOGINS),
-    field("use", "Use in BML", choicesOf(USE_CHOICES)),
-    field("sso", "SSO", choicesOf(SSO_CHOICES)),
-    field("webServices", "Web services only", choicesOf(YES_NO)),
-    ...(hasSeveralCompanies(directory) ? [field("company", "Company", options.company)] : []),
+  return [
+    ["type", "Type", options.type],
+    ["status", "Status", options.status],
+    ["domain", "Email domain", options.domain],
+    ["timeZone", "Time zone", options.timeZone],
+    ["group", "Group", options.group],
+    ["access", "Can access", options.access],
+    ["admin", "Administrator rights", choicesOf(ADMIN_CHOICES)],
+    ["lastLogin", "Last login", LAST_LOGINS],
+    ["use", "Use in BML", choicesOf(USE_CHOICES)],
+    ["sso", "SSO", choicesOf(SSO_CHOICES)],
+    ["webServices", "Web services only", choicesOf(YES_NO)],
+    ...(hasSeveralCompanies(directory) ? [["company", "Company", options.company] as const] : []),
   ];
-  const ticks = [tickField("users", "severalEmails", "Several emails", filters.severalEmails), tickField("users", "sameEmail", "Same email", filters.sameEmail), tickField("users", "noGroup", "No group", filters.noGroup)];
-  return `<div class="fields">${first.join("")}</div><details class="fold" data-open="users-more"><summary>More filters</summary><div class="fields">${more.join("")}</div><div class="bar">${ticks.join("")}</div></details><p>${actButton("summary", "Clear Filters", { list: "users", filters: "{}" })}</p>`;
 }
 
-function rowHtml(row: UserRow): string {
+/** Every filter that is set, in words, because most of them can be behind More filters. */
+function setFiltersWords(lists: readonly ListFilter[], filters: UserFilters): string {
+  const chosen = lists.filter(([name]) => filters[name] !== "").map(([name, label, choices]) => `${label}: ${choices.find(({ value }) => value === filters[name])?.label ?? "No longer there"}`);
+  const set = [...(filters.text.trim() === "" ? [] : [`Text: ${filters.text.trim()}`]), ...chosen, ...TICKS.filter(([name]) => filters[name]).map(([, label]) => label)];
+  return set.length === 0 ? "No filter is set." : `Filters set: ${set.join("; ")}.`;
+}
+
+function filtersHtml(directory: UserDirectory, filters: UserFilters): string {
+  const lists = listFilters(directory);
+  const fields = lists.map(([name, label, choices]) => selectField("users", name, label, choices, String(filters[name])));
+  const ticks = TICKS.map(([name, label]) => tickField("users", name, label, filters[name]));
+  return `<div class="fields">${fields.slice(0, FIRST_FILTERS).join("")}</div><details class="fold" data-open="users-more"><summary>More filters</summary><div class="fields">${fields.slice(FIRST_FILTERS).join("")}</div><div class="bar">${ticks.join("")}</div></details><div class="bar">${actButton("summary", "Clear Filters", { list: "users", filters: "{}" })}${soft(setFiltersWords(lists, filters))}</div>`;
+}
+
+/** The buttons about activity above the table. One that is on can be selected again to take its filters away. */
+function activityHtml(state: FetchedState): string {
+  const buttons = (Object.keys(ACTIVITY_BUTTONS) as ActivityButton[]).map((name) =>
+    `<button type="button" data-act="activity" data-list="users" data-name="${name}" aria-pressed="${isActivityShown(state.users, name)}">${ACTIVITY_BUTTONS[name].label} <strong>${activityCount(state.directory, name, contextOf(state)).toLocaleString("en-US")}</strong></button>`);
+  const isLately = isActivityShown(state.users, "notLately");
+  return `<div class="bar">${buttons.join("")}</div>${isLately ? `<p class="soft">Users who can log in and did not for more than 90 days, or never did. Users whose last login or status is not known are left out.</p>` : ""}`;
+}
+
+/** Only in the list of inactive users. */
+const activateCell = (state: FetchedState, { key, name }: UserRow): string => `<td>${changeButton(state, "activateUser", "Activate User...", { key }, { name })}</td>`;
+
+function rowHtml(row: UserRow, more = ""): string {
   const { user, hasSeveralEmails, groups } = row;
   const email = user.email === null ? soft(NOT_KNOWN) : `${escapeHtml(user.email)}${hasSeveralEmails ? ` ${tag("Several emails")}` : ""}`;
   const cells = [userLink(row), escapeHtml(user.login), email, words(row.type), words(row.status), groups === null ? soft(NOT_KNOWN) : String(groups.size), words(lastLoginWords(user)), words(row.timeZone)];
-  return `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
+  return `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}${more}</tr>`;
 }
 
 /** With the filter Same email: who shares which address. */
@@ -51,7 +82,12 @@ function sameEmailHtml(directory: UserDirectory, rows: readonly UserRow[]): stri
 function tableHtml(state: FetchedState): string {
   const { directory, users } = state;
   const rows = visibleUsers(directory, users, contextOf(state));
-  const table = sortedTable("users", { columns: USER_COLUMNS, sort: users.sort, rows, total: directory.users.length, rowHtml });
+  const isOfInactive = users.filters.status === INACTIVE_USERS.status;
+  const table = sortedTable("users", {
+    columns: USER_COLUMNS, sort: users.sort, rows, total: directory.users.length,
+    rowHtml: (row) => rowHtml(row, isOfInactive ? activateCell(state, row) : ""),
+    ...(isOfInactive ? { lastColumn: "Change" } : {}),
+  });
   return `${table}${users.filters.sameEmail ? sameEmailHtml(directory, rows) : ""}`;
 }
 
@@ -92,14 +128,27 @@ function allDetailsHtml({ details }: FetchedState, key: string): string {
   return part("All details", text, button);
 }
 
+/** What can be done with this user, and a line for each thing that cannot. */
+function changesOf(state: FetchedState, { user, key, isActive }: UserRow): { buttons: string; notes: string } {
+  const own = ownLoginOf(state.signIn, user, null);
+  const button = (act: string, label: string, whyNot: string | null = null): string => changeButton(state, act, label, { key }, { isOff: whyNot !== null });
+  const [noPassword, noInactivate] = [lockOutText("resetPassword", own), lockOutText("inactivate", own)];
+  // Without a status it is not known which of the two would be right.
+  const status = isActive === null ? "" : isActive ? button("inactivateUser", "Inactivate User...", noInactivate) : button("activateUser", "Activate User...");
+  const buttons = [button("editUser", "Edit User..."), button("createSimilarUser", "Create Similar User..."), button("resetUserPassword", "Reset Password...", noPassword), status];
+  const whyNot = state.whyNotChange !== null ? [] : [noPassword, isActive === true ? noInactivate : null, isActive === null ? "CPQ did not send the status of this user, so the user cannot be inactivated or activated here." : null];
+  return { buttons: buttons.join(""), notes: `${whyNotHtml(state)}${whyNot.flatMap((text) => (text === null ? [] : [`<p>${soft(text)}</p>`])).join("")}` };
+}
+
 function detailsHtml(state: FetchedState, key: string): string {
   const { directory } = state;
   const row = directory.userByKey.get(key);
   if (row === undefined) return `${detailsHead("User")}<p>This user is not in the last fetch.</p>`;
   const sections = userSections(row.user, companyTitle(directory, row.user.company)).map(({ title, rows }) => part(title, facts(rows.map(([name, value]) => [name, words(value)]))));
+  const { buttons, notes } = changesOf(state, row);
   return [
-    detailsHead(row.name, `${changeButton(state, "editUser", "Edit User...", { key })}${changeButton(state, "createSimilarUser", "Create Similar User...", { key })}`),
-    whyNotHtml(state),
+    detailsHead(row.name, buttons),
+    notes,
     ...(row.hasSeveralEmails ? [`<p>${tag("Several emails")}</p>`] : []),
     ...sections,
     part("Groups", groupsHtml(state, row), row.user.groups === null ? "" : changeButton(state, "addGroup", "Add Group...", { key })),
@@ -114,5 +163,5 @@ function detailsHtml(state: FetchedState, key: string): string {
 export function usersParts(state: FetchedState): Record<string, string> {
   const { directory, users, openUser } = state;
   if (openUser !== null) return { "users-details": detailsHtml(state, openUser) };
-  return { "users-details": "", "users-summary": summaryHtml("users", userSummary(directory, contextOf(state))), "users-filters": filtersHtml(directory, users.filters), "users-table": tableHtml(state) };
+  return { "users-details": "", "users-summary": summaryHtml("users", userSummary(directory, contextOf(state))), "users-filters": filtersHtml(directory, users.filters), "users-activity": activityHtml(state), "users-table": tableHtml(state) };
 }

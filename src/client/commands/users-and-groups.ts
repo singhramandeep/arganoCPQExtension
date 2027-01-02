@@ -12,8 +12,8 @@ import { COUNT_SERVER_SCRIPTS_SETTING } from "../../shared/server-scripts.ts";
 import type { UserChanges } from "../../shared/user-changes.ts";
 import { directoryOf } from "../../shared/user-directory.ts";
 import type { UserDirectory } from "../../shared/user-directory.ts";
-import { GROUP_COLUMNS, NEW_GROUP_VIEW, NEW_USER_VIEW, parseGroupFilters, parseUserFilters, USER_COLUMNS, withColumn } from "../../shared/user-search.ts";
-import type { GroupColumn, GroupFilters, UserColumn, UserFilters } from "../../shared/user-search.ts";
+import { ACTIVITY_BUTTONS, GROUP_COLUMNS, NEW_GROUP_VIEW, NEW_USER_VIEW, parseGroupFilters, parseUserFilters, USER_COLUMNS, withActivity, withColumn } from "../../shared/user-search.ts";
+import type { ActivityButton, GroupColumn, GroupFilters, UserColumn, UserFilters } from "../../shared/user-search.ts";
 import { onDidChangeAccess } from "../access-gate.ts";
 import { onPage } from "../action-scope.ts";
 import { onDidChangeUser } from "../change-user.ts";
@@ -30,12 +30,15 @@ import { openScriptAtLine } from "../open-script.ts";
 import { withElapsed } from "../progress.ts";
 import type { StepLock } from "../step-lock.ts";
 import { stopForUserChange, whyNotChangeUser } from "../user-change-gate.ts";
+import { changeUserStatus } from "../user-status.ts";
+import type { UserRowArgument } from "../user-page-opener.ts";
 import { exportFromPage } from "../users-export.ts";
 import type { UserReferenceSearches } from "../user-reference-searches.ts";
 import type { UsersPlace, UsersStore } from "../users-store.ts";
 import { CHANGES_STEP } from "../webviews/changes-tab-html.ts";
 import { PAGE_OPTIONS } from "../webviews/options.ts";
 import { usersAndGroupsHtml, usersPageDraw } from "../webviews/users-and-groups-html.ts";
+import type { UserNotice } from "../webviews/user-notice-html.ts";
 import { USERS_TABS } from "../webviews/users-pieces-html.ts";
 import type { ListName, UsersPageState, UsersTab } from "../webviews/users-pieces-html.ts";
 import { deleteUsersAndGroups } from "./delete-users-and-groups.ts";
@@ -71,7 +74,10 @@ export const onDidOpenByLink = openedByLink.event;
 
 /** The page can send anything, so each value is checked where it is used. */
 type PageMessage = Readonly<Record<string, unknown>>;
-type OwnState = Omit<UsersPageState, "place" | "directory" | "references" | "now" | "changes" | "access" | "whyNotChange">;
+type OwnState = Omit<UsersPageState, "signIn" | "place" | "directory" | "references" | "now" | "changes" | "access" | "whyNotChange">;
+
+/** The buttons about one user that run a command of the CPQ Explorer, with the name of the command. */
+const USER_COMMANDS: readonly unknown[] = ["editUser", "createSimilarUser", "resetUserPassword", "inactivateUser", "activateUser"];
 
 const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
 const listOf = (value: unknown): ListName | null => (value === "users" || value === "groups" ? value : null);
@@ -112,6 +118,12 @@ class UsersPage {
     this.panel.reveal();
     this.open(target);
     for (const list of ["users", "groups"] as const) await this.post({ type: "setText", list, text: this.state[list].filters.text });
+    await this.draw();
+  }
+
+  /** How a change of a user ended. */
+  async tell(notice: UserNotice): Promise<void> {
+    this.change({ notice });
     await this.draw();
   }
 
@@ -173,6 +185,10 @@ class UsersPage {
     else this.change({ groups: { ...groups, filters: parseGroupFilters(raw) }, openGroup: null });
   }
 
+  private showActivity(name: string): void {
+    if (Object.hasOwn(ACTIVITY_BUTTONS, name)) this.change({ users: withActivity(this.state.users, name as ActivityButton), openUser: null });
+  }
+
   private sort(list: ListName, column: string): void {
     const { users, groups } = this.state;
     if (list === "users" && Object.hasOwn(USER_COLUMNS, column)) this.change({ users: withColumn(users, column as UserColumn) });
@@ -195,7 +211,7 @@ class UsersPage {
   private fullState(): UsersPageState {
     const { users, references } = this.deps;
     const directory = this.directory();
-    return { ...this.state, place: placeFor(this.selected.customer, this.selected.environment), directory, references: references.stateOf(this.place), now: Date.now(), changes: users.changesOf(this.place), access: this.access.state(), whyNotChange: whyNotChangeUser(this.deps.service, this.place, "edit", "no") };
+    return { ...this.state, signIn: this.selected.environment, place: placeFor(this.selected.customer, this.selected.environment), directory, references: references.stateOf(this.place), now: Date.now(), changes: users.changesOf(this.place), access: this.access.state(), whyNotChange: whyNotChangeUser(this.deps.service, this.place, "edit", "no") };
   }
 
   private async draw(): Promise<void> {
@@ -217,8 +233,7 @@ class UsersPage {
     if (type === "readAccess") return this.access.read(textOf(message.key));
     if (type === "loadAllAccess") return this.access.loadAll();
     if (type === "export") return this.export(message.list);
-    if (type === "createSimilarUser") return void (await vscode.commands.executeCommand("argano.bml.createSimilarUser", { ...row, userKey: textOf(message.key) }));
-    if (type === "editUser") return void (await vscode.commands.executeCommand("argano.bml.editUser", { ...row, userKey: textOf(message.key) }));
+    if (USER_COMMANDS.includes(type)) return void (await vscode.commands.executeCommand(`argano.bml.${textOf(type)}`, { ...row, userKey: textOf(message.key) }));
     if (type === "addGroup" || type === "removeGroup" || type === "addUser" || type === "removeUser") return this.changeGroup(type, message);
     if (this.navigate(message)) await this.draw();
   }
@@ -262,6 +277,7 @@ class UsersPage {
     if (type !== "members") this.change({ notice: null });
     if (type === "tab") this.change({ tab: USERS_TABS.find((tab): tab is UsersTab => tab === message.tab) ?? this.state.tab });
     else if (type === "filter" || type === "summary") list !== null && this.setFilters(list, message.filters);
+    else if (type === "activity") this.showActivity(textOf(message.name));
     else if (type === "sort") list !== null && this.sort(list, textOf(message.column));
     else if (type === "openUser" || type === "openGroup") this.followLink(type === "openUser" ? "user" : "group", key);
     else if (type === "back") this.change(this.state.tab === "users" ? { openUser: null } : { openGroup: null, memberText: "" });
@@ -324,6 +340,7 @@ class UsersPage {
 export class UserPages implements vscode.Disposable {
   private readonly deps: UserPagesDeps;
   private readonly pages = new Map<string, UsersPage>();
+  private readonly changing = new Set<string>();
 
   constructor(deps: UserPagesDeps) {
     this.deps = deps;
@@ -340,6 +357,30 @@ export class UserPages implements vscode.Disposable {
     if (open === undefined) this.pages.set(key, new UsersPage(this.deps, selected, row?.target, () => this.pages.delete(key)));
     else await open.show(row?.target);
     return true;
+  }
+
+  /** Inactivates or activates a user, from the page or the CPQ Explorer. A second click while the first one runs does nothing. */
+  async changeStatus(row: UserRowArgument = {}, isActivated: boolean): Promise<void> {
+    const key = JSON.stringify([row.customerName, row.environmentName, row.userKey]);
+    if (this.changing.has(key)) return;
+    this.changing.add(key);
+    try {
+      const notice = await changeUserStatus(this.deps, row, isActivated);
+      if (notice !== null) await this.tell(row, notice, isActivated);
+    } finally {
+      this.changing.delete(key);
+    }
+  }
+
+  /** On the page when it is in sight. Otherwise a success is a message without the name, and everything else opens the user there. */
+  private async tell(row: UserRowArgument, notice: UserNotice, isActivated: boolean): Promise<void> {
+    const { customerName = "", environmentName = "", userKey: user = "" } = row;
+    const pageOf = (): UsersPage | undefined => this.pages.get(environmentKey(customerName, environmentName));
+    if (pageOf()?.panel.visible !== true) {
+      if (notice.kind === "ok") return void vscode.window.showInformationMessage(`The user is ${isActivated ? "active" : "inactive"} now on ${this.deps.service.labelOf(customerName, environmentName)}.`);
+      await this.show({ customerName, environmentName, target: { user } });
+    }
+    await pageOf()?.tell(notice);
   }
 
   dispose(): void {

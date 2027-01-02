@@ -3,7 +3,7 @@
 
 import { counted } from "../../shared/counted.ts";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
-import type { EnvironmentPlace } from "../../shared/environments.ts";
+import type { Environment, EnvironmentPlace } from "../../shared/environments.ts";
 import type { DatedChange } from "../../shared/change-history.ts";
 import type { UserDetails } from "../../shared/cpq-users.ts";
 import { COUNT_SERVER_SCRIPTS_SETTING } from "../../shared/server-scripts.ts";
@@ -49,7 +49,9 @@ export interface UsersPageState {
   changesShown: number;
   /** Why the users cannot be changed now, or null. */
   whyNotChange: string | null;
-  /** How the last change of a group ended. */
+  /** How the extension signs in, to find its own login among the users. */
+  signIn: Pick<Environment, "platform" | "username" | "oauthClientId">;
+  /** How the last change of a user or a group ended. */
   notice: UserNotice | null;
 }
 
@@ -100,15 +102,15 @@ export const tickField = (list: ListName, name: string, label: string, isOn: boo
 /** Saves everything that the filters leave, or the chosen summary. */
 export const exportButton = (list: UsersTab): string => actButton("export", "Export...", { list });
 
-/** A table whose columns sort, with "42 of 173" above it. `rows` are all that the filters leave. */
-export function sortedTable<Column extends string, Row>(list: ListName, { columns, sort, rows, total, rowHtml }: { columns: Readonly<Record<Column, string>>; sort: Sort<Column>; rows: readonly Row[]; total: number; rowHtml: (row: Row) => string }): string {
+/** A table whose columns sort, with "42 of 173" above it. `rows` are all that the filters leave. `lastColumn` is one that does not sort. */
+export function sortedTable<Column extends string, Row>(list: ListName, { columns, sort, rows, total, rowHtml, lastColumn }: { columns: Readonly<Record<Column, string>>; sort: Sort<Column>; rows: readonly Row[]; total: number; rowHtml: (row: Row) => string; lastColumn?: string }): string {
   const count = `<p role="status"><strong>${rows.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}</strong>${rows.length > SHOWN_LIMIT ? `. The first ${SHOWN_LIMIT} are shown. Use the filters to see others.` : ""}</p>`;
   if (rows.length === 0) return `${count}<p>Nothing matches these filters.</p>`;
   const head = (Object.entries(columns) as [Column, string][]).map(([column, label]) => {
     const isSorted = sort.column === column;
     return `<th aria-sort="${isSorted ? (sort.isDown ? "descending" : "ascending") : "none"}"><button type="button" class="sort" data-act="sort" data-list="${list}" data-column="${column}">${escapeHtml(label)}${isSorted ? (sort.isDown ? " &#9660;" : " &#9650;") : ""}</button></th>`;
   });
-  return `<div class="head">${count}${exportButton(list)}</div><div class="scroll"><table><thead><tr>${head.join("")}</tr></thead><tbody>${rows.slice(0, SHOWN_LIMIT).map(rowHtml).join("")}</tbody></table></div>`;
+  return `<div class="head">${count}${exportButton(list)}</div><div class="scroll"><table><thead><tr>${head.join("")}${lastColumn === undefined ? "" : `<th>${escapeHtml(lastColumn)}</th>`}</tr></thead><tbody>${rows.slice(0, SHOWN_LIMIT).map(rowHtml).join("")}</tbody></table></div>`;
 }
 
 /** Why a reference can be missing: what was not searched. */

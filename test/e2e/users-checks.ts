@@ -196,7 +196,7 @@ async function explorerRowChecks({ people, said, setEnvironment, check, until, f
       await openPage({ tab: "users", filters: { text: "jjones" } });
       await link("#users-table", "openUser", "jjones");
       await selected("Jones, John");
-      assert.deepEqual(await until("the menu of a user", () => menuOfRow("Jones, John")), ["Edit User...", "Create Similar User..."]);
+      assert.deepEqual(await until("the menu of a user", () => menuOfRow("Jones, John")), ["Edit User...", "Create Similar User...", "Reset Password...", "Inactivate User..."]);
       await link("#users-details", "openGroup", "salesEast");
       await selected("Sales East");
       await link("#groups-members", "openUser", "zuser204");

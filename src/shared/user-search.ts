@@ -182,6 +182,30 @@ export type GroupView = ListView<GroupFilters, GroupColumn>;
 export const NEW_USER_VIEW: UserView = { filters: NO_USER_FILTERS, sort: { column: "name", isDown: false } };
 export const NEW_GROUP_VIEW: GroupView = { filters: NO_GROUP_FILTERS, sort: { column: "name", isDown: false } };
 
+/** The two buttons above the users. A button without an order of its own leaves the one of the table. */
+export const ACTIVITY_BUTTONS = {
+  inactive: { label: "Inactive users", filters: INACTIVE_USERS, sort: null },
+  notLately: { label: "Not active lately", filters: NOT_ACTIVE_LATELY, sort: { column: "lastLogin", isDown: false } },
+} as const satisfies Record<string, { label: string; filters: Partial<UserFilters>; sort: Sort<UserColumn> | null }>;
+export type ActivityButton = keyof typeof ACTIVITY_BUTTONS;
+
+const activityFilters = (name: ActivityButton): UserFilters => ({ ...NO_USER_FILTERS, ...ACTIVITY_BUTTONS[name].filters });
+
+/** True when exactly the filters of this button are set, however they were set. */
+export function isActivityShown({ filters }: UserView, name: ActivityButton): boolean {
+  const wanted = activityFilters(name);
+  return (Object.keys(wanted) as (keyof UserFilters)[]).every((filter) => filters[filter] === wanted[filter]);
+}
+
+/** Sets only the filters of the button. A second click takes them away, with the order that the button set. */
+export function withActivity(view: UserView, name: ActivityButton): UserView {
+  const { sort } = ACTIVITY_BUTTONS[name];
+  if (isActivityShown(view, name)) return { filters: NO_USER_FILTERS, sort: sort === null ? view.sort : NEW_USER_VIEW.sort };
+  return { filters: activityFilters(name), sort: sort ?? view.sort };
+}
+
+export const activityCount = ({ users }: Pick<UserDirectory, "users">, name: ActivityButton, context: SearchContext): number => filtered(users, activityFilters(name), USER_TESTS, context).length;
+
 const COLUMNS_DOWN_FIRST: readonly string[] = ["groups", "lastLogin", "users", "use"];
 
 /** The first click sorts up, but numbers and dates down: the highest and the newest first. */

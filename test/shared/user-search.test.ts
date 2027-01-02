@@ -122,6 +122,18 @@ test("Not active lately has only active users of more than 90 days ago or never,
   assert.deepEqual(shown(directory, search.NOT_ACTIVE_LATELY, { column: "lastLogin", isDown: false }), ["never", "older", "old"]);
 });
 
+test("the two buttons set exactly their filters, count what they show, and a second click takes them away (70)", () => {
+  const start = { filters: { ...search.NO_USER_FILTERS, type: "SalesAgent", text: "x" }, sort: { column: "email", isDown: true } } as const;
+  const lately = search.withActivity(start, "notLately");
+  assert.deepEqual(lately, { filters: { ...search.NO_USER_FILTERS, status: "yes", lastLogin: "90OrNever" }, sort: { column: "lastLogin", isDown: false } });
+  assert.deepEqual([search.isActivityShown(lately, "notLately"), search.isActivityShown(lately, "inactive"), search.isActivityShown(start, "notLately")], [true, false, false]);
+  assert.deepEqual(search.withActivity(lately, "notLately"), search.NEW_USER_VIEW);
+  const inactive = search.withActivity(start, "inactive");
+  assert.deepEqual(inactive, { filters: { ...search.NO_USER_FILTERS, status: "no" }, sort: start.sort });
+  assert.deepEqual(search.withActivity(inactive, "inactive"), { filters: search.NO_USER_FILTERS, sort: start.sort });
+  assert.deepEqual([search.activityCount(MIXED, "inactive", context), search.activityCount(MIXED, "notLately", context)], [1, 1]);
+});
+
 test("a click on a column sorts text up first, numbers and dates down first, and then the other way", () => {
   const first = search.withColumn(search.NEW_USER_VIEW, "lastLogin");
   assert.deepEqual([first.sort, search.withColumn(first, "lastLogin").sort], [{ column: "lastLogin", isDown: true }, { column: "lastLogin", isDown: false }]);

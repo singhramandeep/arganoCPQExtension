@@ -57,6 +57,7 @@ import { getAllCodeCommand } from "./commands/get-all-code.ts";
 import { getUsersAndGroupsCommand, onDidFindUserChanges } from "./commands/get-users-and-groups.ts";
 import { EditUserPages } from "./commands/edit-user.ts";
 import { CreateUserPages } from "./commands/create-user.ts";
+import { ResetPasswordPages } from "./commands/reset-password.ts";
 import type { UserRowArgument } from "./user-page-opener.ts";
 import { onDidChangeUser } from "./change-user.ts";
 import { deleteUsersAndGroups } from "./commands/delete-users-and-groups.ts";
@@ -192,6 +193,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const userPages = new UserPages({ service: environments, users, references: userReferences, lock: stepLock, output });
   const editPages = new EditUserPages({ service: environments, users, output });
   const createPages = new CreateUserPages({ service: environments, users, output, resources });
+  const passwordPages = new ResetPasswordPages({ service: environments, users, output, resources });
   const taskWatcher = registerTasks(context, { service: environments, output, tasks });
   registerCommerceOperations(context, { service: environments, output, tasks });
   registerMetadataEditor(context, output, linkDeps);
@@ -354,11 +356,15 @@ export function activate(context: vscode.ExtensionContext): void {
     userPages,
     editPages,
     createPages,
+    passwordPages,
     onDidChangeUser(({ place, isRenamed }) => {
       if (isRenamed) void userReferences.start(place);
     }),
     registerCommand("argano.bml.editUser", (row?: UserRowArgument) => editPages.show(row)),
     registerCommand("argano.bml.createSimilarUser", (row?: UserRowArgument) => createPages.show(row)),
+    registerCommand("argano.bml.resetUserPassword", (row?: UserRowArgument) => passwordPages.show(row)),
+    registerCommand("argano.bml.inactivateUser", (row?: UserRowArgument) => userPages.changeStatus(row, false)),
+    registerCommand("argano.bml.activateUser", (row?: UserRowArgument) => userPages.changeStatus(row, true)),
     users.onDidChange(refreshTreeSoon),
     userReferences.onDidChange(refreshTreeSoon),
     onDidOpenByLink(personSelector(explorer, treeProvider, environments, output)),

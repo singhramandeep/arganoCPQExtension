@@ -17,6 +17,7 @@ const DOWNLOAD = { permission: "downloadCode" } as const;
 
 /** The commands, without `argano.bml.`. */
 export const COMMAND_ACTIONS = {
+  activateUser: { permission: "manageCpqUsers" },
   addAttributeToMeta: SCRIPT,
   addLibraryToMeta: SCRIPT,
   addParameterToMeta: SCRIPT,
@@ -70,6 +71,7 @@ export const COMMAND_ACTIONS = {
   getStarted: FREE,
   hideInternalFiles: FREE,
   importSavedSearch: SEARCH,
+  inactivateUser: { permission: "manageCpqUsers" },
   includeInChecks: SCRIPT,
   insertExample: FREE,
   leaveOutOfChecks: SCRIPT,
@@ -105,6 +107,7 @@ export const COMMAND_ACTIONS = {
   renameSavedSearch: SEARCH,
   renameSecondDeclaration: SCRIPT,
   repopulateColumnData: { permission: "commerceOperations" },
+  resetUserPassword: { permission: "manageCpqUsers" },
   resolveConflicts: FREE,
   restoreCpqVersion: SCRIPT,
   restoreMyVersion: SCRIPT,
@@ -163,6 +166,7 @@ export const PAGE_ACTIONS = {
   "dataTable.exportXlsx": FREE,
   "createUser.create": { permission: "manageCpqUsers" },
   "editUser.save": { permission: "manageCpqUsers" },
+  "resetPassword.reset": { permission: "manageCpqUsers" },
   "environments.addCustomer": FREE,
   "environments.createFolder": FREE,
   "environments.runAllSteps": FREE,

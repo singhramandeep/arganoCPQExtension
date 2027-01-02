@@ -6,6 +6,8 @@ import * as vscode from "vscode";
 import type { FakeUsersSite } from "../helpers/fake-users-site.ts";
 import type { UsersCheckDeps } from "./users-checks.ts";
 import { createUserChecks } from "./create-user-checks.ts";
+import { answerQuestions } from "./user-page-helpers.ts";
+import { userStatusChecks } from "./user-status-checks.ts";
 import { clickInPage, inWebview, isInPage } from "./webview-text.ts";
 
 type EditDeps = Pick<UsersCheckDeps, "people" | "said" | "setEnvironment" | "check" | "until">;
@@ -13,20 +15,6 @@ type Until = UsersCheckDeps["until"];
 
 const SITE = { tag: "DEV", restVersion: 18 };
 const SAVE = '#save [data-act="save"]';
-
-/** Answers the questions about a user. `meanwhile` runs while the question is open. */
-function answerQuestions(meanwhile: () => Thenable<unknown> | void): { asked: string[]; restore: () => void } {
-  const { showWarningMessage } = vscode.window;
-  const asked: string[] = [];
-  const answer = async (message: string, options?: { modal?: boolean; detail?: string }, ...buttons: string[]): Promise<unknown> => {
-    if (options?.modal !== true) return (showWarningMessage as (...all: unknown[]) => unknown)(message, options, ...buttons);
-    asked.push(`${message}\n${options.detail ?? ""}`);
-    await meanwhile();
-    return buttons[0];
-  };
-  Object.assign(vscode.window, { showWarningMessage: answer });
-  return { asked, restore: () => void Object.assign(vscode.window, { showWarningMessage }) };
-}
 
 const closePages = (): Thenable<unknown> => vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap(({ tabs }) => tabs).filter(({ label }) => /^(Edit User|Users and Groups)/.test(label)));
 
@@ -163,5 +151,6 @@ export async function editUserChecks(deps: EditDeps & Pick<UsersCheckDeps, "site
   await savesChecks(deps);
   // Before the last check, which takes the stored users away.
   await createUserChecks(deps);
+  await userStatusChecks(deps);
   await refusalChecks(deps);
 }

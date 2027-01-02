@@ -281,6 +281,136 @@ test("where users cannot be changed the buttons are off and the page says why (R
   assert.deepEqual(site.writes, []);
 });
 
+/** The commands of the CPQ Explorer, which the buttons of the page run too. */
+const changeStatus = (login: string, isActivated: boolean): Promise<void> => pages.changeStatus({ ...ROW, userKey: userKey({ company: "_host", login }) }, isActivated);
+/** What the user is asked, with the answer yes unless `meanwhile` says no. */
+function questions(meanwhile: () => unknown = () => undefined): string[] {
+  const asked: string[] = [];
+  stub.showWarningMessage = async (message: string, options?: { modal?: boolean; detail?: string }, ...buttons: string[]) => {
+    if (options?.modal !== true) return void seen.messages.push(message);
+    asked.push(`${message}\n${options.detail}`);
+    return (await meanwhile()) === false ? undefined : buttons[0];
+  };
+  return asked;
+}
+const INACTIVE = { status: coded(0, "Inactive") };
+
+test("the two buttons set their filters, say which ones, and can be taken back (70)", async () => {
+  const people = [person("jjones", "John"), person("sold", "Sam", { lastLogin: "2020-01-01T10:00:00Z" }), person("nnever", "Nina", { lastLogin: "" }), person("uunknown", "Uma", { lastLogin: undefined }), person("msmith", "Mary", INACTIVE)];
+  const { send } = await open(dataOf(people));
+  assert.match(draw().parts["users-activity"], /aria-pressed="false">Inactive users <strong>1<.*aria-pressed="false">Not active lately <strong>2</);
+  assert.match(draw().parts["users-filters"], /No filter is set\./);
+  await send({ type: "activity", list: "users", name: "notLately" });
+  const logins = (): string[] => [...draw().parts["users-table"].matchAll(/<\/td><td>(\w+)<\/td><td>\w+@/g)].map(([, login]) => login);
+  assert.deepEqual(logins(), ["nnever", "sold"]);
+  assert.match(draw().parts["users-activity"], /aria-pressed="true">Not active lately/);
+  assert.match(draw().parts["users-filters"], /Filters set: Status: Active; Last login: More than 90 days ago or never\./);
+  assert.doesNotMatch(draw().parts["users-table"], /activateUser/);
+  await send({ type: "activity", list: "users", name: "inactive" });
+  assert.deepEqual(logins(), ["msmith"]);
+  assert.match(draw().parts["users-filters"], /Filters set: Status: Inactive\./);
+  assert.match(draw().parts["users-table"], /data-act="activateUser" data-key="[^"]*msmith[^"]*" aria-label="Activate User\.\.\. smith, Mary"/);
+  await send({ type: "activity", list: "users", name: "inactive" });
+  assert.equal(logins().length, 5);
+  await send({ type: "activity", list: "users", name: "toString" });
+  assert.equal(logins().length, 5);
+});
+
+test("each user has the action of its status, and none of both when the status is not known (69)", async () => {
+  const { send } = await open(dataOf([...PEOPLE, person("iold", "Ida", INACTIVE), person("uunknown", "Uma", { status: undefined })]), { target: { user: JONES } });
+  const details = async (login: string): Promise<string> => (await send({ type: "openUser", key: userKey({ company: "_host", login }) }), draw().parts["users-details"]);
+  assert.match(await details("jjones"), />Reset Password\.\.\.<.*>Inactivate User\.\.\.</);
+  assert.doesNotMatch(await details("jjones"), /"activateUser"/);
+  assert.match(await details("iold"), />Activate User\.\.\.</);
+  assert.doesNotMatch(await details("iold"), /inactivateUser/);
+  assert.match(await details("uunknown"), /did not send the status of this user/);
+  assert.doesNotMatch(await details("uunknown"), /data-act="(in)?activateUser"/);
+  for (const act of ["resetUserPassword", "inactivateUser", "activateUser"]) {
+    await send({ type: act, key: JONES });
+    assert.deepEqual(seen.commands.at(-1), [`argano.bml.${act}`, { ...ROW, userKey: JONES }]);
+  }
+});
+
+test("the own login has both actions off with the reason, and the command refuses it too (Z)", async () => {
+  await service.saveCustomers([{ name: "Acme", environments: [{ name: "DEV", type: "non-prod", url: "https://dev.example.com", username: "JJones", restVersion: 19 }] }] as Customer[]);
+  await open(dataOf(PEOPLE), { target: { user: JONES } });
+  assert.match(html(), /disabled>Reset Password\.\.\.<.*disabled>Inactivate User\.\.\.</);
+  assert.match(html(), /cannot get a new password here.*cannot be inactivated here/);
+  assert.doesNotMatch(html(), /disabled>Edit User/);
+  const asked = questions();
+  await changeStatus("jjones", false);
+  assert.match(seen.messages.at(-1)!, /cannot be inactivated here/);
+  assert.deepEqual([asked, site.writes], [[], []]);
+});
+
+test("Inactivate and then Activate change only the status, ask first, and the groups stay (AA)", async () => {
+  write(script("alpha", "one"), 'return _system_user_login == "jjones" or "jjones" == "x";');
+  await open(dataOf([person("jjones", "John", member("salesEast"))]));
+  const asked = questions();
+  await changeStatus("jjones", false);
+  assert.match(asked[0], /^Inactivate the CPQ user Jones, John \(jjones\) on Acme \/ DEV\?\nStatus: Active → Inactive\n/);
+  assert.match(asked[0], /BML names this user in 1 script\./);
+  assert.match(draw().parts.notice, /Jones, John is inactive now\./);
+  assert.match(draw().parts["users-activity"], /Inactive users <strong>1</);
+  await changeStatus("jjones", true);
+  assert.match(asked[1], /^Activate the CPQ user/);
+  assert.match(draw().parts.notice, /Jones, John is active now\./);
+  assert.deepEqual(site.writes.map(({ method, path, body }) => [method, path, body]), [0, 1].map((value) => ["PATCH", "/companies/_host/users/jjones", { status: { value } }]));
+  const [user] = store.dataOf(DEV)!.users;
+  assert.deepEqual([user.status?.value, user.groups?.map(({ variableName }) => variableName), site.groups[0].members], [1, ["salesEast"], ["jjones"]]);
+});
+
+test("without a page a success is told without the name, and everything else opens the user on the page", async () => {
+  await store.save(DEV, dataOf(PEOPLE));
+  const asked = questions();
+  await changeStatus("jjones", false);
+  assert.match(asked[0], /not known whether BML names this user|names this user|No reference to this user/);
+  assert.equal(seen.pages.length, 0);
+  assert.equal(seen.messages.at(-1), "The user is inactive now on Acme / DEV.");
+  site.override = ({ method }) => (method === "PATCH" ? { status: 403, body: { detail: "You may not change John" } } : undefined);
+  await changeStatus("jjones", true);
+  await page().send({ type: "ready" });
+  assert.match(draw().parts.notice, /Nothing was changed\..*CPQ says: You may not change John\./);
+  assert.equal(draw().lists.users, false);
+  assert.doesNotMatch([...seen.messages, ...seen.logs].join("\n"), /john|jones/i);
+});
+
+test("a status that a colleague changed already is not sent, and neither is a no or a second click", async () => {
+  await open(dataOf([person("jjones", "John"), person("msmith", "Mary")]));
+  const asked = questions();
+  await changeStatus("msmith", false);
+  assert.match(draw().parts.notice, /Nothing was sent\..*status of this user is now: Inactive/);
+  assert.deepEqual(asked, []);
+  questions(() => false);
+  await changeStatus("jjones", false);
+  assert.deepEqual(site.writes, []);
+  const twice = questions();
+  await Promise.all([changeStatus("jjones", false), changeStatus("jjones", false)]);
+  assert.deepEqual([twice.length, site.writes.length], [1, 1]);
+});
+
+test("a lost answer is not sent again, and the page shows what CPQ has now (W)", async () => {
+  await open(dataOf([person("jjones", "John")]));
+  questions();
+  site.override = ({ method }) => (method === "PATCH" ? "lost" : undefined);
+  await changeStatus("jjones", false);
+  assert.equal(site.writes.length, 1);
+  assert.match(draw().parts.notice, /CPQ may have done it all the same/);
+  assert.match(draw().parts["users-activity"], /Inactive users <strong>1</);
+});
+
+test("a status is refused on a read-only environment, also when it becomes that while the question is open (R)", async () => {
+  const saveMode = (mode: string): Promise<unknown> => Promise.resolve(service.saveCustomers([{ name: "Acme", environments: [{ name: "DEV", type: "non-prod", mode, url: "https://dev.example.com", username: "u", restVersion: 19 }] }] as Customer[]));
+  await store.save(DEV, dataOf([person("jjones", "John"), person("msmith", "Mary", INACTIVE)]));
+  const asked = questions(() => saveMode("read-only"));
+  await changeStatus("jjones", false);
+  assert.equal(asked.length, 1);
+  await changeStatus("msmith", true);
+  assert.equal(asked.length, 1);
+  assert.match(seen.messages.at(-1)!, /read-only/i);
+  assert.deepEqual(site.writes, []);
+});
+
 test("references: a link to the line, what was not searched, and never 'not used'", async () => {
   write(script("alpha", "one"), 'x = 1;\nreturn find(_system_user_groups, "salesEast");');
   const { send } = await open(dataOf(PEOPLE), { target: { group: SALES } });

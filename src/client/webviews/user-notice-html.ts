@@ -2,6 +2,7 @@
 // page, never in a notification that stays.
 
 import type { ChangeOutcome } from "../../shared/user-change-result.ts";
+import type { Drift } from "../../shared/user-edit.ts";
 import type { UserChangeResult } from "../change-user.ts";
 import { escapeHtml, note } from "./html.ts";
 
@@ -26,6 +27,16 @@ export function noticeOf(result: UserChangeResult): UserNotice | null {
   if (result.state === "notSent") return nothingSent(result.text);
   if (result.state === "sent") return { ...OUTCOMES[result.outcome], text: result.text };
   return { kind: "error", title: "Nothing was sent.", text: "This user was changed on CPQ after it was read here. Look at the values and decide again." };
+}
+
+/** The status on CPQ is not what the user saw here, so nothing was sent. */
+export const statusDriftNotice = ({ now }: Pick<Drift, "now">): UserNotice => nothingSent(`On CPQ the status of this user is now: ${now}. Select Fetch Again to see what else changed.`);
+
+/** As `noticeOf`, for a user who was inactivated or activated. The user can be gone from the list then, so the name is there. */
+export function statusNoticeOf(result: UserChangeResult, name: string, isActivated: boolean): UserNotice | null {
+  if (result.state === "drift") return statusDriftNotice(result.drift[0]);
+  if (result.state === "sent" && result.outcome === "done" && result.now !== null) return { kind: "ok", title: `${name} is ${isActivated ? "active" : "inactive"} now.`, text: "" };
+  return noticeOf(result);
 }
 
 /** True when CPQ has the new user, as far as is known: then it must not be created again. */

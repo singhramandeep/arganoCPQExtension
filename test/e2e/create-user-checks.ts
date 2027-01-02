@@ -2,10 +2,9 @@
 // already. The people are made up (`FakeUsersSite`).
 
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import * as vscode from "vscode";
 import type { FakeUsersSite } from "../helpers/fake-users-site.ts";
+import { closeTabs, isInNoFile } from "./user-page-helpers.ts";
 import type { UsersCheckDeps } from "./users-checks.ts";
 import { clickInPage, inWebview, isInPage, webviewPages } from "./webview-text.ts";
 
@@ -14,7 +13,6 @@ type CreateDeps = Pick<UsersCheckDeps, "site" | "people" | "said" | "check" | "u
 const CREATE = '#save [data-act="create"]';
 const TYPED = "Typed-Moose-Secret-9";
 const NORA = { login: "nora", firstName: "Nora", lastName: "Novak", email: "nora@example.com" };
-const closeTabs = (title: RegExp): Thenable<unknown> => vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap(({ tabs }) => tabs).filter(({ label }) => title.test(label)));
 
 /** What a user does on the page. */
 function createPage({ until }: Pick<CreateDeps, "until">) {
@@ -58,26 +56,6 @@ function cleaner(people: FakeUsersSite): () => void {
     people.override = () => undefined;
     people.sent.length = 0;
   };
-}
-
-/** The files below the folders that hold `text`, also as a database writes it, and how many were read. */
-function filesWith(text: string, folders: readonly string[]): { found: string[]; read: number } {
-  const forms = [Buffer.from(text, "utf8"), Buffer.from(text, "utf16le")];
-  const found: string[] = [];
-  let read = 0;
-  for (const folder of folders) {
-    for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile()) continue;
-      try {
-        const data = readFileSync(join(entry.parentPath, entry.name));
-        read++;
-        if (forms.some((form) => data.includes(form))) found.push(join(entry.parentPath, entry.name));
-      } catch {
-        // VS Code holds a few files of its browser, or has just removed one. The number that was read is checked.
-      }
-    }
-  }
-  return { found, read };
 }
 
 async function copyChecks(deps: CreateDeps): Promise<void> {
@@ -158,18 +136,7 @@ async function passwordChecks(deps: CreateDeps): Promise<void> {
 
       await closeTabs(/^New user/);
       await until("the page to be gone", async () => ((await webviewPages()).some((html) => html.includes('id="password-first"')) ? undefined : true));
-      // VS Code writes its storage a moment later.
-      await new Promise((done) => setTimeout(done, 2000));
-      const profile = process.env.BML_E2E_PROFILE ?? "";
-      assert.notEqual(profile, "", "run it with scripts/e2e.mjs");
-      const folders = [profile, join(site, "../..")];
-      assert.ok(filesWith("Changing a user on acme / site (DEV): done", folders).found.length > 0, "the log is among the files");
-      for (const password of [generated, TYPED]) {
-        const { found, read } = filesWith(password, folders);
-        assert.deepEqual(found, []);
-        assert.ok(read > 50, `${read} files were read`);
-        assert.ok(!said.messages.join("\n").includes(password));
-      }
+      await isInNoFile([generated, TYPED], site, said.messages);
       await page.open();
       await until("empty fields on a new page", () => isInPage("#password-first", `doc.getElementById("password-first").value === "" && doc.getElementById("password-second").value === ""`));
     } finally {

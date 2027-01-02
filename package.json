@@ -552,6 +552,21 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.resetUserPassword",
+        "title": "Reset Password...",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.inactivateUser",
+        "title": "Inactivate User...",
+        "category": "BML"
+      },
+      {
+        "command": "argano.bml.activateUser",
+        "title": "Activate User...",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.deleteUsersAndGroups",
         "title": "Delete Users and Groups Data...",
         "category": "BML"
@@ -1109,6 +1124,21 @@
           "group": "1_open@2"
         },
         {
+          "command": "argano.bml.resetUserPassword",
+          "when": "view == argano.bml.explorer && (viewItem == cpqUserActive || viewItem == cpqUserInactive || viewItem == cpqUserStatusNotKnown) && !listMultiSelection",
+          "group": "2_change@1"
+        },
+        {
+          "command": "argano.bml.inactivateUser",
+          "when": "view == argano.bml.explorer && viewItem == cpqUserActive && !listMultiSelection",
+          "group": "2_change@2"
+        },
+        {
+          "command": "argano.bml.activateUser",
+          "when": "view == argano.bml.explorer && viewItem == cpqUserInactive && !listMultiSelection",
+          "group": "2_change@2"
+        },
+        {
           "command": "argano.bml.deleteUsersAndGroups",
           "when": "view == argano.bml.explorer && (viewItem == usersGroup || viewItem == userGroupsGroup) && !listMultiSelection",
           "group": "9_delete@1"
@@ -1583,6 +1613,18 @@
         },
         {
           "command": "argano.bml.createSimilarUser",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.resetUserPassword",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.inactivateUser",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.activateUser",
           "when": "false"
         },
         {

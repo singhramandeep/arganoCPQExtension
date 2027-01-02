@@ -112,7 +112,7 @@ document.addEventListener('click', (event) => {
   const { act, filters, line, ...data } = target.dataset;
   // A text that was typed a moment ago is sent first, so that it is not lost.
   if (act === 'export' && data.list !== 'changes') sendFilters(data.list);
-  if (act === 'summary') {
+  if (act === 'summary' || act === 'activity') {
     clearTimeout(typing);
     field(data.list + '-text').value = '';
   }
@@ -179,7 +179,7 @@ export function usersAndGroupsHtml({ state: { place, tab, users, groups }, nonce
   const tabButton = (name: UsersTab): string =>
     `<button type="button" role="tab" id="tab-${name}" data-tab="${name}" aria-controls="panel-${name}" aria-selected="${name === tab}" tabindex="${name === tab ? 0 : -1}">${TAB_TITLES[name]}<span id="count-${name}"></span></button>`;
   const content: Readonly<Record<UsersTab, string>> = {
-    users: `${listHtml("users", "Name, login or email", users.filters.text)}<div id="users-details"></div>`,
+    users: `${listHtml("users", "Name, login or email", users.filters.text, `<div id="users-activity" class="more"></div>`)}<div id="users-details"></div>`,
     groups: `${listHtml("groups", "Name or variable name", groups.filters.text, `<div id="groups-load"></div>`)}<div id="groups-details"></div><div id="groups-segments"></div><div id="groups-members-head"></div><div id="groups-members"></div><div id="groups-more"></div>`,
     changes: `<div id="changes-list"></div>`,
   };
