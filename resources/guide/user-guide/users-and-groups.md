@@ -11,9 +11,10 @@ You see only the users that your own CPQ login may see.
 ## Search users and groups
 
 - Each number at the top counts everybody, not only the filtered rows. Select it to set its filter and clear the others.
-- All filters work together. Most filters of the users are behind **More filters**, and the line below says which ones are set. **Clear Filters** shows everybody again.
+- All filters work together. The rarer filters of the users are behind **More filters**. One that is set always stays in sight, and the line beside **Clear Filters** names every filter that is set. **Clear Filters** shows everybody again.
 - Select the name of a column to sort. In **Last login**, users who never logged in count as the longest ago.
 - The table shows at most 200 rows. The filters look at all of them.
+- When you fetched several companies, the company stands beside each user and group.
 
 | Word | What it means |
 | --- | --- |
@@ -60,7 +61,7 @@ The last 10 lists with changes are kept, for 90 days. Choose an older one under 
 
 ## References in BML
 
-The details of a user or group list the scripts that name it. Click one to open it at the line. Your downloaded scripts, All Code and the Open Workspace are searched, without the processes that you did not tick.
+The details of a user or group list the scripts that name it. Click one to open it at the line. The path starts at the folder of the environment; point at it to see the full path. Your downloaded scripts, All Code and the Open Workspace are searched, without the processes that you did not tick.
 
 | Result | For a group | For a user |
 | --- | --- | --- |
@@ -97,6 +98,8 @@ The extension never takes the user admin right from the user that it signs in wi
 ![Edit User page](../images/edit-user.webp)
 
 - **Type**, **Language** and the other lists offer only values that users of this site already have. CPQ may offer more; choose those in CPQ.
+- **Not known** in a list or a field means that CPQ did not send the value. It is sent only when you choose or type another one.
+- **Access permissions** can be changed only when CPQ sent the whole list, because CPQ takes away each permission that is not sent. Otherwise the page says why they cannot be changed.
 - **Administrator rights** have a section of their own. The question names each one that you turn on.
 - When somebody else changed the same field on CPQ meanwhile, nothing is sent. The page shows both values. Save again to send yours, or select **Use CPQ's**.
 - The login cannot be changed.
@@ -106,6 +109,8 @@ The extension never takes the user admin right from the user that it signs in wi
 Add or remove groups on the edit page, or at once with **Add Group...** and **Remove** in the details of a user, and **Add User...** and **Remove** in the details of a group.
 
 A group that is read-only on CPQ cannot be chosen. Each group is sent on its own: when one fails, the earlier ones stay changed, and the page says which. Groups themselves cannot be created or changed here.
+
+When two companies have a user with the same login, the groups of these users cannot be changed here, because a group names its users by login only. Change them in CPQ. The extension knows only the companies that you fetched.
 
 ### Create a similar user
 
@@ -119,6 +124,8 @@ A group that is read-only on CPQ cannot be chosen. Each group is sent on its own
 4. Choose a [password](#passwords) and select **Create User...**.
 
 Phone and external SSO ID start empty. The new user is active, also when the other one is not. A login that exists on CPQ is refused.
+
+The new user cannot get two groups with the same variable name, or a group whose company is not known, because CPQ gets only the variable name. The page says which group to remove.
 
 ### Passwords
 
