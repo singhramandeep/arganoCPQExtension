@@ -9,11 +9,8 @@ import type { Json } from "./privacy.ts";
 import { groupUsersPath, isOk, outcome, Site, StopError, userPath } from "./site.ts";
 import type { Answer, SiteRequest } from "./site.ts";
 
-/**
- * The list of calls has no name for changing users yet, so a write of the list is named: cpqRequest then refuses it on a
- * read-only environment like every other write. The type keeps it a write.
- */
-const WRITE_CALL: CpqWriteCall = "forceSave";
+/** One name for every change here: cpqRequest refuses it on a read-only environment like every other write. The type keeps it a write. */
+const WRITE_CALL: CpqWriteCall = "patchUser";
 export const TEST_TITLE = "BML Workbench test";
 const CONFIRM = "SEND";
 /** CPQ changes these by itself. */

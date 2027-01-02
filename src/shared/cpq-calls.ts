@@ -51,6 +51,10 @@ export const CPQ_CALLS = {
   startCommerceOperation: "write",
   cancelTask: "write",
   deleteTasks: "write",
+  patchUser: "write",
+  createUser: "write",
+  patchGroupUsers: "write",
+  putUserAccessPermissions: "write",
 } as const satisfies Record<string, CpqCallCategory>;
 
 export type CpqCall = keyof typeof CPQ_CALLS;
