@@ -171,7 +171,7 @@ export async function run(env: Environment, password: string, ask: (question: st
 }
 
 /** Reads a line without showing it. */
-function askHidden(question: string): Promise<string> {
+export function askHidden(question: string): Promise<string> {
   const { stdin, stdout } = process;
   stdout.write(question);
   stdin.setRawMode(true);
@@ -197,7 +197,7 @@ function askHidden(question: string): Promise<string> {
   });
 }
 
-async function ask(question: string): Promise<string> {
+export async function ask(question: string): Promise<string> {
   const line = createInterface({ input: process.stdin, output: process.stdout });
   try {
     return await line.question(question);
@@ -207,7 +207,7 @@ async function ask(question: string): Promise<string> {
 }
 
 /** The settings of VS Code can have comments and commas at the end of a list. */
-function savedCustomers(): unknown {
+export function savedCustomers(): unknown {
   const text = readFileSync(join(process.env.APPDATA ?? "", "Code", "User", "settings.json"), "utf8");
   const json = text.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_all, quoted?: string) => quoted ?? "").replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_all, quoted?: string) => quoted ?? "");
   return (JSON.parse(json) as Json)["argano.bml.customers"];
