@@ -129,7 +129,7 @@ test("upsertClaudeHook adds once, keeps other hooks and settings, removes cleanl
   assert.equal(parsed.model, "x");
   assert.deepEqual(parsed.hooks.Stop, []);
   assert.equal(parsed.hooks.PreToolUse.length, 2);
-  assert.equal(parsed.hooks.PreToolUse[1].matcher, "Read|Grep|Bash|PowerShell");
+  assert.equal(parsed.hooks.PreToolUse[1].matcher, "Read|Grep|Glob|Bash|PowerShell");
   assert.equal(upsertClaudeHook(added, cmd), null, "idempotent");
   const moved = JSON.parse(upsertClaudeHook(added, '"D:\\x\\.argano-bml\\claude-hook.cmd"') ?? "");
   assert.equal(moved.hooks.PreToolUse.length, 2, "a new path replaces the old entry");

@@ -12,6 +12,8 @@ export const OPEN_WORKSPACE_FOLDER = "open-workspace";
 export const VERSIONS_FOLDER = "bml-versions";
 /** Beside it: lists and files of CPQ tasks, which can hold customer data. */
 export const TASK_CACHE_FOLDER = "cpq-task-cache";
+/** The folder of an environment that holds its CPQ users and groups: personal data, which Git ignores and no AI may read. Only `users-store.ts` writes it. */
+export const USERS_FOLDER = "users-and-groups";
 
 export type ScriptKind = "util" | "commerce";
 

@@ -225,7 +225,7 @@ test("the File Explorer hides exactly the internal files, and none that the AI r
   const forAi = ["library-directory.md", "dataTables.json", "system-attributes.md", "oraclecpqo/common-variables.md", "oraclecpqo/attributes.json", "oraclecpqo/attribute-notes.json"];
   for (const file of forAi) assert.ok(!isHidden(`acme/dev/metadata/${file}`), file);
   for (const path of ["acme/dev/developerTools/bmlLibrary/a/a.bml", "acme/dev/open-workspace/Kind/a.bml", "acme/dev/.bmlrules.json", "acme/dev/bml-developer-docs/a.md", "other/project-meta.json"]) assert.ok(!isHidden(path), path);
-  for (const path of ["acme/dev/developerTools/bmlLibrary/a/a-meta.json", "acme/dev/commerceAndDocuments/processDefinition/q/transaction/libraries/a/a-meta.json", "acme/dev/all-code/Kind/a.bml", "acme/dev/open-workspace/Kind/a-cpq.json", "acme/dev/.bmlenv.json"]) assert.ok(isHidden(path), path);
+  for (const path of ["acme/dev/developerTools/bmlLibrary/a/a-meta.json", "acme/dev/commerceAndDocuments/processDefinition/q/transaction/libraries/a/a-meta.json", "acme/dev/all-code/Kind/a.bml", "acme/dev/open-workspace/Kind/a-cpq.json", "acme/dev/.bmlenv.json", "acme/dev/users-and-groups/changes.json"]) assert.ok(isHidden(path), path);
 });
 
 test("a script row offers to undo changes only when it has changes, and to resolve only when it has a conflict", () => {

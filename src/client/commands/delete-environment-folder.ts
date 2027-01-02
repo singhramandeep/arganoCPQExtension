@@ -15,6 +15,7 @@ import { scriptFilesIn } from "../open-workspace.ts";
 import type { ScriptVersions } from "../script-versions.ts";
 import type { State } from "../steady-state.ts";
 import type { StepLock } from "../step-lock.ts";
+import type { UsersStore } from "../users-store.ts";
 import type { ValidationTracker } from "../validation-tracker.ts";
 import { processFolders } from "./pick-process.ts";
 import { join } from "node:path";
@@ -23,6 +24,7 @@ export interface DeleteFolderDeps {
   service: Pick<EnvironmentService, "environmentFolder" | "labelOf">;
   tracker: Pick<ValidationTracker, "countUndeployed">;
   versions: Pick<ScriptVersions, "forgetFolder">;
+  users: Pick<UsersStore, "forget">;
   state: State;
   lock: Pick<StepLock, "run">;
   output: vscode.OutputChannel;
@@ -88,10 +90,11 @@ export async function deleteEnvironmentFolder(deps: DeleteFolderDeps, row?: { cu
       return false;
     }
     const detail =
-      `${root}\n\nThis has ${await lossesIn(root, tracker)}. They go to the Recycle Bin with everything else in the folder: attribute notes, saved reviews, developer documents and All Code.\n\n` +
+      `${root}\n\nThis has ${await lossesIn(root, tracker)}. They go to the Recycle Bin with everything else in the folder: attribute notes, saved reviews, developer documents, All Code, and users and groups.\n\n` +
       "The settings and the password stay, and nothing changes on the CPQ server.";
     if ((await showWarningMessage(`Delete the folder of ${label}?`, { modal: true, detail }, "Delete Folder")) !== "Delete Folder") return false;
     if (!(await trashFolder(deps, root, customer, environment))) return false;
+    await deps.users.forget({ customer, environment });
     void vscode.window.showInformationMessage(`The folder of ${label} is in the Recycle Bin.`);
     return true;
   });

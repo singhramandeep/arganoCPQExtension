@@ -119,6 +119,13 @@ test("no shipped AI text lets the agent read existing workspace code for pattern
   assert.match(agent, /Never read existing workspace `\.bml`/);
 });
 
+test("the shipped AI rules forbid reading the CPQ users, which are personal data", () => {
+  const rules = readFileSync("resources/ai/bml.instructions.md", "utf8");
+  const agent = buildClaudeAgent(readFileSync("resources/ai/bml-developer.agent.md", "utf8"), refs, rules);
+  for (const text of [rules, agent]) assert.match(text, /Never read, search or list `users-and-groups\/`\*\*, also when the user names a file there/);
+  assert.match(readFileSync("resources/ai/INDEX.md", "utf8"), /Never read or search `users-and-groups\/`/);
+});
+
 test("the shipped AI rules forbid reading the saved reviews file, which holds customer code", () => {
   const rules = readFileSync("resources/ai/bml.instructions.md", "utf8");
   assert.match(rules, /Never read `metadata\/script-reviews\.json`/);

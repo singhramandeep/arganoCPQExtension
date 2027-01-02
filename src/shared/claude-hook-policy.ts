@@ -5,8 +5,11 @@
 // (`<ide_opened_file>`), the main agent named it in a subagent's task, or the AI created or edited it itself.
 // Its own `-meta.json` follows the script. Everything else in the CPQ layout is denied, with the reason sent back to the AI.
 
+import { usersReason } from "./claude-hook-users.ts";
+import type { HoldsUsers } from "./claude-hook-users.ts";
 import { withoutMentions } from "./command-mentions.ts";
 import { ALL_CODE_PATHS_FILE } from "./all-code.ts";
+import { globToRegExp } from "./glob-match.ts";
 import { isOriginPath, workspaceScriptOf } from "./open-workspace.ts";
 import { ALL_CODE_FOLDER, DOCUMENT_FOLDER, OPEN_WORKSPACE_FOLDER, TASK_CACHE_FOLDER, VERSIONS_FOLDER } from "./pathing.ts";
 
@@ -75,38 +78,6 @@ const storedReason = (...texts: string[]): string | undefined => STORED.find(({ 
 /** The file where each environment keeps its saved Script reviews (`<environment>/metadata/script-reviews.json`). */
 export function isReviewStore(path: string): boolean {
   return /[\\/]metadata[\\/]script-reviews\.json$/i.test(path);
-}
-
-/** A small glob matcher (`*`, `**`, `?`, `{a,b}`, `[a-z]`), enough to tell whether a search glob can reach one file name. */
-function globToRegExp(glob: string): RegExp {
-  let source = "";
-  let depth = 0;
-  const g = glob.replace(/\\/g, "/");
-  for (let i = 0; i < g.length; i++) {
-    const c = g[i];
-    if (c === "*" && g[i + 1] === "*") {
-      i++;
-      if (g[i + 1] === "/") {
-        i++;
-        source += "(?:.*/)?";
-      } else source += ".*";
-    } else if (c === "*") source += "[^/]*";
-    else if (c === "?") source += "[^/]";
-    else if (c === "{") {
-      depth++;
-      source += "(?:";
-    } else if (c === "}" && depth > 0) {
-      depth--;
-      source += ")";
-    } else if (c === "," && depth > 0) source += "|";
-    else if (c === "[" && /^\[!?[\w-]+\]/.test(g.slice(i))) {
-      const close = g.indexOf("]", i);
-      source += g.slice(i, close + 1).replace("[!", "[^").replace(/-(?=\])/, "\\-");
-      i = close;
-    }
-    else source += c.replace(/[.+^$()|[\]\\]/g, "\\$&");
-  }
-  return new RegExp(`^${source}$`, "i");
 }
 
 /** True when a search with this glob (or none) would open `metadata/script-reviews.json`. */
@@ -210,8 +181,8 @@ export function globAvoidsCode(glob: string, path: string): boolean {
   return exts.every((e) => e !== "json" || (/[\\/]metadata([\\/]|$)/i.test(path) && !globReachesReviewStore(glob)));
 }
 
-/** Returns a deny reason, or null to let the tool run. `holdsCustomerCode(dir)` checks the disk for a CPQ environment; `documentsBelow(dir)` lists the developer documents in it, relative to it with `/`. */
-export function decide(input: HookInput, transcriptLines: () => readonly string[], holdsCustomerCode: (dir: string) => boolean, documentsBelow: (dir: string) => readonly string[]): string | null {
+/** Returns a deny reason, or null to let the tool run. `holdsCustomerCode(dir)` checks the disk for a CPQ environment; `documentsBelow(dir)` lists the developer documents in it, relative to it with `/`; `holdsUsers(dir)` whether CPQ users are stored in or below it. */
+export function decide(input: HookInput, transcriptLines: () => readonly string[], holdsCustomerCode: (dir: string) => boolean, documentsBelow: (dir: string) => readonly string[], holdsUsers: HoldsUsers = () => false): string | null {
   const tool = String(input.tool_name ?? "");
   const args = input.tool_input ?? {};
   const cwd = String(input.cwd ?? "");
@@ -220,6 +191,9 @@ export function decide(input: HookInput, transcriptLines: () => readonly string[
   const allowedPath = (path: string): boolean => !isCustomerCode(path) || isNamed(path);
   const opensDocument = (glob: string, dir: string): boolean => !documentsReached(glob, documentsBelow(dir)).every(isNamed);
 
+  const users = usersReason(tool, args, { cwd, reachesCustomerCode }, READ_COMMAND, holdsUsers);
+  if (users !== null) return users;
+  if (tool === "Glob") return storedReason(String(args.path ?? ""), String(args.pattern ?? "")) ?? null;
   if (tool === "Read" || tool === "NotebookRead") {
     const path = typeof args.file_path === "string" ? args.file_path : "";
     if (isReviewStore(path)) return REVIEW_DENY_REASON;

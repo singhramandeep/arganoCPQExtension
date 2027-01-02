@@ -242,20 +242,21 @@ test("Delete Environment Folder says what is lost, deletes only after a yes, and
   const warn = stub.showWarningMessage as (text: string, options: unknown) => Promise<string | undefined>;
   stub.showWarningMessage = (text: string, options: { detail: string }) => ((detail = options.detail), warn(text, options));
   const forgotten: string[] = [];
-  const deps = { service, versions: { forgetFolder: async (folder: string) => void forgotten.push(folder) }, tracker: { countUndeployed: async (paths: readonly string[]) => paths.length }, state: state as never, lock: new StepLock(), output };
+  const deps = { service, versions: { forgetFolder: async (folder: string) => void forgotten.push(folder) }, tracker: { countUndeployed: async (paths: readonly string[]) => paths.length }, users: { forget: async ({ environment }: { environment: string }) => void forgotten.push(environment) }, state: state as never, lock: new StepLock(), output };
   assert.equal(await deleteEnvironmentFolder(deps, ROW), false);
   assert.match(detail, /1 script not deployed, 1 copy in the Open Workspace/);
   assert.ok(existsSync(env));
   answers = { "Delete the folder of": "Delete Folder" };
   assert.equal(await deleteEnvironmentFolder(deps, ROW), true);
   assert.ok(!existsSync(env) && existsSync(root));
-  assert.deepEqual(forgotten, [env]);
+  assert.deepEqual(forgotten, [env, "DEV"], "the users of production in memory go too");
+  assert.match(detail, /users and groups/);
   assert.deepEqual(Object.keys(saved.get(STEP_RUN_STATE_KEY) as object), ["Acme/TEST/analyzeCode"]);
 });
 
 test("the folder that is open in VS Code is never deleted", async () => {
   answers = { "Delete the folder of": "Delete Folder" };
-  const deps = { service: { environmentFolder: () => root, labelOf: () => "Acme / DEV" }, versions: { forgetFolder: async () => undefined }, tracker: { countUndeployed: async () => 0 }, state: state as never, lock: new StepLock(), output };
+  const deps = { service: { environmentFolder: () => root, labelOf: () => "Acme / DEV" }, versions: { forgetFolder: async () => undefined }, tracker: { countUndeployed: async () => 0 }, users: { forget: async () => undefined }, state: state as never, lock: new StepLock(), output };
   assert.equal(await deleteEnvironmentFolder(deps, ROW), false);
   assert.deepEqual(asked, []);
   assert.ok(existsSync(root));

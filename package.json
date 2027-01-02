@@ -1706,7 +1706,8 @@
         "**/all-code-index.json": true,
         "**/all-code-paths.txt": true,
         "**/.bmlenv.json": true,
-        "**/metadata/script-reviews.json": true
+        "**/metadata/script-reviews.json": true,
+        "**/users-and-groups": true
       }
     },
     "configuration": {

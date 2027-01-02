@@ -77,6 +77,7 @@ import { compareLibrariesCommand } from "./commands/compare-libraries.ts";
 import { deleteEnvironmentFolder } from "./commands/delete-environment-folder.ts";
 import { deleteFromSettings } from "./commands/delete-customer.ts";
 import type { DeleteDeps } from "./commands/delete-customer.ts";
+import { keepUsersTidy, UsersStore } from "./users-store.ts";
 import { registerExplorerGuide } from "./explorer-guide.ts";
 import { registerInternalFiles } from "./internal-files.ts";
 import { registerGuidesButton } from "./guides-button.ts";
@@ -171,6 +172,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const taskCache = new TaskCache(context.globalStorageUri.fsPath);
   const tasks = new CpqTaskStore(context.globalState, taskCache, (error) => log(output, "The task cache could not be written", error));
   taskCache.prune().catch((error: unknown) => log(output, "The task cache could not be cleaned up", error));
+  const users = new UsersStore({ service: environments, state: steadyState(context.globalState), output, readSummary: (raw) => raw ?? null });
+  context.subscriptions.push(users);
+  void keepUsersTidy(context, users, output);
   const taskWatcher = registerTasks(context, { service: environments, output, tasks });
   registerCommerceOperations(context, { service: environments, output, tasks });
   registerMetadataEditor(context, output, linkDeps);
@@ -353,7 +357,7 @@ export function activate(context: vscode.ExtensionContext): void {
           taskWatcher.stopAll(customer, environment);
           return tasks.forget(customer, environment);
         };
-        const ok = await run({ service: environments, tracker: validationTracker, versions, state: steadyState(context.globalState), lock: stepLock, output, forgetTasks }, row);
+        const ok = await run({ service: environments, tracker: validationTracker, versions, users, state: steadyState(context.globalState), lock: stepLock, output, forgetTasks }, row);
         if (!ok) return false;
         // The customer is gone, and its searches with it.
         if (row?.customerName !== undefined && !environments.customers().some(({ name }) => name === row.customerName)) await savedSearches.forget(row.customerName);

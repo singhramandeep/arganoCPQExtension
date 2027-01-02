@@ -11,6 +11,7 @@ export const INTERNAL_FILES: readonly string[] = [
   "**/all-code-paths.txt",
   "**/.bmlenv.json",
   "**/metadata/script-reviews.json",
+  "**/users-and-groups",
 ];
 
 type Excluded = Readonly<Record<string, unknown>>;

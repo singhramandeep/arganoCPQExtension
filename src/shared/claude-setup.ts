@@ -122,7 +122,7 @@ export function buildClaudeAgent(agentMarkdown: string, refs: Map<string, string
 
 // ---- The PreToolUse hook that stops reading existing customer BML (dist/claude-hook.cjs) ----
 
-export const HOOK_MATCHER = "Read|Grep|Bash|PowerShell";
+export const HOOK_MATCHER = "Read|Grep|Glob|Bash|PowerShell";
 
 /** A wrapper Claude Code can run as a plain command: it starts the hook with VS Code's runtime in Node mode. */
 export function hookWrapper(windows: boolean, runtimePath: string, scriptPath: string): { name: string; content: string } {

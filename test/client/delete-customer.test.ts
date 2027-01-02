@@ -10,6 +10,7 @@ import { STEP_RUN_STATE_KEY } from "../../src/shared/step-run.ts";
 import type { Customer } from "../../src/shared/environments.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
+const { UsersStore } = await import("../../src/client/users-store.ts");
 const { StepLock } = await import("../../src/client/step-lock.ts");
 const { deleteFromSettings } = await import("../../src/client/commands/delete-customer.ts");
 
@@ -17,6 +18,7 @@ const stub = (globalThis as unknown as { vscodeStub: { window: Record<string, un
 const originalDelete = stub.workspace.fs.delete as (uri: unknown, options: unknown) => Promise<void>;
 const environment = (name: string, type = "non-prod") => ({ name, type, url: `https://${name}.example.com`, username: "u" });
 
+const WITHOUT_USERS = "Delete, but Keep the Files without Users and Groups";
 let answer: string | undefined;
 let asked: { text: string; detail: string; buttons: string[] }[];
 let secrets: Map<string, string>;
@@ -26,6 +28,9 @@ const customers = (): Customer[] => deps.service.customers();
 const environmentsOfAcme = (): string[] | undefined => customers().find((c) => c.name === "Acme")?.environments.map((e) => e.name);
 
 let forgotten: string[] = [];
+let users: InstanceType<typeof UsersStore>;
+const DEV = { customer: "Acme", environment: "DEV" };
+const people = { version: 1 as const, fetchedAt: "2027-01-02T10:00:00Z", fetchedBy: "admin", companies: [], users: [], groups: [] };
 beforeEach(async () => {
   reset();
   [answer, asked, secrets, saved] = [undefined, [], new Map(), new Map()];
@@ -45,7 +50,8 @@ beforeEach(async () => {
   saved.set(SETUP_RECORD_STATE_KEY, { "Acme/DEV": { updatedAt: 1 }, "Acme/LIVE": { updatedAt: 1 } });
   const state = { get: (key: string) => saved.get(key), update: async (key: string, value: unknown) => void saved.set(key, value) };
   forgotten = [];
-  deps = { service, versions: { forgetFolder: async () => undefined }, tracker: { countUndeployed: async (paths) => paths.length }, state: state as never, lock: new StepLock(), output, forgetTasks: async (customer, name) => void forgotten.push(`${customer}/${name}`) };
+  users = new UsersStore({ service, state: state as never, output, readSummary: () => null });
+  deps = { service, users, versions: { forgetFolder: async () => undefined }, tracker: { countUndeployed: async (paths) => paths.length }, state: state as never, lock: new StepLock(), output, forgetTasks: async (customer, name) => void forgotten.push(`${customer}/${name}`) };
 });
 
 test("a customer without environments goes after a simple question", async () => {
@@ -78,6 +84,47 @@ test("the files can be kept", async () => {
   assert.equal(await deleteFromSettings(deps, { customerName: "Acme", environmentName: "DEV" }), true);
   assert.ok(existsSync(env));
   assert.deepEqual(environmentsOfAcme(), ["LIVE"]);
+});
+
+test("without stored users the question does not mention personal data", async () => {
+  await deleteFromSettings(deps, { customerName: "Acme", environmentName: "DEV" });
+  assert.doesNotMatch(asked[0].detail, /personal data/);
+  assert.deepEqual(asked[0].buttons, ["Delete Everything", "Delete, but Keep the Files"]);
+});
+
+test("the files can be kept without the users and groups, and the question says that they are personal data", async () => {
+  await users.save(DEV, people);
+  const notes = write("metadata/quote/attribute-notes.json", "{}");
+  answer = WITHOUT_USERS;
+  assert.equal(await deleteFromSettings(deps, { customerName: "Acme" }), true);
+  assert.match(asked[0].detail, /The users and groups of DEV are personal data\. They stay in a folder that you keep/);
+  assert.deepEqual(asked[0].buttons, ["Delete Everything", "Delete, but Keep the Files", WITHOUT_USERS]);
+  assert.ok(existsSync(notes) && !existsSync(join(env, "users-and-groups")));
+});
+
+test("the files can be kept with the users and groups", async () => {
+  await users.save(DEV, people);
+  answer = "Delete, but Keep the Files";
+  assert.equal(await deleteFromSettings(deps, { customerName: "Acme", environmentName: "DEV" }), true);
+  assert.ok(existsSync(join(env, "users-and-groups", "users-and-groups.json")));
+});
+
+test("production users in memory go with their environment", async () => {
+  const live = { customer: "Acme", environment: "LIVE" };
+  await users.save(live, people);
+  answer = "Delete";
+  await deleteFromSettings(deps, { customerName: "Acme", environmentName: "LIVE" });
+  assert.equal(users.hasData(live), false);
+});
+
+test("when the users and groups cannot be deleted, the settings and the password stay", async () => {
+  await users.save(DEV, people);
+  answer = WITHOUT_USERS;
+  const stuck = { forget: users.forget.bind(users), hasFiles: users.hasFiles.bind(users), remove: async () => Promise.reject(new Error("busy")) };
+  assert.equal(await deleteFromSettings({ ...deps, users: stuck }, { customerName: "Acme", environmentName: "DEV" }), false);
+  assert.deepEqual(environmentsOfAcme(), ["DEV", "LIVE"]);
+  assert.equal(secrets.size, 2);
+  assert.match(seen.messages.at(-1) ?? "", /Acme \/ DEV is not deleted/);
 });
 
 test("when a folder cannot be deleted, its settings and password stay, and the others go", async () => {

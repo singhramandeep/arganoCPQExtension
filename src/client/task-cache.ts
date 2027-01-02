@@ -4,11 +4,12 @@
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { mkdir, rename, rm, utimes, writeFile } from "node:fs/promises";
+import { rm, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import { TASK_CACHE_FOLDER } from "../shared/pathing.ts";
 import { DAY_MS, TASK_CACHE_DAYS } from "../shared/task-table.ts";
 import type { TaskList } from "../shared/task-table.ts";
+import { writeWhole } from "./write-whole.ts";
 
 export const MAX_CACHED_FILE = 50 * 1024 * 1024;
 export const MAX_TASK_CACHE = 200 * 1024 * 1024;
@@ -43,23 +44,6 @@ function namesIn(folder: string): string[] {
   }
 }
 
-/**
- * Puts a finished file in place of another one. Windows refuses that while another window or a virus scanner has the old one
- * open; when it stays open, the text goes into the old file. A reader that then sees half of it finds no cache, which is safe.
- */
-async function replace(from: string, to: string, data: string | Uint8Array): Promise<void> {
-  for (let tries = 1; tries <= 4; tries++) {
-    try {
-      return await rename(from, to);
-    } catch (error) {
-      if (!["EPERM", "EACCES", "EBUSY"].includes((error as NodeJS.ErrnoException).code ?? "")) break;
-      await new Promise((resolve) => setTimeout(resolve, 20 * tries));
-    }
-  }
-  await rm(from, { force: true });
-  await writeFile(to, data);
-}
-
 interface Stored {
   path: string;
   bytes: number;
@@ -89,7 +73,7 @@ export class TaskCache {
   }
 
   writeList(owner: CacheOwner, list: TaskList): Promise<void> {
-    return this.change(() => this.write(join(this.root, folderName(owner)), LIST, JSON.stringify({ form: FORM, list })));
+    return this.change(() => writeWhole(join(this.root, folderName(owner)), LIST, JSON.stringify({ form: FORM, list })));
   }
 
   readFile(owner: CacheOwner, task: string, name: string): CachedFile | null {
@@ -120,9 +104,9 @@ export class TaskCache {
     const folder = join(this.root, folderName(owner));
     const id = hash(task, name);
     await this.change(async () => {
-      await this.write(folder, id, file.data);
+      await writeWhole(folder, id, file.data);
       // Last, because a file without it does not count as stored.
-      await this.write(folder, `${id}.json`, JSON.stringify({ contentType: file.contentType, at: file.at }));
+      await writeWhole(folder, `${id}.json`, JSON.stringify({ contentType: file.contentType, at: file.at }));
     });
     await this.prune();
     return true;
@@ -200,13 +184,5 @@ export class TaskCache {
     const next = this.queue.catch(() => undefined).then(run);
     this.queue = next;
     return next;
-  }
-
-  /** In one step, so that another window never reads half a file. */
-  private async write(folder: string, name: string, data: string | Uint8Array): Promise<void> {
-    await mkdir(folder, { recursive: true });
-    const part = join(folder, `${name}.${process.pid}.part`);
-    await writeFile(part, data);
-    await replace(part, join(folder, name), data);
   }
 }
