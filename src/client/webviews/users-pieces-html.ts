@@ -52,6 +52,8 @@ export interface UsersPageState {
 export type FetchedState = UsersPageState & { directory: UserDirectory };
 
 export const foundIn = ({ references }: Pick<UsersPageState, "references">): FoundUserReferences | null => (references?.status === "found" ? references.found : null);
+/** The summary that the tab Changes shows: the chosen one, or the newest. */
+export const chosenChanges = ({ changes, changesAt }: Pick<UsersPageState, "changes" | "changesAt">): DatedChange<UserChanges> | undefined => changes.find(({ date }) => date === changesAt) ?? changes[0];
 export const contextOf = (state: Pick<UsersPageState, "references" | "now">): SearchContext => ({ references: foundIn(state), now: state.now });
 
 export function actButton(act: string, label: string, data: Readonly<Record<string, string>> = {}, more = ""): string {
@@ -90,6 +92,9 @@ export const choicesOf = (choices: Readonly<Record<string, string>>): Option[] =
 export const tickField = (list: ListName, name: string, label: string, isOn: boolean): string =>
   `<label class="choice"><input type="checkbox" data-list="${list}" data-filter="${name}"${isOn ? " checked" : ""}> ${escapeHtml(label)}</label>`;
 
+/** Saves everything that the filters leave, or the chosen summary. */
+export const exportButton = (list: UsersTab): string => actButton("export", "Export...", { list });
+
 /** A table whose columns sort, with "42 of 173" above it. `rows` are all that the filters leave. */
 export function sortedTable<Column extends string, Row>(list: ListName, { columns, sort, rows, total, rowHtml }: { columns: Readonly<Record<Column, string>>; sort: Sort<Column>; rows: readonly Row[]; total: number; rowHtml: (row: Row) => string }): string {
   const count = `<p role="status"><strong>${rows.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}</strong>${rows.length > SHOWN_LIMIT ? `. The first ${SHOWN_LIMIT} are shown. Use the filters to see others.` : ""}</p>`;
@@ -98,7 +103,7 @@ export function sortedTable<Column extends string, Row>(list: ListName, { column
     const isSorted = sort.column === column;
     return `<th aria-sort="${isSorted ? (sort.isDown ? "descending" : "ascending") : "none"}"><button type="button" class="sort" data-act="sort" data-list="${list}" data-column="${column}">${escapeHtml(label)}${isSorted ? (sort.isDown ? " &#9660;" : " &#9650;") : ""}</button></th>`;
   });
-  return `${count}<div class="scroll"><table><thead><tr>${head.join("")}</tr></thead><tbody>${rows.slice(0, SHOWN_LIMIT).map(rowHtml).join("")}</tbody></table></div>`;
+  return `<div class="head">${count}${exportButton(list)}</div><div class="scroll"><table><thead><tr>${head.join("")}</tr></thead><tbody>${rows.slice(0, SHOWN_LIMIT).map(rowHtml).join("")}</tbody></table></div>`;
 }
 
 /** Why a reference can be missing: what was not searched. */

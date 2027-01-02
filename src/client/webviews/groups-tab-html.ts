@@ -1,6 +1,7 @@
 // The Groups tab of the Users and Groups page: the list with its summary and filters, and the details of one group.
 
-import { companyTitle, hasSeveralCompanies, NOT_KNOWN } from "../../shared/user-directory.ts";
+import { groupProperties, sizeWords } from "../../shared/user-details.ts";
+import { companyTitle, hasSeveralCompanies } from "../../shared/user-directory.ts";
 import type { GroupRow, UserDirectory } from "../../shared/user-directory.ts";
 import { GROUP_COLUMNS, groupFilterOptions, groupSummary, NEW_USER_VIEW, SHOWN_LIMIT, SIZE_CHOICES, USE_CHOICES, visibleGroups, visibleUsers } from "../../shared/user-search.ts";
 import type { GroupFilters } from "../../shared/user-search.ts";
@@ -26,9 +27,6 @@ function filtersHtml(directory: UserDirectory, filters: GroupFilters): string {
   return `<div class="fields">${fields.join("")}</div><p>${actButton("summary", "Clear Filters", { list: "groups", filters: "{}" })}</p>`;
 }
 
-/** With "at least" when CPQ did not say of every user which groups it has. */
-const sizeWords = ({ members, isComplete }: GroupRow): string => (isComplete ? "" : "at least ") + members.length.toLocaleString("en-US");
-
 function tableHtml(state: FetchedState): string {
   const { directory, groups } = state;
   const rows = visibleGroups(directory, groups, contextOf(state));
@@ -40,10 +38,8 @@ function tableHtml(state: FetchedState): string {
   return sortedTable("groups", { columns: GROUP_COLUMNS, sort: groups.sort, rows, total: directory.groups.length, rowHtml });
 }
 
-function propertiesHtml(directory: UserDirectory, { group, type, status }: GroupRow): string {
-  const readOnly = group.isReadOnly === null ? NOT_KNOWN : group.isReadOnly ? "Yes" : "No";
-  const rows: [string, string][] = [["Name", group.name ?? NOT_KNOWN], ["Variable name", group.variableName], ["Company", companyTitle(directory, group.company)], ["Type", type], ["Status", status], ["Read-only", readOnly]];
-  return part("Group", facts(rows.map(([title, value]) => [title, words(value || "(empty)")])));
+function propertiesHtml(directory: UserDirectory, row: GroupRow): string {
+  return part("Group", facts(groupProperties(row, companyTitle(directory, row.group.company)).map(([title, value]) => [title, words(value)])));
 }
 
 /** The heading and the search field. The list is a part of its own, so that typing does not draw the field again. */

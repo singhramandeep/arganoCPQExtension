@@ -6,6 +6,9 @@ import { formatTimestamp } from "./script-status.ts";
 import { userPropertyTitle, userPropertyWords } from "./user-changes.ts";
 import type { UserProperty } from "./user-changes.ts";
 import { codedWords, NOT_KNOWN } from "./user-directory.ts";
+import type { GroupRow } from "./user-directory.ts";
+
+const EMPTY = "(empty)";
 
 /** Title and value, both plain text. */
 export type DetailRow = readonly [title: string, value: string];
@@ -36,9 +39,17 @@ export function userSections(user: CpqUser, company: string): DetailSection[] {
   }));
 }
 
+/** The properties of a group. Its users and its access are not here, because they have parts of their own. */
+export function groupProperties({ group, type, status }: GroupRow, company: string): DetailRow[] {
+  const readOnly = group.isReadOnly === null ? NOT_KNOWN : group.isReadOnly ? "Yes" : "No";
+  return [["Name", (group.name ?? NOT_KNOWN) || EMPTY], ["Variable name", group.variableName], ["Company", company], ["Type", type], ["Status", status], ["Read-only", readOnly]];
+}
+
+/** The number of users, with "at least" when CPQ did not say of every user which groups it has. */
+export const sizeWords = ({ members, isComplete }: Pick<GroupRow, "members" | "isComplete">): string => (isComplete ? "" : "at least ") + members.length.toLocaleString("en-US");
+
 type Raw = Readonly<Record<string, unknown>>;
 const isRecord = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
-const EMPTY = "(empty)";
 
 function listRows(title: string, items: readonly unknown[], hasMore: boolean): DetailRow[] {
   const rows = items.flatMap((item, at) => valueRows(`${title} ${at + 1}`, item));

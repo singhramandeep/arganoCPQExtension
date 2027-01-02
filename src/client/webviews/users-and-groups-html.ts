@@ -109,6 +109,7 @@ document.addEventListener('click', (event) => {
   if (target.dataset.tab) return chooseTab(target);
   const { act, filters, line, ...data } = target.dataset;
   // A text that was typed a moment ago is sent first, so that it is not lost.
+  if (act === 'export' && data.list !== 'changes') sendFilters(data.list);
   if (act === 'summary') {
     clearTimeout(typing);
     field(data.list + '-text').value = '';

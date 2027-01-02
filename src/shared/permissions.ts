@@ -173,6 +173,7 @@ export const PAGE_ACTIONS = {
   "tasks.refresh": FREE,
   "tasks.search": FREE,
   "users.deleteData": FREE,
+  "users.export": FREE,
   "users.loadAllAccess": FREE,
   "users.readAccess": FREE,
   "users.showAllDetails": FREE,

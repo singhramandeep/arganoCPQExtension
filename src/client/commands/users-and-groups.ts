@@ -24,6 +24,7 @@ import { GroupAccessReader } from "../group-access.ts";
 import { openScriptAtLine } from "../open-script.ts";
 import { withElapsed } from "../progress.ts";
 import type { StepLock } from "../step-lock.ts";
+import { exportFromPage } from "../users-export.ts";
 import type { UserReferenceSearches } from "../user-reference-searches.ts";
 import type { UsersPlace, UsersStore } from "../users-store.ts";
 import { CHANGES_STEP } from "../webviews/changes-tab-html.ts";
@@ -201,6 +202,7 @@ class UsersPage {
     if (type === "showAllDetails") return this.showAllDetails(textOf(message.key));
     if (type === "readAccess") return this.access.read(textOf(message.key));
     if (type === "loadAllAccess") return this.access.loadAll();
+    if (type === "export") return this.export(message.list);
     if (this.navigate(message)) await this.draw();
   }
 
@@ -226,6 +228,13 @@ class UsersPage {
     if (kind === "user") this.openUser(key);
     else this.openGroup(key);
     openedByLink.fire({ ...this.place, kind, key });
+  }
+
+  private async export(list: unknown): Promise<void> {
+    const state = this.fullState();
+    const tab = USERS_TABS.find((name) => name === list);
+    if (tab === undefined || state.directory === null) return;
+    await exportFromPage({ ...state, directory: state.directory }, tab, { place: this.deps.service.labelOf(this.place.customer, this.place.environment), output: this.deps.output });
   }
 
   private async openScript({ path, line }: PageMessage): Promise<void> {

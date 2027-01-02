@@ -3,10 +3,11 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { Auth, isServiceUrl, qrImageOf } from "../../console/src/auth.ts";
+import { toCsv } from "../../src/shared/csv.ts";
 import { html } from "../../console/src/html.ts";
 import { KEEP_MS, type SavedSession, type SessionStore } from "../../console/src/session-store.ts";
 import {
-  accessOf, aiShare, daysCsv, decidedBy, EVERYONE, eventsCsv, gridRow, isInRange, isMatch, limitOf, logText, peopleWithOtherAccess, peopleWithOtherLimit, personTitle, sumBy, toCsv, inboxOf, withLimit, withRule,
+  accessOf, aiShare, daysCsv, decidedBy, EVERYONE, eventsCsv, gridRow, isInRange, isMatch, limitOf, logText, peopleWithOtherAccess, peopleWithOtherLimit, personTitle, sumBy, inboxOf, withLimit, withRule,
   type ConsoleData, type DayRow, type PersonRecord, type RuleRecord, type StateRecord,
 } from "../../console/src/model.ts";
 import { report } from "../../console/src/dashboard.ts";

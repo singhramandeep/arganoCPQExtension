@@ -2,6 +2,7 @@
 
 import { levelDecision, permissionDecision, PERMISSION_NAMES, type Decision } from "../../src/shared/access.ts";
 import { eventWords, reasonWords, type ActionTitles } from "../../src/shared/activity-words.ts";
+import { toCsv } from "../../src/shared/csv.ts";
 import { indiaDay, indiaSheetTime } from "../../src/shared/india-time.ts";
 import { PERMISSIONS, type AccessLevel, type AccessRule, type ActivityEvent, type DayTotal, type EditorId, type PermissionId, type ReasonCode, type RuleWho } from "../../src/shared/service-contract.ts";
 import { compareVersions } from "../../src/shared/versions.ts";
@@ -379,11 +380,6 @@ export function aiShare({ typedLines, aiLines, largeInsertLines }: Pick<Counts, 
 }
 
 // ---- CSV
-
-/** A spreadsheet runs a cell that starts with one of these as a formula, and names come from users. */
-const safe = (text: string): string => (/^[=+\-@\t\r\n]/.test(text) ? `'${text}` : text);
-const cell = (value: string | number): string => `"${(typeof value === "number" ? String(value) : safe(value)).replaceAll('"', '""')}"`;
-export const toCsv = (rows: readonly (readonly (string | number)[])[]): string => `\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}\r\n`;
 
 export const daysCsv = (days: readonly DayRow[], people: readonly PersonRecord[]): string =>
   toCsv([

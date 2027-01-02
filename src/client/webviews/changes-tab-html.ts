@@ -5,7 +5,7 @@ import { isAccessOnly, OTHER_LOGIN_WARNING, totalsLine } from "../../shared/user
 import type { ChangedItem, UserChange, UserChanges } from "../../shared/user-changes.ts";
 import type { UserDirectory } from "../../shared/user-directory.ts";
 import { escapeHtml, note, table } from "./html.ts";
-import { actButton, groupLink, soft, userLink } from "./users-pieces-html.ts";
+import { actButton, chosenChanges, exportButton, groupLink, soft, userLink } from "./users-pieces-html.ts";
 import type { FetchedState } from "./users-pieces-html.ts";
 
 /** How many rows are drawn at first and with each Show More. */
@@ -34,9 +34,9 @@ function summaryHtml({ directory, changesShown }: FetchedState, summary: UserCha
 }
 
 export function changesParts(state: FetchedState): Record<string, string> {
-  const { changes, changesAt } = state;
-  const chosen = changes.find(({ date }) => date === changesAt) ?? changes[0];
+  const { changes } = state;
+  const chosen = chosenChanges(state);
   if (chosen === undefined) return { "changes-list": "<p>No changes are stored. They are found when you fetch the users and groups again, and are kept for 90 days, for the last 10 fetches with changes.</p>" };
   const options = changes.map(({ date, summary }) => `<option value="${escapeHtml(date)}"${date === chosen.date ? " selected" : ""}>${escapeHtml(`${formatTimestamp(date)}: ${totalsLine(summary)}`)}</option>`).join("");
-  return { "changes-list": `<div class="pick"><label>Fetch <select data-changes="date">${options}</select></label></div>${summaryHtml(state, chosen.summary)}` };
+  return { "changes-list": `<div class="pick"><label>Fetch <select data-changes="date">${options}</select></label>${exportButton("changes")}</div>${summaryHtml(state, chosen.summary)}` };
 }
