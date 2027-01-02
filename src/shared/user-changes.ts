@@ -84,7 +84,7 @@ function difference(before: Value | null, after: Value | null): { before: string
 }
 
 /** Last login and date modified never count. The status, groups and permissions have their own rules below. */
-type UserProperty = Exclude<keyof CpqUser, "company" | "login" | "lastLogin" | "dateModified" | "status" | "groups" | "accessPermissions">;
+export type UserProperty = Exclude<keyof CpqUser, "company" | "login" | "lastLogin" | "dateModified" | "status" | "groups" | "accessPermissions">;
 const USER_PROPERTIES: Readonly<Record<UserProperty, Reader<CpqUser>>> = {
   firstName: ["First name", (user) => text(user.firstName)],
   lastName: ["Last name", (user) => text(user.lastName)],
@@ -106,6 +106,9 @@ const USER_PROPERTIES: Readonly<Record<UserProperty, Reader<CpqUser>>> = {
   units: ["Units", (user) => coded(user.units)],
   dateAdded: ["Date added", (user) => time(user.dateAdded)],
 };
+
+/** How a property is called, here and where it is edited. */
+export const userPropertyTitle = (property: UserProperty): string => USER_PROPERTIES[property][0];
 
 const GROUP_PROPERTIES: Readonly<Record<Exclude<keyof CpqGroup, "company" | "variableName" | "access">, Reader<CpqGroup>>> = {
   name: ["Name", (group) => text(group.name)],

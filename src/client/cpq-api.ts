@@ -10,6 +10,8 @@ import {
   readSegments, readUser, readUserDetails, USER_EXPANSIONS, userGroupsUrl, userKey, usersUrl, userUrl, withGroupMembers, withoutNames,
 } from "../shared/cpq-users.ts";
 import type { AccessSegment, AddressedGroup, CpqCompany, CpqGroup, CpqUser, GroupMembers, GroupRef, ListedCompany, UserDetails, UserId } from "../shared/cpq-users.ts";
+import { explanationOf, userToChangeUrl } from "../shared/cpq-user-writes.ts";
+import type { UserWrite } from "../shared/cpq-user-writes.ts";
 import { cpqRestBase, environmentPlatform, isSecureCpqUrl, REST_VERSIONS_TO_TRY, sameOriginUrl } from "../shared/environments.ts";
 import type { RestSite } from "../shared/environments.ts";
 import { notSentMessage } from "../shared/read-only.ts";
@@ -77,6 +79,10 @@ const WRITE_NEEDS: Readonly<Record<CpqWriteCall, PermissionId>> = {
   startCommerceOperation: "commerceOperations",
   cancelTask: "cancelDeleteTasks",
   deleteTasks: "cancelDeleteTasks",
+  patchUser: "manageCpqUsers",
+  createUser: "manageCpqUsers",
+  patchGroupUsers: "manageCpqUsers",
+  putUserAccessPermissions: "manageCpqUsers",
 };
 
 /** The safety net behind the check of each command. Runs before a login token is asked for. */
@@ -92,6 +98,11 @@ function refuseWhatIsNotAllowed({ call, env }: CallTarget): void {
   throw new AccessRefusedError(refusal);
 }
 
+function refuseInsecure(url: string): void {
+  if (isSecureCpqUrl(url)) return;
+  throw new Error(`Refusing to send CPQ credentials to ${withoutNames(url)}: the environment URL must use https://. Fix it in BML: Manage Customer Environments.`);
+}
+
 /**
  * Sends one CPQ request and reads its body, with a time limit (REVIEW.md B10).
  * Every request carries Basic auth, so anything but https (or http to localhost) is refused first (REVIEW.md B7).
@@ -101,9 +112,7 @@ export async function cpqRequest<T>(target: CallTarget, url: string, init: Reque
   noteRequest(target.env.url);
   refuseWhatIsNotAllowed(target);
   const shownUrl = withoutNames(url);
-  if (!isSecureCpqUrl(url)) {
-    throw new Error(`Refusing to send CPQ credentials to ${shownUrl}: the environment URL must use https://. Fix it in BML: Manage Customer Environments.`);
-  }
+  refuseInsecure(url);
   const method = (init.method ?? "GET").toUpperCase();
   requestLogger?.(`${method} ${shownUrl}`);
   const started = Date.now();
@@ -944,4 +953,79 @@ export async function fetchMissingMemberships(env: CpqEnvRef, password: string, 
     filled.push(user.groups === null ? { ...user, groups: await fetchUserGroups(env, password, user, signal) } : user);
   }
   return linkGroups(filled, groups);
+}
+
+/** One user with groups and access permissions, before and after a change. What CPQ does not give stays not known. */
+export async function fetchUserToChange(env: CpqEnvRef, password: string, id: UserId, signal?: AbortSignal): Promise<{ user: CpqUser; details: UserDetails }> {
+  const load = async (expand: readonly string[]): Promise<UserDetails | null> => {
+    try {
+      return readUserDetails(await getPeopleJson("fetchUserDetails", env, password, userToChangeUrl(env, id, expand), signal));
+    } catch (error) {
+      // 400: CPQ does not expand this on this site. The request log has the status.
+      if (expand.length > 0 && error instanceof CpqHttpError && error.status === 400) return null;
+      throw error;
+    }
+  };
+  let details: UserDetails | null = null;
+  for (const expand of USER_EXPANSIONS) details ??= await load(expand);
+  const user = details === null ? null : readUser(details, id.company);
+  if (details === null || user === null) throw new Error("CPQ sent an answer that is not a user.");
+  return { details, user: { ...user, groups: user.groups ?? (await groupsIfAllowed(env, password, id, signal)) } };
+}
+
+async function groupsIfAllowed(env: CpqEnvRef, password: string, id: UserId, signal?: AbortSignal): Promise<GroupRef[] | null> {
+  try {
+    return await fetchUserGroups(env, password, id, signal);
+  } catch (error) {
+    // A refusal only means that the groups cannot be changed here. The request log has the status.
+    if (error instanceof CpqHttpError) return null;
+    throw error;
+  }
+}
+
+/** CPQ refused a change of a user. The message can be logged; `explanation` is for the user only, because it can hold a name. */
+export class UserChangeRefusedError extends CpqHttpError {
+  readonly explanation: string;
+
+  constructor(url: string, status: number, explanation: string) {
+    super(`CPQ refused the change with HTTP ${status} for ${withoutNames(url)}`, status);
+    this.name = "UserChangeRefusedError";
+    this.explanation = explanation;
+  }
+}
+
+/** The change was sent and no answer came, so nobody knows whether CPQ did it. */
+export class NoAnswerError extends Error {
+  constructor() {
+    super("No answer came from CPQ. CPQ may have done it all the same.");
+    this.name = "NoAnswerError";
+  }
+}
+
+/** A gateway answered these, or CPQ gave up waiting: that says nothing about the change. */
+const NO_ANSWER_STATUSES: ReadonlySet<number> = new Set([408, 502, 503, 504]);
+
+/**
+ * Sends one change of a user, once: a new token first, no second try, and no redirect, which would send the password to
+ * another address. Only change-user.ts may call it, because it checks the gate, the mode and the access before.
+ */
+export async function sendUserWrite(env: CpqEnvRef, secret: string, { call, method, url, body, password }: UserWrite): Promise<void> {
+  refuseWhatIsNotAllowed({ call, env });
+  refuseInsecure(url);
+  const headers = { Authorization: await cpqAuthHeader(env, secret, undefined, true), Accept: "application/json", "Content-Type": "application/json" };
+  const init: RequestInit = { method, headers, body: JSON.stringify(body), redirect: "manual" };
+  const read = async (response: Response): Promise<void> => {
+    if (response.ok) return void (await response.body?.cancel().catch(() => undefined));
+    if (NO_ANSWER_STATUSES.has(response.status)) throw new NoAnswerError();
+    const answer = await readBoundedBytes(response, 64 * 1024).catch(() => new Uint8Array());
+    throw new UserChangeRefusedError(url, response.status, explanationOf(new TextDecoder().decode(answer), password));
+  };
+  try {
+    await cpqRequest({ call, env }, url, init, JSON_TIMEOUT_MS, read);
+  } catch (error) {
+    // Access can have changed while the token was asked for; then nothing was sent.
+    if ([UserChangeRefusedError, ReadOnlyEnvironmentError, AccessRefusedError].some((known) => error instanceof known)) throw error;
+    // The error of the network can hold the address with the login, so it is not passed on. The request log has the time.
+    throw new NoAnswerError();
+  }
 }

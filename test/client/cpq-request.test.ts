@@ -88,7 +88,7 @@ test("a read-only environment gets no write, and no login token is asked for it"
 test("only the calls that change a site are refused when it is read-only", () => {
   const calls = Object.keys(CPQ_CALLS) as CpqCall[];
   const refused = calls.filter((call) => !isAllowedIn({ mode: "read-only" }, call));
-  assert.deepEqual(refused.sort(), ["cancelTask", "deleteTasks", "deploy", "forceDeploy", "forceSave", "startCommerceOperation"]);
+  assert.deepEqual(refused.sort(), ["cancelTask", "createUser", "deleteTasks", "deploy", "forceDeploy", "forceSave", "patchGroupUsers", "patchUser", "putUserAccessPermissions", "startCommerceOperation"]);
   assert.deepEqual(refused.sort(), calls.filter(isWriteCall).sort());
   assert.equal(calls.every((call) => isAllowedIn({}, call) && isAllowedIn({ mode: "read-write" }, call)), true);
 });
