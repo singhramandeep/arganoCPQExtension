@@ -93,8 +93,8 @@ export class Site {
 
   /** Stops the run at a refused login, so that repeated tries cannot lock the account. */
   async get(path: string): Promise<Answer> {
-    // The list of calls has no name for these yet. What counts is its category, which is read.
-    const answer = await this.send({ call: "fetchTasks", method: "GET", path });
+    // One name for all of them: what counts here is its category, which is read.
+    const answer = await this.send({ call: "fetchUsers", method: "GET", path });
     if (answer.status === 401) throw new StopError("CPQ refused the login (HTTP 401). The run stops, because more tries can lock the account.");
     return answer;
   }
