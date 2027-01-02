@@ -531,6 +531,8 @@ export class TaskPages implements vscode.Disposable {
 
 /** Without an environment: everything. */
 export async function clearTaskCache({ tasks }: TaskDeps, selected?: SelectedEnvironment): Promise<boolean> {
+  // A list that is still being written would count as nothing, and would be there after "The task cache is empty".
+  await tasks.cacheWritten();
   const bytes = tasks.cacheSize(selected);
   if (bytes === 0) {
     void vscode.window.showInformationMessage("The task cache is empty.");
