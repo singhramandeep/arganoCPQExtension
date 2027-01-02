@@ -44,6 +44,8 @@ test("the four index colours, the marks of a table and the large table icon are 
   assert.match(row("Large table") ?? "", /more than 5,000 records/);
 });
 
+test("the grey of an inactive CPQ user is explained", () => assert.ok(row("swatch grey", "Inactive", "cannot log in")));
+
 test("every colour has its name beside it, and the theme knows it", () => {
   const swatches = [...body.matchAll(/<span class="swatch ([\w-]+)"><\/span>([^<]*)/g)];
   assert.ok(swatches.length > 10);

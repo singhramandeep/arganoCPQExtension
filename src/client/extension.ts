@@ -55,7 +55,8 @@ import type { SavedSearch } from "../shared/saved-searches.ts";
 import { SelectedScripts } from "./commands/selected-scripts.ts";
 import { getAllCodeCommand } from "./commands/get-all-code.ts";
 import { getUsersAndGroupsCommand, onDidFindUserChanges } from "./commands/get-users-and-groups.ts";
-import { UserPages } from "./commands/users-and-groups.ts";
+import { deleteUsersAndGroups } from "./commands/delete-users-and-groups.ts";
+import { onDidOpenByLink, UserPages } from "./commands/users-and-groups.ts";
 import type { UserPagesRow } from "./commands/users-and-groups.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
@@ -75,12 +76,14 @@ import { registerGuides } from "./commands/guide.ts";
 import { includeInChecksCommand, leaveOutOfChecksCommand } from "./commands/left-out.ts";
 import type { LeftOutSource } from "./commands/left-out.ts";
 import { log } from "./files.ts";
+import { personSelector } from "./select-person.ts";
 import { selectRow } from "./select-row.ts";
 import { compareLibrariesCommand } from "./commands/compare-libraries.ts";
 import { deleteEnvironmentFolder } from "./commands/delete-environment-folder.ts";
 import { deleteFromSettings } from "./commands/delete-customer.ts";
 import type { DeleteDeps } from "./commands/delete-customer.ts";
 import { UserReferenceSearches } from "./user-reference-searches.ts";
+import { inactiveUserColor, UserRows } from "./users-rows.ts";
 import { keepUsersTidy, UsersStore } from "./users-store.ts";
 import { registerExplorerGuide } from "./explorer-guide.ts";
 import { registerInternalFiles } from "./internal-files.ts";
@@ -230,7 +233,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const savedSearches = new SavedSearches(steadyState(context.globalState));
   const searches = new BmlSearches(environments, output, steadyState(context.globalState), savedSearches);
   const configPages = new ConfigAttributesPages(environments, output);
-  const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks, searches, versions);
+  const treeProvider = new BmlTreeDataProvider(environments, output, resources, validationTracker, tasks, searches, versions, new UserRows({ service: environments, users, references: userReferences }));
   if (access !== undefined) {
     treeProvider.showMessages(() => access.messages.open());
     context.subscriptions.push(access.messages.onDidChange(() => treeProvider.refresh({ keepCounts: true })));
@@ -343,6 +346,11 @@ export function activate(context: vscode.ExtensionContext): void {
     // What the user sees after a fetch, in one place: the steps only save files.
     userReferences,
     userPages,
+    users.onDidChange(refreshTreeSoon),
+    userReferences.onDidChange(refreshTreeSoon),
+    onDidOpenByLink(personSelector(explorer, treeProvider, environments, output)),
+    vscode.window.registerFileDecorationProvider(inactiveUserColor),
+    registerCommand("argano.bml.deleteUsersAndGroups", (row?: BmlTreeNode) => deleteUsersAndGroups({ service: environments, users, lock: stepLock, output }, row)),
     onDidFindUserChanges((place) => void userPages.show({ customerName: place.customer, environmentName: place.environment, target: { tab: "changes" } })),
     registerCommand("argano.bml.showUsersAndGroups", async (row?: UserPagesRow) => userPages.show(row)),
     onDidFetch(({ step, root }) => {

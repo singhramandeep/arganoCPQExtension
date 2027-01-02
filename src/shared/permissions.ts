@@ -43,6 +43,7 @@ export const COMMAND_ACTIONS = {
   deleteEnvironmentFolder: FREE,
   deleteModifications: SCRIPT,
   deleteSavedSearch: SEARCH,
+  deleteUsersAndGroups: FREE,
   deleteWorkspaceScript: SCRIPT,
   deployProcess: { permission: "commerceOperations" },
   deployToServer: { permission: "deploy", usesActiveScript: true },

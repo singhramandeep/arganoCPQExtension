@@ -542,6 +542,11 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.deleteUsersAndGroups",
+        "title": "Delete Users and Groups Data...",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.validateOnServer",
         "title": "Validate on CPQ Server",
         "category": "BML",
@@ -1084,6 +1089,11 @@
           "group": "9_delete@1"
         },
         {
+          "command": "argano.bml.deleteUsersAndGroups",
+          "when": "view == argano.bml.explorer && (viewItem == usersGroup || viewItem == userGroupsGroup) && !listMultiSelection",
+          "group": "9_delete@1"
+        },
+        {
           "command": "argano.bml.openDownloadedLibrary",
           "when": "view == argano.bml.explorer && viewItem == bmlAllCodeDownloaded && !listMultiSelection",
           "group": "1_open@1"
@@ -1545,6 +1555,10 @@
         },
         {
           "command": "argano.bml.getUsersAndGroups",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.deleteUsersAndGroups",
           "when": "false"
         },
         {

@@ -81,6 +81,7 @@ test("the command palette hides exactly the agreed commands and keeps them regis
     "argano.bml.deleteEnvironmentFolder",
     "argano.bml.deleteModifications",
     "argano.bml.deleteSavedSearch",
+    "argano.bml.deleteUsersAndGroups",
     "argano.bml.deleteWorkspaceScript",
     "argano.bml.deployProcess",
     "argano.bml.deployToServer",
@@ -182,6 +183,7 @@ const ROW_KINDS = [
   "bmlAttribute", "bmlDataTable", "bmlDataTableIndex", "bmlEnvironment", "bmlWorkspaceCopy", "bmlWorkspaceNew",
   "bmlSearchResult", "bmlSearchResultLocal", "bmlSearch", "bmlAllCode", "bmlOpenWorkspace", "bmlCodeFolder", "bmlCodeFolderSeveral", "bmlRule", "bmlRuleSeveral",
   "utilLibrariesGroup", "commerceLibrariesGroup", "commerceProcessGroup", "commerceProcessGroupProd", "tasksGroup",
+  "usersGroup", "userGroupsGroup", "cpqUserActive", "cpqUserInactive", "cpqUserStatusNotKnown", "cpqUserGroup",
 ];
 const ALL_SCRIPT_ROWS = ROW_KINDS.slice(0, 6);
 
@@ -205,6 +207,7 @@ test("the copy, reveal and environment entries show only on the right rows of th
   assert.deepEqual(rowsWith("editMetadata"), [...ALL_SCRIPT_ROWS, "bmlAllCodeScript", "bmlAllCodeDownloaded", "bmlWorkspaceCopy", "bmlWorkspaceNew"]);
   assert.deepEqual(rowsWith("deleteCustomer"), ["bmlCustomer"]);
   assert.deepEqual(rowsWith("deleteEnvironment"), ["bmlEnvironment"]);
+  assert.deepEqual(rowsWith("deleteUsersAndGroups"), ["usersGroup", "userGroupsGroup"]);
 });
 
 test("with several rows selected the menu has only the commands that use all of them", () => {

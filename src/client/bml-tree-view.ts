@@ -65,6 +65,9 @@ import { statusThemeColor } from "./validation-tracker.ts";
 import type { ScriptVersions } from "./script-versions.ts";
 import type { ValidationTracker } from "./validation-tracker.ts";
 import type { OpenDataTableArgs } from "./commands/open-data-table.ts";
+import type { OpenedByLink } from "./commands/users-and-groups.ts";
+import { personItem } from "./users-rows.ts";
+import type { PersonLook, UserRows } from "./users-rows.ts";
 import { NOT_CHECKED } from "../shared/language-status.ts";
 import { scriptRules } from "./script-rules.ts";
 import { problemBadgeCount, withProblemBadge } from "../shared/problems-view.ts";
@@ -128,7 +131,13 @@ export interface BmlTreeNode {
     | "inbuiltFunction"
     | "taskProblem"
     | "cpqTask"
-    | "moreTasks";
+    | "moreTasks"
+    | "userGroupsTop"
+    | "usersTop"
+    | "userType"
+    | "cpqUser"
+    | "userGroup"
+    | "moreUsers";
   label: string;
   description?: string;
   tooltip?: string;
@@ -176,6 +185,14 @@ export interface BmlTreeNode {
   variableName?: string;
   /** The documentation page an Inbuilt Functions node opens. */
   functionPage?: FunctionPageRef;
+  /** The ID of a row that has no path: the same for the same row after the rows were made again. */
+  rowId?: string;
+  /** `userKey` of a CPQ user, `groupKey` of a user group, and the type of the users below a row. */
+  userKey?: string;
+  groupKey?: string;
+  userType?: string;
+  /** The look of a row about CPQ users or user groups; only those have it. */
+  person?: PersonLook;
 }
 
 /** A click on the row opens the Attributes panel; the arrow beside it still expands the row. */
@@ -445,9 +462,11 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   private readonly searches: SearchSource;
   private messages: () => readonly Pick<AccessMessage, "title" | "text">[] = () => [];
   private readonly versions: Pick<ScriptVersions, "conflict">;
+  private readonly people: UserRows | undefined;
   private readonly parents = new WeakMap<BmlTreeNode, BmlTreeNode | undefined>();
 
-  constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string, statuses: Pick<ValidationTracker, "shownStatus">, tasks: CpqTaskStore, searches: SearchSource, versions: Pick<ScriptVersions, "conflict"> = { conflict: () => undefined }) {
+  constructor(service: EnvironmentService, output: vscode.OutputChannel, resources: string, statuses: Pick<ValidationTracker, "shownStatus">, tasks: CpqTaskStore, searches: SearchSource, versions: Pick<ScriptVersions, "conflict"> = { conflict: () => undefined }, people?: UserRows) {
+    this.people = people;
     this.versions = versions;
     this.searches = searches;
     this.tasks = tasks;
@@ -480,6 +499,7 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
   }
 
   async getTreeItem(node: BmlTreeNode): Promise<vscode.TreeItem> {
+    if (node.person !== undefined) return personItem(node, node.person);
     const item = this.itemOf(node);
     if (node.kind === "script" && node.path !== undefined) {
       const status = await this.statuses.shownStatus(node.path);
@@ -955,6 +975,21 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
     return visit(undefined);
   }
 
+  /** Draws the rows again when a user or group is beyond the first rows of its list, so that it gets one. */
+  addPerson(opened: OpenedByLink): void {
+    if (this.people?.ask(opened) === true) this.refresh({ keepCounts: true });
+  }
+
+  /** The row of a user or a group, or null when the Explorer does not show it. */
+  rowOfPerson({ customer, environment, kind, key }: OpenedByLink): BmlTreeNode | null {
+    const top = this.getChildren().filter((row) => row.kind === "customer" && row.customerName === customer)
+      .flatMap((row) => this.getChildren(row)).filter((row) => row.environmentName === environment)
+      .flatMap((row) => this.getChildren(row)).filter((row) => row.kind === (kind === "user" ? "usersTop" : "userGroupsTop"))
+      .flatMap((row) => this.getChildren(row));
+    const rows = kind === "group" ? top : top.flatMap((type) => this.getChildren(type));
+    return rows.find((row) => (kind === "user" ? row.userKey : row.groupKey) === key) ?? null;
+  }
+
   private childrenOf(element?: BmlTreeNode): BmlTreeNode[] {
     if (element === undefined) {
       const customers = this.service.customers().map((c): BmlTreeNode => ({
@@ -1032,8 +1067,10 @@ export class BmlTreeDataProvider implements vscode.TreeDataProvider<BmlTreeNode>
           environmentName: element.environmentName,
           groupKind: "tasks",
         },
+        ...(this.people?.topRows(element) ?? []),
       ];
     }
+    if (element.person !== undefined) return this.people?.childrenOf(element) ?? [];
     if (element.kind === "globalWorkspace" && element.envPath !== undefined) return this.workspaceRows(element, element.envPath);
     if ((element.kind === "allCode" || element.kind === "openWorkspace") && element.path !== undefined) return existsSync(element.path) ? allCodeRows(element.path, element.kind === "allCode" ? arrangeAllCode(this.allCodeFiles(element.path), this.shownInAllCode(element.path)) : arrangeAllCode(scriptFilesIn(element.path), { hideLibraries: false, chosenTypes: readChosenTypes(dirname(element.path)) })) : [];
     if (element.kind === "allCodeFolder" && element.path !== undefined && element.allCode !== undefined) return allCodeRows(element.path, element.allCode, element.inRule === true);

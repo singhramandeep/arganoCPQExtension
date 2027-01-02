@@ -10,7 +10,7 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import type { FakeUsersSite } from "../helpers/fake-users-site.ts";
 import type { answerDialogs } from "./cpq-server.ts";
-import { clickInMessage, clickInPage, inWebview, isInPage } from "./webview-text.ts";
+import { clickInMessage, clickInPage, clickRow, closeOtherLists, inWebview, isInPage, menuOfRow, scrollExplorer, selectedRow, workbenchText } from "./webview-text.ts";
 
 interface UsersCheckDeps {
   /** The folder of the environment. */
@@ -157,6 +157,80 @@ async function groupAccessChecks({ people, said, check, until }: Pick<UsersCheck
   });
 }
 
+const closeUsersPage = (): Thenable<unknown> => vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap(({ tabs }) => tabs).filter(({ label }) => label.startsWith("Users and Groups")));
+
+/** 205 more users and groups, so that the last ones are beyond the first 200 rows of their list. Gives what takes them away. */
+function addMany(people: FakeUsersSite): () => void {
+  const { users, groups } = people;
+  const before = { users: [...users._host], groups: [...groups], members: [...groups[0].members] };
+  const numbers = Array.from({ length: 205 }, (_, i) => String(i).padStart(3, "0"));
+  users._host.push(...numbers.map((n) => ({ ...people.user("jjones"), login: `zuser${n}`, firstName: "Zoe", lastName: `Zz${n}` })));
+  groups.push(...numbers.map((n) => ({ label: `Zone ${n}`, variableName: `zone${n}`, members: n === "204" ? ["zuser204"] : [] })));
+  groups[0].members.push("zuser204");
+  return () => {
+    users._host.splice(0, Infinity, ...before.users);
+    groups.splice(0, Infinity, ...before.groups);
+    groups[0].members = before.members;
+  };
+}
+
+/** From the page to the CPQ Explorer and back (acceptance K). */
+async function explorerRowChecks({ people, said, setEnvironment, check, until, fetchUsers }: Omit<UsersCheckDeps, "site"> & { fetchUsers: () => Thenable<unknown> }): Promise<void> {
+  const openPage = (target: object): Thenable<unknown> => vscode.commands.executeCommand("argano.bml.showUsersAndGroups", { customerName: "acme", environmentName: "site", target });
+  // The selection looks at its row once more after 250 ms; a click before that would be undone.
+  const selected = (name: string): Promise<true> =>
+    until(`the selected row ${name}`, async () => {
+      if ((await selectedRow()) !== name) return undefined;
+      await new Promise((resume) => setTimeout(resume, 600));
+      return (await selectedRow()) === name ? true : undefined;
+    });
+  const link = (from: string, act: string, key: string): Promise<true> => until(`the link to ${key}`, () => inWebview(`${from} [data-act="${act}"][data-key*="${key}"]`, `doc.querySelector(${JSON.stringify(`${from} [data-act="${act}"][data-key*="${key}"]`)}).click()`));
+
+  await check("Explorer rows of users and groups are selected by the links of the page, also beyond the first 200", async () => {
+    const restore = answerLists((_title, items) => items);
+    const takeAway = addMany(people);
+    try {
+      assert.equal(await fetchUsers(), true, said.messages.at(-1));
+      await until("the Explorer with the full height", closeOtherLists);
+      await openPage({ tab: "users", filters: { text: "jjones" } });
+      await link("#users-table", "openUser", "jjones");
+      await selected("Jones, John");
+      await link("#users-details", "openGroup", "salesEast");
+      await selected("Sales East");
+      await link("#groups-members", "openUser", "zuser204");
+      await selected("Zz204, Zoe");
+      await until("the row that opens the rest", async () => (/Search all\.\.\.\d+ more/.test(await workbenchText()) ? true : scrollExplorer(60)));
+      await link("#users-details", "openGroup", "zone204");
+      await selected("Zone 204");
+    } finally {
+      takeAway();
+      restore();
+    }
+  });
+
+  await check("Explorer rows of users and groups open their details and the rest of a list, and have Delete in their menu", async () => {
+    await until("a click on Search all...", async () => (await clickRow("Search all...", "click")) ?? scrollExplorer(60));
+    await until("the list of all groups", () => isInPage("#groups-table", '!doc.getElementById("groups-list").hidden && doc.getElementById("groups-text").value === "" && /207 of 207/.test(doc.getElementById("groups-table").textContent)'));
+    await until("a click on a group", async () => (await clickRow("Zone 197", "click")) ?? scrollExplorer(-60));
+    await until("its details", () => isInPage("#groups-details", 'doc.getElementById("groups-details").textContent.includes("Zone 197")'));
+    const menu = await until("the menu of User Groups", async () => (await menuOfRow("User Groups (207)")) ?? scrollExplorer(-3000));
+    assert.deepEqual(menu, ["Delete Users and Groups Data..."]);
+    await closeUsersPage();
+  });
+
+  await check("Explorer rows of users and groups say after Delete that nothing is fetched, and for production since when", async () => {
+    try {
+      await setEnvironment({ tag: "DEV", type: "prod", restVersion: 18 });
+      said.answers.push("Delete");
+      assert.equal(await vscode.commands.executeCommand("argano.bml.deleteUsersAndGroups", { customerName: "acme", environmentName: "site" }), true);
+      await until("both rows of production", async () => ((await workbenchText()).match(/Not fetched since VS Code started/g)?.length === 2 ? true : scrollExplorer(60)));
+    } finally {
+      await setEnvironment({ tag: "DEV", restVersion: 18 });
+    }
+    await until("both rows with the step", async () => ((await workbenchText()).match(/Not fetched\. Step 9: Get Users and Groups/g)?.length === 2 ? true : scrollExplorer(60)));
+  });
+}
+
 export async function usersChecks({ site, people, said, setEnvironment, check, until }: UsersCheckDeps): Promise<void> {
   const folder = join(site, "users-and-groups");
   const fetchUsers = (): Thenable<unknown> => vscode.commands.executeCommand("argano.bml.getUsersAndGroups", { customerName: "acme", environmentName: "site" });
@@ -198,6 +272,7 @@ export async function usersChecks({ site, people, said, setEnvironment, check, u
 
   await usersPageChecks({ people, check, until, fetchUsers });
   await groupAccessChecks({ people, said, check, until });
+  await explorerRowChecks({ people, said, setEnvironment, check, until, fetchUsers });
 
   await check("Get Users and Groups keeps production users on this computer only with the tick", async () => {
     let isKept = false;

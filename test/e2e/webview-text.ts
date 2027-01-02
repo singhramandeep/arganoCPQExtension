@@ -100,6 +100,8 @@ export async function clickRow(name: string, action: "expand" | "click" | "ctrlC
     const arrow = ${action === "expand"} ? row.querySelector(".monaco-tl-twistie")?.getBoundingClientRect() : undefined;
     if (arrow?.width > 0) return JSON.stringify({ x: arrow.left + arrow.width / 2, y: arrow.top + arrow.height / 2, open: row.getAttribute("aria-expanded") === "true" });
     const box = row.getBoundingClientRect();
+    // The parents that stay at the top can cover a row: a click would open the parent.
+    if (${action === "click"} && document.elementFromPoint(box.left + Math.min(60, box.width / 2), box.top + box.height / 2)?.closest(".monaco-list-row") !== row) return "";
     return JSON.stringify({ x: box.left + Math.min(60, box.width / 2), y: box.top + box.height / 2, open: row.getAttribute("aria-expanded") === "true" });
   })()`;
   const found = await evaluate(target, find);
