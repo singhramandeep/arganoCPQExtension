@@ -2,7 +2,7 @@
 // was typed is lost by an answer. It never calls CPQ, and it is about a person: never log it.
 
 import { groupKey } from "../shared/cpq-users.ts";
-import type { AccessPermission, CpqGroup, CpqUser } from "../shared/cpq-users.ts";
+import type { AccessPermission, CpqGroup, CpqUser, GroupRef } from "../shared/cpq-users.ts";
 import { driftChoices, editOf, isEmptyEdit, isMember, reapplied } from "../shared/user-edit.ts";
 import type { DriftChoice, UserForChange, UserValues } from "../shared/user-edit.ts";
 import { permissionChoices, readForm, refOf, siteChoices } from "../shared/user-form.ts";
@@ -69,13 +69,15 @@ export function withCpqValue(session: EditSession, index: unknown, users: Users)
 export const withUnsent = (session: EditSession, users: Users): EditSession =>
   (session.unsent === null ? session : redrawn(session, { ...NOTHING_TO_TELL, draft: reapplied(session.before.values, session.draft, session.unsent) }, users));
 
-/** Adds a group of the site, or puts back one that was removed here. */
-export function withGroup(session: EditSession, key: unknown, groups: readonly CpqGroup[]): EditSession {
-  const { before, draft } = session;
-  const added = before.values.groups?.find((group) => groupKey(group) === key) ?? groups.filter((group) => groupKey(group) === key).map(refOf)[0];
-  if (draft.groups === null || added === undefined || isMember(draft.groups, added)) return session;
-  return { ...session, draft: { ...draft, groups: [...draft.groups, added] } };
+/** The values with this group of `known`. */
+export function plusGroup<T extends Pick<UserValues, "groups">>(values: T, key: unknown, known: readonly GroupRef[]): T {
+  const added = known.find((group) => groupKey(group) === key);
+  return values.groups === null || added === undefined || isMember(values.groups, added) ? values : { ...values, groups: [...values.groups, added] };
 }
+export const minusGroup = <T extends Pick<UserValues, "groups">>(values: T, key: unknown): T => ({ ...values, groups: values.groups?.filter((group) => groupKey(group) !== key) ?? null });
 
-export const withoutGroup = (session: EditSession, key: unknown): EditSession =>
-  ({ ...session, draft: { ...session.draft, groups: session.draft.groups?.filter((group) => groupKey(group) !== key) ?? null } });
+/** The groups that can be chosen: those that the user had when it was read, so that one can be put back, and those of the site. */
+export const knownGroups = (before: UserValues, groups: readonly CpqGroup[]): GroupRef[] => [...(before.groups ?? []), ...groups.map(refOf)];
+
+export const withGroup = (session: EditSession, key: unknown, groups: readonly CpqGroup[]): EditSession => ({ ...session, draft: plusGroup(session.draft, key, knownGroups(session.before.values, groups)) });
+export const withoutGroup = (session: EditSession, key: unknown): EditSession => ({ ...session, draft: minusGroup(session.draft, key) });

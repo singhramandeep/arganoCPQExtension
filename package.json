@@ -547,6 +547,11 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.createSimilarUser",
+        "title": "Create Similar User...",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.deleteUsersAndGroups",
         "title": "Delete Users and Groups Data...",
         "category": "BML"
@@ -1099,6 +1104,11 @@
           "group": "1_open@1"
         },
         {
+          "command": "argano.bml.createSimilarUser",
+          "when": "view == argano.bml.explorer && (viewItem == cpqUserActive || viewItem == cpqUserInactive || viewItem == cpqUserStatusNotKnown) && !listMultiSelection",
+          "group": "1_open@2"
+        },
+        {
           "command": "argano.bml.deleteUsersAndGroups",
           "when": "view == argano.bml.explorer && (viewItem == usersGroup || viewItem == userGroupsGroup) && !listMultiSelection",
           "group": "9_delete@1"
@@ -1569,6 +1579,10 @@
         },
         {
           "command": "argano.bml.editUser",
+          "when": "false"
+        },
+        {
+          "command": "argano.bml.createSimilarUser",
           "when": "false"
         },
         {

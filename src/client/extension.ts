@@ -56,7 +56,8 @@ import { SelectedScripts } from "./commands/selected-scripts.ts";
 import { getAllCodeCommand } from "./commands/get-all-code.ts";
 import { getUsersAndGroupsCommand, onDidFindUserChanges } from "./commands/get-users-and-groups.ts";
 import { EditUserPages } from "./commands/edit-user.ts";
-import type { EditUserRow } from "./commands/edit-user.ts";
+import { CreateUserPages } from "./commands/create-user.ts";
+import type { UserRowArgument } from "./user-page-opener.ts";
 import { onDidChangeUser } from "./change-user.ts";
 import { deleteUsersAndGroups } from "./commands/delete-users-and-groups.ts";
 import { onDidOpenByLink, UserPages } from "./commands/users-and-groups.ts";
@@ -190,6 +191,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const userReferences = new UserReferenceSearches({ service: environments, users, output });
   const userPages = new UserPages({ service: environments, users, references: userReferences, lock: stepLock, output });
   const editPages = new EditUserPages({ service: environments, users, output });
+  const createPages = new CreateUserPages({ service: environments, users, output, resources });
   const taskWatcher = registerTasks(context, { service: environments, output, tasks });
   registerCommerceOperations(context, { service: environments, output, tasks });
   registerMetadataEditor(context, output, linkDeps);
@@ -351,10 +353,12 @@ export function activate(context: vscode.ExtensionContext): void {
     userReferences,
     userPages,
     editPages,
+    createPages,
     onDidChangeUser(({ place, isRenamed }) => {
       if (isRenamed) void userReferences.start(place);
     }),
-    registerCommand("argano.bml.editUser", (row?: EditUserRow) => editPages.show(row)),
+    registerCommand("argano.bml.editUser", (row?: UserRowArgument) => editPages.show(row)),
+    registerCommand("argano.bml.createSimilarUser", (row?: UserRowArgument) => createPages.show(row)),
     users.onDidChange(refreshTreeSoon),
     userReferences.onDidChange(refreshTreeSoon),
     onDidOpenByLink(personSelector(explorer, treeProvider, environments, output)),

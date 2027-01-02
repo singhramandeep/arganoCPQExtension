@@ -28,4 +28,17 @@ export function noticeOf(result: UserChangeResult): UserNotice | null {
   return { kind: "error", title: "Nothing was sent.", text: "This user was changed on CPQ after it was read here. Look at the values and decide again." };
 }
 
+/** True when CPQ has the new user, as far as is known: then it must not be created again. */
+export const isUserCreated = (result: UserChangeResult): boolean => result.state === "sent" && result.outcome !== "failed" && (result.outcome !== "uncertain" || result.now !== null);
+
+/** As `noticeOf`, for a user that was created. */
+export function newUserNoticeOf(result: UserChangeResult): UserNotice | null {
+  if (result.state !== "sent") return noticeOf(result);
+  const { outcome, text, now } = result;
+  if (outcome === "failed") return { kind: "error", title: "The user was not created.", text };
+  if (outcome === "uncertain") return now === null ? { ...OUTCOMES.uncertain, text } : { kind: "warning", title: "No answer came, but CPQ has this user now.", text: "It was not sent again. Look at its details to see whether everything is there." };
+  if (outcome === "partly") return { kind: "warning", title: "The user was created, but not everything is as you chose.", text };
+  return now === null ? { kind: "warning", title: "Created on CPQ.", text: "The user could not be read again. Get the users and groups again to see it." } : { kind: "ok", title: "Created on CPQ.", text: "" };
+}
+
 export const noticeHtml = (notice: UserNotice | null): string => (notice === null ? "" : note(`<strong>${escapeHtml(notice.title)}</strong> ${escapeHtml(notice.text)}`, notice.kind));

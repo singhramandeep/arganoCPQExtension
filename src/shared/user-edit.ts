@@ -248,6 +248,8 @@ function sharedEmailWarning(email: string | null, users: readonly CpqUser[], sel
   return isShared ? ["Another user has this email too."] : [];
 }
 
+const rightsWarning = (rights: readonly string[]): string => `This gives the user administrator rights: ${rights.join(", ")}.`;
+
 /** To know before the edit is sent. `users` are those of the last fetch. */
 export function editWarnings({ user, values }: UserForChange, wanted: UserValues, users: readonly CpqUser[]): string[] {
   const edit = editOf(values, wanted);
@@ -255,7 +257,7 @@ export function editWarnings({ user, values }: UserForChange, wanted: UserValues
   return [
     ...(edit.fields.includes("email") ? sharedEmailWarning(wanted.email, users, user) : []),
     ...(edit.leaves.length > 0 && wanted.groups?.length === 0 ? ["This removes the last group of this user."] : []),
-    ...(rights.length > 0 ? [`This gives the user administrator rights: ${rights.join(", ")}.`] : []),
+    ...(rights.length > 0 ? [rightsWarning(rights)] : []),
   ];
 }
 
@@ -281,9 +283,19 @@ export function newUserProblems(user: NewUser, source: UserValues, users: readon
   ];
 }
 
+/** For the question before a user is created: everything that the new user gets, in words. */
+export function newUserRows(user: NewUser): { title: string; value: string }[] {
+  const none = Object.fromEntries(FIELDS.map((field) => [field, typeof user[field] === "boolean" ? false : null])) as Omit<UserValues, "groups" | "accessPermissions">;
+  const empty: UserValues = { ...none, groups: [], accessPermissions: user.accessPermissions === null ? null : [] };
+  // The names are in the first line of the question.
+  return questionRows({ ...empty, firstName: user.firstName, lastName: user.lastName }, user).map(({ title, after }) => ({ title, value: after }));
+}
+
 export function newUserWarnings(user: NewUser, source: UserForChange, groups: readonly CpqGroup[], users: readonly CpqUser[]): string[] {
   const { groups: sourceGroups, accessPermissions } = source.values;
+  const rights = ADMIN_RIGHTS.filter((right) => user[right] === true).map(fieldTitle);
   return [
+    ...(rights.length > 0 ? [rightsWarning(rights)] : []),
     ...(user.sso === true && (user.externalSsoId ?? "").trim() === "" ? ["SSO is on and the external SSO ID is empty, so the login with SSO may not work until it is filled in."] : []),
     ...sharedEmailWarning(user.email, users, null),
     ...(user.groups ?? []).map((group) => groupNote(group, groups)?.text).filter((text) => text !== undefined),

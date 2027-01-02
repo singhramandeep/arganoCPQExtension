@@ -15,6 +15,8 @@ Select a user or group to see its details. **Back to List** brings you back, wit
 
 Select **Edit User...** in the details of a user, or right-click the user in the CPQ Explorer. The extension shows each change before it sends it to CPQ. In the details of a group, **Add User...** and **Remove** change one user at a time.
 
+**Create Similar User...**, beside it, creates a user with the type, groups, access permissions and formats of this one. Fill in the login, the names, the email and a password. Administrator rights are not copied. The password stays on the page until you close it, and is stored nowhere.
+
 A **Read-only** environment refuses this. On production, turn on [`argano.bml.users.allowProduction`](settings.md#save-and-deploy) first.
 
 ## Changes

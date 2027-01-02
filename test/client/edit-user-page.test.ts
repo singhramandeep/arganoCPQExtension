@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { groupKey, readGroup, readUser, userKey } from "../../src/shared/cpq-users.ts";
 import type { UsersAndGroups } from "../../src/shared/cpq-users.ts";
-import type { EditUserDraw } from "../../src/client/webviews/edit-user-html.ts";
+import type { UserPageDraw } from "../../src/client/webviews/user-page-script.ts";
 
 const { EditUserPages } = await import("../../src/client/commands/edit-user.ts");
 const { onDidChangeUser, sendUserChange, readUserForChange } = await import("../../src/client/change-user.ts");
@@ -62,7 +62,7 @@ afterEach(() => {
 });
 
 const page = (): OpenPage => seen.pages.at(-1)!;
-const draw = (): EditUserDraw => page().posted.at(-1) as EditUserDraw;
+const draw = (): UserPageDraw => page().posted.at(-1) as UserPageDraw;
 const html = (): string => Object.values({ ...draw().parts, ...draw().form }).join("\n");
 const type = (fields: object, permissions: object = {}): Promise<void> => page().send({ type: "typed", version: draw().version, fields, permissions });
 const save = (): Promise<void> => page().send({ type: "save" });
@@ -227,7 +227,7 @@ test("a second Save while the first one runs does nothing", async () => {
   await type({ jobTitle: "Manager" });
   await Promise.all([save(), save()]);
   assert.deepEqual([asked.length, site.writes.length], [1, 1]);
-  assert.equal(page().posted.some((message) => (message as EditUserDraw).isBusy && /disabled/.test((message as EditUserDraw).parts.save)), true);
+  assert.equal(page().posted.some((message) => (message as UserPageDraw).isBusy && /disabled/.test((message as UserPageDraw).parts.save)), true);
 });
 
 test("the fields are drawn again only when their values come from elsewhere", async () => {

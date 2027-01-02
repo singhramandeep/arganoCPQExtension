@@ -98,7 +98,7 @@ function detailsHtml(state: FetchedState, key: string): string {
   if (row === undefined) return `${detailsHead("User")}<p>This user is not in the last fetch.</p>`;
   const sections = userSections(row.user, companyTitle(directory, row.user.company)).map(({ title, rows }) => part(title, facts(rows.map(([name, value]) => [name, words(value)]))));
   return [
-    detailsHead(row.name, changeButton(state, "editUser", "Edit User...", { key })),
+    detailsHead(row.name, `${changeButton(state, "editUser", "Edit User...", { key })}${changeButton(state, "createSimilarUser", "Create Similar User...", { key })}`),
     whyNotHtml(state),
     ...(row.hasSeveralEmails ? [`<p>${tag("Several emails")}</p>`] : []),
     ...sections,

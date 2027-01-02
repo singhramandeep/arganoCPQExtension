@@ -13,7 +13,7 @@ import type { UserForChange } from "../../shared/user-edit.ts";
 import { actionOfEdit, editQuestion } from "../../shared/user-question.ts";
 import { onDidChangeAccess } from "../access-gate.ts";
 import { onPage } from "../action-scope.ts";
-import { onDidChangeUser, readUserForChange, sendUserChange } from "../change-user.ts";
+import { onDidChangeUser, sendUserChange } from "../change-user.ts";
 import type { ChangedUser, ChangeUserDeps } from "../change-user.ts";
 import type { SelectedEnvironment } from "../choose-environment.ts";
 import { ownerKey } from "../cpq-tasks.ts";
@@ -22,6 +22,8 @@ import { withElapsed } from "../progress.ts";
 import { stopForUserChange, whyNotChangeUser } from "../user-change-gate.ts";
 import { afterChange, newSession, rebased, withCpqValue, withGroup, withoutGroup, withTyped, withUnsent } from "../user-edit-session.ts";
 import type { EditSession } from "../user-edit-session.ts";
+import { readForPage, userOfRow } from "../user-page-opener.ts";
+import type { UserRowArgument } from "../user-page-opener.ts";
 import type { UsersPlace, UsersStore } from "../users-store.ts";
 import { editUserDraw, editUserHtml } from "../webviews/edit-user-html.ts";
 import type { EditUserState } from "../webviews/edit-user-html.ts";
@@ -29,13 +31,6 @@ import { PAGE_OPTIONS } from "../webviews/options.ts";
 
 export interface EditUserDeps extends ChangeUserDeps {
   users: ChangeUserDeps["users"] & Pick<UsersStore, "onDidChange">;
-}
-
-/** The argument of `argano.bml.editUser`, as a user row of the CPQ Explorer has it. */
-export interface EditUserRow {
-  customerName?: string;
-  environmentName?: string;
-  userKey?: string;
 }
 
 /** The page can send anything, so each value is checked where it is used. */
@@ -183,38 +178,24 @@ export class EditUserPages implements vscode.Disposable {
   }
 
   /** Reads the user from CPQ and opens the page, or shows the one that is open. False when there is no page. */
-  async show(row: EditUserRow = {}): Promise<boolean> {
-    const place = { customer: row.customerName ?? "", environment: row.environmentName ?? "" };
-    const user = this.deps.users.dataOf(place)?.users.find((one) => userKey(one) === row.userKey);
-    if (user === undefined) {
-      void showWarningMessage("This user is not in the last fetch. Get the users and groups again first.");
-      return false;
-    }
-    const key = keyOf(place, user);
+  async show(row: UserRowArgument = {}): Promise<boolean> {
+    const found = userOfRow(this.deps, row);
+    if (found === null) return false;
+    const key = keyOf(found.place, found.user);
     const open = this.pages.get(key);
     if (open !== undefined) {
       open.panel.reveal();
       return true;
     }
-    if (this.opening.has(key) || stopForUserChange(this.deps.service, place, "edit", "no")) return false;
+    if (this.opening.has(key) || stopForUserChange(this.deps.service, found.place, "edit", "no")) return false;
     this.opening.add(key);
     try {
-      return await this.open(place, user, key);
+      const read = await readForPage(this.deps, found);
+      if (read !== null) this.pages.set(key, new EditUserPage(this.deps, read.selected, read.user, () => this.pages.delete(key)));
+      return read !== null;
     } finally {
       this.opening.delete(key);
     }
-  }
-
-  private async open(place: UsersPlace, user: CpqUser, key: string): Promise<boolean> {
-    const find = (): SelectedEnvironment | null => this.deps.service.findEnvironment(place.customer, place.environment);
-    const selected = find();
-    const read = await withElapsed({ location: vscode.ProgressLocation.Notification, title: "Reading the user from CPQ..." }, () => readUserForChange(this.deps, place, user));
-    if (typeof read === "string") void showErrorMessage(read);
-    const now = find();
-    // The settings can be about another site by now.
-    if (read === null || typeof read === "string" || selected === null || now === null || ownerKey(now) !== ownerKey(selected)) return false;
-    this.pages.set(key, new EditUserPage(this.deps, now, read, () => this.pages.delete(key)));
-    return true;
   }
 
   dispose(): void {

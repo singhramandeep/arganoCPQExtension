@@ -94,6 +94,10 @@ export function groupListHtml({ groups: draft }: UserValues, before: UserValues,
   return rows.length === 0 ? "<p>No group.</p>" : `<ul class="rows">${rows.join("")}</ul>`;
 }
 
+/** It is in the frame of the page, so that typing in it is never disturbed. */
+export const groupSearchHtml = (text: string): string =>
+  `<div class="field"><label for="group-text">Add Group: search by name or variable name</label><input type="text" id="group-text" value="${escapeHtml(text)}"></div>`;
+
 /** What the search for a group found. One that cannot be chosen says why. */
 export function groupMatchesHtml(values: UserValues, groups: readonly CpqGroup[], text: string): string {
   if (values.groups === null || text.trim() === "") return "";

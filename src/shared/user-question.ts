@@ -2,11 +2,11 @@
 // that closes with its answer: never log it or put it in a notification. Pure.
 
 import { HOST_COMPANY, personName } from "./cpq-users.ts";
-import type { CpqUser } from "./cpq-users.ts";
+import type { CpqGroup, CpqUser } from "./cpq-users.ts";
 import { placeLabel } from "./environment-tags.ts";
 import type { EnvironmentPlace } from "./environments.ts";
-import { editOf, editWarnings, questionRows, takesUserAdmin } from "./user-edit.ts";
-import type { UserForChange, UserValues } from "./user-edit.ts";
+import { editOf, editWarnings, newUserRows, newUserWarnings, questionRows, takesUserAdmin } from "./user-edit.ts";
+import type { NewUser, UserForChange, UserValues } from "./user-edit.ts";
 import { ownLoginWarning } from "./user-gate.ts";
 import type { UserAction } from "./user-gate.ts";
 
@@ -51,5 +51,25 @@ export function editQuestion(place: EnvironmentPlace, before: UserForChange, wan
     place, user: before.user, verb: "Change", button: "Save to CPQ",
     changes: rows.map(({ title, before: from, after }) => `${title}: ${from} → ${after}`),
     warnings: [...editWarnings(before, wanted, users), ...(own === null ? [] : [own])],
+  });
+}
+
+/** Whether CPQ tells the user the password, for the question. The password itself is never in a question. */
+export const passwordLine = (isEmailed: boolean): string => (isEmailed ? "CPQ emails the password to the user." : "CPQ does not email the password: pass it on yourself.");
+
+export interface CreateQuestionInput {
+  user: NewUser;
+  /** The user that the new one is like. */
+  source: UserForChange;
+  isEmailed: boolean;
+  passwordWarnings: readonly string[];
+}
+
+/** `fetched` has the groups and users of the last fetch. */
+export function createQuestion(place: EnvironmentPlace, { user, source, isEmailed, passwordWarnings }: CreateQuestionInput, fetched: { groups: readonly CpqGroup[]; users: readonly CpqUser[] }): UserQuestion {
+  return userQuestion({
+    place, user, verb: "Create", button: "Create User",
+    changes: [`Like: ${personName(source.user)}`, ...newUserRows(user).map(({ title, value }) => `${title}: ${value}`), passwordLine(isEmailed)],
+    warnings: [...newUserWarnings(user, source, fetched.groups, fetched.users), ...passwordWarnings],
   });
 }

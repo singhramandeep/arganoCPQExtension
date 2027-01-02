@@ -86,6 +86,7 @@ Press `Ctrl+Shift+P` and type `BML:` to start a command from the **Command Palet
 | **BML: Search Tasks** | Opens the CPQ Tasks page: the imports, exports and migrations of the site, with their files. [Read more](../user-guide/tasks-and-operations.md) | Command Palette; CPQ Explorer, on a row |
 | **BML: Show Users and Groups** | Opens the Users and Groups page of an environment: its CPQ users, its groups and what changed. [Read more](../user-guide/users-and-groups.md) | Command Palette |
 | **BML: Edit User...** | Opens a page to change a CPQ user: names, email, groups, access permissions and rights. [Read more](../user-guide/users-and-groups.md) | CPQ Explorer, on a row |
+| **BML: Create Similar User...** | Opens a page to create a CPQ user like an existing one, with the same type, groups and access permissions. [Read more](../user-guide/users-and-groups.md) | CPQ Explorer, on a row |
 | **BML: Delete Users and Groups Data...** | Deletes the users, groups and changes of an environment from your computer. [Read more](../user-guide/users-and-groups.md) | CPQ Explorer, on a row |
 | **BML: Open Saved Search** | Opens a saved search and runs it. [Read more](../user-guide/saved-searches.md) | CPQ Explorer, on a row |
 | **BML: Rename...** | Gives a saved search another name. [Read more](../user-guide/saved-searches.md) | CPQ Explorer, on a row |

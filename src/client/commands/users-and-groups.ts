@@ -217,6 +217,7 @@ class UsersPage {
     if (type === "readAccess") return this.access.read(textOf(message.key));
     if (type === "loadAllAccess") return this.access.loadAll();
     if (type === "export") return this.export(message.list);
+    if (type === "createSimilarUser") return void (await vscode.commands.executeCommand("argano.bml.createSimilarUser", { ...row, userKey: textOf(message.key) }));
     if (type === "editUser") return void (await vscode.commands.executeCommand("argano.bml.editUser", { ...row, userKey: textOf(message.key) }));
     if (type === "addGroup" || type === "removeGroup" || type === "addUser" || type === "removeUser") return this.changeGroup(type, message);
     if (this.navigate(message)) await this.draw();

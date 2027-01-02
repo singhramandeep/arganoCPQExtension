@@ -34,6 +34,12 @@ export function generatePassword(words: readonly string[], randomInt: RandomInt)
   return [...chosen, randomInt(10, 100)].join(SIGN);
 }
 
+/** Why what was typed twice cannot be used, or null. */
+export function passwordProblem(first: string, second: string): string | null {
+  if (first === "") return "Type a password or select Generate.";
+  return first === second ? null : "The two passwords are not the same.";
+}
+
 const comparable = (text: string): string => text.normalize("NFC").toLowerCase().trim();
 
 /** `Mary Ann` is found as it is written, as `maryann`, and as `mary` or `ann` alone. */

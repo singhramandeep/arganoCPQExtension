@@ -101,7 +101,7 @@ async function runPart(part, vscodeExecutablePath) {
       vscodeExecutablePath,
       extensionDevelopmentPath: root,
       extensionTestsPath: join(root, "dist-test/suite.cjs"),
-      extensionTestsEnv: { BML_E2E_DEBUG_PORT: String(debugPort), BML_E2E_PART: part, BML_E2E_REPORT: report, BML_E2E_ONLY: only, ...service },
+      extensionTestsEnv: { BML_E2E_DEBUG_PORT: String(debugPort), BML_E2E_PART: part, BML_E2E_REPORT: report, BML_E2E_PROFILE: profile, BML_E2E_ONLY: only, ...service },
       launchArgs: [workspace, "--disable-extensions", "--disable-workspace-trust", `--user-data-dir=${profile}`, `--remote-debugging-port=${debugPort}`],
     });
   } finally {

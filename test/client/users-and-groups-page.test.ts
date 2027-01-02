@@ -250,6 +250,8 @@ test("user details add and remove a group, and open the edit page", async () => 
   assert.match(html(), /Test Group One/);
   await send({ type: "editUser", key: JONES });
   assert.deepEqual(seen.commands.at(-1), ["argano.bml.editUser", { ...ROW, userKey: JONES }]);
+  await send({ type: "createSimilarUser", key: JONES });
+  assert.deepEqual(seen.commands.at(-1), ["argano.bml.createSimilarUser", { ...ROW, userKey: JONES }]);
 });
 
 test("a second click while a group is changed does nothing, and a group that CPQ changed already is not sent", async () => {
@@ -268,6 +270,7 @@ test("where users cannot be changed the buttons are off and the page says why (R
   await service.saveCustomers([{ name: "Acme", environments: [{ name: "DEV", type: "non-prod", mode: "read-only", url: "https://dev.example.com", username: "u", restVersion: 19 }] }] as Customer[]);
   const { send } = await open(dataOf(PEOPLE), { target: { user: JONES } });
   assert.match(html(), /disabled>Edit User\.\.\.</);
+  assert.match(html(), /disabled>Create Similar User\.\.\.</);
   assert.match(html(), /read-only in this extension/);
   sayYes();
   await send({ type: "removeGroup", key: JONES, group: SALES });

@@ -196,6 +196,7 @@ async function explorerRowChecks({ people, said, setEnvironment, check, until, f
       await openPage({ tab: "users", filters: { text: "jjones" } });
       await link("#users-table", "openUser", "jjones");
       await selected("Jones, John");
+      assert.deepEqual(await until("the menu of a user", () => menuOfRow("Jones, John")), ["Edit User...", "Create Similar User..."]);
       await link("#users-details", "openGroup", "salesEast");
       await selected("Sales East");
       await link("#groups-members", "openUser", "zuser204");
@@ -273,7 +274,7 @@ export async function usersChecks({ site, people, said, setEnvironment, check, u
 
   await usersPageChecks({ people, check, until, fetchUsers });
   await groupAccessChecks({ people, said, check, until });
-  await editUserChecks({ people, said, setEnvironment, check, until });
+  await editUserChecks({ site, people, said, setEnvironment, check, until });
   await explorerRowChecks({ people, said, setEnvironment, check, until, fetchUsers });
 
   await check("Get Users and Groups keeps production users on this computer only with the tick", async () => {

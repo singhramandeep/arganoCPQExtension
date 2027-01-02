@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import * as vscode from "vscode";
 import type { FakeUsersSite } from "../helpers/fake-users-site.ts";
 import type { UsersCheckDeps } from "./users-checks.ts";
+import { createUserChecks } from "./create-user-checks.ts";
 import { clickInPage, inWebview, isInPage } from "./webview-text.ts";
 
 type EditDeps = Pick<UsersCheckDeps, "people" | "said" | "setEnvironment" | "check" | "until">;
@@ -158,7 +159,9 @@ async function refusalChecks({ people, said, setEnvironment, check, until }: Edi
   });
 }
 
-export async function editUserChecks(deps: EditDeps): Promise<void> {
+export async function editUserChecks(deps: EditDeps & Pick<UsersCheckDeps, "site">): Promise<void> {
   await savesChecks(deps);
+  // Before the last check, which takes the stored users away.
+  await createUserChecks(deps);
   await refusalChecks(deps);
 }

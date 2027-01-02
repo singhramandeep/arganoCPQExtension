@@ -47,6 +47,8 @@ test("what changes CPQ needs a permission", () => {
     "tasks.deleteTasks": "cancelDeleteTasks",
     editUser: "manageCpqUsers",
     "editUser.save": "manageCpqUsers",
+    createSimilarUser: "manageCpqUsers",
+    "createUser.create": "manageCpqUsers",
     "users.addGroup": "manageCpqUsers",
     "users.removeGroup": "manageCpqUsers",
     "users.addUser": "manageCpqUsers",
