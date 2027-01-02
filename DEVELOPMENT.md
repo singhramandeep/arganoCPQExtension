@@ -42,6 +42,7 @@ To try changes quickly, press `F5` in VS Code (the **Run BML extension (F5)** la
 - `test/shared/no-network.test.ts` fails if any network API (`fetch`, `node:http(s)`, `XMLHttpRequest`, `WebSocket`) appears in `src/`.
 - `test/resources/guide.test.ts` fails if a command, setting or rule is on no guide page, if a link or picture is broken or unused, if a page is missing from the contents, or if a new release note has no link to a guide page.
 - `resources/topics/` is the master copy of the BML topic `.md` files (not `samples/topics/`).
+- `resources/password-words.json` holds the words of generated passwords. They were written for this extension, not taken from a published list, so no other licence applies. `test/shared/memorable-password.test.ts` checks the number of words and that no two are easily confused; read a new word yourself for a rude or unkind meaning.
 
 ## Release a new version
 
