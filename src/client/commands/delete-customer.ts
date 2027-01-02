@@ -82,7 +82,7 @@ async function deleteFiles(deps: DeleteDeps, customer: string, { environment, fo
     await deps.users.remove({ customer, environment: environment.name });
     return true;
   } catch (error) {
-    log(deps.output, `The users and groups of ${customer} / ${environment.name} could not be deleted`, error);
+    log(deps.output, `The users and groups of ${environmentLabel(customer, environment)} could not be deleted`, error);
     return false;
   }
 }
@@ -91,9 +91,32 @@ async function removeSettings(service: DeleteDeps["service"], customerName: stri
   await service.saveCustomers(service.customers().map((c) => (c.name === customerName ? { ...c, environments: c.environments.filter((e) => e.name !== environmentName) } : c)));
 }
 
+async function doomedOf(deps: DeleteDeps, customer: string, environments: readonly Environment[]): Promise<Doomed[]> {
+  const doomed: Doomed[] = [];
+  for (const environment of environments) {
+    doomed.push({ environment, folder: await folderToDelete(deps, customer, environment.name), hasUsers: deps.users.hasFiles({ customer, environment: environment.name }) });
+  }
+  return doomed;
+}
+
+/** Deletes one environment after the other. Gives the names of those that stay, because their files could not be deleted. */
+async function deleteEach(deps: DeleteDeps, customer: string, doomed: readonly Doomed[], answer: string): Promise<string[]> {
+  const kept: string[] = [];
+  for (const one of doomed) {
+    const { environment } = one;
+    if (!(await deleteFiles(deps, customer, one, answer))) {
+      kept.push(environmentLabel(customer, environment));
+      continue;
+    }
+    await removeSettings(deps.service, customer, environment.name);
+    await forgetEnvironment(deps, customer, environment.name);
+  }
+  return kept;
+}
+
 /** `environmentName`: only that environment; without it the customer and all its environments. */
 export async function deleteFromSettings(deps: DeleteDeps, row?: { customerName?: string; environmentName?: string }): Promise<boolean> {
-  const { service, state, lock, output } = deps;
+  const { service, lock, output } = deps;
   const customer = service.customers().find((c) => c.name === row?.customerName);
   const environments = customer?.environments.filter((e) => row?.environmentName === undefined || e.name === row.environmentName) ?? [];
   if (customer === undefined || (row?.environmentName !== undefined && environments.length === 0)) {
@@ -105,24 +128,11 @@ export async function deleteFromSettings(deps: DeleteDeps, row?: { customerName?
   const what = isCustomer ? `customer ${label}${environments.length === 0 ? "" : ` and ${counted(environments.length, "environment")}`}` : label;
   const place = isCustomer ? "" : environmentKey(customer.name, environments[0].name);
   return lock.run({ action: null, title: `Delete ${label}`, place }, async () => {
-    const doomed: Doomed[] = [];
-    for (const environment of environments) {
-      doomed.push({ environment, folder: await folderToDelete(deps, customer.name, environment.name), hasUsers: deps.users.hasFiles({ customer: customer.name, environment: environment.name }) });
-    }
+    const doomed = await doomedOf(deps, customer.name, environments);
     const detail = environments.length === 0 ? "It has no environments." : warningOf(doomed);
     const answer = await showWarningMessage(`Delete ${what}?`, { modal: true, detail }, ...buttonsFor(doomed));
     if (answer === undefined) return false;
-
-    const kept: string[] = [];
-    for (const one of doomed) {
-      const { environment } = one;
-      if (!(await deleteFiles(deps, customer.name, one, answer))) {
-        kept.push(environmentLabel(customer.name, environment));
-        continue;
-      }
-      await removeSettings(service, customer.name, environment.name);
-      await forgetEnvironment(deps, customer.name, environment.name);
-    }
+    const kept = await deleteEach(deps, customer.name, doomed, answer);
     if (kept.length > 0) {
       void showWarningMessage(`${kept.join(", ")} ${kept.length === 1 ? "is" : "are"} not deleted, because the files could not be deleted. The settings and the password are still there.`);
       return kept.length < doomed.length;

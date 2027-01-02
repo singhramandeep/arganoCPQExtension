@@ -100,7 +100,9 @@ export const settingsChanged = (): void => configurationListeners.forEach((run) 
       const viewed: (() => unknown)[] = [];
       const page: OpenPage = {
         viewType,
-        title,
+        get title() {
+          return panel.title;
+        },
         html: () => panel.webview.html,
         posted: [],
         send: async (message) => void (await listener(message)),

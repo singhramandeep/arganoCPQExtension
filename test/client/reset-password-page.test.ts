@@ -11,6 +11,7 @@ import type { UsersAndGroups } from "../../src/shared/cpq-users.ts";
 import type { UserPageDraw } from "../../src/client/webviews/user-page-script.ts";
 
 const { ResetPasswordPages } = await import("../../src/client/commands/reset-password.ts");
+const { readUserForChange, sendUserChange } = await import("../../src/client/change-user.ts");
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { workspace } = await import("vscode");
 
@@ -192,6 +193,16 @@ test("a second click does nothing, a page that is closed says that it did not wo
   await open();
   configure({ url: "https://other.example.com" });
   assert.equal(page().isOpen, false);
+});
+
+test("the title of the page follows a new name", async () => {
+  await open();
+  const id = { company: "_host", login: "jjones" };
+  const place = { customer: "Acme", environment: "DEV" };
+  const before = await readUserForChange(deps, place, id);
+  assert.ok(before !== null && typeof before !== "string");
+  await sendUserChange(deps, place, { kind: "edit", before, wanted: { ...before.values, lastName: "Smith" } });
+  assert.equal(page().title, "Reset Password: Smith, John");
 });
 
 test("what CPQ sends is plain text", async () => {

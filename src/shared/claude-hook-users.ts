@@ -36,7 +36,8 @@ function splitGlob(path: string): { dir: string; rest: string } {
 export function globReachesUsers(globs: string): boolean {
   const reaches = (glob: string): boolean => {
     const parts = glob.replace(/\\/g, "/").split("/");
-    if (glob.startsWith("!") || /\{[^}]*\//.test(glob)) return true;
+    // `metadata/..` is the folder above it again.
+    if (glob.startsWith("!") || parts.includes("..") || /\{[^}]*\//.test(glob)) return true;
     // The folder is never inside metadata.
     if (parts.includes("metadata")) return false;
     const [folder, file] = [parts.at(-2), parts.at(-1) ?? ""];

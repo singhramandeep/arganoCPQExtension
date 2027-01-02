@@ -212,6 +212,21 @@ test("Show All Details asks for that one user, stores nothing and is gone with t
   assert.doesNotMatch(html(), /Sales clerk/);
 });
 
+test("Show All Details does not ask this site about a user of another one", async () => {
+  const { send } = await open({ ...dataOf(PEOPLE), site: "https://old.example.com" }, { target: { user: JONES } });
+  await send({ type: "showAllDetails", key: JONES });
+  assert.deepEqual(site.sent, []);
+  assert.match(seen.messages.at(-1)!, /come from another address/);
+});
+
+test("the list of inactive users says why Activate User is off", async () => {
+  await service.saveCustomers([{ name: "Acme", environments: [{ name: "DEV", type: "non-prod", mode: "read-only", url: "https://dev.example.com", username: "u", restVersion: 19 }] }] as Customer[]);
+  const { send } = await open(dataOf([PEOPLE[0], person("iold", "Ida", { status: coded(0, "Inactive") })]));
+  assert.doesNotMatch(draw().parts["users-table"], /read-only in this extension/);
+  await send({ type: "activity", list: "users", name: "inactive" });
+  assert.match(draw().parts["users-table"], /read-only in this extension.*disabled>Activate User/s);
+});
+
 test("details that cannot be read are told without the user", async () => {
   const { send } = await open(dataOf(PEOPLE));
   site.override = () => ({ status: 404, body: { title: "Not Found", detail: "User jjones is not in Acme" } });

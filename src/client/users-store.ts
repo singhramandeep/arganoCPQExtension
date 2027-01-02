@@ -126,10 +126,11 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
   /** The tick of the step. Without it the folder goes at once, and the data stays in memory like that of every production site. */
   setKeepProduction(place: UsersPlace, isKept: boolean): Promise<void> {
     return this.change(async () => {
+      const wasKept = this.keepsProduction(place);
       await this.setTick(place, isKept);
       const held = this.memory.get(keyOf(place));
+      if (this.isOnDisk(place) && held !== undefined) return this.putOrUntick(place, held, wasKept);
       if (!this.isOnDisk(place)) await this.moveToMemory(place);
-      else if (held !== undefined) await this.put(place, held);
       this.emitter.fire();
     });
   }
@@ -167,10 +168,11 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
     });
   }
 
-  /** At the start and after a change of the environments: no files of production without the tick, no old changes, always a `.gitignore`. */
+  /** At the start and after a change of the environments: no files of production without the tick, nothing in memory of an environment that is gone, no old changes, always a `.gitignore`. */
   tidy(): Promise<void> {
     return this.change(async () => {
       await this.dropOldTicks().catch((error: unknown) => log(this.deps.output, `The choice to keep production users could not be reset (${codeOf(error)})`));
+      this.dropGone();
       for (const { customer, environment } of this.deps.service.existingFolders()) {
         const place = { customer, environment: environment.name };
         if (!this.hasFiles(place)) continue;
@@ -207,6 +209,16 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
   private folderOf({ customer, environment }: UsersPlace): string | null {
     const root = this.deps.service.environmentFolder(customer, environment);
     return root === null ? null : join(root, USERS_FOLDER);
+  }
+
+  /** Without the files the tick would say something that is not so. */
+  private async putOrUntick(place: UsersPlace, held: Held<Summary>, wasKept: boolean): Promise<void> {
+    try {
+      await this.put(place, held);
+    } catch (error) {
+      await this.setTick(place, wasKept);
+      throw error;
+    }
   }
 
   private async put(place: UsersPlace, held: Held<Summary>): Promise<void> {
@@ -292,6 +304,12 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
     for (const { name, environments } of this.deps.service.customers()) {
       for (const { name: environment, type } of environments) if (type === "non-prod") await this.setTick({ customer: name, environment }, false);
     }
+  }
+
+  /** An environment that was taken out of the settings file by hand is never told to `forget`. */
+  private dropGone(): void {
+    const there = new Set(this.deps.service.customers().flatMap(({ name, environments }) => environments.map((environment) => environmentKey(name, environment.name))));
+    for (const key of [...this.memory.keys()]) if (!there.has(key)) this.memory.delete(key);
   }
 
   private readUsers(folder: string): UsersAndGroups | null {

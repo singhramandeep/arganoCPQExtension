@@ -112,6 +112,7 @@ class ResetPasswordPage {
     const { user, notice, isBusy, isDone, password } = this;
     const { company } = user.user;
     const data = this.deps.users.dataOf(this.place);
+    if (!this.isClosed) this.panel.title = resetPasswordTitle(user);
     await this.post(resetPasswordDraw({
       user, notice, isBusy, isDone, company: data === null ? company : companyTitle({ data }, company),
       whyNot: whyNotChangeUser(this.deps.service, this.place, "resetPassword", user.own), passwordProblem: password.problem, passwordParts: password.parts(),

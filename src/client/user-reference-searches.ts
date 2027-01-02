@@ -5,6 +5,8 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import type { UsersAndGroups } from "../shared/cpq-users.ts";
 import { environmentKey } from "../shared/environments.ts";
+import { selectedProcessesOf } from "../shared/selected-processes.ts";
+import { COUNT_SERVER_SCRIPTS_SETTING } from "../shared/server-scripts.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { findUserReferences } from "./user-references.ts";
@@ -16,12 +18,14 @@ export type ReferencesState = { status: "searching" } | { status: "failed" } | {
 interface Search {
   place: UsersPlace;
   data: UsersAndGroups;
+  /** The settings that decide which scripts are searched. */
+  settings: string;
   state: ReferencesState;
   done: Promise<void>;
 }
 
 export interface ReferenceSearchDeps {
-  service: Pick<EnvironmentService, "detect" | "environmentFolder" | "selectedProcessesIn" | "labelOf">;
+  service: Pick<EnvironmentService, "detect" | "environmentFolder" | "findEnvironment" | "selectedProcessesIn" | "labelOf">;
   users: Pick<UsersStore, "dataOf" | "onDidChange">;
   output: vscode.OutputChannel;
 }
@@ -30,13 +34,18 @@ export class UserReferenceSearches implements vscode.Disposable {
   private readonly deps: ReferenceSearchDeps;
   private readonly searches = new Map<string, Search>();
   private readonly emitter = new vscode.EventEmitter<UsersPlace>();
-  private readonly listener: vscode.Disposable;
+  private readonly listeners: vscode.Disposable[];
   /** A search started or ended, or its result was dropped. */
   readonly onDidChange = this.emitter.event;
 
   constructor(deps: ReferenceSearchDeps) {
     this.deps = deps;
-    this.listener = deps.users.onDidChange(() => this.dropDeleted());
+    this.listeners = [
+      deps.users.onDidChange(() => this.dropDeleted()),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration("argano.bml.customers") || event.affectsConfiguration(COUNT_SERVER_SCRIPTS_SETTING)) this.followSettings();
+      }),
+    ];
   }
 
   /** Null when nothing was searched yet, or nothing is fetched. */
@@ -44,7 +53,7 @@ export class UserReferenceSearches implements vscode.Disposable {
     return this.searches.get(environmentKey(customer, environment))?.state ?? null;
   }
 
-  /** Searches the scripts as they are now. A search that runs for the same fetch is not started a second time. Never throws. */
+  /** Searches the scripts as they are now. A search that runs for the same fetch and settings is not started a second time. Never throws. */
   start(place: UsersPlace): Promise<void> {
     const key = environmentKey(place.customer, place.environment);
     const data = this.deps.users.dataOf(place);
@@ -53,8 +62,9 @@ export class UserReferenceSearches implements vscode.Disposable {
       this.drop(key);
       return Promise.resolve();
     }
-    if (running?.data === data && running.state.status === "searching") return running.done;
-    const search: Search = { place, data, state: { status: "searching" }, done: Promise.resolve() };
+    const settings = this.settingsOf(place);
+    if (running?.data === data && running.settings === settings && running.state.status === "searching") return running.done;
+    const search: Search = { place, data, settings, state: { status: "searching" }, done: Promise.resolve() };
     this.searches.set(key, search);
     search.done = this.run(key, search);
     this.emitter.fire(place);
@@ -68,7 +78,7 @@ export class UserReferenceSearches implements vscode.Disposable {
   }
 
   dispose(): void {
-    this.listener.dispose();
+    for (const listener of this.listeners) listener.dispose();
     this.searches.clear();
     this.emitter.dispose();
   }
@@ -92,6 +102,17 @@ export class UserReferenceSearches implements vscode.Disposable {
       log(output, `The scripts of ${service.labelOf(place.customer, place.environment)} could not be searched for users and groups`, error);
       return { status: "failed" };
     }
+  }
+
+  /** Selected processes and the setting for server scripts, as text to compare. */
+  private settingsOf({ customer, environment }: UsersPlace): string {
+    const selected = selectedProcessesOf(this.deps.service.findEnvironment(customer, environment)?.environment);
+    return JSON.stringify([selected === null ? null : [...selected].sort(), vscode.workspace.getConfiguration().get(COUNT_SERVER_SCRIPTS_SETTING) !== false]);
+  }
+
+  /** A process that is not selected any more must not stay in a result. */
+  private followSettings(): void {
+    for (const { place, settings } of [...this.searches.values()]) if (this.settingsOf(place) !== settings) void this.start(place);
   }
 
   private drop(key: string): void {

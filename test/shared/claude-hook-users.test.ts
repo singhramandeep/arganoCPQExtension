@@ -36,7 +36,7 @@ test("Grep: not in the folder, and not from above it", () => {
   refused("Grep", { pattern: "x" }, USERS);
   refused("Grep", { pattern: "x", path: `${ENV}\\metadata\\..` });
   for (const glob of ["**/users-and-groups/**", "{users-and-groups,metadata}/*.json"]) refused("Grep", { pattern: "x", glob, path: "D:\\other" });
-  for (const glob of ["", "*", "**", "*.json", "**/*.json", "users*/*", "**/change?.json", "*.{md,json}", "*/*.js*", "!*.md", "*.md *.json", "*.md,*.json"]) refused("Grep", { pattern: "x", glob, path: ENV });
+  for (const glob of ["", "*", "**", "*.json", "**/*.json", "users*/*", "**/change?.json", "*.{md,json}", "*/*.js*", "!*.md", "*.md *.json", "*.md,*.json", "metadata/../**/*.json", "metadata/../users*/*.json"]) refused("Grep", { pattern: "x", glob, path: ENV });
   for (const glob of ["*.md", "**/metadata/*/attributes.json", "metadata/*.json", "**/metadata/**/*.json", "**/common-variables.md", "*.{ts,md}"]) allowed("Grep", { pattern: "x", glob, path: ENV });
   refused("Grep", { pattern: "x", type: "json", path: ENV });
   allowed("Grep", { pattern: "x", path: `${ENV}\\metadata\\quote` });
@@ -76,6 +76,7 @@ const REFUSED_COMMANDS = [
   "rg -t json jones",
   "rg --color never jones",
   "rg -g '*.json' jones Widgets",
+  "rg -g 'metadata/../**/*.json' jones Widgets/DEV",
   "findstr /s jones *.json",
   "find . -name '*.json' | xargs cat",
   "find . -type f -exec cat {} +",

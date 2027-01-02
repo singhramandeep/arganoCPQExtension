@@ -195,6 +195,8 @@ test("nothing is sent when the mode, the type or the access changes while the qu
     await type({ jobTitle: "Manager" });
     answer = () => (change(), "Save to CPQ");
     await save();
+    // With another mode or type the band is drawn again, and the new page asks for the rest.
+    await page().send({ type: "ready" });
     assert.match(draw().parts.save, reason);
     assert.match(draw().parts.save, /disabled/);
     assert.match(draw().parts.changes, /Manager/, "what was typed stays");
@@ -203,6 +205,19 @@ test("nothing is sent when the mode, the type or the access changes while the qu
   }
   assert.equal(asked.length, changes.length, "no question when it is not allowed");
   assert.deepEqual(site.writes, []);
+});
+
+test("the page is not drawn again while a change is sent, and has the right band after it", async () => {
+  await open();
+  await type({ jobTitle: "Manager" });
+  const before = page().html();
+  const seenThen: string[] = [];
+  answer = () => (configure({ tag: "UAT" }), seenThen.push(page().html()), "Save to CPQ");
+  await save();
+  assert.deepEqual(seenThen, [before]);
+  assert.notEqual(page().html(), before);
+  assert.match(page().html(), /UAT/);
+  assert.equal(site.writes.length, 1);
 });
 
 test("a refused environment opens no page and says why; production asks with the word PRODUCTION (R)", async () => {

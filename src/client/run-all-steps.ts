@@ -103,17 +103,30 @@ async function askEverything({ service, output, state }: RunAllDeps, steps: read
   return { answers, failed };
 }
 
-export async function runAllSteps(deps: RunAllDeps, customer: string, env: Environment): Promise<void> {
-  const { service, output, state, lock, runStep } = deps;
-  const label = environmentLabel(customer, env);
-  const root = service.environmentFolder(customer, env.name);
-  const ticked = await pickSteps(state, environmentKey(customer, env.name), label);
-  const steps = ticked === null ? null : await withSystemAttributes(ticked, root, label);
-  if (steps === null || (await resolvePassword(service, { customer, environment: env })) === null) return;
+interface RunPlan {
+  steps: AnySetupStep[];
+  answers: Answers;
+  failed: AnySetupStep[];
+}
 
-  const asked = await askEverything(deps, steps, { customer, environment: env }, root);
-  if (asked === null) return;
-  const { answers, failed } = asked;
+/** Every question before the first step. Null when the user stops. */
+async function planRun(deps: RunAllDeps, selected: SelectedEnvironment, label: string): Promise<RunPlan | null> {
+  const { service, state } = deps;
+  const { customer, environment } = selected;
+  const root = service.environmentFolder(customer, environment.name);
+  const ticked = await pickSteps(state, environmentKey(customer, environment.name), label);
+  const steps = ticked === null ? null : await withSystemAttributes(ticked, root, label);
+  if (steps === null || (await resolvePassword(service, selected)) === null) return null;
+  const asked = await askEverything(deps, steps, selected, root);
+  return asked === null ? null : { steps, ...asked };
+}
+
+export async function runAllSteps(deps: RunAllDeps, customer: string, env: Environment): Promise<void> {
+  const { output, state, lock, runStep } = deps;
+  const label = environmentLabel(customer, env);
+  const plan = await planRun(deps, { customer, environment: env }, label);
+  if (plan === null) return;
+  const { steps, answers, failed } = plan;
 
   const startedAt = Date.now();
   const place = environmentKey(customer, env.name);

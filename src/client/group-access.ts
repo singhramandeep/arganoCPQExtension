@@ -45,6 +45,8 @@ interface Job {
   signal: AbortSignal;
   /** For Load Access of All Groups, which makes one summary: gets the access of before. */
   previous?: Map<string, GroupAccess | null>;
+  /** The fetch that Load Access of All Groups started with: its groups say nothing about a newer one. */
+  fetchedAt?: string;
 }
 
 interface LoadedAll {
@@ -55,7 +57,7 @@ interface LoadedAll {
   why: string;
 }
 
-const OTHER_SITE = "The users and groups come from another address of this environment. Select Fetch Again first.";
+export const OTHER_SITE = "The users and groups come from another address of this environment. Select Fetch Again first.";
 /** These say something about the login or the site, so the next group would get the same answer. */
 const STOP_STATUSES: ReadonlySet<number> = new Set([401, 407, 429]);
 
@@ -126,15 +128,15 @@ export class GroupAccessReader {
     this.isLoadingAll = true;
     this.onChange();
     try {
-      const result = await this.readEach(groupsToLoad(data), previous);
-      this.tell(result, await this.saveChanges(previous), startedAt);
+      const result = await this.readEach(groupsToLoad(data), { previous, fetchedAt: data.fetchedAt });
+      this.tell(result, await this.saveChanges(previous, data.fetchedAt), startedAt);
     } finally {
       this.isLoadingAll = false;
       this.onChange();
     }
   }
 
-  private readEach(keys: readonly string[], previous: Map<string, GroupAccess | null>): Thenable<LoadedAll> {
+  private readEach(keys: readonly string[], of: Pick<Job, "previous" | "fetchedAt">): Thenable<LoadedAll> {
     const cancelled = new AbortController();
     const signal = AbortSignal.any([cancelled.signal, this.closed]);
     return withElapsed({ location: vscode.ProgressLocation.Notification, title: "Loading the access of all groups...", cancellable: true }, async (progress, token) => {
@@ -142,7 +144,7 @@ export class GroupAccessReader {
       let failed = 0;
       for (const [index, key] of keys.entries()) {
         progress.report({ message: `Group ${index + 1} of ${keys.length}${failed === 0 ? "" : `, ${failed} failed`}`, increment: 100 / keys.length });
-        const outcome = signal.aborted ? "stopped" : await this.enqueue(key, { signal, previous });
+        const outcome = signal.aborted ? "stopped" : await this.enqueue(key, { signal, ...of });
         if (outcome === "failed") failed += 1;
         else if (outcome !== "read") return { failed, end: outcome, why: this.failures.get(key) ?? "" };
       }
@@ -186,7 +188,7 @@ export class GroupAccessReader {
     const data = this.deps.users.dataOf(this.place);
     const selected = this.selected();
     const group = this.groupOf(data, key);
-    if (data === null || selected === null || !isAddressed(group)) return "dropped";
+    if (data === null || selected === null || !isAddressed(group) || (job.fetchedAt ?? data.fetchedAt) !== data.fetchedAt) return "dropped";
     if (this.isOtherSite(data, selected)) return this.fail(key, OTHER_SITE);
     let access: GroupAccess;
     try {
@@ -239,13 +241,13 @@ export class GroupAccessReader {
     }
   }
 
-  /** One summary for all groups. What was read stays, also when this fails. */
-  private async saveChanges(previous: ReadonlyMap<string, GroupAccess | null>): Promise<UserChanges | null> {
+  /** One summary for all groups, and none after a newer fetch. What was read stays, also when this fails. */
+  private async saveChanges(previous: ReadonlyMap<string, GroupAccess | null>, fetchedAt: string): Promise<UserChanges | null> {
     const found: { changes: UserChanges | null } = { changes: null };
     try {
       await this.deps.users.update(
         this.place,
-        (now) => (this.closed.aborted || accessChanges(now, previous) === null ? null : now),
+        (now) => (this.closed.aborted || now.fetchedAt !== fetchedAt || accessChanges(now, previous) === null ? null : now),
         (now) => {
           const change = accessChanges(now, previous);
           found.changes = change?.summary ?? null;

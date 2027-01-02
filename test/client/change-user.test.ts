@@ -7,7 +7,7 @@ import type { UserChangeRequest, UserChangeResult } from "../../src/client/chang
 import type { CpqGroup, UsersAndGroups } from "../../src/shared/cpq-users.ts";
 import type { NewUser, UserForChange, UserValues } from "../../src/shared/user-edit.ts";
 
-const { readUserForChange, sendUserChange } = await import("../../src/client/change-user.ts");
+const { onDidChangeUser, readUserForChange, sendUserChange } = await import("../../src/client/change-user.ts");
 const { whyNotChangeUser } = await import("../../src/client/user-change-gate.ts");
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { checkAccessWith } = await import("../../src/client/access-gate.ts");
@@ -25,7 +25,7 @@ const ref = (variableName: string): { company: string; variableName: string; nam
 let site: FakeUsersSite;
 let stored: UsersAndGroups;
 const service = new EnvironmentService({ get: async () => "secret" } as never, output);
-const users = { dataOf: () => stored, update: async (_place: unknown, change: (now: UsersAndGroups) => UsersAndGroups) => (stored = change(stored)) };
+const users = { dataOf: () => stored, update: async (_place: unknown, change: (now: UsersAndGroups) => UsersAndGroups | null) => (stored = change(stored) ?? stored) };
 const deps = { service, users, output };
 
 /** Changes the environment in the settings. */
@@ -175,6 +175,33 @@ test("nothing is sent when the mode, the setting, the address or the access chan
   checkAccessWith({ refusalOf: () => (isAllowed ? null : { reason: "permission", text: "No." }), tell: () => undefined, askNow: async () => void (isAllowed = false) } as never);
   assert.deepEqual(await sendUserChange(deps, PLACE, inactivate), { state: "stopped" });
   assert.deepEqual(site.writes, []);
+});
+
+test("another login, OAuth client or platform is noticed like another address, before anything is sent (R)", async () => {
+  const fusion = { platform: "fusion", oauthTokenUrl: "https://login.example.com/token", oauthClientId: "client-77", oauthScope: "scope" };
+  globalThis.fetch = (async (url: string, init: RequestInit) => (url.includes("/token") ? Response.json({ access_token: "t" }) : site.fetch(url.replace("/cpq/rest", "/rest"), init))) as typeof fetch;
+  for (const [first, more] of [[{}, { username: "other" }], [fusion, { oauthClientId: "client-78" }], [{}, fusion]]) {
+    reset();
+    configure(first);
+    site.override = () => void configure(more);
+    assert.deepEqual(await sendUserChange(deps, PLACE, inactivate), { state: "stopped" }, JSON.stringify(more));
+    assert.match(seen.messages.at(-1) ?? "", /^Not sent: the address or the login of Acme \/ DEV was changed/);
+  }
+  assert.deepEqual(site.writes, []);
+});
+
+test("a user of the old site is not stored beside the data of the new one, and nothing is told about it", async () => {
+  const told: unknown[] = [];
+  const listener = onDidChangeUser((changed) => void told.push(changed));
+  site.override = ({ method }) => {
+    if (method === "GET") return undefined;
+    configure({ url: "https://other.example.com" });
+    stored = { ...stored, site: "https://other.example.com" };
+    return undefined;
+  };
+  assert.equal((await sendUserChange(deps, PLACE, inactivate)).state, "sent");
+  listener.dispose();
+  assert.deepEqual([stored.users, told], [[], []]);
 });
 
 test("a change of the mode between two requests stops the second one and says so (R)", async () => {

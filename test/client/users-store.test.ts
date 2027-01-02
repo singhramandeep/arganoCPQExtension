@@ -192,6 +192,27 @@ test("the tick keeps production on disk; without it the folder goes at once, and
   assert.deepEqual(held(LIVE), NOTHING);
 });
 
+test("the tick is not kept when the files could not be written, and one choice tells once", async () => {
+  await store.save(LIVE, data());
+  mkdirSync(join(liveFolder, "users-and-groups", ".gitignore"), { recursive: true });
+  await assert.rejects(store.setKeepProduction(LIVE, true));
+  assert.equal(store.keepsProduction(LIVE), false);
+  assert.ok(store.dataOf(LIVE));
+  rmSync(join(liveFolder, "users-and-groups"), { recursive: true });
+  let fired = 0;
+  store.onDidChange(() => void fired++);
+  await store.setKeepProduction(LIVE, true);
+  assert.equal(fired, 1);
+});
+
+test("users in memory go when their environment leaves the settings", async () => {
+  await store.save(LIVE, data());
+  await setTypes({ DEV: "non-prod" });
+  await store.tidy();
+  await setTypes({ DEV: "non-prod", LIVE: "prod" });
+  assert.equal(store.dataOf(LIVE), null);
+});
+
 test("an environment that becomes production loses its folder at once, also when it was production with the tick before", async () => {
   const subscriptions: { dispose(): void }[] = [];
   await setTypes({ DEV: "prod" });

@@ -4,9 +4,9 @@
 import * as vscode from "vscode";
 import { createWrite, fieldsWrite, groupWrite, NO_SUCH_USER_STATUS, passwordWrite, permissionsWrite, statusWrite } from "../shared/cpq-user-writes.ts";
 import type { ChosenPassword, UserWrite } from "../shared/cpq-user-writes.ts";
-import { isActive, userKey } from "../shared/cpq-users.ts";
+import { isActive, isSameSite, siteIdOf, userKey } from "../shared/cpq-users.ts";
 import type { AddressedGroup, CpqGroup, GroupRef, UserId } from "../shared/cpq-users.ts";
-import { environmentKey } from "../shared/environments.ts";
+import { environmentKey, environmentPlatform } from "../shared/environments.ts";
 import type { Environment } from "../shared/environments.ts";
 import { changeText, outcomeOf } from "../shared/user-change-result.ts";
 import type { ChangeOutcome, ChangeReport } from "../shared/user-change-result.ts";
@@ -17,6 +17,7 @@ import { askAccessNow } from "./access-gate.ts";
 import { noteFailed, noteRefused } from "./action-scope.ts";
 import { resolvePassword } from "./choose-environment.ts";
 import { CpqHttpError, fetchUserToChange, NoAnswerError, sendUserWrite, UserChangeRefusedError } from "./cpq-api.ts";
+import { ownerKey } from "./cpq-tasks.ts";
 import { showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
@@ -206,22 +207,35 @@ async function readAgain(site: Site, id: UserId): Promise<UserForChange | "missi
   }
 }
 
-/** The stored data follows, so that the next fetch does not list the own change. The change itself is done, also when this fails. */
-async function store({ users, service, output }: ChangeUserDeps, place: UsersPlace, { user }: UserForChange): Promise<void> {
+/**
+ * The stored data follows, so that the next fetch does not list the own change, but never the data of another site. A fetch
+ * that ended meanwhile can have read this user before the change, so the user goes into it too. The change is done, also when this fails.
+ */
+async function store({ users, service, output }: ChangeUserDeps, place: UsersPlace, { env }: Site, { user }: UserForChange): Promise<void> {
   try {
-    await users.update(place, (data) => withUser(data, user));
+    await users.update(place, (data) => (isSameSite({ site: siteIdOf(env.url) }, data) ? withUser(data, user) : null));
   } catch (error) {
     log(output, `The stored users of ${service.labelOf(place.customer, place.environment)} could not be updated after a change (${(error as NodeJS.ErrnoException).code ?? "unknown error"})`);
   }
 }
 
-/** True, with a message, when the environment got another address meanwhile: then it is another site. */
+/** Another address, login, OAuth client or platform: what was read and asked before does not hold any more. */
+const isOther = (customer: string, now: Environment, env: Environment): boolean =>
+  environmentPlatform(now) !== environmentPlatform(env) || ownerKey({ customer, environment: now }) !== ownerKey({ customer, environment: env });
+
+/** True, with a message, when the environment became another one meanwhile. */
 function isMoved(service: EnvironmentService, { customer, environment }: UsersPlace, { env }: Site): boolean {
   const now = service.findEnvironment(customer, environment)?.environment;
-  if (now === undefined || now.url === env.url) return false;
+  if (now === undefined || !isOther(customer, now, env)) return false;
   noteRefused("other");
-  void showWarningMessage(`Not sent: the address of ${service.labelOf(customer, environment)} was changed in your settings.`);
+  void showWarningMessage(`Not sent: the address or the login of ${service.labelOf(customer, environment)} was changed in your settings.`);
   return true;
+}
+
+/** What shows the users of this environment now is about the site that was changed. */
+function isStillThere(service: EnvironmentService, { customer, environment }: UsersPlace, { env }: Site): boolean {
+  const now = service.findEnvironment(customer, environment)?.environment;
+  return now !== undefined && siteIdOf(now.url) === siteIdOf(env.url);
 }
 
 async function change(deps: ChangeUserDeps, place: UsersPlace, request: UserChangeRequest): Promise<UserChangeResult> {
@@ -242,8 +256,8 @@ async function change(deps: ChangeUserDeps, place: UsersPlace, request: UserChan
   const sent = await sendSteps(site, plan, () => isStopped(plan.own));
   if (sent === null) return STOPPED;
   const now = await readAgain(site, idOf(request));
-  if (typeof now === "object") await store(deps, place, now);
-  changed.fire({ place, id: idOf(request), now: typeof now === "object" ? now : null, isRenamed: isRenaming(request) });
+  if (typeof now === "object") await store(deps, place, site, now);
+  if (isStillThere(service, place, site)) changed.fire({ place, id: idOf(request), now: typeof now === "object" ? now : null, isRenamed: isRenaming(request) });
   const isAccepted = sent.failed === null && sent.notSent.length === 0;
   const report: ChangeReport = { ...sent, notTaken: isAccepted && typeof now === "object" ? plan.missingIn(now) : [], now: typeof now === "object" ? "read" : now };
   const outcome = outcomeOf(report);

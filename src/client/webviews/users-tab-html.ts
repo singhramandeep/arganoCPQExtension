@@ -88,7 +88,7 @@ function tableHtml(state: FetchedState): string {
     rowHtml: (row) => rowHtml(row, isOfInactive ? activateCell(state, row) : ""),
     ...(isOfInactive ? { lastColumn: "Change" } : {}),
   });
-  return `${table}${users.filters.sameEmail ? sameEmailHtml(directory, rows) : ""}`;
+  return `${isOfInactive && rows.length > 0 ? whyNotHtml(state) : ""}${table}${users.filters.sameEmail ? sameEmailHtml(directory, rows) : ""}`;
 }
 
 function groupsHtml(state: FetchedState, { user, key }: UserRow): string {

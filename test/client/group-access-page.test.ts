@@ -245,6 +245,24 @@ test("an answer after a new fetch or after the data was deleted brings nothing b
   }
 });
 
+test("a new fetch between two groups ends the load, and no summary mixes the two fetches", async () => {
+  // Production is in memory, so that the new fetch is there before the next group is asked for.
+  await setEnvironment({ type: "prod" });
+  site.override = () => ofCpq(0);
+  const { send } = await open();
+  await send({ type: "loadAllAccess" });
+  site.sent.length = 0;
+  site.override = () => ofCpq(2);
+  const listener = store.onDidChange(() => {
+    listener.dispose();
+    void store.save(DEV, { ...store.dataOf(DEV)!, fetchedAt: "2027-01-02T10:00:00.000Z" });
+  });
+  await send({ type: "loadAllAccess" });
+  assert.equal(asked().length, 1);
+  assert.match(seen.messages.at(-1)!, /^Loading stopped, because the users and groups were fetched again/);
+  assert.deepEqual(store.changesOf(DEV), []);
+});
+
 test("an answer after the environment was deleted or got another address brings nothing back", async () => {
   for (const meanwhile of [() => service.saveCustomers([]), () => setEnvironment({ url: "https://other.example.com" })]) {
     await setEnvironment();

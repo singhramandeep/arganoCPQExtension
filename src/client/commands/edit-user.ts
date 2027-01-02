@@ -73,7 +73,7 @@ class EditUserPage {
       this.deps.users.onDidChange(() => void this.draw()),
       onDidChangeAccess(() => void this.draw()),
       onDidChangeUser((changed) => this.followChange(changed)),
-      vscode.workspace.onDidChangeConfiguration((event) => this.followSettings(event)),
+      vscode.workspace.onDidChangeConfiguration((event) => void (event.affectsConfiguration("argano") && this.followSettings())),
     ];
   }
 
@@ -89,13 +89,13 @@ class EditUserPage {
     this.panel.webview.html = editUserHtml({ place: this.shownPlace, groupText: this.groupText, nonce: randomBytes(16).toString("hex"), cspSource: this.panel.webview.cspSource });
   }
 
-  private followSettings(event: vscode.ConfigurationChangeEvent): void {
-    if (!event.affectsConfiguration("argano")) return;
+  /** Drawing the whole page again waits while a change is sent: the page would forget that it is busy. */
+  private followSettings(): void {
     const now = this.deps.service.findEnvironment(this.place.customer, this.place.environment);
     // Another address or login: this user is not of that site.
     if (now === null || ownerKey(now) !== ownerKey(this.selected)) return this.panel.dispose();
     const place = placeFor(now.customer, now.environment);
-    if (JSON.stringify(place) === JSON.stringify(this.shownPlace)) return void this.draw();
+    if (this.isBusy || JSON.stringify(place) === JSON.stringify(this.shownPlace)) return void this.draw();
     // Only the band is another one. What is typed is kept here, and the new page asks for it.
     this.shownPlace = place;
     this.render();
@@ -151,7 +151,7 @@ class EditUserPage {
       await this.askAndSend();
     } finally {
       this.isBusy = false;
-      await this.draw();
+      if (!this.isClosed) this.followSettings();
     }
   }
 

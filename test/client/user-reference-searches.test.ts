@@ -2,7 +2,7 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { leaksIn } from "../helpers/fake-users-site.ts";
-import { output, reset, script, seen, write } from "../helpers/vscode-stub.ts";
+import { output, reset, script, seen, settingsChanged, write } from "../helpers/vscode-stub.ts";
 import { groupKey, readGroup } from "../../src/shared/cpq-users.ts";
 import type { UsersAndGroups } from "../../src/shared/cpq-users.ts";
 
@@ -57,6 +57,22 @@ test("the result goes with the data, also while the search runs", async () => {
   changed();
   await running;
   assert.equal(searches.stateOf(DEV), null);
+});
+
+test("references of a process that is not selected any more go at once, also while a search runs", async () => {
+  write(script("alpha", "one"), 'return "salesEast";');
+  await searches.start(DEV);
+  assert.equal(found(), 1);
+  const [acme] = service.customers();
+  const [dev] = acme.environments;
+  await service.saveCustomers([{ ...acme, environments: [{ ...dev, commerceProcesses: dev.commerceProcesses?.filter(({ processVarName }) => processVarName === "gamma") }] }]);
+  settingsChanged();
+  assert.equal(searches.stateOf(DEV)?.status, "searching", "the old references are not shown meanwhile");
+  await searches.start(DEV);
+  assert.equal(found(), 0);
+  const before = events;
+  settingsChanged();
+  assert.equal(events, before, "a setting that says nothing about it starts no search");
 });
 
 test("a script that cannot be read makes the search fail, without a name in the log", async () => {

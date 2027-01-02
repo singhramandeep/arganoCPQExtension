@@ -6,9 +6,8 @@ import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { environmentTitle, placeFor } from "../../shared/environment-tags.ts";
 import { environmentKey } from "../../shared/environments.ts";
-import { userKey } from "../../shared/cpq-users.ts";
+import { isSameSite, siteIdOf, userKey } from "../../shared/cpq-users.ts";
 import type { CpqGroup, CpqUser, UserDetails, UsersAndGroups } from "../../shared/cpq-users.ts";
-import { COUNT_SERVER_SCRIPTS_SETTING } from "../../shared/server-scripts.ts";
 import type { UserChanges } from "../../shared/user-changes.ts";
 import { directoryOf } from "../../shared/user-directory.ts";
 import type { UserDirectory } from "../../shared/user-directory.ts";
@@ -24,7 +23,7 @@ import { ownerKey } from "../cpq-tasks.ts";
 import { showErrorMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
 import { log } from "../files.ts";
-import { GroupAccessReader } from "../group-access.ts";
+import { GroupAccessReader, OTHER_SITE } from "../group-access.ts";
 import { changeMembership, pickGroup, pickUser } from "../group-membership.ts";
 import { openScriptAtLine } from "../open-script.ts";
 import { withElapsed } from "../progress.ts";
@@ -150,7 +149,6 @@ class UsersPage {
     // Another address, login or type: this page is about a site that is not there any more. With another tag or mode its band is wrong.
     const isSame = now !== null && ownerKey(now) === ownerKey(this.selected) && JSON.stringify(placeFor(customer, now.environment)) === JSON.stringify(placeFor(customer, environment));
     if (!isSame) return this.panel.dispose();
-    if (event.affectsConfiguration(COUNT_SERVER_SCRIPTS_SETTING)) void this.deps.references.start(this.place);
     // Whether production users can be changed is a setting too.
     void this.draw();
   }
@@ -310,9 +308,11 @@ class UsersPage {
 
   /** Reads one user. The answer stays on this page only. */
   private async showAllDetails(key: string): Promise<void> {
-    const user = this.directory()?.userByKey.get(key)?.user;
+    const directory = this.directory();
+    const user = directory?.userByKey.get(key)?.user;
     const now = this.deps.service.findEnvironment(this.selected.customer, this.selected.environment.name);
-    if (user === undefined || now === null) return;
+    if (directory === null || user === undefined || now === null) return;
+    if (!isSameSite(directory.data, { site: siteIdOf(now.environment.url) })) return void showErrorMessage(OTHER_SITE);
     const password = await resolvePassword(this.deps.service, now);
     if (password === null) return;
     const fetchedAt = this.prepared?.data.fetchedAt;
