@@ -857,7 +857,7 @@ async function fetchPeopleList<T>(env: CpqEnvRef, password: string, { call, what
 /** Answers that only say that this login or version gets no details of the host company. */
 const NO_HOST_STATUSES: ReadonlySet<number> = new Set([400, 403, 404]);
 
-async function fetchHostCompany(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<ListedCompany | null> {
+export async function fetchHostCompany(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<ListedCompany | null> {
   try {
     return readCompany(await getPeopleJson("fetchCompanies", env, password, hostCompanyUrl(env), signal));
   } catch (error) {

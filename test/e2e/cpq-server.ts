@@ -10,7 +10,9 @@ import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { createZip, extractZip } from "../../src/shared/zip.ts";
+import { FakeUsersSite } from "../helpers/fake-users-site.ts";
 import { hasClipboard } from "./clipboard.ts";
+import { usersChecks } from "./users-checks.ts";
 import { clickInPage, clickRow, closeOtherLists, inWebview, isInPage, menuOfRow, mouseClickInPage, scrollExplorer, selectedRow, webviewPages, workbenchText } from "./webview-text.ts";
 
 type Check = (name: string, run: () => Promise<void>) => Promise<void>;
@@ -30,6 +32,8 @@ export const libraryMeta = (name: string): string => JSON.stringify({ name, vari
 export class FakeCpq {
   readonly requests: string[] = [];
   readonly posts: { path: string; body: unknown }[] = [];
+  /** Answers for companies, users and groups. */
+  readonly people = new FakeUsersSite();
   code = 'return "one";\n';
   /** The code of the Util library `other`. */
   otherCode = 'return "other on CPQ";\n';
@@ -63,6 +67,11 @@ export class FakeCpq {
     const login = Buffer.from((request.headers.authorization ?? "").replace("Basic ", ""), "base64").toString();
     if (login !== `tester:${PASSWORD}`) return json({ message: "Unauthorized" }, 401);
     const route = path.slice(REST.length);
+    if (/^\/(companies|groups)\b/.test(route)) {
+      // It knows `v19` and needs the address as it was sent.
+      const answer = await this.people.fetch(`http://localhost${(request.url ?? "").replace(REST, "/rest/v19")}`, { method: request.method });
+      return json(await answer.json(), answer.status);
+    }
     if (route === "/adminMeta/actions/validate") return send(200, "application/zip", new Uint8Array(createZip([{ path: "validation.log", data: new TextEncoder().encode("No errors\n") }])));
     if (route === "/adminMeta/actions/forceSave") {
       const sent = extractZip(new Uint8Array(body.subarray(body.indexOf("PK\x03\x04"), body.lastIndexOf("\r\n--"))));
@@ -823,6 +832,8 @@ export async function cpqServerChecks(root: string, check: Check, until: Until, 
       assert.deepEqual(cpq.posts.at(-1)?.body, { category: "REPOPULATE_COLUMN_DATA", sendEmail: false });
       assert.match(said.messages.at(-1) ?? "", /^Quote \(oraclecpqo\) on acme \/ site \(DEV\) has new column data\.( Took \d+ s\.)?$/);
     });
+
+    await usersChecks({ site, people: cpq.people, said, setEnvironment, check, until });
 
     await check("production has no Commerce Operations, and both commands refuse", async () => {
       const sent = cpq.requests.length;

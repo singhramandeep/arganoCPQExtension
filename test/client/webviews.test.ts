@@ -170,9 +170,9 @@ test("the environments page lists every environment in the dropdown but shows on
 
 test("the steps are in groups, and an optional step does not hold up the next one", () => {
   const html = markup(environmentsPage({ passwordsSet: new Set(["Acme <Corp>/DEV"]), visibleSteps: [{ action: "downloadEnvironment", finished: true }, { action: "fetchSystemAttributes", finished: false }] }));
-  assert.deepEqual([...html.matchAll(/<li class="(\w*)">.*?data-action="(\w+)"/gs)].map((m) => [m[1], m[2]]), [["done", "downloadEnvironment"], ["", "getAllCode"], ["now", "fetchSystemAttributes"], ["", "fetchConfigAttributes"]]);
+  assert.deepEqual([...html.matchAll(/<li class="(\w*)">.*?data-action="(\w+)"/gs)].map((m) => [m[1], m[2]]), [["done", "downloadEnvironment"], ["", "getAllCode"], ["now", "fetchSystemAttributes"], ["", "fetchConfigAttributes"], ["", "getUsersAndGroups"]]);
   assert.match(html, /Step 2: Get All Code <span class="soft">\(optional\)/);
-  assert.deepEqual([...html.matchAll(/<p><strong>([^<]+)<\/strong><\/p><ol class="steps">/g)].map((m) => m[1]), ["Code", "Attributes and Data"], "a group without a step yet is not shown");
+  assert.deepEqual([...html.matchAll(/<p><strong>([^<]+)<\/strong><\/p><ol class="steps">/g)].map((m) => m[1]), ["Code", "Attributes and Data", "Users"], "a group without a step yet is not shown");
   assert.match(html, /1 of 6 done/);
 });
 
@@ -280,8 +280,8 @@ test("while all steps run, only the steps that finished in this run have a tick,
   const running = { action: "getAllCode" as const, title: "x", place: "Acme <Corp>/DEV", startedAt: 1, run };
   const items = (html: string): string[] => markup(html).split("<li").slice(1);
   const during = items(environmentsPage({ visibleSteps, stepRuns, running, pendingSteps: { "Acme <Corp>/DEV": ["getAllCode", "fetchSystemAttributes"] } }));
-  assert.equal(during.length, 8, "every step is listed");
-  assert.deepEqual(during.map((item) => item.includes("✓")), [true, false, false, false, false, false, false, false]);
+  assert.equal(during.length, 9, "every step is listed");
+  assert.deepEqual(during.map((item) => item.includes("✓")), [true, false, false, false, false, false, false, false, false]);
   assert.match(during[1], /class="now"/);
   for (const at of [1, 2, 7]) assert.match(during[at], /Last: .*took 4\.0s/);
   assert.match(during[7], /Not in this run\./);

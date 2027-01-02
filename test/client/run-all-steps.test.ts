@@ -66,12 +66,13 @@ async function runAll({ outcome = () => true }: { outcome?: (step: AnySetupStep,
   );
   return ran;
 }
-const noFamilies = (step: AnySetupStep): boolean => step !== "fetchConfigAttributes";
+const FIRST_TICKS = ALL_SETUP_ACTIONS.filter((step) => step !== "getUsersAndGroups");
+const noFamilies = (step: AnySetupStep): boolean => step !== "fetchConfigAttributes" && step !== "getUsersAndGroups";
 
 test("Run All Steps runs the ticked steps in order, asks nothing when nothing can be lost, and remembers the ticks", async () => {
   ticked = noFamilies;
   const ran = await runAll();
-  assert.deepEqual(shown, ALL_SETUP_ACTIONS, "all steps are ticked the first time");
+  assert.deepEqual(shown, FIRST_TICKS, "all steps but the one for personal data are ticked the first time");
   assert.deepEqual(ran.map((r) => r.step), ALL_SETUP_ACTIONS.filter(noFamilies));
   assert.deepEqual(asked, []);
   assert.equal(ran[1].options.replaceAllCode, true);

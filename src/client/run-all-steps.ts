@@ -2,7 +2,7 @@
 // Answers of the last time are used again, except where local work could be lost.
 
 import * as vscode from "vscode";
-import { ALL_SETUP_ACTIONS, isOptionalStep, setupStepPurpose, setupStepTitle } from "../shared/environment-setup.ts";
+import { ALL_SETUP_ACTIONS, isOptionalStep, USERS_STEP, setupStepPurpose, setupStepTitle } from "../shared/environment-setup.ts";
 import type { AnySetupStep } from "../shared/environment-setup.ts";
 import { counted } from "../shared/counted.ts";
 import { withTook } from "../shared/elapsed.ts";
@@ -13,12 +13,14 @@ import { selectedProcessesOf } from "../shared/selected-processes.ts";
 import { showQuickPick, showWarningMessage } from "./dialogs.ts";
 import { savedSystemAttributes } from "./environment-metadata.ts";
 import { resolvePassword } from "./choose-environment.ts";
+import type { SelectedEnvironment } from "./choose-environment.ts";
 import { askFamilies } from "./commands/fetch-config-attributes.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { askAboutUnselected, unselectedProcessFolders } from "./process-cleanup.ts";
 import type { State } from "./steady-state.ts";
 import type { StepLock, StepOptions } from "./step-lock.ts";
+import { askForUsers } from "./users-questions.ts";
 
 /** The steps that were ticked the last time, by environment key. */
 const TICKED_STATE_KEY = "argano.bml.runAllSteps";
@@ -34,9 +36,12 @@ export interface RunAllDeps {
 
 type Answers = Omit<StepOptions, "isPart" | "onCancel" | "onNote">;
 
+/** Personal data is fetched only when the user ticks that step. */
+const FIRST_TICKS = ALL_SETUP_ACTIONS.filter((action) => action !== USERS_STEP);
+
 async function pickSteps(state: State, key: string, label: string): Promise<AnySetupStep[] | null> {
   const saved = state.get<Record<string, unknown>>(TICKED_STATE_KEY) ?? {};
-  const last = Array.isArray(saved[key]) ? (saved[key] as unknown[]) : ALL_SETUP_ACTIONS;
+  const last = Array.isArray(saved[key]) ? (saved[key] as unknown[]) : FIRST_TICKS;
   const items = ALL_SETUP_ACTIONS.map((action) => ({
     label: setupStepTitle(action),
     description: isOptionalStep(action) ? "optional" : "",
@@ -74,6 +79,30 @@ async function withSystemAttributes(steps: AnySetupStep[], root: string | null, 
   return ALL_SETUP_ACTIONS.filter((step) => step === "fetchSystemAttributes" || steps.includes(step));
 }
 
+/** Everything the steps would ask, and the steps that cannot run because their question needed an answer of CPQ. Null when the user stops. */
+async function askEverything({ service, output, state }: RunAllDeps, steps: readonly AnySetupStep[], selected: SelectedEnvironment, root: string | null): Promise<{ answers: Answers; failed: AnySetupStep[] } | null> {
+  const failed: AnySetupStep[] = [];
+  let answers: Answers = { replaceAllCode: true };
+  if (steps.includes("fetchConfigAttributes")) {
+    const families = await askFamilies(service, output, selected);
+    if (families === null) return null;
+    if (families === "failed") failed.push("fetchConfigAttributes");
+    else answers = { ...answers, families };
+  }
+  if (steps.includes(USERS_STEP)) {
+    const aboutUsers = await askForUsers(service, output, state, selected);
+    if (aboutUsers === null) return null;
+    if (aboutUsers === "failed") failed.push(USERS_STEP);
+    else answers = { ...answers, ...aboutUsers };
+  }
+  if (steps.includes("downloadEnvironment")) {
+    const aboutDownload = await askAboutDownload(root, selected.environment, environmentLabel(selected.customer, selected.environment));
+    if (aboutDownload === null) return null;
+    answers = { ...answers, ...aboutDownload };
+  }
+  return { answers, failed };
+}
+
 export async function runAllSteps(deps: RunAllDeps, customer: string, env: Environment): Promise<void> {
   const { service, output, state, lock, runStep } = deps;
   const label = environmentLabel(customer, env);
@@ -82,19 +111,9 @@ export async function runAllSteps(deps: RunAllDeps, customer: string, env: Envir
   const steps = ticked === null ? null : await withSystemAttributes(ticked, root, label);
   if (steps === null || (await resolvePassword(service, { customer, environment: env })) === null) return;
 
-  const failed: AnySetupStep[] = [];
-  let answers: Answers = { replaceAllCode: true };
-  if (steps.includes("fetchConfigAttributes")) {
-    const families = await askFamilies(service, output, { customer, environment: env });
-    if (families === null) return;
-    if (families === "failed") failed.push("fetchConfigAttributes");
-    else answers = { ...answers, families };
-  }
-  if (steps.includes("downloadEnvironment")) {
-    const aboutDownload = await askAboutDownload(root, env, label);
-    if (aboutDownload === null) return;
-    answers = { ...answers, ...aboutDownload };
-  }
+  const asked = await askEverything(deps, steps, { customer, environment: env }, root);
+  if (asked === null) return;
+  const { answers, failed } = asked;
 
   const startedAt = Date.now();
   const place = environmentKey(customer, env.name);

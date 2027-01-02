@@ -6,7 +6,7 @@ import { environmentKey } from "./environments.ts";
 import { stepRunKey } from "./step-run.ts";
 import type { StepRunMap } from "./step-run.ts";
 
-export const SETUP_GROUPS = ["Code", "Attributes and Data", "Analysis"] as const;
+export const SETUP_GROUPS = ["Code", "Attributes and Data", "Analysis", "Users"] as const;
 export type SetupGroup = (typeof SETUP_GROUPS)[number];
 
 /** Every step in its group, in the order they must run the first time. The position is the step number shown everywhere. */
@@ -19,12 +19,14 @@ const ALL_STEPS = [
   ["fetchConfigAttributes", "Attributes and Data", "Get Configuration Attributes", "Gets the attributes and array sets of your product families, lines and models."],
   ["fetchDataTables", "Attributes and Data", "Fetch Data Tables", "Gets table and column names, for suggestions and checks in queries."],
   ["analyzeCode", "Analysis", "Analyze Code", "Counts how often your scripts use each attribute, library and data table, so that the most used come first."],
+  ["getUsersAndGroups", "Users", "Get Users and Groups", "Gets the users of the site, its user groups and who is in them."],
 ] as const;
 
 export type AnySetupStep = (typeof ALL_STEPS)[number][0];
 export const ALL_CODE_STEP = "getAllCode";
+export const USERS_STEP = "getUsersAndGroups";
 /** No other step waits for these, and they do not count as steps that must be done. */
-const OPTIONAL_STEPS = [ALL_CODE_STEP, "fetchConfigAttributes"] as const;
+const OPTIONAL_STEPS = [ALL_CODE_STEP, "fetchConfigAttributes", USERS_STEP] as const;
 export type SetupStepAction = Exclude<AnySetupStep, (typeof OPTIONAL_STEPS)[number]>;
 export const isOptionalStep = (action: AnySetupStep): action is (typeof OPTIONAL_STEPS)[number] => OPTIONAL_STEPS.some((step) => step === action);
 export const ALL_SETUP_ACTIONS: readonly AnySetupStep[] = ALL_STEPS.map(([action]) => action);
@@ -40,6 +42,7 @@ const STEP_INPUT: Partial<Record<AnySetupStep, string>> = {
   downloadEnvironment: "Requires input: which version to keep of scripts that changed here and on CPQ, and whether to delete the folders of processes that are not ticked.",
   getAllCode: "Requires input: whether to replace All Code when you have it already.",
   fetchConfigAttributes: "Requires input: which product families to read.",
+  getUsersAndGroups: "Requires input: which companies to include, and for production whether to keep the users on this computer.",
 };
 export const setupStepInput = (action: AnySetupStep): string => STEP_INPUT[action] ?? "";
 export const setupStepPurpose = (action: AnySetupStep): string => [stepOf(action)[3], setupStepInput(action)].filter((text) => text !== "").join(" ");

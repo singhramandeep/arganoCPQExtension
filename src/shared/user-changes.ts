@@ -4,7 +4,7 @@
 // so that it can be stored. It holds names, logins and emails: never write it to a log or give it to an AI tool.
 
 import { counted } from "./counted.ts";
-import { addressesOf, groupKey, HOST_COMPANY, isActive, userKey } from "./cpq-users.ts";
+import { addressesOf, groupKey, HOST_COMPANY, isActive, isSameSite, userKey } from "./cpq-users.ts";
 import type { AccessPermission, AccessSegment, CodedValue, CpqGroup, CpqUser, GroupId, GroupRef, SegmentState, UsersAndGroups } from "./cpq-users.ts";
 import { formatTimestamp } from "./script-status.ts";
 
@@ -296,13 +296,35 @@ function groupChanges({ before: old, after: now, pairGroups, isCompared }: Compa
 
 const nameIn = ({ user, group }: UserChange): string => (user ?? group)?.name ?? "";
 
-/** What changed since the fetch before this one, or null for the first fetch, which has nothing to compare with. */
+/** What changed since the fetch before this one, or null for the first fetch of a site, which has nothing to compare with. */
 export function changesBetween(before: UsersAndGroups | null, after: UsersAndGroups): UserChanges | null {
-  if (before === null) return null;
+  if (before === null || !isSameSite(before, after)) return null;
   const comparison = comparisonOf(before, after);
   const changes = [...userChanges(comparison), ...groupChanges(comparison)];
   changes.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || nameIn(a).localeCompare(nameIn(b)));
   return { from: before.fetchedAt, to: after.fetchedAt, isOtherLogin: before.fetchedBy !== after.fetchedBy, changes };
+}
+
+// ---- reading a stored summary ----
+
+type Raw = Record<string, unknown>;
+const isRecord = (raw: unknown): raw is Raw => typeof raw === "object" && raw !== null && !Array.isArray(raw);
+const isTextOrNull = (raw: unknown): boolean => raw === null || typeof raw === "string";
+const isTime = (raw: unknown): boolean => typeof raw === "string" && !Number.isNaN(Date.parse(raw));
+const isItem = (raw: unknown): boolean =>
+  isRecord(raw) && [raw.key, raw.id, raw.name].every((text) => typeof text === "string") && isTextOrNull(raw.company) && typeof raw.isRemoved === "boolean";
+
+/** Every change is about a user, a group or both. */
+function isChange(raw: unknown): boolean {
+  if (!isRecord(raw) || !KINDS.some((kind) => kind === raw.kind) || typeof raw.what !== "string") return false;
+  const items = [raw.user, raw.group].filter((item) => item !== null);
+  return items.length > 0 && items.every(isItem) && isTextOrNull(raw.before) && isTextOrNull(raw.after);
+}
+
+/** A summary as it was stored; null when it is damaged or from a newer version. */
+export function readUserChanges(raw: unknown): UserChanges | null {
+  if (!isRecord(raw) || !isTime(raw.from) || !isTime(raw.to) || typeof raw.isOtherLogin !== "boolean") return null;
+  return Array.isArray(raw.changes) && raw.changes.every(isChange) ? (raw as unknown as UserChanges) : null;
 }
 
 export const hasChanges = ({ changes }: Pick<UserChanges, "changes">): boolean => changes.length > 0;

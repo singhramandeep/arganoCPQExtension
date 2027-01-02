@@ -38,6 +38,8 @@ export interface FetchRun {
   askExtra: <T>(title: string, task: (asking: Asking) => Promise<T>) => Promise<T>;
   /** Saves what arrived. There is no Cancel here: stopping halfway would leave a mix of old and new files. */
   save: <T>(title: string, task: (report: (message: string) => void) => Promise<T>) => Promise<T>;
+  /** Like `save`, for a task that saves everything or nothing: after a failure the files are as they were. */
+  saveWhole: <T>(what: string, task: () => Promise<T>) => Promise<T>;
   /** Saves one part before the rest has arrived, for a fetch with so many requests that a cancel must not lose them all. */
   savePart: (name: string, task: () => Promise<void>) => Promise<void>;
 }
@@ -102,6 +104,11 @@ export async function runFetch({ step, service, output, selected, options }: Fet
     save: async (title, task) => {
       isSaving = true;
       return withElapsed({ location: vscode.ProgressLocation.Notification, title }, (progress) => task((message) => progress.report({ message })));
+    },
+    saveWhole: async (what, task) => {
+      const saved = await withElapsed({ location: vscode.ProgressLocation.Notification, title: `Saving ${what}...` }, task);
+      parts.push(what);
+      return saved;
     },
     savePart: async (part, task) => {
       isSaving = true;

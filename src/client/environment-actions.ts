@@ -9,6 +9,7 @@ export const ENVIRONMENT_ACTION_COMMANDS = {
   fetchConfigAttributes: "argano.bml.fetchConfigAttributes",
   fetchDataTables: "argano.bml.fetchDataTables",
   analyzeCode: "argano.bml.analyzeCode",
+  getUsersAndGroups: "argano.bml.getUsersAndGroups",
 } as const;
 
 export type EnvironmentAction = keyof typeof ENVIRONMENT_ACTION_COMMANDS;

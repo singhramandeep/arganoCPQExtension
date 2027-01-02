@@ -22,6 +22,7 @@ Press `Ctrl+Shift+P` and type `BML:` to start a command from the **Command Palet
 | **BML: Get Configuration Attributes** | Step 6: gets the configuration attributes. [Read more](../user-guide/setup-steps.md) | Buttons and links |
 | **BML: Fetch Data Tables Metadata** | Step 7: gets the data tables with columns and indexes. [Read more](../user-guide/setup-steps.md) | Buttons and links |
 | **BML: Analyze Code** | Step 8: counts what your scripts use. [Read more](../user-guide/setup-steps.md) | Buttons and links |
+| **BML: Get Users and Groups** | Step 9: gets the users and user groups. [Read more](../user-guide/setup-steps.md) | Buttons and links |
 
 ## CPQ Explorer and files
 

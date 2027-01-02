@@ -199,3 +199,17 @@ test("a fetch that fails while it saves a later part names the parts that are sa
   });
   assert.deepEqual([ok, last()], [false, "Fetch Data Tables failed: The disk is full. Saved before that: alpha. Not everything is saved, so run it again."]);
 });
+
+test("a fetch that saves everything at once and fails has changed no files, and no page is drawn again", async () => {
+  const ok = await fetchWith((run) =>
+    run.saveWhole("the tables", async () => {
+      throw new Error("The disk is full");
+    }),
+  );
+  assert.deepEqual([ok, last(), changed], [false, "Fetch Data Tables failed: The disk is full. No files were changed.", []]);
+  const saved = await fetchWith(async (run) => {
+    await run.saveWhole("the tables", async () => undefined);
+    return "done";
+  });
+  assert.deepEqual([saved, last(), changed], [true, "done", ["fetchDataTables"]]);
+});

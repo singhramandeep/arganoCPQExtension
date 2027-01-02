@@ -11,6 +11,7 @@ import type { Customer } from "../../src/shared/environments.ts";
 
 const { EnvironmentService } = await import("../../src/client/environment-service.ts");
 const { UsersStore, keepUsersTidy } = await import("../../src/client/users-store.ts");
+const { chosenCompanies, choiceOf, rememberChoice } = await import("../../src/client/users-choices.ts");
 
 const DEV = { customer: "Acme", environment: "DEV" };
 const LIVE = { customer: "Acme", environment: "LIVE" };
@@ -115,6 +116,35 @@ test("an update changes what is stored now, and does nothing without data", asyn
   restart();
   assert.equal(store.dataOf(DEV)?.fetchedBy, "other");
   assert.equal(store.changesOf(DEV).length, 1);
+});
+
+test("a fetch gets what is stored when it is saved, so that segments read in between are not lost", async () => {
+  await store.save(DEV, data());
+  const updating = store.update(DEV, (now) => ({ ...now, fetchedBy: "read in between" }));
+  await store.replace(DEV, (before) => ({ data: { ...data(), fetchedBy: `after ${before?.fetchedBy}` }, summary: "1 added" }));
+  await updating;
+  assert.equal(store.dataOf(DEV)?.fetchedBy, "after read in between");
+  assert.equal(store.changesOf(DEV).length, 1);
+});
+
+test("the changes of another site go with its data", async () => {
+  await store.save(DEV, { ...data(), site: "https://old.example.com" }, "1 added");
+  await store.save(DEV, { ...data(), site: "https://dev.example.com" });
+  assert.deepEqual(store.changesOf(DEV), []);
+});
+
+test("the choices of the step are kept for each environment until it is deleted", async () => {
+  const state = { get: (key: string) => saved.get(key), update: async (key: string, value: unknown) => void saved.set(key, value) } as never;
+  await rememberChoice(state, DEV, { isNoticeSeen: true });
+  await rememberChoice(state, DEV, { site: "https://dev.example.com", companies: ["_host", "globex"] });
+  assert.deepEqual(choiceOf(state, DEV), { isNoticeSeen: true, site: "https://dev.example.com", companies: ["_host", "globex"] });
+  assert.deepEqual(chosenCompanies(state, DEV, "https://dev.example.com"), ["_host", "globex"]);
+  assert.equal(chosenCompanies(state, DEV, "https://new.example.com"), null, "logins of another site say nothing about this one");
+  assert.deepEqual(choiceOf(state, LIVE), {});
+  await store.forget(DEV);
+  assert.deepEqual(choiceOf(state, DEV), {});
+  saved.set("argano.bml.usersStep", "damaged");
+  assert.deepEqual(choiceOf(state, DEV), {});
 });
 
 test("changes older than 90 days leave the disk without a fetch", async () => {

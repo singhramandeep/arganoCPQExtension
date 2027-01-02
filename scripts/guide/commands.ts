@@ -19,6 +19,7 @@ export const COMMAND_TEXTS: Record<string, readonly [page: string, does: string]
   fetchConfigAttributes: ["user-guide/setup-steps", "Step 6: gets the configuration attributes."],
   fetchDataTables: ["user-guide/setup-steps", "Step 7: gets the data tables with columns and indexes."],
   analyzeCode: ["user-guide/setup-steps", "Step 8: counts what your scripts use."],
+  getUsersAndGroups: ["user-guide/setup-steps", "Step 9: gets the users and user groups."],
 
   openExplorer: ["find-your-way/explorer", "Shows the CPQ Explorer."],
   refreshExplorer: ["find-your-way/explorer", "Reads the files again and draws the CPQ Explorer."],

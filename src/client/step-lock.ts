@@ -35,6 +35,10 @@ export interface StepOptions {
   replaceAllCode?: boolean;
   /** The product families to read, or those of the last time. */
   families?: ReadonlySet<string> | "last";
+  /** The companies whose users to get, by login name, or those of the last time. */
+  companies?: readonly string[] | "last";
+  /** Production users may be kept on this computer. Only for an environment of production. */
+  keepProductionUsers?: boolean;
   /** The user pressed Cancel, which is not a failure. */
   onCancel?: () => void;
   /** Something the user must read in the message at the end of the run. */

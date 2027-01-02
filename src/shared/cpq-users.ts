@@ -99,6 +99,8 @@ export interface UsersAndGroups {
   fetchedAt: string;
   /** The CPQ login of the fetch, because CPQ sends only the users that a login may see. */
   fetchedBy: string;
+  /** `siteIdOf` of the address that was asked. Missing in a file from before it was stored: then it is not known. */
+  site?: string;
   companies: CpqCompany[];
   users: CpqUser[];
   groups: CpqGroup[];
@@ -386,6 +388,20 @@ export function withoutNames(url: string): string {
   return [hidden, ...query].join("?");
 }
 
+/** Which CPQ site an address belongs to, without the REST version or a page. */
+export const siteIdOf = (url: string): string => new URL(url).origin;
+
+/** False only when both fetches say that they asked another site: nothing of the one may then be compared with the other. */
+export const isSameSite = (before: Pick<UsersAndGroups, "site"> | null, after: Pick<UsersAndGroups, "site">): boolean =>
+  before?.site === undefined || after.site === undefined || before.site === after.site;
+
+/** A fetch does not read the segments of the groups, so those that were read before stay, with their date. */
+export function withKeptAccess(before: UsersAndGroups | null, after: UsersAndGroups): UsersAndGroups {
+  if (before === null || !isSameSite(before, after)) return after;
+  const read = new Map(before.groups.map((group) => [groupKey(group), group.access]));
+  return { ...after, groups: after.groups.map((group) => ({ ...group, access: group.access ?? read.get(groupKey(group)) ?? null })) };
+}
+
 const isStoredUser = (raw: unknown): boolean => isRecord(raw) && typeof raw.login === "string" && typeof raw.company === "string" && (raw.groups === null || Array.isArray(raw.groups));
 const isStoredGroup = (raw: unknown): boolean => isRecord(raw) && typeof raw.variableName === "string";
 const isStoredCompany = (raw: unknown): boolean => isRecord(raw) && typeof raw.login === "string";
@@ -395,6 +411,7 @@ export function parseUsersAndGroups(text: string): UsersAndGroups | null {
   try {
     const raw: unknown = JSON.parse(text);
     if (!isRecord(raw) || raw.version !== 1 || timeOf(raw.fetchedAt) === null || typeof raw.fetchedBy !== "string") return null;
+    if (raw.site !== undefined && typeof raw.site !== "string") return null;
     const isWhole = ([["companies", isStoredCompany], ["users", isStoredUser], ["groups", isStoredGroup]] as const).every(([list, check]) => {
       const rows = raw[list];
       return Array.isArray(rows) && rows.every(check);

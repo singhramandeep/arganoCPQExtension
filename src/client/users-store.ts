@@ -8,7 +8,7 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import { formatChangeHistory, keptChanges, parseChangeHistory, withChange } from "../shared/change-history.ts";
 import type { DatedChange } from "../shared/change-history.ts";
-import { parseUsersAndGroups } from "../shared/cpq-users.ts";
+import { isSameSite, parseUsersAndGroups } from "../shared/cpq-users.ts";
 import type { UsersAndGroups } from "../shared/cpq-users.ts";
 import { environmentKey } from "../shared/environments.ts";
 import type { EnvironmentPlace } from "../shared/environments.ts";
@@ -16,6 +16,7 @@ import { USERS_FOLDER } from "../shared/pathing.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import type { State } from "./steady-state.ts";
+import { forgetChoice } from "./users-choices.ts";
 import { writeWhole } from "./write-whole.ts";
 
 const IGNORE_FILE = ".gitignore";
@@ -45,6 +46,15 @@ interface Held<Summary> {
 
 const keyOf = ({ customer, environment }: UsersPlace): string => environmentKey(customer, environment);
 const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? "unknown error";
+
+/** The environments with the tick, as `environmentKey`. */
+function productionTicks(state: State): string[] {
+  const stored = state.get<unknown>(KEEP_PRODUCTION_KEY);
+  return Array.isArray(stored) ? stored.filter((key) => typeof key === "string") : [];
+}
+
+/** The tick **Keep production users on this computer**. Only the store changes it. */
+export const keepsProductionUsers = (state: State, place: UsersPlace): boolean => productionTicks(state).includes(keyOf(place));
 
 /** What is returned is shared: never change it, give `update` a new object. */
 export class UsersStore<Summary = unknown> implements vscode.Disposable {
@@ -79,8 +89,15 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
 
   /** A complete fetch. `summary` only when something changed since the one before. */
   save(place: UsersPlace, data: UsersAndGroups, summary?: Summary): Promise<void> {
+    return this.replace(place, () => ({ data, summary }));
+  }
+
+  /** A complete fetch that needs what is stored at that moment. The changes of another site go with its data. */
+  replace(place: UsersPlace, next: (before: UsersAndGroups | null) => { data: UsersAndGroups; summary?: Summary }): Promise<void> {
     return this.change(async () => {
-      const changes = this.changesOf(place);
+      const before = this.dataOf(place);
+      const { data, summary } = next(before);
+      const changes = isSameSite(before, data) ? this.changesOf(place) : [];
       await this.put(place, { data, changes: summary === undefined ? changes : withChange(changes, { date: data.fetchedAt, summary }, Date.now()) });
     });
   }
@@ -97,7 +114,7 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
   }
 
   keepsProduction(place: UsersPlace): boolean {
-    return this.ticks().includes(keyOf(place));
+    return keepsProductionUsers(this.deps.state, place);
   }
 
   /** The tick of the step. Without it the folder goes at once, and the data stays in memory like that of every production site. */
@@ -139,6 +156,7 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
     return this.change(async () => {
       this.memory.delete(keyOf(place));
       await this.setTick(place, false);
+      await forgetChoice(this.deps.state, place);
       this.emitter.fire();
     });
   }
@@ -257,14 +275,10 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
     await rm(folder, options);
   }
 
-  private ticks(): string[] {
-    const stored = this.deps.state.get<unknown>(KEEP_PRODUCTION_KEY);
-    return Array.isArray(stored) ? stored.filter((key) => typeof key === "string") : [];
-  }
-
   private async setTick(place: UsersPlace, isSet: boolean): Promise<void> {
-    const others = this.ticks().filter((key) => key !== keyOf(place));
-    if (isSet || others.length < this.ticks().length) await this.deps.state.update(KEEP_PRODUCTION_KEY, isSet ? [...others, keyOf(place)] : others);
+    const ticks = productionTicks(this.deps.state);
+    const others = ticks.filter((key) => key !== keyOf(place));
+    if (isSet || others.length < ticks.length) await this.deps.state.update(KEEP_PRODUCTION_KEY, isSet ? [...others, keyOf(place)] : others);
   }
 
   /** The tick of an environment that is not production now must not count when it becomes production again. */

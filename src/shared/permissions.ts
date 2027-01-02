@@ -62,6 +62,7 @@ export const COMMAND_ACTIONS = {
   generateMetadata: SCRIPT,
   generateOrUpdateMetadata: SCRIPT,
   getAllCode: DOWNLOAD,
+  getUsersAndGroups: FREE,
   getLatestFromServer: { permission: "downloadCode", usesActiveScript: true },
   getStarted: FREE,
   hideInternalFiles: FREE,

@@ -54,6 +54,7 @@ import { SavedSearches } from "./saved-searches-store.ts";
 import type { SavedSearch } from "../shared/saved-searches.ts";
 import { SelectedScripts } from "./commands/selected-scripts.ts";
 import { getAllCodeCommand } from "./commands/get-all-code.ts";
+import { getUsersAndGroupsCommand } from "./commands/get-users-and-groups.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
 import { copyRowName, revealScript } from "./commands/explorer-names.ts";
@@ -109,6 +110,8 @@ import { onDidChangeRulesFiles, registerRulesFileWatcher } from "./rules-files.t
 import { ValidationTracker } from "./validation-tracker.ts";
 import { SerialQueue } from "../shared/auto-validate.ts";
 import { isBmlPath, isMetaPath } from "../shared/file-kinds.ts";
+import { readUserChanges } from "../shared/user-changes.ts";
+import type { UserChanges } from "../shared/user-changes.ts";
 import { libraryPresetForGroup } from "../shared/new-library.ts";
 import type { LibraryGroupNode } from "../shared/new-library.ts";
 import { registerActiveEditorSync } from "./active-editor-sync.ts";
@@ -172,7 +175,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const taskCache = new TaskCache(context.globalStorageUri.fsPath);
   const tasks = new CpqTaskStore(context.globalState, taskCache, (error) => log(output, "The task cache could not be written", error));
   taskCache.prune().catch((error: unknown) => log(output, "The task cache could not be cleaned up", error));
-  const users = new UsersStore({ service: environments, state: steadyState(context.globalState), output, readSummary: (raw) => raw ?? null });
+  const users = new UsersStore<UserChanges>({ service: environments, state: steadyState(context.globalState), output, readSummary: readUserChanges });
   context.subscriptions.push(users);
   void keepUsersTidy(context, users, output);
   const taskWatcher = registerTasks(context, { service: environments, output, tasks });
@@ -439,6 +442,7 @@ export function activate(context: vscode.ExtensionContext): void {
       await refreshAttributesPanel();
       return ok;
     })),
+    registerCommand("argano.bml.getUsersAndGroups", asStep("getUsersAndGroups", async (preselected, options) => getUsersAndGroupsCommand({ service: environments, output, users, state: steadyState(context.globalState) }, preselected, options))),
     registerCommand("argano.bml.syncAiRules", () => syncAiRulesCommand(context, output)),
     registerCommand("argano.bml.setupClaudeCode", () => setupClaudeCodeCommand(context, output, hasAccessService(context))),
     registerCommand("argano.bml.validateOnServer", (uri?: vscode.Uri) => validateBmlCommand(serverDeps, uri)),

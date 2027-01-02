@@ -40,6 +40,10 @@ Reads the scripts on your computer. It does not call CPQ. It counts how often ea
 - a hover box can say which scripts use something;
 - the [Data Tables Report](data-tables.md) knows which indexes are missing or unused.
 
+## Step 9: Get Users and Groups (optional)
+
+Gets the users of the companies you choose, all user groups of the site, and who is in them. Nothing in CPQ changes. This is personal data: it is stored in the folder `users-and-groups` of the environment, which Git ignores. Users of a production site stay in memory until you close VS Code, unless you tick **Keep production users on this computer**. In **Run All Steps** it is not ticked the first time.
+
 ## Run All Steps
 
 Runs the steps you tick in order. The questions come first, with your last answers filled in. Only the question about AI summaries comes during Steps 1 and 8, when `argano.bml.ai.librarySummaries` is `ask`. It always asks again before it deletes folders, and it never replaces changes that are not on CPQ. When a required step fails, the steps after it do not run.
