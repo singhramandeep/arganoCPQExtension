@@ -2,7 +2,8 @@
 // group, and who shares an email. The Users and Groups page and its links read this. It holds people: never log it. Pure.
 
 import { addressesOf, domainOf, groupKey, hasSeveralEmails, HOST_COMPANY, isActive, personName, sharedEmails, userKey } from "./cpq-users.ts";
-import type { CodedValue, CpqGroup, CpqUser, UsersAndGroups } from "./cpq-users.ts";
+import type { CodedValue, CpqCompany, CpqGroup, CpqUser, UsersAndGroups } from "./cpq-users.ts";
+import { sharedLogins } from "./cpq-user-writes.ts";
 import { segmentPlaces } from "./group-access.ts";
 import type { SegmentPlace } from "./group-access.ts";
 
@@ -23,6 +24,8 @@ export interface UserRow {
   domains: readonly string[];
   hasSeveralEmails: boolean;
   sharesEmail: boolean;
+  /** A user of another company has this login too. */
+  sharesLogin: boolean;
   /** By `groupKey`; null when the groups are not known. */
   groups: ReadonlySet<string> | null;
   /** In milliseconds. */
@@ -69,7 +72,7 @@ function domainsOf(email: string | null): string[] {
   return domains.length === 0 ? [NO_VALID_EMAIL] : [...new Set(domains)];
 }
 
-function userRow(user: CpqUser, sharing: ReadonlySet<string>): UserRow {
+function userRow(user: CpqUser, sharing: ReadonlySet<string>, logins: ReadonlySet<string>): UserRow {
   const key = userKey(user);
   const { lastLogin, login, email, groups } = user;
   return {
@@ -83,6 +86,7 @@ function userRow(user: CpqUser, sharing: ReadonlySet<string>): UserRow {
     domains: domainsOf(email),
     hasSeveralEmails: hasSeveralEmails(user),
     sharesEmail: sharing.has(key),
+    sharesLogin: logins.has(login.toLowerCase()),
     groups: groups === null ? null : new Set(groups.map(groupKey)),
     lastLogin: lastLogin === null || lastLogin === "never" ? lastLogin : Date.parse(lastLogin.at),
     searched: [personName(user), `${user.firstName ?? ""} ${user.lastName ?? ""}`, login, email ?? ""].join("\n").toLowerCase(),
@@ -107,7 +111,8 @@ function membersByGroup(users: Iterable<UserRow>): Map<string, UserRow[]> {
 export function directoryOf(data: UsersAndGroups): UserDirectory {
   const sharedUsers = sharedEmails([...new Map(data.users.map((user) => [userKey(user), user])).values()]);
   const sharing = new Set([...sharedUsers.values()].flat().map(userKey));
-  const userByKey = rowsByKey(data.users.map((user) => userRow(user, sharing)));
+  const logins = sharedLogins(data.users);
+  const userByKey = rowsByKey(data.users.map((user) => userRow(user, sharing, logins)));
   const members = membersByGroup(userByKey.values());
   const isEveryListKnown = data.users.every(({ groups }) => groups !== null);
   // A group of a user whose company is not known can be each group with that variable name.
@@ -128,10 +133,19 @@ export function directoryOf(data: UsersAndGroups): UserDirectory {
   return { data, users: [...userByKey.values()], groups: [...groupByKey.values()], userByKey, groupByKey, shared };
 }
 
+interface WithCompanies {
+  data: { companies: readonly CpqCompany[]; groups: readonly CpqGroup[] };
+}
+
 /** The name of a company for the user. */
-export function companyTitle({ data }: Pick<UserDirectory, "data">, login: string | null): string {
+export function companyTitle({ data }: WithCompanies, login: string | null): string {
   if (login === null) return NOT_KNOWN;
   return data.companies.find((company) => company.login === login)?.name || (login === HOST_COMPANY ? "Own site" : login);
 }
 
-export const hasSeveralCompanies = ({ data }: Pick<UserDirectory, "data">): boolean => data.companies.length > 1;
+/** A group can be of a company that was not fetched. */
+export const hasSeveralCompanies = ({ data }: WithCompanies): boolean =>
+  new Set([...data.companies.map(({ login }) => login), ...data.groups.flatMap(({ company }) => company ?? [])]).size > 1;
+
+/** What a list says beside each user or group: its company, or nothing when the site has only one. */
+export const companyLabels = (directory: WithCompanies): ((company: string | null) => string) => (hasSeveralCompanies(directory) ? (company) => companyTitle(directory, company) : () => "");

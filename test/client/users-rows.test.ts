@@ -234,3 +234,11 @@ test("2,500 users are drawn quickly", async () => {
   for (let i = 0; i < 10; i++) draw();
   assert.ok(performance.now() - startedAt < 1000);
 });
+
+test("with several companies a user and a group say their company beside the name", async () => {
+  const data = dataOf([person("amy", "Adams", member("salesEast"))]);
+  await store.save(DEV, { ...data, companies: [...data.companies, { login: "globex", name: "Globex", isHost: false }], users: [...data.users, { ...data.users[0], company: "globex", groups: [] }] });
+  const [type] = tree.getChildren(usersTop());
+  assert.deepEqual(tree.getChildren(type).map(({ description }) => description), ["amy · Acme", "amy · Globex"]);
+  assert.equal(find(tree.getChildren(groupsTop()), "Sales East").description, "1 user · Acme");
+});

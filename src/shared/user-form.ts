@@ -48,15 +48,25 @@ const RIGHT_WORDS: Readonly<Record<string, boolean | null>> = { yes: true, no: f
 const rightOf = (value: unknown, otherwise: boolean | null): boolean | null =>
   typeof value === "boolean" ? value : typeof value === "string" && Object.hasOwn(RIGHT_WORDS, value) ? RIGHT_WORDS[value] : otherwise;
 
+/** What the page offers, and the values that CPQ has: only what is not known there can be not known again. */
+export interface OfferedForm {
+  choices: UserChoices;
+  permissions: readonly AccessPermission[];
+  known: UserValues;
+}
+
 /** The values with what was typed. What the page did not send stays as it is. */
-export function readForm(values: UserValues, { fields, permissions }: TypedForm, offered: { choices: UserChoices; permissions: readonly AccessPermission[] }): UserValues {
+export function readForm(values: UserValues, { fields, permissions }: TypedForm, offered: OfferedForm): UserValues {
   const [sent, ticks] = [recordOf(fields), recordOf(permissions)];
   const next = { ...values };
   for (const field of TEXT_FIELDS) {
     const text = sent[field];
     if (typeof text === "string") next[field] = text;
   }
-  for (const field of CODED_FIELDS) next[field] = offered.choices[field].find((choice) => choiceKey(choice) === sent[field]) ?? next[field];
+  for (const field of CODED_FIELDS) {
+    const isNotKnown = sent[field] === "" && offered.known[field] === null;
+    next[field] = isNotKnown ? null : (offered.choices[field].find((choice) => choiceKey(choice) === sent[field]) ?? next[field]);
+  }
   for (const right of ["sso", ...ADMIN_RIGHTS] as const) next[right] = rightOf(sent[right], next[right]);
   for (const permission of offered.permissions) {
     const isGiven = ticks[permissionKey(permission)];

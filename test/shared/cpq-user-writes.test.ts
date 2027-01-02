@@ -1,7 +1,7 @@
 // What is taken from CPQ's answer to a refused change. The requests themselves are in test/client/change-user.test.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { explanationOf, groupWrite, oauthClientIdOf, phoneOf } from "../../src/shared/cpq-user-writes.ts";
+import { explanationOf, groupWrite, oauthClientIdOf, permissionsWrite, phoneOf } from "../../src/shared/cpq-user-writes.ts";
 
 test("the reason of a refusal is its detail, its title or its plain words, never a web page", () => {
   assert.equal(explanationOf('{"title": "Bad Request", "detail": "Too short"}'), "Too short");
@@ -28,4 +28,10 @@ test("a login is one part of the address and of the body", () => {
 test("details without a phone or a client say so", () => {
   assert.deepEqual([phoneOf({}), phoneOf({ phone: null }), phoneOf({ phone: "555-0100" })], [null, "", "555-0100"]);
   assert.deepEqual([oauthClientIdOf({}), oauthClientIdOf({ oauthClientId: "client-77" })], [null, "client-77"]);
+});
+
+test("a permission without access is left out of what is sent", () => {
+  const permission = (variableName: string, hasAccess: boolean) => ({ type: "productFamily", variableName, name: null, hasAccess });
+  const { body } = permissionsWrite({ url: "https://acme.example.com" }, { company: "_host", login: "a" }, [permission("one", true), permission("two", false)]);
+  assert.deepEqual(body, { items: [{ type: "productFamily", variableName: "one", hasAccess: true }] });
 });

@@ -320,3 +320,24 @@ test("a listener hears who changed, and whether a name did", async () => {
   listener.dispose();
   assert.deepEqual(heard, [["DEV", false], ["DEV", true]]);
 });
+
+test("access permissions that are not certainly all there cannot be changed, and the page says why", async () => {
+  site.override = ({ path }) => (path.endsWith("/accessPermissions") ? { status: 200, body: { items: [], hasMore: true } } : undefined);
+  await open();
+  assert.match(draw().form.access, /not send the complete list/);
+  assert.doesNotMatch(draw().form.access, /data-permission/);
+});
+
+test("with several companies each group says its company, and the groups of a login that two have cannot be changed", async () => {
+  const jones = stored.users.find(({ login }) => login === "jjones")!;
+  stored = { ...stored, companies: [...stored.companies, { login: "globex", name: "Globex", isHost: false }], groups: [...stored.groups, group("parts", { company: { loginName: "globex" } })] };
+  await open();
+  await page().send({ type: "groupText", text: "par" });
+  assert.match(draw().parts["group-found"], /Globex/);
+  assert.match(draw().parts["group-list"], /salesEast<\/span> <span class="soft">Acme/);
+  stored = { ...stored, users: [...stored.users, { ...jones, company: "globex" }] };
+  await page().send({ type: "groupText", text: "test" });
+  assert.match(draw().parts["group-list"], /Another company has a user with this login/);
+  assert.match(draw().parts["group-list"], /data-act="removeGroup"[^>]* disabled/);
+  assert.match(draw().parts["group-found"], /data-act="addGroup"[^>]* disabled/);
+});

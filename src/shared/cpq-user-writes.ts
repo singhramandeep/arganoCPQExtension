@@ -12,13 +12,15 @@
 //  5. PATCH sets a password that was chosen, and `emailPassword` sends it. Oracle says for PUT that both are ignored for a
 //     user who exists, and says nothing about PATCH. The other way is `POST .../actions/resetPassword`.
 //  6. A new user has no administrator right that is not sent, and a group without its company is found by its variable name.
-//  7. The access permissions that are sent are the whole list. One with `hasAccess` false is the same as one that is missing.
+//  7. The access permissions that are sent are the whole list: what is not sent is removed. So only those with access are sent.
 //  8. 404 means that a login is free.
 //  9. One user has `phone` and `oauthClientId`, and takes `expand`. An empty client ID does not say that there is none.
 // 10. A refusal has its reason in `detail` or `title`.
+// 11. The call for a group names a user only by login. When two companies have that login, Oracle does not say which of the
+//     two CPQ takes, so the groups of both are not changed (`sharedLogins`) until a real site shows how to tell them apart.
 
 import { groupUsersUrl, HOST_COMPANY, userUrl, usersUrl } from "./cpq-users.ts";
-import type { AccessPermission, AddressedGroup, UserDetails, UserId } from "./cpq-users.ts";
+import type { AccessPermission, AddressedGroup, CpqUser, UserDetails, UserId } from "./cpq-users.ts";
 import type { CpqWriteCall } from "./cpq-calls.ts";
 import type { RestSite } from "./environments.ts";
 import type { NewUser, UserField, UserValues } from "./user-edit.ts";
@@ -66,8 +68,23 @@ function valueOf(values: UserValues, field: UserField): unknown {
 const bodyOf = (values: UserValues, fields: readonly UserField[]): Record<string, unknown> => Object.fromEntries(fields.map((field) => [FIELD_NAMES[field], valueOf(values, field)]));
 const passwordBody = ({ value, isEmailed }: ChosenPassword): object => ({ password: value, emailPassword: isEmailed });
 const permissionsBody = (permissions: readonly AccessPermission[]): object => ({
-  items: permissions.map(({ type, variableName, name, hasAccess }) => ({ type, variableName, ...(name === null ? {} : { name }), hasAccess })),
+  items: permissions.filter(({ hasAccess }) => hasAccess === true).map(({ type, variableName, name, hasAccess }) => ({ type, variableName, ...(name === null ? {} : { name }), hasAccess })),
 });
+
+export const SHARED_LOGIN = "Another company has a user with this login too. CPQ gets only the login, so the groups could change for the wrong user. Change them in CPQ.";
+/** The logins, in small letters, that users of several companies have. Only the companies that were fetched can be seen. */
+export function sharedLogins(users: readonly Pick<CpqUser, "company" | "login">[]): ReadonlySet<string> {
+  const companyOf = new Map<string, string>();
+  const shared = new Set<string>();
+  for (const { company, login } of users) {
+    const name = login.toLowerCase();
+    if ((companyOf.get(name) ?? company) !== company) shared.add(name);
+    companyOf.set(name, company);
+  }
+  return shared;
+}
+/** Why the groups of this user cannot be changed, or null. The user need not be in `users`. */
+export const sharedLoginProblem = (user: UserId, users: readonly CpqUser[]): string | null => (sharedLogins([...users, user]).has(user.login.toLowerCase()) ? SHARED_LOGIN : null);
 
 const patch = (site: RestSite, user: UserId, body: object, password?: string): UserWrite => ({ call: "patchUser", method: "PATCH", url: userUrl(site, user), body, password });
 
@@ -100,7 +117,7 @@ export function createWrite(site: RestSite, user: NewUser, password: ChosenPassw
     body: {
       login, ...passwordBody(password), status: { value: ACTIVE_STATUS }, ...bodyOf(user, fields),
       ...(groups === null || groups.length === 0 ? {} : { groups: { items: groups.map(({ variableName }) => ({ variableName })) } }),
-      ...(accessPermissions === null || accessPermissions.length === 0 ? {} : { accessPermissions: permissionsBody(accessPermissions) }),
+      ...(accessPermissions?.some(({ hasAccess }) => hasAccess === true) ? { accessPermissions: permissionsBody(accessPermissions) } : {}),
     },
   };
 }

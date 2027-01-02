@@ -132,6 +132,8 @@ export const groupKey = ({ company, variableName }: GroupId): string => JSON.str
 //  9. Status 1 is active. Every other number is not.
 // 10. A parent segment without a tick can have only ticked ones below it, so without `status` its state can be "not known".
 // 11. The segments of a group and one user come in one answer, without pages.
+// 12. A list inside a user can be cut off. Groups count as known unless CPQ says that there are more, because only what is
+//     different is sent. Access permissions replace the whole list, so before a change CPQ must say that it sent all of them.
 
 /** The properties of a user that are asked for. Phone, fax, billing and shipping details are left out on purpose. */
 const USER_FIELDS = [
@@ -152,6 +154,7 @@ export const hostCompanyUrl = (site: RestSite): string => companyUrl(site, HOST_
 export const groupsUrl = (site: RestSite, offset: number, limit: number): string => `${cpqRestBase(site)}/groups?${paged(offset, limit)}`;
 export const userUrl = (site: RestSite, { company, login }: UserId): string => `${companyUrl(site, company)}/users/${part(login)}`;
 export const userGroupsUrl = (site: RestSite, user: UserId, offset: number, limit: number): string => `${userUrl(site, user)}/groups?${paged(offset, limit)}`;
+export const userPermissionsUrl = (site: RestSite, user: UserId, limit: number): string => `${userUrl(site, user)}/accessPermissions?${paged(0, limit)}`;
 
 export function usersUrl(site: RestSite, company: string, expand: readonly string[], offset: number, limit: number): string {
   const expansion = expand.length === 0 ? "" : `expand=${expand.join(",")}&`;
@@ -192,7 +195,10 @@ export function readRows<T>(items: unknown, read: (raw: unknown) => T | null): T
 }
 
 /** An expanded list inside a user. One that has more rows than were sent is not known. */
-const expandedOf = <T>(raw: unknown, read: (raw: unknown) => T | null): T[] | null => (isRecord(raw) && raw.hasMore !== true ? readRows(raw.items, read) : null);
+function expandedOf<T>(raw: unknown, read: (raw: unknown) => T | null): T[] | null {
+  const rows = isRecord(raw) && raw.hasMore !== true ? readRows(raw.items, read) : null;
+  return rows !== null && isRecord(raw) && typeof raw.totalResults === "number" && raw.totalResults > rows.length ? null : rows;
+}
 
 export function readGroupRef(raw: unknown): GroupRef | null {
   const variableName = isRecord(raw) ? idOf(raw.variableName) : null;
@@ -202,6 +208,12 @@ export function readGroupRef(raw: unknown): GroupRef | null {
 function readPermission(raw: unknown): AccessPermission | null {
   const variableName = isRecord(raw) ? idOf(raw.variableName) : null;
   return !isRecord(raw) || variableName === null ? null : { type: nameOf(raw.type), variableName, name: nameOf(raw.name), hasAccess: flagOf(raw.hasAccess) };
+}
+
+/** The access permissions of a user, or null when CPQ does not say that these are all of them. */
+export function readWholePermissions(raw: unknown): AccessPermission[] | null {
+  const permissions = expandedOf(raw, readPermission);
+  return permissions !== null && isRecord(raw) && (raw.hasMore === false || raw.totalResults === permissions.length) ? permissions : null;
 }
 
 /** The login of a row in the users of a group. */

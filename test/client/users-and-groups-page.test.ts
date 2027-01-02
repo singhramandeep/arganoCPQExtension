@@ -490,3 +490,18 @@ test("2,500 users are drawn quickly, with 200 rows", async () => {
   assert.equal(draw().parts["users-table"].split("<tr>").length - 2, 200);
   assert.match(draw().parts["users-table"], /2,500 of 2,500/);
 });
+
+test("with several companies each row says its company, and a login that two have keeps its groups", async () => {
+  const data = dataOf([person("jjones", "John", member("salesEast"))]);
+  const twin = { ...data.users[0], company: "globex", groups: [] };
+  const { send } = await open({ ...data, companies: [...data.companies, { login: "globex", name: "Globex", isHost: false }], users: [...data.users, twin] });
+  assert.match(draw().parts["users-table"], /jjones <span class="soft">Acme<\/span>.*jjones <span class="soft">Globex<\/span>/);
+  await send({ type: "tab", tab: "groups" });
+  assert.match(draw().parts["groups-table"], /salesEast <span class="soft">Acme<\/span>/);
+  await send({ type: "openUser", key: JONES });
+  assert.match(draw().parts["users-details"], /data-act="addGroup"[^>]* disabled.*data-act="removeGroup"[^>]* disabled/);
+  assert.match(draw().parts["users-details"], /Another company has a user with this login/);
+  await send({ type: "openGroup", key: SALES });
+  assert.match(draw().parts["groups-members"], /data-act="removeUser"[^>]* disabled/);
+  assert.match(draw().parts["groups-members"], /Another company has a user with this login/);
+});

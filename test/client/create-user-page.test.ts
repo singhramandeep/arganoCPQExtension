@@ -246,3 +246,13 @@ test("what CPQ sends is plain text, and groups that are not known are not copied
   assert.doesNotMatch(html() + page().html(), /<b>/);
   assert.match(draw().parts["group-list"], /groups of the other user are not known/);
 });
+
+test("two groups with one variable name are refused on the page, and each group says its company", async () => {
+  stored = { ...stored, groups: [...stored.groups, { ...group("testGroup"), company: "globex" }] };
+  await fill();
+  for (const company of ["_host", "globex"]) await page().send({ type: "addGroup", key: groupKey({ company, variableName: "testGroup" }) });
+  assert.match(draw().parts["group-list"], /Globex/);
+  assert.match(draw().parts.save, /disabled.*Two of the groups have the variable name testGroup/);
+  await create();
+  assert.deepEqual(site.writes, []);
+});

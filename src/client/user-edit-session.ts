@@ -38,7 +38,7 @@ const redrawn = (session: EditSession, more: Partial<EditSession>, users: Users)
   ({ ...session, ...offeredTo(more.before ?? session.before, users), ...more, version: session.version + 1 });
 
 export const withTyped = (session: EditSession, version: unknown, typed: TypedForm): EditSession =>
-  (version === session.version ? { ...session, draft: readForm(session.draft, typed, session) } : session);
+  (version === session.version ? { ...session, draft: readForm(session.draft, typed, { ...session, known: session.before.values }) } : session);
 
 /** The user was changed from elsewhere in the extension: what is typed stays on top of it. */
 export const rebased = (session: EditSession, now: UserForChange, users: Users): EditSession =>

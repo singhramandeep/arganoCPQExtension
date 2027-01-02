@@ -15,6 +15,7 @@ import {
   readGroup,
   readSegments,
   readUser,
+  readWholePermissions,
   sharedEmails,
   userKey,
   withGroupMembers,
@@ -245,4 +246,21 @@ test("an address for the log has no company, group or login", () => {
   assert.equal(withoutNames(`${base}/companies/_host/groups/sales/segments`), `${base}/companies/…/groups/…/segments`);
   assert.equal(withoutNames(`${base}/companies?limit=1`), `${base}/companies?limit=1`);
   assert.equal(withoutNames(`${base}/datatables/users/fields?offset=0`), `${base}/datatables/users/fields?offset=0`);
+});
+
+test("an expanded list with fewer rows than CPQ counts is not known", () => {
+  const read = (list: object): unknown => readUser({ login: "a", groups: list, accessPermissions: list }, "_host");
+  const rows = [{ variableName: "x" }];
+  for (const list of [{ items: rows, totalResults: 2 }, { items: rows, hasMore: true }]) {
+    const user = read(list) as CpqUser;
+    assert.deepEqual([user.groups, user.accessPermissions], [null, null]);
+  }
+  assert.equal((read({ items: rows, totalResults: 1 }) as CpqUser).groups?.length, 1);
+});
+
+test("a list of access permissions is whole only when CPQ says so", () => {
+  const items = [{ variableName: "x", type: "productFamily", hasAccess: true }];
+  assert.equal(readWholePermissions({ items, hasMore: false })?.length, 1);
+  assert.equal(readWholePermissions({ items, totalResults: 1 })?.length, 1);
+  for (const raw of [{ items }, { items, hasMore: true }, { items, totalResults: 2 }, { items, hasMore: false, totalResults: 2 }, null, { hasMore: false }]) assert.equal(readWholePermissions(raw), null);
 });

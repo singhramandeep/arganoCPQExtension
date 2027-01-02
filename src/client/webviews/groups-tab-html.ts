@@ -1,13 +1,14 @@
 // The Groups tab of the Users and Groups page: the list with its summary and filters, and the details of one group.
 
+import { SHARED_LOGIN } from "../../shared/cpq-user-writes.ts";
 import { groupProperties, sizeWords } from "../../shared/user-details.ts";
-import { companyTitle, hasSeveralCompanies } from "../../shared/user-directory.ts";
+import { companyLabels, companyTitle, hasSeveralCompanies } from "../../shared/user-directory.ts";
 import type { GroupRow, UserDirectory } from "../../shared/user-directory.ts";
 import { GROUP_COLUMNS, groupFilterOptions, groupSummary, NEW_USER_VIEW, SHOWN_LIMIT, SIZE_CHOICES, USE_CHOICES, visibleGroups, visibleUsers } from "../../shared/user-search.ts";
 import type { GroupFilters } from "../../shared/user-search.ts";
 import { accessPartHtml, loadAccessHtml } from "./group-access-html.ts";
 import { escapeHtml, facts, note, part } from "./html.ts";
-import { actButton, changeButton, choicesOf, contextOf, detailsHead, foundIn, groupLink, referencesHtml, selectField, soft, sortedTable, summaryHtml, userLink, useWords, whyNotHtml, words } from "./users-pieces-html.ts";
+import { actButton, changeButton, choicesOf, companyHtml, contextOf, detailsHead, foundIn, groupLink, referencesHtml, selectField, soft, sortedTable, summaryHtml, userLink, useWords, whyNotHtml, withCompany, words } from "./users-pieces-html.ts";
 import type { FetchedState } from "./users-pieces-html.ts";
 
 /** Above this the users of a group have a search field. */
@@ -31,8 +32,9 @@ function tableHtml(state: FetchedState): string {
   const { directory, groups } = state;
   const rows = visibleGroups(directory, groups, contextOf(state));
   const references = foundIn(state)?.groups;
+  const companyOf = companyLabels(directory);
   const rowHtml = (row: GroupRow): string => {
-    const cells = [groupLink(row), escapeHtml(row.group.variableName), words(row.type), words(row.status), sizeWords(row), useWords(references, row.key)];
+    const cells = [groupLink(row), withCompany(row.group.variableName, companyOf(row.group.company)), words(row.type), words(row.status), sizeWords(row), useWords(references, row.key)];
     return `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
   };
   return sortedTable("groups", { columns: GROUP_COLUMNS, sort: groups.sort, rows, total: directory.groups.length, rowHtml });
@@ -53,11 +55,13 @@ function membersHeadHtml(state: FetchedState, row: GroupRow): string {
 
 function membersHtml(state: FetchedState, { key, members }: GroupRow): string {
   const { memberText } = state;
+  const companyOf = companyLabels(state.directory);
   if (members.length === 0) return "<p>No user.</p>";
   const rows = visibleUsers({ users: members }, { ...NEW_USER_VIEW, filters: { ...NEW_USER_VIEW.filters, text: memberText } }, { references: null, now: 0 });
-  const list = rows.slice(0, SHOWN_LIMIT).map((row) => `<li><span>${userLink(row)} ${soft(row.user.login)}</span><span class="bar">${words(row.status)} ${changeButton(state, "removeUser", "Remove", { key, user: row.key }, { name: row.name })}</span></li>`);
+  const list = rows.slice(0, SHOWN_LIMIT).map((row) => `<li><span>${userLink(row)} ${soft(row.user.login)}${companyHtml(companyOf(row.user.company))}${row.sharesLogin ? ` ${soft("Same login in another company")}` : ""}</span><span class="bar">${words(row.status)} ${changeButton(state, "removeUser", "Remove", { key, user: row.key }, { name: row.name, isOff: row.sharesLogin })}</span></li>`);
   const count = rows.length < members.length || rows.length > SHOWN_LIMIT ? `<p role="status">${rows.length.toLocaleString("en-US")} of ${members.length.toLocaleString("en-US")}${rows.length > SHOWN_LIMIT ? `. The first ${SHOWN_LIMIT} are shown.` : ""}</p>` : "";
-  return `${count}<ul class="rows">${list.join("")}</ul>`;
+  const why = rows.slice(0, SHOWN_LIMIT).some(({ sharesLogin }) => sharesLogin) ? `<p>${soft(SHARED_LOGIN)}</p>` : "";
+  return `${why}${count}<ul class="rows">${list.join("")}</ul>`;
 }
 
 /** The details of a group, empty while the list is shown. */

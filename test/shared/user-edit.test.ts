@@ -32,7 +32,7 @@ function opened(more: object = {}): UserForChange {
 }
 const before = opened();
 const wanted = (more: Partial<UserValues>): UserValues => ({ ...before.values, ...more });
-const problems = (more: Partial<UserValues>, from = before): string[] => editProblems(from.values, { ...from.values, ...more }, GROUPS);
+const problems = (more: Partial<UserValues>, from = before): string[] => editProblems(from, { ...from.values, ...more }, { groups: GROUPS, users: [from.user] });
 
 test("an edit has only what is different, and a value that CPQ did not send is the same as an empty one (S)", () => {
   assert.equal(isEmptyEdit(editOf(before.values, wanted({}))), true);
@@ -151,4 +151,23 @@ test("the phone and the OAuth client are not in what is stored", () => {
   const data = { version: 1, fetchedAt: "2026-12-29T10:00:00Z", fetchedBy: "x", companies: [], users: [colleague, { ...before.user, jobTitle: "Old" }], groups: [] } as UsersAndGroups;
   assert.deepEqual(withUser(data, before.user).users.map(({ login, jobTitle }) => [login, jobTitle]), [["msmith", "Clerk"], ["jjones", "Clerk"]]);
   assert.equal(withUser({ ...data, users: [colleague] }, before.user).users.length, 2);
+});
+
+test("the groups of a login that another company has too cannot be changed, and everything else can", () => {
+  const twin = { ...before.user, company: "globex", login: "JJones" };
+  const found = (more: Partial<UserValues>): string[] => editProblems(before, wanted(more), { groups: GROUPS, users: [before.user, twin] });
+  assert.deepEqual(found({ jobTitle: "Manager" }), []);
+  for (const groups of [[], [ref("sales"), ref("parts")]]) assert.match(found({ groups }).join(" "), /Another company has a user with this login/);
+});
+
+test("a new user cannot get two groups with one variable name, or one without a known company", () => {
+  const found = (...groups: GroupRef[]): string[] => newUserProblems(filled({ groups }), before.values, []);
+  assert.deepEqual(found(ref("sales"), ref("parts")), []);
+  assert.match(found(ref("sales"), { ...ref("sales"), company: "globex" }).join(" "), /Two of the groups have the variable name sales/);
+  assert.match(found({ ...ref("sales"), company: null }).join(" "), /company of the group SALES is not known/);
+});
+
+test("a new user gets a warning for a group whose variable name another company has too", () => {
+  const groups = [...GROUPS, group("sales", { company: { loginName: "globex" } })];
+  assert.match(newUserWarnings(filled({ sso: false }), before, groups, []).join(" "), /Another company has a group with the variable name sales/);
 });

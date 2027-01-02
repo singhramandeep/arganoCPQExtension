@@ -5,7 +5,7 @@ import * as vscode from "vscode";
 import { createWrite, fieldsWrite, groupWrite, NO_SUCH_USER_STATUS, passwordWrite, permissionsWrite, statusWrite } from "../shared/cpq-user-writes.ts";
 import type { ChosenPassword, UserWrite } from "../shared/cpq-user-writes.ts";
 import { isActive, isSameSite, siteIdOf, userKey } from "../shared/cpq-users.ts";
-import type { AddressedGroup, CpqGroup, GroupRef, UserId } from "../shared/cpq-users.ts";
+import type { AddressedGroup, CpqGroup, CpqUser, GroupRef, UserId } from "../shared/cpq-users.ts";
 import { environmentKey, environmentPlatform } from "../shared/environments.ts";
 import type { Environment } from "../shared/environments.ts";
 import { changeText, outcomeOf } from "../shared/user-change-result.ts";
@@ -52,6 +52,7 @@ interface Site {
   env: Environment;
   password: string;
   groups: readonly CpqGroup[];
+  users: readonly CpqUser[];
 }
 
 /** One request, and what it does in words. */
@@ -100,7 +101,8 @@ function actionOf(request: UserChangeRequest): UserAction {
 async function siteOf({ service, users }: ChangeUserDeps, place: UsersPlace): Promise<Site | null> {
   const selected = service.findEnvironment(place.customer, place.environment);
   const password = selected === null ? null : await resolvePassword(service, selected);
-  return selected === null || password === null ? null : { env: selected.environment, password, groups: users.dataOf(place)?.groups ?? [] };
+  const data = users.dataOf(place);
+  return selected === null || password === null ? null : { env: selected.environment, password, groups: data?.groups ?? [], users: data?.users ?? [] };
 }
 
 async function readNow({ env, password, groups }: Site, id: UserId): Promise<UserForChange> {
@@ -127,10 +129,10 @@ const isAddressed = (group: GroupRef): group is GroupRef & AddressedGroup => gro
 const nameOf = ({ name, variableName }: GroupRef): string => name || variableName;
 
 /** The fields first, then one request per group, then the whole list of access permissions. */
-function editPlan({ env, groups }: Site, { before, wanted }: Extract<UserChangeRequest, { kind: "edit" }>, now: UserForChange): Plan | UserChangeResult {
+function editPlan({ env, groups, users }: Site, { before, wanted }: Extract<UserChangeRequest, { kind: "edit" }>, now: UserForChange): Plan | UserChangeResult {
   const edit = editOf(before.values, wanted);
   if (isEmptyEdit(edit)) return notSent("Nothing was changed.");
-  const problems = editProblems(before.values, wanted, groups);
+  const problems = editProblems(before, wanted, { groups, users });
   if (problems.length > 0) return notSent(problems.join(" "));
   const drift = driftOf(edit, { before: before.values, wanted, now: now.values });
   if (drift.length > 0) return { state: "drift", drift, now };
@@ -146,8 +148,8 @@ function editPlan({ env, groups }: Site, { before, wanted }: Extract<UserChangeR
   return { steps, own: now.own, missingIn: (after) => notTaken(edit, wanted, after.values) };
 }
 
-async function createPlan({ users }: ChangeUserDeps, place: UsersPlace, site: Site, { user, source, password }: Extract<UserChangeRequest, { kind: "create" }>): Promise<Plan | UserChangeResult> {
-  const problems = newUserProblems(user, source, users.dataOf(place)?.users ?? []);
+async function createPlan(site: Site, { user, source, password }: Extract<UserChangeRequest, { kind: "create" }>): Promise<Plan | UserChangeResult> {
+  const problems = newUserProblems(user, source, site.users);
   if (problems.length > 0) return notSent(problems.join(" "));
   try {
     await readNow(site, user);
@@ -158,8 +160,8 @@ async function createPlan({ users }: ChangeUserDeps, place: UsersPlace, site: Si
   return { steps: [{ what: "new user", write: createWrite(site.env, user, password) }], own: "no", missingIn: (after) => notTaken(editOfNewUser(user), user, after.values) };
 }
 
-async function planOf(deps: ChangeUserDeps, place: UsersPlace, site: Site, request: UserChangeRequest): Promise<Plan | UserChangeResult> {
-  if (request.kind === "create") return createPlan(deps, place, site, request);
+async function planOf(site: Site, request: UserChangeRequest): Promise<Plan | UserChangeResult> {
+  if (request.kind === "create") return createPlan(site, request);
   let now: UserForChange;
   try {
     now = await readNow(site, idOf(request));
@@ -247,7 +249,7 @@ async function change(deps: ChangeUserDeps, place: UsersPlace, request: UserChan
   await askAccessNow();
   const isStopped = (own: OwnLogin): boolean => isMoved(service, place, site) || stopForUserChange(service, place, action, own);
   if (isStopped("no")) return STOPPED;
-  const plan = await planOf(deps, place, site, request);
+  const plan = await planOf(site, request);
   if ("state" in plan) {
     if (plan.state === "drift") noteRefused("conflict");
     else noteFailed();

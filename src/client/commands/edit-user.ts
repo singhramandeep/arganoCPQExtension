@@ -4,11 +4,11 @@
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { personName, userKey } from "../../shared/cpq-users.ts";
-import type { CpqGroup, CpqUser, UserId } from "../../shared/cpq-users.ts";
+import type { UserId, UsersAndGroups } from "../../shared/cpq-users.ts";
 import { placeFor } from "../../shared/environment-tags.ts";
 import { environmentKey } from "../../shared/environments.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
-import { companyTitle, directoryOf } from "../../shared/user-directory.ts";
+import { companyTitle } from "../../shared/user-directory.ts";
 import type { UserForChange } from "../../shared/user-edit.ts";
 import { actionOfEdit, editQuestion } from "../../shared/user-question.ts";
 import { onDidChangeAccess } from "../access-gate.ts";
@@ -77,8 +77,8 @@ class EditUserPage {
     ];
   }
 
-  private fetched(): { users: readonly CpqUser[]; groups: readonly CpqGroup[] } {
-    return this.deps.users.dataOf(this.place) ?? { users: [], groups: [] };
+  private fetched(): Pick<UsersAndGroups, "users" | "groups" | "companies"> {
+    return this.deps.users.dataOf(this.place) ?? { users: [], groups: [], companies: [] };
   }
 
   private title(): string {
@@ -110,10 +110,9 @@ class EditUserPage {
 
   private state(): EditUserState {
     const { session, groupText, isBusy } = this;
-    const data = this.deps.users.dataOf(this.place);
-    const { company } = session.before.user;
+    const data = this.fetched();
     return {
-      session, groupText, isBusy, ...this.fetched(), company: data === null ? company : companyTitle(directoryOf(data), company),
+      session, groupText, isBusy, ...data, company: companyTitle({ data }, session.before.user.company),
       whyNot: whyNotChangeUser(this.deps.service, this.place, "edit", session.before.own),
     };
   }

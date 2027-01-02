@@ -41,6 +41,7 @@ export const CPQ_CALLS = {
   fetchUsers: "read",
   fetchUserDetails: "read",
   fetchUserGroups: "read",
+  fetchUserPermissions: "read",
   fetchGroups: "read",
   fetchGroupUsers: "read",
   fetchGroupSegments: "read",

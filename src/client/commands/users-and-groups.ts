@@ -258,12 +258,11 @@ class UsersPage {
     const isOfUser = type === "addGroup" || type === "removeGroup";
     const knownUser = directory.userByKey.get(textOf(isOfUser ? key : user))?.user;
     const knownGroup = directory.groupByKey.get(textOf(isOfUser ? group : key))?.group;
-    const { users, groups } = directory.data;
     const isAsked = type === "addGroup" || type === "addUser";
     // Before the choice, so that nobody chooses for nothing.
     if (isAsked && stopForUserChange(this.deps.service, this.place, "edit", "no")) return null;
-    const chosenUser = type === "addUser" && knownGroup !== undefined ? await pickUser(knownGroup, users) : knownUser;
-    const chosenGroup = type === "addGroup" && knownUser !== undefined ? await pickGroup(knownUser, groups) : knownGroup;
+    const chosenUser = type === "addUser" && knownGroup !== undefined ? await pickUser(knownGroup, directory.data) : knownUser;
+    const chosenGroup = type === "addGroup" && knownUser !== undefined ? await pickGroup(knownUser, directory.data) : knownGroup;
     return chosenUser === undefined || chosenGroup === undefined ? null : { user: chosenUser, group: chosenGroup };
   }
 

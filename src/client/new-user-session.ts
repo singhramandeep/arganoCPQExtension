@@ -34,7 +34,7 @@ export function withTypedUser(session: NewUserSession, typed: TypedForm, compani
   const { login, company } = (typeof typed.fields === "object" && typed.fields !== null ? typed.fields : {}) as Readonly<Record<string, unknown>>;
   const { draft } = session;
   const own = { login: typeof login === "string" ? login : draft.login, company: companies.find((one) => one.login === company)?.login ?? draft.company };
-  return { ...session, draft: { ...draft, ...readForm(draft, typed, session), ...own } };
+  return { ...session, draft: { ...draft, ...readForm(draft, typed, { ...session, known: session.source.values }), ...own } };
 }
 
 export const withNewGroup = (session: NewUserSession, key: unknown, groups: readonly CpqGroup[]): NewUserSession =>

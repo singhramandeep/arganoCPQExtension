@@ -104,6 +104,35 @@ test("access permissions are sent as the whole list", async () => {
   assert.deepEqual(sent(), [["PUT", "/companies/_host/users/jjones/accessPermissions", { items: [{ type: "dataTableFolder", variableName: "secretFolder", name: "Secret Folder", hasAccess: true }] }]]);
 });
 
+test("a list of access permissions that is not certainly whole is asked for alone, and is not known without a whole answer", async () => {
+  const listed = (): number => site.sent.filter(({ method, path }) => method === "GET" && path.endsWith("/accessPermissions")).length;
+  assert.equal((await opened()).values.accessPermissions?.length, 2);
+  assert.equal(listed(), 1);
+  assert.equal(site.sent.at(-1)?.query.get("limit"), "1000");
+  const items = [{ name: "Testbed", variableName: "testbed", hasAccess: true, type: "productFamily" }];
+  for (const answer of [{ status: 200, body: { items } }, { status: 200, body: { items, hasMore: true } }, { status: 403 }]) {
+    site.override = ({ path }) => (path.endsWith("/accessPermissions") ? answer : undefined);
+    const before = await opened();
+    assert.equal(before.values.accessPermissions, null);
+    assert.match(textOf(await edit({ accessPermissions: [] }, before)), /access permissions of this user are not known/);
+  }
+  assert.deepEqual(site.writes, []);
+});
+
+test("a permission that is taken away is left out of the list", async () => {
+  const before = await opened();
+  const [first, second] = before.values.accessPermissions ?? [];
+  await edit({ accessPermissions: [{ ...first, hasAccess: false }, second] }, before);
+  assert.deepEqual(site.writes.map(({ body }) => body.items.map(({ variableName }: { variableName: string }) => variableName)), [["secretFolder"]]);
+});
+
+test("no group is changed for a login that another company has too", async () => {
+  const before = await opened();
+  stored = { ...stored, users: [before.user, { ...before.user, company: "globex" }] };
+  assert.match(textOf(await edit({ groups: [ref("testGroup")] }, before)), /Another company has a user with this login/);
+  assert.deepEqual(site.writes, []);
+});
+
 test("a lost answer sends nothing again, and the user is read again (W)", async () => {
   site.override = ({ method }) => (method === "GET" ? undefined : "lost");
   const result = await edit({ jobTitle: "Manager", groups: [] });

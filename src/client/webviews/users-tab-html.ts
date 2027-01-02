@@ -3,14 +3,15 @@
 import { permissionTypeWords } from "../../shared/user-changes.ts";
 import type { AccessPermission } from "../../shared/cpq-users.ts";
 import { groupKey } from "../../shared/cpq-users.ts";
+import { SHARED_LOGIN } from "../../shared/cpq-user-writes.ts";
 import { detailRows, lastLoginWords, userSections } from "../../shared/user-details.ts";
-import { companyTitle, hasSeveralCompanies, NOT_KNOWN } from "../../shared/user-directory.ts";
+import { companyLabels, companyTitle, hasSeveralCompanies, NOT_KNOWN } from "../../shared/user-directory.ts";
 import type { UserDirectory, UserRow } from "../../shared/user-directory.ts";
 import { ownLoginOf, lockOutText } from "../../shared/user-gate.ts";
 import { ACTIVITY_BUTTONS, activityCount, ADMIN_CHOICES, INACTIVE_USERS, isActivityShown, LAST_LOGIN_CHOICES, SHOWN_LIMIT, sharedAmong, SSO_CHOICES, USE_CHOICES, USER_COLUMNS, userOptions, userSummary, visibleUsers, YES_NO } from "../../shared/user-search.ts";
 import type { ActivityButton, Option, UserFilters } from "../../shared/user-search.ts";
 import { escapeHtml, facts, part } from "./html.ts";
-import { actButton, changeButton, choicesOf, contextOf, detailsHead, foundIn, groupLink, referencesHtml, selectField, soft, sortedTable, summaryHtml, tag, tickField, userLink, whyNotHtml, words } from "./users-pieces-html.ts";
+import { actButton, changeButton, choicesOf, contextOf, detailsHead, foundIn, groupLink, referencesHtml, selectField, soft, sortedTable, summaryHtml, companyHtml, tag, tickField, userLink, whyNotHtml, withCompany, words } from "./users-pieces-html.ts";
 import type { FetchedState } from "./users-pieces-html.ts";
 
 /** Last login has its choices in an order of its own: a list of numbers as keys comes first in JavaScript, and "never" after it. */
@@ -64,10 +65,10 @@ function activityHtml(state: FetchedState): string {
 /** Only in the list of inactive users. */
 const activateCell = (state: FetchedState, { key, name }: UserRow): string => `<td>${changeButton(state, "activateUser", "Activate User...", { key }, { name })}</td>`;
 
-function rowHtml(row: UserRow, more = ""): string {
+function rowHtml(row: UserRow, company: string, more = ""): string {
   const { user, hasSeveralEmails, groups } = row;
   const email = user.email === null ? soft(NOT_KNOWN) : `${escapeHtml(user.email)}${hasSeveralEmails ? ` ${tag("Several emails")}` : ""}`;
-  const cells = [userLink(row), escapeHtml(user.login), email, words(row.type), words(row.status), groups === null ? soft(NOT_KNOWN) : String(groups.size), words(lastLoginWords(user)), words(row.timeZone)];
+  const cells = [userLink(row), withCompany(user.login, company), email, words(row.type), words(row.status), groups === null ? soft(NOT_KNOWN) : String(groups.size), words(lastLoginWords(user)), words(row.timeZone)];
   return `<tr>${cells.map((cell) => `<td>${cell}</td>`).join("")}${more}</tr>`;
 }
 
@@ -83,23 +84,25 @@ function tableHtml(state: FetchedState): string {
   const { directory, users } = state;
   const rows = visibleUsers(directory, users, contextOf(state));
   const isOfInactive = users.filters.status === INACTIVE_USERS.status;
+  const companyOf = companyLabels(directory);
   const table = sortedTable("users", {
     columns: USER_COLUMNS, sort: users.sort, rows, total: directory.users.length,
-    rowHtml: (row) => rowHtml(row, isOfInactive ? activateCell(state, row) : ""),
+    rowHtml: (row) => rowHtml(row, companyOf(row.user.company), isOfInactive ? activateCell(state, row) : ""),
     ...(isOfInactive ? { lastColumn: "Change" } : {}),
   });
   return `${isOfInactive && rows.length > 0 ? whyNotHtml(state) : ""}${table}${users.filters.sameEmail ? sameEmailHtml(directory, rows) : ""}`;
 }
 
-function groupsHtml(state: FetchedState, { user, key }: UserRow): string {
+function groupsHtml(state: FetchedState, { user, key, sharesLogin }: UserRow): string {
   const { groupByKey } = state.directory;
+  const companyOf = companyLabels(state.directory);
   if (user.groups === null) return `<p>${soft(`${NOT_KNOWN}. CPQ did not send the groups of this user.`)}</p>`;
   if (user.groups.length === 0) return "<p>No group.</p>";
   const items = user.groups.map((group) => {
     const known = groupByKey.get(groupKey(group));
     // A group that is not in the last fetch has no address on CPQ.
-    const remove = known === undefined ? "" : changeButton(state, "removeGroup", "Remove", { key, group: known.key }, { name: known.name });
-    return `<li><span>${known === undefined ? escapeHtml(group.name || group.variableName) : groupLink(known)} ${soft(group.variableName)}</span>${remove}</li>`;
+    const remove = known === undefined ? "" : changeButton(state, "removeGroup", "Remove", { key, group: known.key }, { name: known.name, isOff: sharesLogin });
+    return `<li><span>${known === undefined ? escapeHtml(group.name || group.variableName) : groupLink(known)} ${soft(group.variableName)}${companyHtml(companyOf(group.company))}</span>${remove}</li>`;
   });
   return `<ul class="rows">${items.join("")}</ul>`;
 }
@@ -151,7 +154,7 @@ function detailsHtml(state: FetchedState, key: string): string {
     notes,
     ...(row.hasSeveralEmails ? [`<p>${tag("Several emails")}</p>`] : []),
     ...sections,
-    part("Groups", groupsHtml(state, row), row.user.groups === null ? "" : changeButton(state, "addGroup", "Add Group...", { key })),
+    part("Groups", `${row.sharesLogin ? `<p>${soft(SHARED_LOGIN)}</p>` : ""}${groupsHtml(state, row)}`, row.user.groups === null ? "" : changeButton(state, "addGroup", "Add Group...", { key }, { isOff: row.sharesLogin })),
     part("Access permissions", accessHtml(row.user.accessPermissions)),
     sharingHtml(directory, row),
     referencesHtml(state, foundIn(state)?.users.get(key)),

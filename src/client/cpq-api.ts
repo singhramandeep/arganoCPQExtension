@@ -7,9 +7,9 @@ import { isAllowedIn, isWriteCall } from "../shared/cpq-calls.ts";
 import type { CpqCall, CpqWriteCall } from "../shared/cpq-calls.ts";
 import {
   companiesOf, companiesUrl, groupSegmentsUrl, groupsUrl, groupUsersUrl, hostCompanyUrl, linkGroups, readCompany, readGroup, readGroupRef, readLogin, readRows,
-  readSegments, readUser, readUserDetails, USER_EXPANSIONS, userGroupsUrl, userKey, usersUrl, userUrl, withGroupMembers, withoutNames,
+  readSegments, readUser, readUserDetails, readWholePermissions, USER_EXPANSIONS, userGroupsUrl, userKey, userPermissionsUrl, usersUrl, userUrl, withGroupMembers, withoutNames,
 } from "../shared/cpq-users.ts";
-import type { AccessSegment, AddressedGroup, CpqCompany, CpqGroup, CpqUser, GroupMembers, GroupRef, ListedCompany, UserDetails, UserId } from "../shared/cpq-users.ts";
+import type { AccessPermission, AccessSegment, AddressedGroup, CpqCompany, CpqGroup, CpqUser, GroupMembers, GroupRef, ListedCompany, UserDetails, UserId } from "../shared/cpq-users.ts";
 import { explanationOf, userToChangeUrl } from "../shared/cpq-user-writes.ts";
 import type { UserWrite } from "../shared/cpq-user-writes.ts";
 import { cpqRestBase, environmentPlatform, isSecureCpqUrl, REST_VERSIONS_TO_TRY, sameOriginUrl } from "../shared/environments.ts";
@@ -955,6 +955,9 @@ export async function fetchMissingMemberships(env: CpqEnvRef, password: string, 
   return linkGroups(filled, groups);
 }
 
+/** What CPQ gives in one answer. A user with more access permissions than this has them not known. */
+const PERMISSIONS_LIMIT = 1000;
+
 /** One user with groups and access permissions, before and after a change. What CPQ does not give stays not known. */
 export async function fetchUserToChange(env: CpqEnvRef, password: string, id: UserId, signal?: AbortSignal): Promise<{ user: CpqUser; details: UserDetails }> {
   const load = async (expand: readonly string[]): Promise<UserDetails | null> => {
@@ -970,14 +973,23 @@ export async function fetchUserToChange(env: CpqEnvRef, password: string, id: Us
   for (const expand of USER_EXPANSIONS) details ??= await load(expand);
   const user = details === null ? null : readUser(details, id.company);
   if (details === null || user === null) throw new Error("CPQ sent an answer that is not a user.");
-  return { details, user: { ...user, groups: user.groups ?? (await groupsIfAllowed(env, password, id, signal)) } };
+  const groups = user.groups ?? (await unlessRefused(() => fetchUserGroups(env, password, id, signal)));
+  return { details, user: { ...user, groups, accessPermissions: await wholePermissions(env, password, { id, details }, signal) } };
 }
 
-async function groupsIfAllowed(env: CpqEnvRef, password: string, id: UserId, signal?: AbortSignal): Promise<GroupRef[] | null> {
+/** Sending access permissions replaces all of them, so a list that can be cut off counts as not known. */
+async function wholePermissions(env: CpqEnvRef, password: string, { id, details }: { id: UserId; details: UserDetails }, signal?: AbortSignal): Promise<AccessPermission[] | null> {
+  // CPQ refused to send them with the user.
+  if (details.accessPermissions === undefined) return null;
+  return readWholePermissions(details.accessPermissions)
+    ?? unlessRefused(async () => readWholePermissions(await getPeopleJson("fetchUserPermissions", env, password, userPermissionsUrl(env, id, PERMISSIONS_LIMIT), signal)));
+}
+
+async function unlessRefused<T>(read: () => Promise<T>): Promise<T | null> {
   try {
-    return await fetchUserGroups(env, password, id, signal);
+    return await read();
   } catch (error) {
-    // A refusal only means that the groups cannot be changed here. The request log has the status.
+    // A refusal only means that this list cannot be changed here. The request log has the status.
     if (error instanceof CpqHttpError) return null;
     throw error;
   }

@@ -3,7 +3,7 @@
 
 import { groupedBy } from "./cpq-users.ts";
 import { counted } from "./counted.ts";
-import { byText, companyTitle, hasSeveralCompanies, NOT_KNOWN } from "./user-directory.ts";
+import { byText, companyLabels, NOT_KNOWN } from "./user-directory.ts";
 import type { GroupRow, UserDirectory, UserRow } from "./user-directory.ts";
 import type { ReferenceLevel } from "./user-references.ts";
 import { SHOWN_LIMIT, USE_CHOICES } from "./user-search.ts";
@@ -30,7 +30,8 @@ export interface RowText {
   tooltip: string;
 }
 
-const companyLine = (directory: UserDirectory, company: string | null): string | null => (hasSeveralCompanies(directory) ? `Company: ${companyTitle(directory, company)}` : null);
+const described = (...words: readonly string[]): string => words.filter((word) => word !== "").map(oneLine).join(" · ");
+const companyLine = (company: string): string | null => (company === "" ? null : `Company: ${company}`);
 
 /** Active or not in our words, with the word of CPQ when that is another one. */
 function statusWords({ isActive, status }: UserRow): string {
@@ -41,21 +42,23 @@ function statusWords({ isActive, status }: UserRow): string {
 
 export function userRowText(row: UserRow, directory: UserDirectory): RowText {
   const { name, user, groups } = row;
+  const company = companyLabels(directory)(user.company);
   return {
     label: oneLine(name),
-    description: name === user.login ? "" : oneLine(user.login),
-    tooltip: linesOf([name, `Login: ${user.login}`, companyLine(directory, user.company), `Type: ${row.type}`, `Status: ${statusWords(row)}`, `Groups: ${groups === null ? NOT_KNOWN : groups.size}`]),
+    description: described(name === user.login ? "" : user.login, company),
+    tooltip: linesOf([name, `Login: ${user.login}`, companyLine(company), `Type: ${row.type}`, `Status: ${statusWords(row)}`, `Groups: ${groups === null ? NOT_KNOWN : groups.size}`]),
   };
 }
 
 export function groupRowText(row: GroupRow, directory: UserDirectory, use: GroupUse): RowText {
   const { name, group, members, isComplete } = row;
   const users = `${isComplete ? "" : "at least "}${counted(members.length, "user")}`;
-  const mark = use === "used" || use === "possible" ? ` · ${USE_WORDS[use]}` : "";
+  const mark = use === "used" || use === "possible" ? USE_WORDS[use] : "";
+  const company = companyLabels(directory)(group.company);
   return {
     label: oneLine(name),
-    description: `${users}${mark}`,
-    tooltip: linesOf([name, `Variable name: ${group.variableName}`, companyLine(directory, group.company), `Type: ${row.type}`, `Status: ${row.status}`, `Users: ${users}`, `BML: ${USE_WORDS[use]}`]),
+    description: described(users, mark, company),
+    tooltip: linesOf([name, `Variable name: ${group.variableName}`, companyLine(company), `Type: ${row.type}`, `Status: ${row.status}`, `Users: ${users}`, `BML: ${USE_WORDS[use]}`]),
   };
 }
 

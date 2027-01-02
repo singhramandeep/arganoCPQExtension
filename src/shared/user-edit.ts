@@ -3,7 +3,7 @@
 
 import { addressesOf, groupKey, hasSso, isActive, linkGroups, userKey } from "./cpq-users.ts";
 import type { AccessPermission, CodedValue, CpqGroup, CpqUser, GroupRef, UserDetails, UserId, UsersAndGroups } from "./cpq-users.ts";
-import { oauthClientIdOf, phoneOf } from "./cpq-user-writes.ts";
+import { oauthClientIdOf, phoneOf, sharedLoginProblem } from "./cpq-user-writes.ts";
 import type { Environment } from "./environments.ts";
 import { userPropertyTitle } from "./user-changes.ts";
 import { ownLoginOf } from "./user-gate.ts";
@@ -216,26 +216,35 @@ const needsValue = (field: UserField): string => `${fieldTitle(field)} needs a v
 
 /** Why a group cannot be chosen, or what to know before; null when there is nothing. */
 export function groupNote(ref: GroupRef, groups: readonly CpqGroup[]): { isRefused: boolean; text: string } | null {
+  if (ref.company === null) return { isRefused: true, text: `The company of the group ${groupName(ref)} is not known, so it cannot be changed. Get the users and groups again first.` };
   const group = groups.find((one) => groupKey(one) === groupKey(ref));
   if (group?.isReadOnly === true) return { isRefused: true, text: `The group ${groupName(ref)} is read-only on CPQ.` };
   return group !== undefined && isActive(group) === false ? { isRefused: false, text: `The group ${groupName(ref)} is inactive.` } : null;
 }
 
-function groupProblems({ joins, leaves }: UserEdit, before: UserValues, wanted: UserValues, groups: readonly CpqGroup[]): string[] {
+/** The users and groups of the last fetch. */
+export interface LastFetch {
+  users: readonly CpqUser[];
+  groups: readonly CpqGroup[];
+}
+
+function groupProblems({ joins, leaves }: UserEdit, { user, values: before }: Pick<UserForChange, "user" | "values">, wanted: UserValues, { groups, users }: LastFetch): string[] {
   if (before.groups === null) return wanted.groups === null ? [] : ["The groups of this user are not known, so they cannot be changed. Get the users and groups again first."];
-  const notes = joins.map((group) => groupNote(group, groups)).filter((note) => note?.isRefused === true).map((note) => note?.text ?? "");
-  const unaddressed = [...joins, ...leaves].filter(({ company }) => company === null).map((group) => `The company of the group ${groupName(group)} is not known, so it cannot be changed. Get the users and groups again first.`);
-  return [...notes, ...unaddressed];
+  const shared = joins.length + leaves.length === 0 ? null : sharedLoginProblem(user, users);
+  // A group that is read-only is only refused for a user who joins it.
+  const notes = [...joins, ...leaves.filter(({ company }) => company === null)].map((group) => groupNote(group, groups)).filter((note) => note?.isRefused === true).map((note) => note?.text ?? "");
+  return [...(shared === null ? [] : [shared]), ...notes];
 }
 
 /** Why the edit cannot be sent; empty when it can. What was there before and did not change is no problem. */
-export function editProblems(before: UserValues, wanted: UserValues, groups: readonly CpqGroup[]): string[] {
+export function editProblems(opened: Pick<UserForChange, "user" | "values">, wanted: UserValues, fetched: LastFetch): string[] {
+  const before = opened.values;
   const edit = editOf(before, wanted);
   const isUncertain = edit.hasPermissions && (givenOf(before.accessPermissions) === null || givenOf(wanted.accessPermissions) === null);
   return [
     ...(edit.fields.includes("email") && !isOneEmail(wanted.email) ? [ONE_EMAIL] : []),
     ...CODED_FIELDS.filter((field) => edit.fields.includes(field) && isMissing(wanted[field])).map(needsValue),
-    ...groupProblems(edit, before, wanted, groups),
+    ...groupProblems(edit, opened, wanted, fetched),
     ...(isUncertain ? ["The access permissions of this user are not known, so they cannot be changed."] : []),
   ];
 }
@@ -271,6 +280,16 @@ export function copyForNewUser({ user, values }: UserForChange): { user: NewUser
   return { user: { ...values, ...empty, ...noRights, accessPermissions, company: user.company }, rightsOfSource: ADMIN_RIGHTS.filter((right) => values[right] === true) };
 }
 
+/** CPQ gets only the variable name of a group, so it has to be clear which one is meant. */
+function newGroupProblems(groups: readonly GroupRef[]): string[] {
+  const names = groups.map(({ variableName }) => variableName);
+  const twice = new Set(names.filter((name, at) => names.indexOf(name) !== at));
+  return [
+    ...groups.filter(({ company }) => company === null).map((group) => `The company of the group ${groupName(group)} is not known. Remove the group, or get the users and groups again.`),
+    ...[...twice].map((name) => `Two of the groups have the variable name ${name}, and CPQ gets only that name. Remove one of them, and add it after the user is created.`),
+  ];
+}
+
 /** Why the new user cannot be created. `users` are those of the last fetch; CPQ is asked for the login as well. */
 export function newUserProblems(user: NewUser, source: UserValues, users: readonly CpqUser[]): string[] {
   const isBlank = (text: string | null): boolean => (text ?? "").trim() === "";
@@ -280,6 +299,7 @@ export function newUserProblems(user: NewUser, source: UserValues, users: readon
     ...(["firstName", "lastName"] as const).filter((field) => isBlank(user[field])).map(needsValue),
     ...(isOneEmail(user.email) ? [] : [ONE_EMAIL]),
     ...CODED_FIELDS.filter((field) => !isMissing(source[field]) && isMissing(user[field])).map(needsValue),
+    ...newGroupProblems(user.groups ?? []),
   ];
 }
 
@@ -294,11 +314,15 @@ export function newUserRows(user: NewUser): { title: string; value: string }[] {
 export function newUserWarnings(user: NewUser, source: UserForChange, groups: readonly CpqGroup[], users: readonly CpqUser[]): string[] {
   const { groups: sourceGroups, accessPermissions } = source.values;
   const rights = ADMIN_RIGHTS.filter((right) => user[right] === true).map(fieldTitle);
+  // One without a known company is a problem, not a warning.
+  const chosen = (user.groups ?? []).filter(({ company }) => company !== null);
+  const isElsewhere = ({ company, variableName }: GroupRef): boolean => groups.some((group) => group.variableName === variableName && group.company !== company);
   return [
     ...(rights.length > 0 ? [rightsWarning(rights)] : []),
     ...(user.sso === true && (user.externalSsoId ?? "").trim() === "" ? ["SSO is on and the external SSO ID is empty, so the login with SSO may not work until it is filled in."] : []),
     ...sharedEmailWarning(user.email, users, null),
-    ...(user.groups ?? []).map((group) => groupNote(group, groups)?.text).filter((text) => text !== undefined),
+    ...chosen.map((group) => groupNote(group, groups)?.text).filter((text) => text !== undefined),
+    ...chosen.filter(isElsewhere).map(({ variableName }) => `Another company has a group with the variable name ${variableName} too, and CPQ gets only that name. Look at the groups of the user after it is created.`),
     ...(sourceGroups === null ? ["The groups of the other user are not known, so they are not copied."] : []),
     ...(givenOf(accessPermissions) === null ? ["The access permissions of the other user are not known, so they are not copied."] : []),
   ];

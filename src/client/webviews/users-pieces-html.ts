@@ -77,6 +77,10 @@ export const tag = (text: string): string => `<span class="tag">${escapeHtml(tex
 /** A value in words, where "not known" looks different from a value. */
 export const words = (text: string): string => (text === NOT_KNOWN ? soft(text) : escapeHtml(text));
 
+/** A company from `companyLabels`, after a login or a variable name. */
+export const companyHtml = (company: string): string => (company === "" ? "" : ` ${soft(company)}`);
+export const withCompany = (name: string, company: string): string => `${escapeHtml(name)}${companyHtml(company)}`;
+
 /** Numbers that set a filter. A long row is cut, and Show all opens the rest. */
 export function summaryHtml<F extends object>(list: ListName, rows: readonly SummaryRow<F>[]): string {
   return `<dl class="facts">${rows.map(({ title, numbers }) => {

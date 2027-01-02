@@ -7,6 +7,7 @@ import { driftChoices, editOf, reapplied, userForChange } from "../../src/shared
 import type { UserForChange, UserValues } from "../../src/shared/user-edit.ts";
 import { choiceKey, CHOICES_NOTE, groupMatches, permissionChoices, permissionKey, readForm, siteChoices } from "../../src/shared/user-form.ts";
 import { editQuestion } from "../../src/shared/user-question.ts";
+import { choiceFieldsHtml, personFieldsHtml, signInFieldsHtml } from "../../src/client/webviews/user-form-html.ts";
 
 const coded = (value: unknown, displayValue: string): object => ({ value, displayValue });
 const group = (variableName: string, more: object = {}): CpqGroup => readGroup({ label: variableName.toUpperCase(), variableName, company: { loginName: "_host" }, status: coded(1, "Active"), readOnly: false, ...more }, null)!;
@@ -28,7 +29,7 @@ const COLLEAGUE = rawUser({ login: "msmith", language: coded("de_DE", "German"),
 
 const choices = siteChoices([BEFORE.user, COLLEAGUE], BEFORE.values);
 const permissions = permissionChoices([BEFORE.user, COLLEAGUE], BEFORE.values);
-const typed = (fields: object, given: object = {}): UserValues => readForm(BEFORE.values, { fields, permissions: given }, { choices, permissions });
+const typed = (fields: object, given: object = {}): UserValues => readForm(BEFORE.values, { fields, permissions: given }, { choices, permissions, known: BEFORE.values });
 
 test("the choices are the values that users of this site have, each once and with a code, and the page says so", () => {
   assert.deepEqual(choices.language.map(({ label }) => label), ["English", "German"]);
@@ -96,7 +97,7 @@ const PLACE = { customer: "Acme", environment: "DEV", type: "non-prod" } as cons
 const ask = (more: Partial<UserValues>, place: Parameters<typeof editQuestion>[0] = PLACE, from = BEFORE) => editQuestion(place, from, { ...from.values, ...more }, [from.user, COLLEAGUE]);
 
 test("the question names the user, the login, the environment, each change from and to, and each right that is turned on", () => {
-  const { message, detail, button } = ask({ jobTitle: "Manager", phone: "", isUserAdmin: true, isProxy: true, groups: [], accessPermissions: readForm(BEFORE.values, { permissions: { [permissionKey(permissions[0])]: false } }, { choices, permissions }).accessPermissions });
+  const { message, detail, button } = ask({ jobTitle: "Manager", phone: "", isUserAdmin: true, isProxy: true, groups: [], accessPermissions: readForm(BEFORE.values, { permissions: { [permissionKey(permissions[0])]: false } }, { choices, permissions, known: BEFORE.values }).accessPermissions });
   assert.equal(message, "Change the CPQ user Jones, John (jjones) on Acme / DEV?");
   for (const line of ["Job title: Clerk → Manager", "Phone: 555-0100 → (empty)", "User admin: No → Yes", "Group SALES: Member → Not a member", "Access to ONE: Yes → No"]) assert.ok(detail.split("\n").includes(line), line);
   assert.match(detail, /This gives the user administrator rights: User admin, Proxy/);
@@ -119,4 +120,39 @@ test("the question warns when it is not known whether the extension signs in as 
 
 test("a value with lines of its own cannot write a line of the question", () => {
   assert.ok(ask({ jobTitle: "x\n\nEmail: a → b" }).detail.split("\n").includes("Job title: Clerk → x Email: a → b"));
+});
+
+test("a value of the user without a code is offered and selected, so that saving something else does not change it", () => {
+  const { values } = opened({ language: coded(null, "German") });
+  const offered = siteChoices([COLLEAGUE], values);
+  const html = choiceFieldsHtml(values, offered, values);
+  assert.match(html, /<option value="\[&quot;German&quot;\]" selected>German<\/option>/);
+  assert.doesNotMatch(html, /data-field="language"><option value="">/);
+  const sent = readForm(values, { fields: { language: choiceKey({ value: null, label: "German" }), jobTitle: "Manager" } }, { choices: offered, permissions: [], known: values });
+  assert.deepEqual(editOf(values, sent).fields, ["jobTitle"]);
+});
+
+test("a chosen value that the fetched users do not have any more stays selected", () => {
+  const draft = typed({ language: choiceKey({ value: "de_DE", label: null }) });
+  const offered = siteChoices([BEFORE.user], BEFORE.values);
+  assert.match(choiceFieldsHtml(draft, offered, BEFORE.values), /<option value="&quot;de_DE&quot;" selected>German<\/option>/);
+  assert.deepEqual(readForm(draft, { fields: { language: choiceKey({ value: "de_DE", label: null }) } }, { choices: offered, permissions: [], known: BEFORE.values }).language, draft.language);
+});
+
+test("a value that is not known can be not known again after a choice, and one that is known cannot", () => {
+  const known = opened({ language: undefined }).values;
+  const read = (values: UserValues, language: string): UserValues => readForm(values, { fields: { language } }, { choices, permissions: [], known });
+  const chosen = read(known, choiceKey({ value: "de_DE", label: null }));
+  assert.deepEqual(editOf(known, chosen).fields, ["language"]);
+  assert.match(choiceFieldsHtml(chosen, choices, known), /data-field="language"><option value="">Not known<\/option>/);
+  assert.deepEqual(editOf(known, read(chosen, "")).fields, []);
+  assert.equal(typed({ language: "" }).language?.value, "en_US");
+});
+
+test("a text that CPQ did not send looks different from an empty one", () => {
+  const { values } = opened({ jobTitle: undefined, phone: "" });
+  const html = personFieldsHtml(values, values);
+  assert.match(html, /id="field-jobTitle"[^>]* placeholder="Not known"/);
+  assert.doesNotMatch(html, /id="field-phone"[^>]* placeholder/);
+  assert.match(signInFieldsHtml(values, values), /id="field-externalSsoId"[^>]* placeholder="Not known"/);
 });

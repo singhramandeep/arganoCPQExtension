@@ -5,11 +5,13 @@ import { personName } from "../../shared/cpq-users.ts";
 import type { CpqCompany, CpqGroup, CpqUser } from "../../shared/cpq-users.ts";
 import type { EnvironmentPlace } from "../../shared/environments.ts";
 import { HELP } from "../../shared/guides.ts";
+import { companyLabels } from "../../shared/user-directory.ts";
 import { fieldTitle, newUserProblems, newUserWarnings } from "../../shared/user-edit.ts";
 import type { NewUserSession } from "../new-user-session.ts";
 import { bullets, escapeHtml, note, page, part } from "./html.ts";
 import { passwordPartHtml, PASSWORD_SCRIPT } from "./password-part-html.ts";
 import { choiceFieldsHtml, groupListHtml, groupMatchesHtml, groupSearchHtml, permissionFieldsHtml, personFieldsHtml, rightFieldsHtml, signInFieldsHtml } from "./user-form-html.ts";
+import type { GroupsShown } from "./user-form-html.ts";
 import { noticeHtml } from "./user-notice-html.ts";
 import { USER_PAGE_SCRIPT } from "./user-page-script.ts";
 import type { UserPageDraw } from "./user-page-script.ts";
@@ -59,10 +61,10 @@ function rightsHtml({ source, rightsOfSource, draft }: NewUserSession): string {
   return `${copied}${rightFieldsHtml(draft, { ...draft, isUserAdmin: false, isAccessAdmin: false, isApplicationAdmin: false, isProxy: false }, null)}`;
 }
 
-function groupsHtml({ draft }: NewUserSession, groups: readonly CpqGroup[]): string {
+function groupsHtml({ draft }: NewUserSession, shown: GroupsShown): string {
   if (draft.groups === null) return "<p>The groups of the other user are not known, so they are not copied. Add the groups after the user is created.</p>";
   // Nothing is added or taken away yet: each group is only a group of the new user.
-  return groupListHtml(draft, draft, groups);
+  return groupListHtml(draft, draft, shown);
 }
 
 function warningsHtml({ session: { draft, source }, groups, users }: CreateUserState): string {
@@ -71,21 +73,22 @@ function warningsHtml({ session: { draft, source }, groups, users }: CreateUserS
 }
 
 export function createUserDraw(state: CreateUserState): UserPageDraw {
-  const { session, groups, groupText, isBusy, passwordParts } = state;
+  const { session, groups, companies, groupText, isBusy, passwordParts } = state;
   const { draft, source, choices, permissions, notice, isCreated } = session;
+  const shown = { groups, companyOf: companyLabels({ data: { companies, groups } }), whyNot: null };
   const parts = {
     save: saveHtml(state),
     notice: noticeHtml(notice),
-    "group-list": groupsHtml(session, groups),
-    "group-found": groupMatchesHtml(draft, groups, groupText),
+    "group-list": groupsHtml(session, shown),
+    "group-found": groupMatchesHtml(draft, shown, groupText),
     warnings: warningsHtml(state),
     ...passwordParts,
   };
   const form = {
-    person: `${accountHtml(state)}${personFieldsHtml(draft)}`,
-    formats: choiceFieldsHtml(draft, choices),
+    person: `${accountHtml(state)}${personFieldsHtml(draft, source.values)}`,
+    formats: choiceFieldsHtml(draft, choices, source.values),
     "sign-in": signInFieldsHtml(draft, source.values),
-    access: permissionFieldsHtml(permissions, draft),
+    access: permissionFieldsHtml(permissions, draft, "The access permissions of the other user are not known, so they are not copied."),
     rights: rightsHtml(session),
   };
   // The fields are never filled from elsewhere while the page is open.
