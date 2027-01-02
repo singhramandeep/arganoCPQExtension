@@ -21,6 +21,9 @@ Notes for people changing the extension. The documentation for users is in `reso
 | `node scripts/guide/build-reference.ts` | Writes the settings page, the commands page and the contents page of the guides from `package.json`, `scripts/guide/settings.ts` and `scripts/guide/commands.ts`. |
 | `node scripts/redaction/build-examples.ts` | Rebuilds `resources/examples.json` from `samples/topics/examples.json`: anonymises it and leak-checks it (against `scan-report/` terms and, if present, `scan-report/banned-terms.txt`). Writes nothing when the check fails. `--check` only checks. Never edit `resources/examples.json` by hand. |
 | `node scripts/catalog/arity.ts` | Regenerates `resources/arity-observed.json` after the sample data changes (run it after `build-examples.ts`). |
+| `node --use-system-ca scripts/cpq-facts.ts` | Trial on a real non-production site: can one script be read without the full download? Sends only GET requests and prints only counts. |
+| `node --use-system-ca scripts/users-facts.ts [report]` | Trial on a real non-production site: how do the calls that read users and groups work? Sends only GET requests. The report has no names, logins or emails. |
+| `node --use-system-ca scripts/users-write-facts.ts [report]` | Trial on a real non-production site: how do the calls that change a user work? It **changes** one test user that you choose, each time only after you type `SEND`. |
 
 On a corporate network, `--use-system-ca` lets Node trust the company certificates (already part of `npm run e2e`).
 

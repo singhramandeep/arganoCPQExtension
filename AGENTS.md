@@ -225,6 +225,20 @@ Fixed in 0.1.48 and 0.1.49 (keep these rules):
 
 - Console dashboard (0.1.129): `console/src/figures.ts` alone calculates shares, changes, periods and the estimate of hours saved; `inboxOf` in `console/src/model.ts` alone decides what is in the Inbox. Never rank people, and never show the estimate without the word estimate and its assumptions (user decisions, 2027-01-01). The PDF (`report` in `dashboard.ts`) has two pages and no names of people, computers or scripts. Customer and type of a site come from `access.sites`. Colours are Argano's brand colours at the top of `style.css`: orange means AI and turquoise typed, in every chart; no inline styles, because the security policy refuses them.
 
+- CPQ users, what CPQ sends (0.1.130): `src/shared/cpq-users.ts` alone knows how users and groups are asked for and read, `src/shared/cpq-user-writes.ts` alone how they are changed. Every assumption is in these two files, and none was tried on a real site yet. `null` means "not known": never show, filter or compare it as "no", "never" or "empty".
+
+- CPQ users are personal data (0.1.130, ADR 0020): `src/client/users-store.ts` alone reads and writes `users-and-groups/`. Its `.gitignore` is written first and deleted last. Production stays in memory unless the user ticked it in this run. Phone and address are never stored. Never put a name, login, email or group in a log, a notification, an activity entry or an AI tool. Keep the hook protection (`src/shared/claude-hook-users.ts`): no file there is allowed by naming it.
+
+- Users and groups, who decides what (0.1.130): `user-changes.ts` what a change is, `user-references.ts` Used or Possible, `user-search.ts` filters, sort and the limit of 200, `users-explorer.ts` the rows and words of the CPQ Explorer, `users-step.ts` the companies and words of Step 9, `group-access.ts` which access is read and shown (all in `src/shared/`). Drawing rows never asks CPQ and never starts a search. Found references stay in memory, and nothing found is "No reference found", never "not used". `src/client/group-access.ts` asks one question at a time, and none after CPQ refused the login.
+
+- Changing a CPQ user (0.1.130): only through `sendUserChange` (`src/client/change-user.ts`), which reads the user again, sends once, never repeats, and fires `onDidChangeUser`; pages follow that event. `src/shared/user-gate.ts` alone decides mode, production and the login of the extension; ask it through `src/client/user-change-gate.ts`. `src/shared/user-edit.ts` holds the fields, differences, copies and warnings, `src/client/user-status.ts` inactivate and activate. One user at a time, always after a question, with no AI tool, key or Command Palette entry.
+
+- Passwords of CPQ users (0.1.130): `src/client/password-part.ts` is the only part that takes one. It is in the fields of the page and in the one request, never in a setting, file, log or message. Generate only with `crypto.randomInt` (`src/shared/memorable-password.ts`).
+
+- CSV (0.1.130): `src/shared/csv.ts` alone writes CSV, for the extension and the console: `toCsv` for a file, `toWorkbookCsv` only for `csvToXlsx`. `src/shared/user-export.ts` holds the columns for users and groups.
+
+- Size of the task cache (0.1.130): wait for `cacheWritten()` before `cacheSize`, or a list that is still being saved is missed.
+
 - India time (0.1.129): every day, week and month of activity and AI limits is in India time (user decision, 2027-01-01): `src/shared/india-time.ts` in code, `access.local_day` and `access.day_start` in the database. Never cut an ISO text to get a day.
 
 All review bugs B1-B13 are fixed. Unused VS Code framework capabilities and where they apply are in `CAPABILITIES.md` (section 3 has the order). Next: features S2 (BMLT tests), S6 (Validate as an AI tool), S3, S4, S5 from `REVIEW.md` section 3.

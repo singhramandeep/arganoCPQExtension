@@ -2,7 +2,7 @@
   "name": "argano-oracle-cpq-bml",
   "displayName": "Oracle CPQ BML Workbench",
   "description": "Language support for Oracle CPQ BML: highlighting, completion, diagnostics, cross-file references, formatting and environment management.",
-  "version": "0.1.129",
+  "version": "0.1.130",
   "publisher": "argano",
   "author": {
     "name": "Ramandeep Singh"
@@ -1982,7 +1982,7 @@
         "argano.bml.globalWorkspace.countInAnalysis": {
           "type": "boolean",
           "default": true,
-          "description": "Count the scripts of All Code and the Open Workspace when a hover or Analyze Code lists where an attribute or a data table is used. Each script counts once, and libraries count only from the normal download."
+          "description": "Count the scripts of All Code and the Open Workspace when a hover or Analyze Code lists where an attribute or a data table is used, and when BML is searched for user groups and CPQ users. Each script counts once, and libraries count only from the normal download."
         },
         "argano.bml.showMetadataBeside": {
           "type": "boolean",

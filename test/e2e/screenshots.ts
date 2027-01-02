@@ -1,9 +1,10 @@
 // Runs inside the VS Code extension host (see scripts/screenshots.mjs). Puts VS Code into each state the guides show
 // and asks the outer script to take the picture.
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import * as vscode from "vscode";
+import { acmePeople, APPROVAL_CODE, changePeople, PICTURED } from "./acme-people.ts";
 import { answerForAcme } from "./acme-site.ts";
 import { offerVersion } from "./github.ts";
 import { clickInMessage, clickInPage, clickRow, closeOtherLists, inWebview, isInPage, pointAt, pressEscape } from "./webview-text.ts";
@@ -13,6 +14,7 @@ const workspaceRoot = process.env.BML_SHOT_WORKSPACE ?? "";
 const only = process.env.BML_SHOT_ONLY ?? "";
 const PLACE = { customerName: "Acme", environmentName: "DEV" };
 const site = join(workspaceRoot, "Acme", "DEV");
+const people = acmePeople();
 
 const library = (name: string, env = "DEV"): vscode.Uri => vscode.Uri.file(join(workspaceRoot, "Acme", env, "developerTools", "bmlLibrary", name, `${name}.bml`));
 const commerce = (name: string): vscode.Uri => vscode.Uri.file(join(site, "commerceAndDocuments", "processDefinition", "oraclecpqo", "transaction", "libraries", name, `${name}.bml`));
@@ -225,16 +227,55 @@ async function panelShots(): Promise<void> {
   await shot("script-panel-code", { crop: [EDITOR] });
 }
 
-/** Last, because it changes a script: the version of the user is stored by a revert, whose question is answered here. */
-async function versionsShot(): Promise<void> {
-  const script = library("report");
+/** Answers every question of a command with its first button. */
+async function agreeing(run: () => Thenable<unknown>): Promise<unknown> {
   const { showWarningMessage } = vscode.window;
   Object.assign(vscode.window, { showWarningMessage: async (_text: string, ...rest: unknown[]) => rest.find((button) => typeof button === "string") });
   try {
-    await cmd("argano.bml.revertToFetched", script);
+    return await run();
   } finally {
     Object.assign(vscode.window, { showWarningMessage });
   }
+}
+
+/** After the other pictures, because it adds a script that names groups, and then other users on CPQ. */
+async function usersShots(): Promise<void> {
+  const openPage = (target: object): void => void cmd("argano.bml.showUsersAndGroups", { ...PLACE, target });
+  const script = library("approval").fsPath;
+  mkdirSync(dirname(script), { recursive: true });
+  writeFileSync(script, APPROVAL_CODE);
+  openPage({ tab: "users", filters: {} });
+  await until("the users", () => isInPage("#users-table tbody tr", "true"));
+  await sleep(3000);
+  // The list is below the numbers and the filters.
+  await inWebview("#users-summary", `doc.querySelector("#users-summary").scrollIntoView()`);
+  await shot("users-and-groups", { crop: [EDITOR] });
+  openPage({ tab: "groups", filters: {} });
+  await clickInPage(`#groups-table [data-act="openGroup"][data-key*="${PICTURED.group}"]`);
+  await until("the access of the group", () => isInPage("#groups-segments details", "true"));
+  await shot("user-group", { crop: [EDITOR], settle: 2500 });
+  changePeople(people);
+  await cmd("argano.bml.getUsersAndGroups", PLACE);
+  await until("the changes", () => isInPage("#changes-list tbody tr", "true"));
+  await cmd("notifications.clearAll");
+  await shot("user-changes", { crop: [EDITOR], settle: 2500 });
+  await editShots(openPage);
+}
+
+async function editShots(openPage: (target: object) => void): Promise<void> {
+  for (const [name, act] of [["edit-user", "editUser"], ["create-user", "createSimilarUser"]]) {
+    openPage({ tab: "users", filters: {} });
+    await clickInPage(`#users-table [data-act="openUser"][data-key*="${PICTURED.user}"]`);
+    await until(`the button ${act}`, () => inWebview(`#users-details [data-act="${act}"]:enabled`, `doc.querySelector('#users-details [data-act="${act}"]').click()`));
+    await until("the form", () => isInPage("#form [data-field]", "true"));
+    await shot(name, { crop: [EDITOR], settle: 2500 });
+  }
+}
+
+/** Last, because it changes a script: the version of the user is stored by a revert, whose question is answered here. */
+async function versionsShot(): Promise<void> {
+  const script = library("report");
+  await agreeing(() => cmd("argano.bml.revertToFetched", script));
   await openTab(script, "versions");
   await until("a version", () => inWebview('[data-version="toggle"]', `doc.querySelector('[data-version="toggle"]').click()`));
   await cmd("notifications.clearAll");
@@ -348,14 +389,15 @@ const STATES: [names: string[], show: () => Promise<void>][] = [
   [["saved-searches", "call-to-action"], savedSearchShot],
   [["conflict"], conflictShot],
   [["script-panel-cpq", "script-panel-code"], panelShots],
+  [["users-and-groups", "user-group", "user-changes", "edit-user", "create-user"], usersShots],
   [["script-panel-versions"], versionsShot],
 ];
 
 /** As after the first setup steps: the scripts have a status, and the pages know where names are used. */
 async function setUp(): Promise<void> {
   await savePassword();
-  for (const step of ["downloadEnvironment", "analyzeCode"]) {
-    const isDone = await Promise.race([cmd(`argano.bml.${step}`, { customer: "Acme", environmentName: "DEV" }), sleep(30_000)]);
+  for (const step of ["downloadEnvironment", "analyzeCode", "getUsersAndGroups"]) {
+    const isDone = await Promise.race([agreeing(() => cmd(`argano.bml.${step}`, { customer: "Acme", customerName: "Acme", environmentName: "DEV" })), sleep(30_000)]);
     if (isDone !== true) throw new Error(`${step} did not finish, so the pictures would show the wrong state`);
   }
   const changed = library("report").fsPath;
@@ -363,7 +405,7 @@ async function setUp(): Promise<void> {
 }
 
 export async function run(): Promise<void> {
-  answerForAcme(site);
+  answerForAcme(site, people);
   await vscode.extensions.getExtension("argano.argano-oracle-cpq-bml")?.activate();
   await cmd("workbench.action.closeAuxiliaryBar");
   void cmd("argano.bml.getStarted");

@@ -24,6 +24,7 @@ The steps run one after the other. The page and a notification show which step i
 | **6. Get Configuration Attributes** (optional) | The attributes of your product families, lines and models |
 | **7. Fetch Data Tables** | The names of tables and columns, with keys and indexes |
 | **8. Analyze Code** | How often your scripts use each attribute, library and table, so that the most used come first |
+| **9. Get Users and Groups** (optional) | The CPQ users and user groups, to search them and to see which ones your code names |
 
 You can also run one step with its own button. [Setup steps](../user-guide/setup-steps.md) explains each one in detail.
 

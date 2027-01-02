@@ -12,6 +12,7 @@ Open the folder that holds all customers. Below it, each environment has its own
     open-workspace/                                        your copies of rules
     all-code/                                              every script of the site
     bml-developer-docs/                                    documents made with AI
+    users-and-groups/                                      CPQ users and user groups
 ```
 
 You can also open several folders, or only the folder of one environment. A new environment gets its folder in the first folder that is open. An existing one is used where it is.
@@ -41,13 +42,15 @@ Do not edit the `.md` files: the extension writes them again.
 
 ## Hidden files
 
-The File Explorer hides what you do not edit by hand: `-meta.json` files, All Code, `.bmlenv.json`, saved reviews and the CPQ versions beside your copies. The search of VS Code (`Ctrl+Shift+F`) and Quick Open skip them too.
+The File Explorer hides what you do not edit by hand: `-meta.json` files, All Code, `.bmlenv.json`, saved reviews, CPQ users and the CPQ versions beside your copies. The search of VS Code (`Ctrl+Shift+F`) and Quick Open skip them too.
 
 **BML: Show All Files** shows them, and **BML: Hide Internal Files** hides them again. Both change only this workspace.
 
 ## Files and Git
 
 Think about whether customer code may be in your repository. These hold code beside the libraries themselves: `all-code/`, `open-workspace/`, `bml-developer-docs/` and `metadata/script-reviews.json`. Add them to `.gitignore` when they should not be there.
+
+`users-and-groups/` holds [personal data](users-and-groups.md#where-the-data-is) and has its own `.gitignore`, so Git leaves it out without your help.
 
 Earlier versions of your scripts are not in the folder but in the storage of VS Code.
 

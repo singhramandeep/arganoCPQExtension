@@ -48,7 +48,7 @@ A message is a row at the top of the CPQ Explorer until you open it. An importan
 | AI | The feature, the model and the number of generations |
 | Time | The minutes in which you used the extension |
 
-Never recorded: code, search texts, prompts, attribute values, file paths, passwords, and your CPQ user name.
+Never recorded: code, search texts, prompts, attribute values, file paths, passwords, and your CPQ user name. When you look at or change [CPQ users](users-and-groups.md), the action is recorded like any other, without the name, login or email of that user.
 
 Details are kept for 90 days, and totals for each day for 2 years. Only the administrators of the access service see them, and you see your own on My Access.
 

@@ -143,9 +143,9 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
     title: "Global BML Workspace",
     settings: {
       "argano.bml.globalWorkspace.countInAnalysis": {
-        what: "Counts the scripts of All Code and the Open Workspace in each list of **Used by** and in Analyze Code.",
+        what: "Counts the scripts of All Code and the Open Workspace in each list of **Used by**, in Analyze Code, and in the search for user groups and CPQ users.",
         why: "Turn it off when you want to see only the libraries that you deploy.",
-        effect: "An attribute or index that only a rule uses shows as not used. Run Step 8: Analyze Code after a change.",
+        effect: "An attribute or index that only a rule uses shows as not used, and a user group that only a rule names shows **No reference found**. Run Step 8: Analyze Code after a change.",
       },
       "argano.bml.globalWorkspace.hideLibraries": {
         what: "Hides the libraries in All Code, because the normal download has them already.",
@@ -175,7 +175,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
       "argano.bml.ai.claudeBlockCustomerCode": {
         what: "Stops Claude Code from reading scripts that you did not name, open or ask it to change.",
         why: "Turn it off only when the customer allows it and Claude must study existing code.",
-        effect: "Claude can read every script in the folder, with saved reviews and developer documents.",
+        effect: "Claude can read every script in the folder, with saved reviews, developer documents, and the names and emails of CPQ users.",
       },
       "argano.bml.ai.debugPrints": {
         what: "AI assistants write debug prints in new scripts, behind a switch that is off.",

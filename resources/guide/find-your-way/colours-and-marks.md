@@ -30,6 +30,10 @@ In the File Explorer, Git can show its own `M` beside these. [Script status](../
 
 A table with more than 5,000 records has a database icon.
 
+## CPQ users
+
+A user in grey is inactive and cannot log in.
+
 ## Pages
 
 A blue band is a test site. A red band is production.

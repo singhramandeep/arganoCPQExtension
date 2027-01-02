@@ -5,6 +5,23 @@ All notable changes to the **Oracle CPQ BML Workbench** (until 0.1.119: Argano O
 
 **After every update, open BML: Manage Customer Environments and run Step 1: Download Code to Step 8: Analyze Code again for each environment, so the metadata files are created again. Optional steps only when you use them. Step 1 keeps your changes: a script that also changed on CPQ waits for your decision.**
 
+## 0.1.130 (2027-01-02)
+
+- **Users and groups**: the new optional **Step 9: Get Users and Groups** fetches the CPQ users and user groups of an environment. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/setup-steps.md#step-9-get-users-and-groups-optional)
+- **Users and Groups page**: search and filter the users and groups, and see who is in which group. **Inactive users** and **Not active lately** find the people who do not log in. Open it from the new rows **Users** and **User Groups** in the CPQ Explorer, or with **BML: Show Users and Groups**. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/users-and-groups.md)
+- **Access of a group**: which parts of the CPQ administration a group may use. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/users-and-groups.md#access-of-a-group)
+- **Changes**: each fetch shows what is different from the one before. The last 10 lists with changes are kept, for 90 days. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/users-and-groups.md#changes)
+- **References in BML**: which scripts name a user group or a user, as **Used** or **Possible**. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/users-and-groups.md#references-in-bml)
+- **Export...** saves the users, the groups or the changes as Excel or CSV. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/users-and-groups.md#export)
+- **Edit User...** changes a CPQ user, with groups, access permissions and administrator rights. Groups can also be added and removed in the details of a user or group. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/users-and-groups.md#change-a-user)
+- **Create Similar User...** creates a user with the groups and permissions of another one. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/users-and-groups.md#create-a-similar-user)
+- **Reset Password...**, **Inactivate User...** and **Activate User...**. A password can be generated from four words that are easy to remember. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/users-and-groups.md#passwords)
+- Users on production can be changed only after you turn on the new setting `argano.bml.users.allowProduction`. A **Read-only** environment refuses every change. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/users-and-groups.md#change-a-user)
+- **Personal data**: users are stored in a folder that Git ignores, and those of production stay in memory unless you choose to keep them. **Delete Users and Groups Data...** removes them from your computer. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/users-and-groups.md#where-the-data-is)
+- When you delete an environment or a customer and keep its files, you can delete the stored users and groups. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/environments.md#delete-an-environment)
+- Fixed: **Clear Cache** on the CPQ Tasks page could say that the cache was empty while a list was still being saved. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/tasks-and-operations.md#what-is-kept-on-your-computer)
+- Fixed: in the CSV files of the access console, some values could still run as a formula in a spreadsheet, for example after a space or a semicolon. They now get an apostrophe too. <!-- no guide -->
+
 ## 0.1.129 (2027-01-01)
 
 - **Read-only environments**: each environment has a **Mode** in **BML: Manage Customer Environments**. **Read-only** stops Save, Deploy, commerce operations, and cancelling or deleting tasks on that site; downloading and validating still work. [Guide](https://github.com/singhramandeep/arganoCPQExtension/blob/main/resources/guide/user-guide/environments.md#mode)

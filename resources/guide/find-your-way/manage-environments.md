@@ -22,7 +22,7 @@ The processes that you ticked, with their document names. **Refresh list** reads
 
 ![Setup steps](../images/setup-steps.webp)
 
-The steps are in three groups: **Code**, **Attributes and Data**, and **Analysis**. Each shows what it does, when it last ran and how long it took. The next step appears when the one before is done. A step says so when an older version saved its attributes without their IDs; run it again to add them. **Run All Steps** runs the ones you choose in order.
+The steps are in four groups: **Code**, **Attributes and Data**, **Analysis**, and **Users**. Each shows what it does, when it last ran and how long it took. The next step appears when the one before is done. A step says so when an older version saved its attributes without their IDs; run it again to add them. **Run All Steps** runs the ones you choose in order.
 
 Changing the address, the type or the processes starts the steps again from Step 1. The files stay.
 

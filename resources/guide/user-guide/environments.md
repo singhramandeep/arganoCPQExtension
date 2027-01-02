@@ -27,7 +27,7 @@ When the name says something else than the environment, you see both: an environ
 
 ## Mode
 
-**Read-only** stops everything in this extension that changes the CPQ site: Save, Deploy, commerce operations, and cancelling or deleting tasks. Downloading, fetching and validating still work, and so does editing files on your computer. The word **Read-only** stands beside the environment wherever you see it.
+**Read-only** stops everything in this extension that changes the CPQ site: Save, Deploy, commerce operations, changing CPQ users, and cancelling or deleting tasks. Downloading, fetching and validating still work, and so does editing files on your computer. The word **Read-only** stands beside the environment wherever you see it.
 
 - A new production environment starts as **Read-only**, a new test environment as **Read and write**. Environments that you had before stay **Read and write**.
 - Changing **Read-only** to **Read and write** asks you first.
@@ -61,5 +61,13 @@ Right-click it in the CPQ Explorer, or use the last section of the page.
 | **Delete Customer** | Deleted for all its environments | The same |
 
 Each one first says how many scripts are not deployed. Nothing changes on the CPQ server.
+
+When you delete an environment or a customer, you choose what happens to the files:
+
+| Button | What it does |
+| --- | --- |
+| **Delete Everything** | Moves the folder to the Recycle Bin |
+| **Delete, but Keep the Files** | Leaves the folder as it is, with the CPQ users when they are stored there |
+| **Delete, but Keep the Files without Users and Groups** | Leaves the folder, but deletes the [CPQ users and groups](users-and-groups.md#where-the-data-is) in it, without the Recycle Bin. You see it only when they are stored. |
 
 **All guides:** [Getting Started](../getting-started/requirements.md) · [Find Your Way Around](../find-your-way/window.md) · [How-to](../how-to/create-library.md) · [User Guide](../user-guide/environments.md)

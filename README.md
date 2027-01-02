@@ -38,6 +38,7 @@ Read them here, or run **BML: Open User Guide** in the extension.
 - **[Global BML Workspace (WIP)](resources/guide/user-guide/all-code.md)**: read and search every script of a site, also those of rules and configuration.
 - **[Saved searches](resources/guide/user-guide/saved-searches.md)**: keep a search, and make a Markdown or PDF document of its results for the people who change the code.
 - **[Tasks and commerce operations](resources/guide/user-guide/tasks-and-operations.md)**: exports, imports and migrations, and the deployment of a whole process.
+- **[Users and groups](resources/guide/user-guide/users-and-groups.md)**: search the CPQ users and user groups of a site, see what changed and which ones your code names, and change or create a user.
 - **[Script review and developer documents](resources/guide/user-guide/ai-features.md)**: an AI model finds issues, suggests a rewrite, or explains a script with the libraries it calls, also as a PDF.
 - **[AI assistants](resources/guide/user-guide/ai-assistants.md)**: Copilot, Claude Code and Cursor get the BML rules and the names of your environment.
 - **[Read-only environments](resources/guide/user-guide/environments.md#mode)**: protect a site from Save, Deploy and other changes by this extension.

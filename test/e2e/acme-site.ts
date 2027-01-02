@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
 import { createZip } from "../../src/shared/zip.ts";
+import type { FakeUsersSite } from "../helpers/fake-users-site.ts";
 
 const HOST = "https://acme-dev.bigmachines.com/rest/v19";
 const RULE = "Commerce Process : Quote : Access Rule";
@@ -58,13 +59,14 @@ function answer(route: string, zip: Uint8Array<ArrayBuffer>): Response {
 }
 
 /** Requests to any other address fail, so that taking pictures never calls a site. */
-export function answerForAcme(site: string): void {
+export function answerForAcme(site: string, people: FakeUsersSite): void {
   const zip = download(site);
   const { fetch } = globalThis;
   globalThis.fetch = async (input, init) => {
     const url = decodeURIComponent(input instanceof Request ? input.url : String(input));
     if (url.startsWith("http://127.0.0.1:")) return fetch(input, init);
     if (!url.startsWith(HOST)) throw new Error(`The pictures use no network: ${url}`);
-    return answer(url.slice(HOST.length), zip);
+    const route = url.slice(HOST.length);
+    return /^\/(companies|groups)\b/.test(route) ? people.fetch(input, init) : answer(route, zip);
   };
 }

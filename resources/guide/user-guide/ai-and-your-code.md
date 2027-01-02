@@ -26,7 +26,7 @@ Only your own settings count, so a folder that you open cannot turn them on.
 
 The extension tells every assistant not to read existing scripts for names or patterns, because they are customer code. It gives them the names in another way.
 
-For Claude Code this is enforced: a hook blocks reading of scripts that you did not name, saved reviews, developer documents and stored versions. For other assistants it is an instruction, which a model can fail to follow.
+For Claude Code this is enforced: a hook blocks reading of scripts that you did not name, saved reviews, developer documents and stored versions. It also blocks the [CPQ users and groups](users-and-groups.md#where-the-data-is), even when you name their files. The setting [`argano.bml.ai.claudeBlockCustomerCode`](settings.md#ai) turns the hook off. For other assistants it is an instruction, which a model can fail to follow.
 
 Files that you copy elsewhere, such as an exported zip, are not protected.
 

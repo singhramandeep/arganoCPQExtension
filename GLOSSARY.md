@@ -232,6 +232,23 @@ _Avoid_: CPQ version
 A job that runs on the **CPQ server**, such as a data table export, a migration or a **Process deployment**. It has a number, a status and sometimes files.
 _Avoid_: task alone, where it could mean a VS Code task
 
+**CPQ user**:
+A person or integration with a login on the **CPQ server** of an **Environment**. Belongs to one **Company**.
+_Avoid_: user alone, which means the person who uses the extension
+
+**User group**:
+A named set of **CPQ users** on a site, with its own access. A script knows it by its variable name.
+_Avoid_: group alone, **Rule group**
+
+**Company**:
+The host company of a CPQ site, or one of its partner organizations. Not a **Customer**.
+
+**Access segment**:
+A part of the CPQ administration, such as Data Tables, that a **User group** may use.
+
+**Email domain**:
+The part of an email after the `@`.
+
 **Task cache**:
 The **CPQ tasks** and task files that the extension keeps on this computer, so that they stay available without the **CPQ server**. A task in it can be gone from the server.
 _Avoid_: task history

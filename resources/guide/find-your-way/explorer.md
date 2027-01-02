@@ -18,6 +18,7 @@ The CPQ Explorer shows your customers, their environments and everything in them
 | **Metadata Files** | The library directory, system attributes and common variables as text |
 | **Developer Documents** | The [documents made with AI](../how-to/developer-document.md), once there is one. Click one to read it beside its script, or select its PDF button. |
 | **Tasks** | Exports, imports and migrations on the CPQ server |
+| **User Groups** and **Users** | The [CPQ users and groups](../user-guide/users-and-groups.md), once you have fetched them, the users by type. Click one to see its details. |
 
 A name is shown as in CPQ, with the variable name behind it, such as `Oracle Quote to Order (oraclecpqo)`.
 
@@ -27,6 +28,8 @@ A name is shown as in CPQ, with the variable name behind it, such as `Oracle Quo
 - **Counts**: a row such as **BML** says for example `42 scripts · 12,480 lines · 3 not deployed`. Point at it to see code, comment and blank lines.
 - **Status**: a script shows in words and colour how far it has got. See [Colours and marks](colours-and-marks.md).
 - **A number at the end** of a script is how many errors and warnings the editor found in it.
+- **Used in BML** or **Possible in BML** at a user group: your scripts [name it](../user-guide/users-and-groups.md#references-in-bml). It shows after the scripts were searched, for example when you opened the Users and Groups page.
+- **Search all...** is the last row of a long list of users or groups, which shows the first 200.
 
 ## Buttons in the title
 

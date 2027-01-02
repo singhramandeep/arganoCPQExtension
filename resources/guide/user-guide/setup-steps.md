@@ -42,11 +42,17 @@ Reads the scripts on your computer. It does not call CPQ. It counts how often ea
 
 ## Step 9: Get Users and Groups (optional)
 
-Gets the users of the companies you choose, all user groups of the site, and who is in them. Nothing in CPQ changes. This is personal data: it is stored in the folder `users-and-groups` of the environment, which Git ignores. Users of a production site stay in memory until you close VS Code, unless you tick **Keep production users on this computer**. In **Run All Steps** it is not ticked the first time.
+Gets the users of the companies you choose, all user groups of the site, and who is in them. Nothing in CPQ changes, and no other step needs it. [Users and Groups](users-and-groups.md) says what you can do with them.
+
+1. The first time in an environment, a message says what is stored and where. This is [personal data](users-and-groups.md#where-the-data-is).
+2. For production you choose whether to **Keep production users on this computer**. You are asked each time.
+3. Choose the companies to include. Your own site is ticked, and your choice is remembered. You are not asked when the site has only one company. When your login may not see the companies, type their login names with commas between them.
+
+Each run replaces the users and groups, and [shows what changed](users-and-groups.md#changes). When CPQ refuses it, your login may not read users or groups: ask the administrator of the site.
 
 ## Run All Steps
 
-Runs the steps you tick in order. The questions come first, with your last answers filled in. Only the question about AI summaries comes during Steps 1 and 8, when `argano.bml.ai.librarySummaries` is `ask`. It always asks again before it deletes folders, and it never replaces changes that are not on CPQ. When a required step fails, the steps after it do not run.
+Runs the steps you tick in order. The questions come first, with your last answers filled in. Step 9 is not ticked the first time, and uses the companies of its last run without asking. Only the question about AI summaries comes during Steps 1 and 8, when `argano.bml.ai.librarySummaries` is `ask`. It always asks again before it deletes folders, and it never replaces changes that are not on CPQ. When a required step fails, the steps after it do not run.
 
 ## Progress and errors
 

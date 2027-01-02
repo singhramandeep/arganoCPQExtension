@@ -180,11 +180,11 @@ Allows changing CPQ users on production.
 
 ### `argano.bml.globalWorkspace.countInAnalysis`
 
-Counts the scripts of All Code and the Open Workspace in each list of **Used by** and in Analyze Code.
+Counts the scripts of All Code and the Open Workspace in each list of **Used by**, in Analyze Code, and in the search for user groups and CPQ users.
 
 - Default: on.
 - **Why change it:** Turn it off when you want to see only the libraries that you deploy.
-- **Effect:** An attribute or index that only a rule uses shows as not used. Run Step 8: Analyze Code after a change.
+- **Effect:** An attribute or index that only a rule uses shows as not used, and a user group that only a rule names shows **No reference found**. Run Step 8: Analyze Code after a change.
 
 ### `argano.bml.globalWorkspace.hideLibraries`
 
@@ -226,7 +226,7 @@ Stops Claude Code from reading scripts that you did not name, open or ask it to 
 
 - Default: on.
 - **Why change it:** Turn it off only when the customer allows it and Claude must study existing code.
-- **Effect:** Claude can read every script in the folder, with saved reviews and developer documents.
+- **Effect:** Claude can read every script in the folder, with saved reviews, developer documents, and the names and emails of CPQ users.
 
 ### `argano.bml.ai.debugPrints`
 
