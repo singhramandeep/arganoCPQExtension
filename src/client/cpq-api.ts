@@ -5,6 +5,11 @@ import { commerceProcessesFromMigrationResources, parseProcessDocuments } from "
 import type { CommerceProcessOption, ProcessDocuments } from "../shared/commerce-process-options.ts";
 import { isAllowedIn, isWriteCall } from "../shared/cpq-calls.ts";
 import type { CpqCall, CpqWriteCall } from "../shared/cpq-calls.ts";
+import {
+  companiesOf, companiesUrl, groupSegmentsUrl, groupsUrl, groupUsersUrl, hostCompanyUrl, linkGroups, readCompany, readGroup, readGroupRef, readLogin, readRows,
+  readSegments, readUser, readUserDetails, USER_EXPANSIONS, userGroupsUrl, userKey, usersUrl, userUrl, withGroupMembers, withoutNames,
+} from "../shared/cpq-users.ts";
+import type { AccessSegment, AddressedGroup, CpqCompany, CpqGroup, CpqUser, GroupMembers, GroupRef, ListedCompany, UserDetails, UserId } from "../shared/cpq-users.ts";
 import { cpqRestBase, environmentPlatform, isSecureCpqUrl, REST_VERSIONS_TO_TRY, sameOriginUrl } from "../shared/environments.ts";
 import type { RestSite } from "../shared/environments.ts";
 import { notSentMessage } from "../shared/read-only.ts";
@@ -21,7 +26,7 @@ import { neededInScope, noteRefused, noteRequest, noteRequestFailed } from "./ac
 export type CpqRequestLogger = (line: string) => void;
 let requestLogger: CpqRequestLogger | undefined;
 
-/** Sets the optional logger for CPQ requests (method + URL on start, status + duration on finish). Never logs credentials. */
+/** Sets the optional logger for CPQ requests (method + URL on start, status + duration on finish). Never logs credentials, or the company, group and login in an address. */
 export function setCpqRequestLogger(logger: CpqRequestLogger | undefined): void {
   requestLogger = logger;
 }
@@ -95,11 +100,12 @@ function refuseWhatIsNotAllowed({ call, env }: CallTarget): void {
 export async function cpqRequest<T>(target: CallTarget, url: string, init: RequestInit, timeoutMs: number, read: (response: Response) => Promise<T>): Promise<T> {
   noteRequest(target.env.url);
   refuseWhatIsNotAllowed(target);
+  const shownUrl = withoutNames(url);
   if (!isSecureCpqUrl(url)) {
-    throw new Error(`Refusing to send CPQ credentials to ${url}: the environment URL must use https://. Fix it in BML: Manage Customer Environments.`);
+    throw new Error(`Refusing to send CPQ credentials to ${shownUrl}: the environment URL must use https://. Fix it in BML: Manage Customer Environments.`);
   }
   const method = (init.method ?? "GET").toUpperCase();
-  requestLogger?.(`${method} ${url}`);
+  requestLogger?.(`${method} ${shownUrl}`);
   const started = Date.now();
   const timeout = AbortSignal.timeout(timeoutMs);
   const userSignal = init.signal ?? undefined;
@@ -113,7 +119,7 @@ export async function cpqRequest<T>(target: CallTarget, url: string, init: Reque
     const isTooLate = timeout.aborted && userSignal?.aborted !== true;
     if (userSignal?.aborted !== true) noteRequestFailed(isTooLate ? "timeout" : requestProblem(error));
     if (isTooLate) {
-      throw new Error(`CPQ server did not answer within ${Math.round(timeoutMs / 1000)} seconds: ${url}`);
+      throw new Error(`CPQ server did not answer within ${Math.round(timeoutMs / 1000)} seconds: ${shownUrl}`);
     }
     throw error;
   }
@@ -809,4 +815,133 @@ export async function fetchArraySetAttributes(env: CpqEnvRef, password: string, 
 export async function fetchConfigMenuItems(env: CpqEnvRef, password: string, path: readonly string[], attribute: { variableName: string; arraySet: string | null }, signal?: AbortSignal): Promise<unknown[]> {
   const inSet = attribute.arraySet === null ? "" : `/arraySets/${encodeURIComponent(attribute.arraySet)}`;
   return (await fetchConfigList("fetchConfigMenuItems", env, password, `${productUrl(env, path)}${inSet}/attributes/${encodeURIComponent(attribute.variableName)}/menuItems`, signal)).items;
+}
+
+/** Like `getJsonAuthed`, for answers about people: no error has the address, CPQ's own words or a piece of the answer. */
+async function getPeopleJson(call: CpqCall, env: CpqEnvRef, password: string, url: string, signal?: AbortSignal): Promise<unknown> {
+  const read = async (response: Response): Promise<unknown> => {
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new CpqHttpError(`CPQ API returned HTTP ${response.status} for ${withoutNames(url)}`, response.status);
+    }
+    const bytes = await readBoundedBytes(response, MAX_JSON_RESPONSE_BYTES);
+    try {
+      return JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      // The error of JSON.parse quotes the text, so it is not passed on.
+      throw new Error(`CPQ sent an answer that is not JSON for ${withoutNames(url)}`);
+    }
+  };
+  return requestAuthed(env, password, { call, url, accept: "application/json", timeoutMs: JSON_TIMEOUT_MS, read, signal });
+}
+
+interface PeopleList<T> {
+  call: CpqCall;
+  /** For the message, such as "users". */
+  what: string;
+  url: (offset: number, limit: number) => string;
+  read: (raw: unknown) => T | null;
+}
+
+/** A whole list. A page that is not complete fails, because a missing user would look like a removed one. */
+async function fetchPeopleList<T>(env: CpqEnvRef, password: string, { call, what, url, read }: PeopleList<T>, signal?: AbortSignal): Promise<T[]> {
+  return fetchAllPages(async (offset, limit) => {
+    const page = (await getPeopleJson(call, env, password, url(offset, limit), signal)) as PaginatedResponse | null;
+    const items = readRows(page?.items, read);
+    const hasMore = page?.hasMore === true;
+    if (items === null || (hasMore && items.length === 0)) throw new Error(`CPQ sent an incomplete list of ${what}.`);
+    return { items, hasMore };
+  });
+}
+
+/** Answers that only say that this login or version gets no details of the host company. */
+const NO_HOST_STATUSES: ReadonlySet<number> = new Set([400, 403, 404]);
+
+async function fetchHostCompany(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<ListedCompany | null> {
+  try {
+    return readCompany(await getPeopleJson("fetchCompanies", env, password, hostCompanyUrl(env), signal));
+  } catch (error) {
+    // The request log has the status. Without this answer the list only cannot say which company is the own site.
+    if (error instanceof CpqHttpError && NO_HOST_STATUSES.has(error.status)) return null;
+    throw error;
+  }
+}
+
+/** The own site and its partner organizations. `hostLogin` is the real login of the own site, for `fetchGroups`; null when it is not known. */
+export async function fetchCompanies(env: CpqEnvRef, password: string, signal?: AbortSignal): Promise<{ companies: CpqCompany[]; hostLogin: string | null }> {
+  const listed = await fetchPeopleList(env, password, { call: "fetchCompanies", what: "companies", url: (offset, limit) => companiesUrl(env, offset, limit), read: readCompany }, signal);
+  const host = await fetchHostCompany(env, password, signal);
+  return { companies: companiesOf(listed, host), hostLogin: host?.login ?? null };
+}
+
+/** The users of one company, with groups and access permissions where CPQ sends them. */
+export async function fetchUsers(env: CpqEnvRef, password: string, company: string, signal?: AbortSignal): Promise<CpqUser[]> {
+  const load = async (expand: readonly string[]): Promise<CpqUser[]> => {
+    const users = await fetchPeopleList(env, password, { call: "fetchUsers", what: "users", url: (offset, limit) => usersUrl(env, company, expand, offset, limit), read: (raw) => readUser(raw, company) }, signal);
+    // A user who was added meanwhile moves the pages, so that one can come twice.
+    return [...new Map(users.map((user) => [userKey(user), user])).values()];
+  };
+  for (const expand of USER_EXPANSIONS.slice(0, -1)) {
+    try {
+      return await load(expand);
+    } catch (error) {
+      // 400: CPQ does not expand this on this site. The request log has the status.
+      if (!(error instanceof CpqHttpError) || error.status !== 400) throw error;
+    }
+  }
+  return load(USER_EXPANSIONS.at(-1) ?? []);
+}
+
+/** Everything CPQ sends about one user, for showing it once. `readUser` takes the stored properties from it. */
+export async function fetchUserDetails(env: CpqEnvRef, password: string, user: UserId, signal?: AbortSignal): Promise<UserDetails> {
+  const details = readUserDetails(await getPeopleJson("fetchUserDetails", env, password, userUrl(env, user), signal));
+  if (details === null) throw new Error("CPQ sent an answer that is not a user.");
+  return details;
+}
+
+/** The groups of every company. `hostLogin` comes from `fetchCompanies`. */
+export const fetchGroups = (env: CpqEnvRef, password: string, hostLogin: string | null, signal?: AbortSignal): Promise<CpqGroup[]> =>
+  fetchPeopleList(env, password, { call: "fetchGroups", what: "groups", url: (offset, limit) => groupsUrl(env, offset, limit), read: (raw) => readGroup(raw, hostLogin) }, signal);
+
+export async function fetchGroupSegments(env: CpqEnvRef, password: string, group: AddressedGroup, signal?: AbortSignal): Promise<AccessSegment[]> {
+  const answer = (await getPeopleJson("fetchGroupSegments", env, password, groupSegmentsUrl(env, group), signal)) as PaginatedResponse | null;
+  const segments = answer?.hasMore === true ? null : readSegments(answer?.items);
+  if (segments === null) throw new Error("CPQ sent an incomplete list of access segments.");
+  return segments;
+}
+
+/** The logins in a group. CPQ does not say of which company each one is. */
+export const fetchGroupUsers = (env: CpqEnvRef, password: string, group: AddressedGroup, signal?: AbortSignal): Promise<string[]> =>
+  fetchPeopleList(env, password, { call: "fetchGroupUsers", what: "users of a group", url: (offset, limit) => groupUsersUrl(env, group, offset, limit), read: readLogin }, signal);
+
+/** The groups of one user, without their company; `linkGroups` fills that in. */
+export const fetchUserGroups = (env: CpqEnvRef, password: string, user: UserId, signal?: AbortSignal): Promise<GroupRef[]> =>
+  fetchPeopleList(env, password, { call: "fetchUserGroups", what: "groups of a user", url: (offset, limit) => userGroupsUrl(env, user, offset, limit), read: readGroupRef }, signal);
+
+export interface FetchedPeople {
+  users: readonly CpqUser[];
+  /** All groups of the site. */
+  groups: readonly CpqGroup[];
+  /** The users of every company of the site were fetched, so that a login in a group is certainly one of `users`. */
+  everyCompany: boolean;
+}
+
+/** The users of every group, or none when a group has no company and so no address. */
+async function fetchMembers(env: CpqEnvRef, password: string, groups: readonly CpqGroup[], signal?: AbortSignal): Promise<GroupMembers[] | null> {
+  const isAddressed = (group: CpqGroup): group is CpqGroup & AddressedGroup => group.company !== null;
+  if (!groups.every(isAddressed)) return null;
+  const members: GroupMembers[] = [];
+  for (const group of groups) members.push({ group, logins: await fetchGroupUsers(env, password, group, signal) });
+  return members;
+}
+
+/** Call this after `fetchUsers`, always: it asks nothing when CPQ sent all memberships. Else one call per group, and one per user who is then still not certain. */
+export async function fetchMissingMemberships(env: CpqEnvRef, password: string, { users, groups, everyCompany }: FetchedPeople, signal?: AbortSignal): Promise<CpqUser[]> {
+  if (users.every((user) => user.groups !== null)) return linkGroups(users, groups);
+  const members = await fetchMembers(env, password, groups, signal);
+  const filled: CpqUser[] = [];
+  for (const user of members === null ? users : withGroupMembers(users, members, { everyCompany })) {
+    filled.push(user.groups === null ? { ...user, groups: await fetchUserGroups(env, password, user, signal) } : user);
+  }
+  return linkGroups(filled, groups);
 }
