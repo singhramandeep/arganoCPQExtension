@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { parseCheckWriteRequest, parseMyActivityRequest, parseRegisterRequest, parseSyncRequest, type AccessRule, type AccessSnapshot, type RegisterRequest, type SyncRequest } from "../../src/shared/service-contract.ts";
 import { answerDialogs, FakeCpq, libraryMeta, PASSWORD } from "./cpq-server.ts";
+import { usersPrivacyCheck } from "./users-privacy-check.ts";
 import { inputBoxText, pressEscape, webviewPages, workbenchText } from "./webview-text.ts";
 
 type Check = (name: string, run: () => Promise<void>) => Promise<void>;
@@ -233,6 +234,8 @@ async function rulesChecks(root: string, folder: string, service: FakeAccessServ
       await vscode.commands.executeCommand("workbench.action.closeAllEditors");
       assert.deepEqual(service.problems, []);
     });
+
+    await usersPrivacyCheck({ customer: "rules", environment: "writes", site: join(root, "rules/writes"), synced: service.synced, said, check, until });
   } finally {
     Object.assign(vscode.window, { showInputBox });
     restore();
