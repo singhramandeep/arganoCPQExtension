@@ -18,7 +18,7 @@ import type { FetchedState } from "./users-pieces-html.ts";
 const LAST_LOGINS = choicesOf(LAST_LOGIN_CHOICES);
 
 type ListFilter = readonly [name: keyof UserFilters, label: string, choices: readonly Option[]];
-/** These stay in sight; the others are behind More filters. */
+/** These stay in sight; the others are behind More filters until they are set. */
 const FIRST_FILTERS = 4;
 const TICKS = [["severalEmails", "Several emails"], ["sameEmail", "Same email"], ["noGroup", "No group"]] as const;
 
@@ -49,9 +49,12 @@ function setFiltersWords(lists: readonly ListFilter[], filters: UserFilters): st
 
 function filtersHtml(directory: UserDirectory, filters: UserFilters): string {
   const lists = listFilters(directory);
-  const fields = lists.map(([name, label, choices]) => selectField("users", name, label, choices, String(filters[name])));
-  const ticks = TICKS.map(([name, label]) => tickField("users", name, label, filters[name]));
-  return `<div class="fields">${fields.slice(0, FIRST_FILTERS).join("")}</div><details class="fold" data-open="users-more"><summary>More filters</summary><div class="fields">${fields.slice(FIRST_FILTERS).join("")}</div><div class="bar">${ticks.join("")}</div></details><div class="bar">${actButton("summary", "Clear Filters", { list: "users", filters: "{}" })}${soft(setFiltersWords(lists, filters))}</div>`;
+  const isInSight = ([name]: ListFilter): boolean => lists.findIndex(([other]) => other === name) < FIRST_FILTERS || filters[name] !== "";
+  const fieldsOf = (some: readonly ListFilter[]): string => some.map(([name, label, choices]) => selectField("users", name, label, choices, String(filters[name]))).join("");
+  const ticksOf = (isSet: boolean): string => TICKS.filter(([name]) => filters[name] === isSet).map(([name, label]) => tickField("users", name, label, isSet)).join("");
+  const rest = lists.filter((list) => !isInSight(list));
+  const more = `<details class="fold" data-open="users-more"><summary>More filters</summary><div class="fields tight">${fieldsOf(rest)}</div><div class="bar">${ticksOf(false)}</div></details>`;
+  return `${fieldsOf(lists.filter(isInSight))}<div class="bar whole">${more}${ticksOf(true)}${actButton("summary", "Clear Filters", { list: "users", filters: "{}" })}${soft(setFiltersWords(lists, filters))}</div>`;
 }
 
 /** The buttons about activity above the table. One that is on can be selected again to take its filters away. */

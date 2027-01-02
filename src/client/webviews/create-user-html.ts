@@ -52,7 +52,7 @@ function accountHtml({ session: { draft }, companies }: CreateUserState): string
   const known = companies.some(({ login }) => login === draft.company) ? companies : [{ login: draft.company, name: null }, ...companies];
   const options = known.map(({ login, name }) => `<option value="${escapeHtml(login)}"${login === draft.company ? " selected" : ""}>${escapeHtml(name || login)}</option>`);
   const login = `<div class="field"><label for="field-login">Login</label><input type="text" id="field-login" data-field="login" value="${escapeHtml(draft.login)}"></div>`;
-  return `<p>Login, first name, last name and email are needed. Everything else is copied, and you can change it.</p><div class="fields">${login}<div class="field"><label for="field-company">Company</label><select id="field-company" data-field="company">${options.join("")}</select></div></div>`;
+  return `<p>Login, first name, last name and email are needed. These are not copied: the phone, the external SSO ID and the administrator rights. You can change everything that is copied.</p><div class="fields">${login}<div class="field"><label for="field-company">Company</label><select id="field-company" data-field="company">${options.join("")}</select></div></div>`;
 }
 
 function rightsHtml({ source, rightsOfSource, draft }: NewUserSession): string {
@@ -84,10 +84,11 @@ export function createUserDraw(state: CreateUserState): UserPageDraw {
     warnings: warningsHtml(state),
     ...passwordParts,
   };
+  // The phone and the SSO ID of the other user are left out on purpose, so they are empty here and not unknown.
   const form = {
-    person: `${accountHtml(state)}${personFieldsHtml(draft, source.values)}`,
+    person: `${accountHtml(state)}${personFieldsHtml(draft, draft)}`,
     formats: choiceFieldsHtml(draft, choices, source.values),
-    "sign-in": signInFieldsHtml(draft, source.values),
+    "sign-in": signInFieldsHtml(draft, { ...source.values, externalSsoId: draft.externalSsoId }),
     access: permissionFieldsHtml(permissions, draft, "The access permissions of the other user are not known, so they are not copied."),
     rights: rightsHtml(session),
   };

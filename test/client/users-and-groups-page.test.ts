@@ -110,6 +110,17 @@ test("filters work together, a summary number sets only its own filter, and filt
   assert.doesNotMatch(draw().parts["users-table"], />jjones</);
 });
 
+test("the rarer filters are behind More filters, and one that is set is in sight", async () => {
+  const { send } = await open(dataOf(PEOPLE));
+  const visible = (): string => draw().parts["users-filters"].replace(/<details class="fold".*?<\/details>/, "");
+  for (const name of ["type", "status", "domain", "timeZone"]) assert.match(visible(), new RegExp(`data-filter="${name}"`), name);
+  assert.doesNotMatch(visible(), /data-filter="(sso|noGroup)"/);
+  await send({ type: "filter", list: "users", filters: { sso: "NOT_ENABLED", noGroup: true } });
+  assert.match(visible(), /data-filter="sso"/);
+  assert.match(visible(), /data-filter="noGroup" checked/);
+  assert.equal(draw().parts["users-filters"].match(/data-filter="(sso|noGroup)"/g)?.length, 2, "each filter is there once");
+});
+
 test("links go from a user to a group and back, and tell it; an unknown key does nothing", async () => {
   const { send } = await open(dataOf(PEOPLE));
   await send({ type: "openUser", key: JONES });
@@ -431,6 +442,9 @@ test("references: a link to the line, what was not searched, and never 'not used
   const { send } = await open(dataOf(PEOPLE), { target: { group: SALES } });
   const more = draw().parts["groups-more"];
   assert.match(more, /data-act="openScript" data-path="[^"]*one\.bml" data-line="2"/);
+  const [, path, title, text] = /data-path="([^"]*)"[^>]* title="([^"]*)">([^<]*)</.exec(more) ?? [];
+  assert.equal(title, path, "the whole path is in the tooltip");
+  assert.match(text, /^commerceAndDocuments\/.*one\.bml:2$/, "the path inside the environment");
   assert.match(more, /Run <strong>Step 2: Get All Code<\/strong>/);
   await send({ type: "openUser", key: JONES });
   assert.match(html(), /No reference found/);

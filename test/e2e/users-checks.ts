@@ -131,7 +131,7 @@ async function groupAccessChecks({ people, said, check, until }: Pick<UsersCheck
     try {
       await clickInPage('[data-tab="groups"]');
       await clickInPage('#groups-details [data-act="back"]');
-      await shows("how many are loaded", "#groups-load", "Access is loaded for 1 of 2 groups.");
+      await shows("how many are loaded", "#groups-load", "Access is not loaded for 1 of 2 groups,");
       people.override = ({ path }) => (path.endsWith("/testGroup/segments") ? { status: 500 } : undefined);
       await clickInPage('[data-act="loadAllAccess"]');
       await until("the message with the failed group", () => (/^Access is loaded for 1 of 2 groups of acme \/ site \(DEV\)\. 1 could not be read\./.test(said.messages.at(-1) ?? "") ? true : undefined));
@@ -148,7 +148,7 @@ async function groupAccessChecks({ people, said, check, until }: Pick<UsersCheck
       await until("the question for the last group", () => (asked("salesEast") > before ? true : undefined));
       await until("the Cancel button", () => clickInMessage("Cancel"));
       await until("the message after the cancel", () => (/^Loading was cancelled\. Access is loaded for 2 of 2 groups/.test(said.messages.at(-1) ?? "") ? true : undefined));
-      await shows("what was read", "#groups-load", "Access is loaded for 2 of 2 groups.");
+      await shows("what was read", "#groups-load", "Access is loaded for all 2 groups.");
     } finally {
       release();
       people.fetch = fetch;

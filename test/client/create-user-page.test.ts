@@ -81,7 +81,7 @@ function traces(): string {
 }
 
 test("the page shows everything that is copied, leaves the rest empty, and ticks no right of the source (U)", async () => {
-  Object.assign(site.user("jjones")!, { jobTitle: "Read again", phone: "555-0100", externalSsoId: "john@sso", fax: "555-0101", enabledForSso: { value: "SSO_ENABLED", displayValue: "Enabled" }, isUserAdminPermEnabled: true, isProxyPermEnabled: true });
+  Object.assign(site.user("jjones")!, { jobTitle: "Read again", phone: undefined, externalSsoId: undefined, fax: "555-0101", enabledForSso: { value: "SSO_ENABLED", displayValue: "Enabled" }, isUserAdminPermEnabled: true, isProxyPermEnabled: true });
   await open();
   assert.equal(page().title, "New user like Jones, John");
   for (const id of ["login", "firstName", "lastName", "email", "phone", "externalSsoId"]) assert.match(html(), new RegExp(`id="field-${id}"[^>]* value=""`), id);
@@ -94,7 +94,10 @@ test("the page shows everything that is copied, leaves the rest empty, and ticks
   assert.match(draw().form.rights, /Jones, John has these rights: User admin, Proxy\..*not ticked/);
   assert.doesNotMatch(draw().form.rights, /checked/);
   assert.match(draw().parts.warnings, /SSO is on and the external SSO ID is empty/);
-  assert.doesNotMatch(html(), /555-010|john@sso/);
+  assert.doesNotMatch(html(), /555-010/);
+  assert.match(draw().form.person, /not copied: the phone, the external SSO ID and the administrator rights/);
+  assert.doesNotMatch(html(), /Everything else is copied/);
+  assert.doesNotMatch(html(), /placeholder="Not known"/, "what is left empty on purpose is not unknown");
   assert.match(page().html(), /id="password-emailed" checked/);
   assert.match(draw().parts.save, /disabled>Create User\.\.\..*Login needs a value\..*Type a password/);
 });

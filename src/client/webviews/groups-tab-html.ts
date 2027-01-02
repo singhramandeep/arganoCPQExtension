@@ -25,7 +25,7 @@ function filtersHtml(directory: UserDirectory, filters: GroupFilters): string {
     field("use", "Use in BML", choicesOf(USE_CHOICES)),
     ...(hasSeveralCompanies(directory) ? [field("company", "Company", options.company)] : []),
   ];
-  return `<div class="fields">${fields.join("")}</div><p>${actButton("summary", "Clear Filters", { list: "groups", filters: "{}" })}</p>`;
+  return `${fields.join("")}<div class="bar whole">${actButton("summary", "Clear Filters", { list: "groups", filters: "{}" })}</div>`;
 }
 
 function tableHtml(state: FetchedState): string {

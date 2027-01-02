@@ -53,7 +53,8 @@ export function accessPartHtml(state: FetchedState, { key, group }: GroupRow): s
 export function loadAccessHtml({ directory, access }: FetchedState): string {
   const { all, loaded } = accessCounts(directory.data);
   const rest = all - loaded;
-  const left = rest === 0 ? "" : ` It was not loaded for ${counted(rest, "group")}, which the filter <strong>Access segment</strong> cannot find.`;
+  const number = loaded.toLocaleString("en-US");
+  const words = all === 0 ? "No group." : rest === 0 ? (all === 1 ? "Access is loaded for the group." : `Access is loaded for all ${number} groups.`) : `Access is not loaded for ${rest.toLocaleString("en-US")} of ${counted(all, "group")}, which the filter <strong>Access segment</strong> cannot find.`;
   const status = access.isLoadingAll ? " Loading the others. You can cancel it in the notification." : "";
-  return `<div class="bar"><span role="status">Access is loaded for ${loaded.toLocaleString("en-US")} of ${counted(all, "group")}.${left}${status}</span>${actButton("loadAllAccess", "Load Access of All Groups")}</div>`;
+  return `<div class="bar"><span role="status">${words}${status}</span>${actButton("loadAllAccess", "Load Access of All Groups")}</div>`;
 }

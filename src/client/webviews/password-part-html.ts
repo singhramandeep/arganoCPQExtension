@@ -11,7 +11,7 @@ export const passwordPartHtml = (): string => part("Password", `<p>Type a passwo
 <div class="fields">${passwordField("password-first", "Password")}${passwordField("password-second", "Password again")}</div>
 <div class="bar"><button type="button" id="password-generate">Generate</button><button type="button" id="password-show">Show</button><button type="button" id="password-copy" disabled>Copy</button><span id="password-copied" class="soft" role="status"></span></div>
 <div id="password-judged" role="status"></div>
-<label class="choice"><input type="checkbox" id="password-emailed" checked> Let CPQ email the password to the user</label>`);
+<label class="choice more"><input type="checkbox" id="password-emailed" checked> Let CPQ email the password to the user</label>`);
 
 export const passwordJudgedHtml = (warnings: readonly string[]): string => (warnings.length === 0 ? "" : note(bullets(warnings), "warning"));
 

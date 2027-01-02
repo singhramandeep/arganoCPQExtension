@@ -161,7 +161,7 @@ vscode.postMessage({ type: 'ready' });
 `;
 
 const listHtml = (list: "users" | "groups", label: string, text: string, more = ""): string =>
-  `<div id="${list}-list"><div id="${list}-summary"></div><div class="part"><div class="field"><label for="${list}-text">${label}</label><input type="text" id="${list}-text" data-list="${list}" data-filter="text" value="${escapeHtml(text)}"></div><div id="${list}-filters" class="more"></div>${more}<div id="${list}-table"></div></div></div>`;
+  `<div id="${list}-list"><div id="${list}-summary"></div><div class="part close"><div class="fields tight"><div class="field"><label for="${list}-text">${label}</label><input type="text" id="${list}-text" data-list="${list}" data-filter="text" value="${escapeHtml(text)}"></div><div id="${list}-filters" class="within"></div></div>${more}<div id="${list}-table"></div></div></div>`;
 
 const REMOVE = part(
   "Remove",
@@ -179,15 +179,15 @@ export function usersAndGroupsHtml({ state: { place, tab, users, groups }, nonce
   const tabButton = (name: UsersTab): string =>
     `<button type="button" role="tab" id="tab-${name}" data-tab="${name}" aria-controls="panel-${name}" aria-selected="${name === tab}" tabindex="${name === tab ? 0 : -1}">${TAB_TITLES[name]}<span id="count-${name}"></span></button>`;
   const content: Readonly<Record<UsersTab, string>> = {
-    users: `${listHtml("users", "Name, login or email", users.filters.text, `<div id="users-activity" class="more"></div>`)}<div id="users-details"></div>`,
-    groups: `${listHtml("groups", "Name or variable name", groups.filters.text, `<div id="groups-load"></div>`)}<div id="groups-details"></div><div id="groups-segments"></div><div id="groups-members-head"></div><div id="groups-members"></div><div id="groups-more"></div>`,
+    users: `${listHtml("users", "Name, login or email", users.filters.text, `<div id="users-activity" class="between"></div>`)}<div id="users-details"></div>`,
+    groups: `${listHtml("groups", "Name or variable name", groups.filters.text, `<div id="groups-load" class="between"></div>`)}<div id="groups-details"></div><div id="groups-segments"></div><div id="groups-members-head"></div><div id="groups-members"></div><div id="groups-more"></div>`,
     changes: `<div id="changes-list"></div>`,
   };
   const panels = USERS_TABS.map((name) => `<div role="tabpanel" id="panel-${name}" aria-labelledby="tab-${name}"${name === tab ? "" : " hidden"}>${content[name]}</div>`).join("");
   return page({
     band: { title: "Users and Groups", place, controls: `<div id="fetched" class="bar"></div>` },
     help: HELP.usersAndGroups,
-    body: `<div id="content" hidden><div class="tabs" role="tablist" aria-label="Users, groups and changes">${USERS_TABS.map(tabButton).join("")}</div></div><div id="notice" role="status"></div><div id="status"></div><div id="panels" hidden>${panels}</div><div id="remove" hidden>${REMOVE}</div>`,
+    body: `<div id="content" hidden><div class="tabs top" role="tablist" aria-label="Users, groups and changes">${USERS_TABS.map(tabButton).join("")}</div></div><div id="notice" role="status"></div><div id="status"></div><div id="panels" hidden>${panels}</div><div id="remove" hidden>${REMOVE}</div>`,
     script: SCRIPT,
     nonce,
     cspSource,

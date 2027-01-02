@@ -180,11 +180,12 @@ test("Load Access of All Groups reads each group, one after the other, and says 
   const names: [string, string | null][] = [["a", "_host"], ["b", "globex"], ["c", "_host"], ["d", null]];
   site.override = ({ path }) => (path.includes("/groups/b/") ? { status: 403 } : ofCpq(2));
   const { send } = await open(dataOf(names));
-  assert.match(draw().parts["groups-load"], /loaded for 0 of 4 groups/);
+  assert.match(draw().parts["groups-load"], /Access is not loaded for 4 of 4 groups, which the filter <strong>Access segment<\/strong> cannot find\./);
   await send({ type: "loadAllAccess" });
   assert.deepEqual(asked(), ["a", "b", "c"]);
   assert.match(seen.messages.at(-1)!, /^Access is loaded for 2 of 4 groups of Acme \/ DEV\. 1 could not be read\. 1 cannot be asked for, because CPQ did not send the company\./);
-  assert.match(draw().parts["groups-load"], /loaded for 2 of 4 groups/);
+  assert.match(draw().parts["groups-load"], /not loaded for 2 of 4 groups/);
+  assert.equal(draw().parts["groups-load"].match(/loaded for/g)?.length, 1);
   await send({ type: "openGroup", key: keyOf("d", null) });
   assert.match(access(), /did not send the company/);
   await send({ type: "openGroup", key: keyOf("b", "globex") });
@@ -303,7 +304,7 @@ test("the filter Access segment says for how many groups the access was not load
   const { send } = await open();
   await send({ type: "readAccess", key: SALES });
   assert.match(draw().parts["groups-filters"], /Access segment/);
-  assert.match(draw().parts["groups-load"], /not loaded for 1 group/);
+  assert.match(draw().parts["groups-load"], /not loaded for 1 of \d groups/);
   await send({ type: "filter", list: "groups", filters: { segment: '["_logs"]' } });
   assert.match(draw().parts["groups-table"], /1 of 2/);
   await send({ type: "openGroup", key: SALES });

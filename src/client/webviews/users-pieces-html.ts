@@ -1,6 +1,7 @@
 // What the tabs of the Users and Groups page share: links to users and groups, numbers that set a filter, filter fields,
 // sorted tables, and where BML names something. Every value of CPQ is escaped here or in the tab.
 
+import { relative } from "node:path";
 import { counted } from "../../shared/counted.ts";
 import { setupStepTitle } from "../../shared/environment-setup.ts";
 import type { Environment, EnvironmentPlace } from "../../shared/environments.ts";
@@ -26,6 +27,8 @@ export type ListName = "users" | "groups";
 /** Everything that the page shows; the command owns it. */
 export interface UsersPageState {
   place: EnvironmentPlace;
+  /** The folder of the environment; a path below it is shown without it. */
+  folder: string | null;
   /** Null when nothing is fetched. */
   directory: UserDirectory | null;
   references: ReferencesState | null;
@@ -68,7 +71,8 @@ export function actButton(act: string, label: string, data: Readonly<Record<stri
 }
 
 const dataOf = (data: Readonly<Record<string, string>>): string => Object.entries(data).map(([name, value]) => ` data-${name}="${escapeHtml(value)}"`).join("");
-const link = (act: string, label: string, data: Readonly<Record<string, string>>): string => `<a href="#" data-act="${act}"${dataOf(data)}>${escapeHtml(label)}</a>`;
+const link = (act: string, label: string, data: Readonly<Record<string, string>>, title = ""): string =>
+  `<a href="#" data-act="${act}"${dataOf(data)}${title === "" ? "" : ` title="${escapeHtml(title)}"`}>${escapeHtml(label)}</a>`;
 
 export const userLink = ({ key, name }: Pick<UserRow, "key" | "name">): string => link("openUser", name, { key });
 export const groupLink = ({ key, name }: Pick<GroupRow, "key" | "name">): string => link("openGroup", name, { key });
@@ -83,11 +87,11 @@ export const withCompany = (name: string, company: string): string => `${escapeH
 
 /** Numbers that set a filter. A long row is cut, and Show all opens the rest. */
 export function summaryHtml<F extends object>(list: ListName, rows: readonly SummaryRow<F>[]): string {
-  return `<dl class="facts">${rows.map(({ title, numbers }) => {
+  return `<dl class="numbers">${rows.map(({ title, numbers }) => {
     const buttons = numbers.map(({ label, count, filters }) => `<button type="button" data-act="summary" data-list="${list}" data-filters="${escapeHtml(JSON.stringify(filters))}">${escapeHtml(label)} <strong>${count === null ? "…" : count.toLocaleString("en-US")}</strong></button>`);
     const rest = buttons.slice(SUMMARY_LIMIT);
     const more = rest.length === 0 ? "" : `<details class="more" data-open="${list}-${escapeHtml(title)}"><summary>Show all ${numbers.length}</summary><div class="bar">${rest.join("")}</div></details>`;
-    return `<dt>${escapeHtml(title)}</dt><dd><div class="bar">${buttons.slice(0, SUMMARY_LIMIT).join("")}</div>${more}</dd>`;
+    return `<div><dt>${escapeHtml(title)}</dt><dd><div class="bar">${buttons.slice(0, SUMMARY_LIMIT).join("")}</div>${more}</dd></div>`;
   }).join("")}</dl>`;
 }
 
@@ -143,13 +147,19 @@ export function useWords(references: ReadonlyMap<string, readonly ScriptReferenc
   return use === "none" ? soft("No reference found") : `${use === "used" ? "Used" : "Possible"} (${counted(references?.get(key)?.length ?? 0, "line")})`;
 }
 
-const referenceRow = ({ path, line, level, sameNameInOtherCompany }: ScriptReference): string =>
-  `<li><span>${link("openScript", `${path}:${line}`, { path, line: String(line) })}</span><span>${tag(level === "used" ? "Used" : "Possible")}${sameNameInOtherCompany ? ` ${soft("same name in another company")}` : ""}</span></li>`;
+/** Inside the environment; a path that is not below it stays whole. */
+function shownPath(path: string, folder: string | null): string {
+  const inside = folder === null ? path : relative(folder, path);
+  return (inside === "" || inside.startsWith("..") ? path : inside).replaceAll("\\", "/");
+}
+
+const referenceRow = ({ path, line, level, sameNameInOtherCompany }: ScriptReference, folder: string | null): string =>
+  `<li><span>${link("openScript", `${shownPath(path, folder)}:${line}`, { path, line: String(line) }, path)}</span><span>${tag(level === "used" ? "Used" : "Possible")}${sameNameInOtherCompany ? ` ${soft("same name in another company")}` : ""}</span></li>`;
 
 /** "References in BML" of a user or a group. It never says "not used", because a name can be built while a script runs. */
-export function referencesHtml(state: Pick<UsersPageState, "references">, references: readonly ScriptReference[] = []): string {
+export function referencesHtml(state: Pick<UsersPageState, "references" | "folder">, references: readonly ScriptReference[] = []): string {
   const isKnown = foundIn(state) !== null;
-  const list = references.length === 0 ? `<p>No reference found. A name that a script builds while it runs cannot be found.</p>` : `<ul class="rows">${references.slice(0, SHOWN_LIMIT).map(referenceRow).join("")}</ul>${references.length > SHOWN_LIMIT ? `<p class="soft">The first ${SHOWN_LIMIT} of ${references.length.toLocaleString("en-US")}.</p>` : ""}`;
+  const list = references.length === 0 ? `<p>No reference found. A name that a script builds while it runs cannot be found.</p>` : `<ul class="rows">${references.slice(0, SHOWN_LIMIT).map((reference) => referenceRow(reference, state.folder)).join("")}</ul>${references.length > SHOWN_LIMIT ? `<p class="soft">The first ${SHOWN_LIMIT} of ${references.length.toLocaleString("en-US")}.</p>` : ""}`;
   return part("References in BML", `${searchStateHtml(state)}${isKnown ? list : ""}`);
 }
 

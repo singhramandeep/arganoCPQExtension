@@ -47,6 +47,7 @@ input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; margin
 input[readonly] { background: none; }
 .field { display: grid; gap: 4px; align-content: start; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.fields.tight { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; margin-bottom: 0; } .within { display: contents; } .whole { grid-column: 1 / -1; }
 .fields.group { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .choices { display: grid; gap: 6px; max-height: 240px; overflow-y: auto; padding: 8px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 .choice { display: flex; gap: 8px; align-items: center; }
@@ -56,10 +57,15 @@ input[readonly] { background: none; }
 /* Layout */
 .part { padding: 24px 0; border-top: 1px solid var(--line); }
 main > .part:first-child, main > div:first-child > .part:first-child, main > form:first-child > .part:first-child, .lead + .part, [role="tabpanel"] > .part:first-child { border-top: 0; padding-top: 0; }
+.part.close { padding-top: 12px; margin-top: 12px; }
 p + .part, .facts + .part, ul + .part { margin-top: 16px; }
 .head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .head h2, .head p { margin: 0; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bar + p { margin-top: 8px; } .between { margin: 12px 0 16px; }
+/* Numbers that set a filter: several groups in a line, to leave room for the list below. */
+.numbers { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; } .numbers > div { display: flex; gap: 8px; align-items: baseline; }
+.numbers dt { color: var(--soft); white-space: nowrap; } .numbers dd { margin: 0; } .numbers .bar { gap: 4px; } .numbers .bar button { min-height: 24px; padding: 0 8px; }
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 24px; margin: 0; }
 .facts dt { color: var(--soft); } .facts dd { margin: 0; overflow-wrap: anywhere; }
 .tag { display: inline-block; padding: 0 8px; border-radius: 10px; font-size: 12px; white-space: nowrap; color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); border: 1px solid var(--vscode-contrastBorder, transparent); }
@@ -112,8 +118,9 @@ pre.file { margin: 0; max-height: 420px; overflow: auto; white-space: pre-wrap; 
 .done .dot { color: var(--back); background: var(--ok); border-color: var(--ok); } .now .dot { border-color: var(--focus); }
 
 /* The Script panel: tabs that wrap onto a second line, so that all of them stay visible. */
-.stay { position: sticky; top: 0; z-index: 1; background: var(--back); margin-top: -12px; padding-top: 12px; } .stay details[open] { max-height: 40vh; overflow-y: auto; }
+.stay { position: sticky; top: 0; z-index: 1; background: var(--back); margin-top: -12px; padding-top: 12px; } .stay > .bar:last-child { padding-bottom: 12px; } .stay details[open] { max-height: 40vh; overflow-y: auto; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 16px 0; border-bottom: 1px solid var(--line); }
+.tabs.top { margin-top: 0; }
 .tabs button { color: var(--soft); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; }
 .tabs button:hover { color: var(--text); } .tabs [aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--focus); }
 .tabs .new { display: none; color: var(--link); } .tabs .ready .new { display: inline; }
@@ -121,6 +128,7 @@ pre.file { margin: 0; max-height: 420px; overflow: auto; white-space: pre-wrap; 
 .more { margin-top: 8px; } .more .bar { margin-top: 8px; }
 /* A panel that the user opens when it is needed. */
 .fold { margin: 12px 0; } .fold[open] > summary { margin-bottom: 12px; } .fold .bar { margin-top: 12px; }
+.bar > .fold { margin: 0; } .bar > .fold[open] { flex: 1 0 100%; }
 .pick { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; } .pick select { width: auto; max-width: 100%; margin-left: 8px; }
 .options li > span { flex: 1 1 200px; }
 
@@ -161,6 +169,7 @@ button[aria-pressed="true"] { border-color: var(--focus); font-weight: 600; }
 }
 @media (max-width: 600px) {
   main, .band { padding-left: 16px; padding-right: 16px; }
+  .numbers > div { display: block; }
   .facts { grid-template-columns: 1fr; gap: 0; } .facts dd { margin-bottom: 8px; }
   .finds li { grid-template-columns: minmax(0, 1fr) auto; } .severity { grid-column: 1 / -1; }
 }

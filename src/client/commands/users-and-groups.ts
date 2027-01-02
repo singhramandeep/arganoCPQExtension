@@ -73,7 +73,7 @@ export const onDidOpenByLink = openedByLink.event;
 
 /** The page can send anything, so each value is checked where it is used. */
 type PageMessage = Readonly<Record<string, unknown>>;
-type OwnState = Omit<UsersPageState, "signIn" | "place" | "directory" | "references" | "now" | "changes" | "access" | "whyNotChange">;
+type OwnState = Omit<UsersPageState, "folder" | "signIn" | "place" | "directory" | "references" | "now" | "changes" | "access" | "whyNotChange">;
 
 /** The buttons about one user that run a command of the CPQ Explorer, with the name of the command. */
 const USER_COMMANDS: readonly unknown[] = ["editUser", "createSimilarUser", "resetUserPassword", "inactivateUser", "activateUser"];
@@ -209,7 +209,11 @@ class UsersPage {
   private fullState(): UsersPageState {
     const { users, references } = this.deps;
     const directory = this.directory();
-    return { ...this.state, signIn: this.selected.environment, place: placeFor(this.selected.customer, this.selected.environment), directory, references: references.stateOf(this.place), now: Date.now(), changes: users.changesOf(this.place), access: this.access.state(), whyNotChange: whyNotChangeUser(this.deps.service, this.place, "edit", "no") };
+    const { service } = this.deps;
+    return {
+      ...this.state, folder: service.environmentFolder(this.place.customer, this.place.environment), signIn: this.selected.environment, place: placeFor(this.selected.customer, this.selected.environment), directory,
+      references: references.stateOf(this.place), now: Date.now(), changes: users.changesOf(this.place), access: this.access.state(), whyNotChange: whyNotChangeUser(service, this.place, "edit", "no"),
+    };
   }
 
   private async draw(): Promise<void> {

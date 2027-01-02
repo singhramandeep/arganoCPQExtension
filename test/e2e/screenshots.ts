@@ -247,8 +247,6 @@ async function usersShots(): Promise<void> {
   openPage({ tab: "users", filters: {} });
   await until("the users", () => isInPage("#users-table tbody tr", "true"));
   await sleep(3000);
-  // The list is below the numbers and the filters.
-  await inWebview("#users-summary", `doc.querySelector("#users-summary").scrollIntoView()`);
   await shot("users-and-groups", { crop: [EDITOR] });
   openPage({ tab: "groups", filters: {} });
   await clickInPage(`#groups-table [data-act="openGroup"][data-key*="${PICTURED.group}"]`);
