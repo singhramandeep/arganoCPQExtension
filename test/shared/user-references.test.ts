@@ -58,6 +58,15 @@ test("an email with a plus is found alone and in a list", () => {
   assert.deepEqual(ofUser(found, plus), [["a.bml", 1, "used"], ["a.bml", 2, "used"]]);
 });
 
+test("a whole email is never split at a plus, and other parts of the literal still are", () => {
+  const [plain, plus] = [user("plain", "cpq@example.com"), user("plus", "x+cpq@example.com")];
+  const found = search({ "a.bml": 'x = "x+cpq@example.com";\ny = "a@example.com;x+cpq@example.com";\nreturn "cpq@example.com+sales+x+cpq@example.com";' }, { users: [plain, plus, user("x")] });
+  assert.deepEqual(ofUser(found, plain), [["a.bml", 3, "used"]]);
+  assert.deepEqual(ofUser(found, user("x")), [], "the start of an email is no login");
+  assert.deepEqual(ofUser(found, plus).slice(0, 2), [["a.bml", 1, "used"], ["a.bml", 2, "used"]]);
+  assert.deepEqual(ofGroup(search({ "a.bml": 'return "cpq@example.com+sales";' })), [["a.bml", 1, "possible"]]);
+});
+
 test("each address of a user counts, and users who share one all get the reference", () => {
   const first = user("first", "one@example.com; shared@example.com");
   const second = user("second", "Shared@example.com");
@@ -70,15 +79,15 @@ test("a login that is also the email gives one reference, with the higher level"
   assert.deepEqual(ofUser(search({ "a.bml": 'return "same@example.com";' }, { users: [same] }), same), [["a.bml", 1, "used"]]);
 });
 
-test("two companies with the same name both get the reference and the mark", () => {
+test("two companies with the same name both get the reference, and only groups get the mark", () => {
   const partner = group("sales", "acmePartner");
   const other = group("admin");
   const twin = user("jjones", "", "acmePartner");
   const found = search({ "a.bml": 'x = "admin";\ny = "john.jones@example.com";\nreturn "sales,jjones";' }, { groups: [SALES, partner, other], users: [JONES, twin] });
   const marks = (key: string, list: UserReferences["groups"]): unknown[] => (list.get(key) ?? []).map((r) => [r.line, r.sameNameInOtherCompany]);
   assert.deepEqual([SALES, partner, other].map((g) => marks(groupKey(g), found.groups)), [[[3, true]], [[3, true]], [[1, false]]]);
-  assert.deepEqual(marks(userKey(JONES), found.users), [[2, false], [3, true]], "an email belongs to one user, whatever the login");
-  assert.deepEqual(marks(userKey(twin), found.users), [[3, true]]);
+  assert.deepEqual(marks(userKey(JONES), found.users), [[2, false], [3, false]]);
+  assert.deepEqual(marks(userKey(twin), found.users), [[3, false]]);
 });
 
 test("references come by script and line, and names such as 'constructor' are only names", () => {

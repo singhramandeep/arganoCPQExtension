@@ -115,6 +115,7 @@ export const COMMAND_ACTIONS = {
   searchDocs: FREE,
   searchGuides: FREE,
   searchTasks: FREE,
+  showUsersAndGroups: FREE,
   selectOccurrences: SCRIPT,
   setupClaudeCode: FREE,
   showAllFiles: FREE,
@@ -170,6 +171,8 @@ export const PAGE_ACTIONS = {
   "tasks.openFile": FREE,
   "tasks.refresh": FREE,
   "tasks.search": FREE,
+  "users.deleteData": FREE,
+  "users.showAllDetails": FREE,
 } as const satisfies Record<string, ActionInfo>;
 
 /** The tools of `package.json` for Copilot and Claude Code. */

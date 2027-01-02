@@ -108,6 +108,7 @@ Every feature, command and setting in detail, to look things up.
 - [Customers and environments](user-guide/environments.md)
 - [Setup steps in detail](user-guide/setup-steps.md)
 - [Files and folders](user-guide/files-and-folders.md)
+- [Users and Groups](user-guide/users-and-groups.md)
 
 **Writing code**
 

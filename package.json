@@ -537,6 +537,11 @@
         "category": "BML"
       },
       {
+        "command": "argano.bml.showUsersAndGroups",
+        "title": "Show Users and Groups",
+        "category": "BML"
+      },
+      {
         "command": "argano.bml.validateOnServer",
         "title": "Validate on CPQ Server",
         "category": "BML",

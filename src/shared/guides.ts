@@ -51,6 +51,7 @@ export const HELP = {
   skippedChecks: "find-your-way/skipped-checks",
   tasks: "user-guide/tasks-and-operations",
   update: "getting-started/upgrade",
+  usersAndGroups: "user-guide/users-and-groups",
 } as const;
 
 export const guidePageCommand = (ref: string, anchor = ""): string => `command:${OPEN_GUIDE_PAGE}?${encodeURIComponent(JSON.stringify([ref, anchor]))}`;

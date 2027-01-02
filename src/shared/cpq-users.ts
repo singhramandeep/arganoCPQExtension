@@ -361,6 +361,12 @@ export function withGroupMembers(users: readonly CpqUser[], members: readonly Gr
   });
 }
 
+/** `Jones, John`, or the login of a user without a name. */
+export function personName({ lastName, firstName, login }: Pick<CpqUser, "lastName" | "firstName" | "login">): string {
+  const name = [lastName, firstName].filter((part) => part !== null && part.trim() !== "").join(", ");
+  return name === "" ? login : name;
+}
+
 /** The part after the last `@`, in small letters; null when there is none. */
 export function domainOf(address: string): string | null {
   const at = address.lastIndexOf("@");

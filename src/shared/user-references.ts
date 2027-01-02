@@ -16,7 +16,7 @@ export interface ScriptReference {
   /** From 1. */
   line: number;
   level: ReferenceLevel;
-  /** Another company has a group or a login with this name, so the script can mean that one. */
+  /** Another company has a group with this name, so the script can mean that one. Always false for a user. */
   sameNameInOtherCompany: boolean;
 }
 
@@ -47,9 +47,13 @@ function keysByName<T>(rows: readonly T[], namesOf: (row: T) => readonly string[
   return new Map([...groupedBy(rows, namesOf)].map(([name, same]) => [name, [...new Set(same.map(keyOf))]]));
 }
 
-/** The whole text and its parts. An email can have a `+` itself, so the parts between the other separators count too. */
+/** A `+` before the `@` belongs to the email; one after its domain separates. */
+const EMAILS = /[^@+,;|~][^@,;|~]*@[^@+,;|~]+/g;
+
+/** The whole text and its parts. An email is one part, also with a `+` in it. */
 function namesIn(text: string): Set<string> {
-  const parts = [text, ...text.split(/[,;|~]/), ...text.split(/[+,;|~]/)];
+  const withoutEmails = text.replace(EMAILS, "@");
+  const parts = [text, ...text.split(/[,;|~]/), ...(text.match(EMAILS) ?? []), ...withoutEmails.split(/[+,;|~]/)];
   return new Set(parts.map((part) => part.trim()).filter((part) => part !== ""));
 }
 
@@ -79,7 +83,7 @@ function searchScript({ path, code }: SearchedScript, names: SearchedNames, grou
     for (const name of namesIn(node.value)) {
       const [sameGroup, sameLogin] = [names.groups.get(name), names.logins.get(name)];
       addAll(groups, sameGroup, groupLevel, (sameGroup?.length ?? 0) > 1);
-      addAll(users, sameLogin, loginLevel, (sameLogin?.length ?? 0) > 1);
+      addAll(users, sameLogin, loginLevel, false);
       addAll(users, names.emails.get(name.toLowerCase()), "used", false);
     }
   });

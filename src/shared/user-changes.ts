@@ -4,7 +4,7 @@
 // so that it can be stored. It holds names, logins and emails: never write it to a log or give it to an AI tool.
 
 import { counted } from "./counted.ts";
-import { addressesOf, groupKey, HOST_COMPANY, isActive, isSameSite, userKey } from "./cpq-users.ts";
+import { addressesOf, groupKey, HOST_COMPANY, isActive, isSameSite, personName, userKey } from "./cpq-users.ts";
 import type { AccessPermission, AccessSegment, CodedValue, CpqGroup, CpqUser, GroupId, GroupRef, SegmentState, UsersAndGroups } from "./cpq-users.ts";
 import { formatTimestamp } from "./script-status.ts";
 
@@ -110,6 +110,9 @@ const USER_PROPERTIES: Readonly<Record<UserProperty, Reader<CpqUser>>> = {
 /** How a property is called, here and where it is edited. */
 export const userPropertyTitle = (property: UserProperty): string => USER_PROPERTIES[property][0];
 
+/** The value of a property in words; null when it is not known. */
+export const userPropertyWords = (user: CpqUser, property: UserProperty): string | null => USER_PROPERTIES[property][1](user)?.words ?? null;
+
 const GROUP_PROPERTIES: Readonly<Record<Exclude<keyof CpqGroup, "company" | "variableName" | "access">, Reader<CpqGroup>>> = {
   name: ["Name", (group) => text(group.name)],
   type: ["Type", (group) => coded(group.type)],
@@ -213,8 +216,7 @@ function comparisonOf(before: UsersAndGroups, after: UsersAndGroups): Comparison
 // ---- users ----
 
 function userItem(user: CpqUser, isRemoved: boolean): ChangedItem {
-  const name = [user.lastName, user.firstName].filter((part) => part !== null && part.trim() !== "").join(", ");
-  return { key: userKey(user), company: user.company, id: user.login, name: name === "" ? user.login : name, isRemoved };
+  return { key: userKey(user), company: user.company, id: user.login, name: personName(user), isRemoved };
 }
 
 const groupItem = (group: GroupRef | CpqGroup, isRemoved: boolean): ChangedItem => ({
@@ -230,8 +232,11 @@ function statusRows(before: CpqUser, after: CpqUser): Row[] {
 
 const PERMISSION_TYPES: Readonly<Record<string, string>> = { productFamily: "product family", supportedProductFamily: "supported product family", dataTableFolder: "data table folder" };
 
+/** What an access permission is for, in words. */
+export const permissionTypeWords = (type: string): string => PERMISSION_TYPES[type] ?? type;
+
 function permissionTitle({ type, name, variableName }: AccessPermission): string {
-  return `Access permission ${name || variableName}${type === null ? "" : ` (${PERMISSION_TYPES[type] ?? type})`}`;
+  return `Access permission ${name || variableName}${type === null ? "" : ` (${permissionTypeWords(type)})`}`;
 }
 
 /** A permission that is not in a list that is known is not given. */

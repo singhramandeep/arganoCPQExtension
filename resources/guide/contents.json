@@ -38,7 +38,7 @@
       "title": "User Guide",
       "summary": "Every feature, command and setting in detail, to look things up.",
       "sections": [
-        { "title": "Environments", "pages": ["environments", "setup-steps", "files-and-folders"] },
+        { "title": "Environments", "pages": ["environments", "setup-steps", "files-and-folders", "users-and-groups"] },
         { "title": "Writing code", "pages": ["editing", "checks", "leaving-out-checks"] },
         { "title": "Metadata", "pages": ["metadata-files", "commerce-attributes", "configuration-attributes", "data-tables"] },
         { "title": "Publishing", "pages": ["publishing", "script-status", "conflicts-and-versions", "tasks-and-operations"] },

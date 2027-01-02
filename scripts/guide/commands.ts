@@ -65,6 +65,7 @@ export const COMMAND_TEXTS: Record<string, readonly [page: string, does: string]
   restoreMyVersion: ["how-to/undo-changes", "Brings back your own earlier version."],
   restoreCpqVersion: ["how-to/undo-changes", "Brings back what CPQ had before you saved."],
   searchTasks: ["user-guide/tasks-and-operations", "Opens the CPQ Tasks page: the imports, exports and migrations of the site, with their files."],
+  showUsersAndGroups: ["user-guide/users-and-groups", "Opens the Users and Groups page of an environment: its CPQ users, its groups and what changed."],
   openSavedSearch: ["user-guide/saved-searches", "Opens a saved search and runs it."],
   renameSavedSearch: ["user-guide/saved-searches", "Gives a saved search another name."],
   duplicateSavedSearch: ["user-guide/saved-searches", "Makes a copy of a saved search."],

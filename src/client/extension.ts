@@ -54,7 +54,9 @@ import { SavedSearches } from "./saved-searches-store.ts";
 import type { SavedSearch } from "../shared/saved-searches.ts";
 import { SelectedScripts } from "./commands/selected-scripts.ts";
 import { getAllCodeCommand } from "./commands/get-all-code.ts";
-import { getUsersAndGroupsCommand } from "./commands/get-users-and-groups.ts";
+import { getUsersAndGroupsCommand, onDidFindUserChanges } from "./commands/get-users-and-groups.ts";
+import { UserPages } from "./commands/users-and-groups.ts";
+import type { UserPagesRow } from "./commands/users-and-groups.ts";
 import { downloadEnvironmentCode } from "./commands/download.ts";
 import { manageEnvironments } from "./commands/environments.ts";
 import { copyRowName, revealScript } from "./commands/explorer-names.ts";
@@ -78,6 +80,7 @@ import { compareLibrariesCommand } from "./commands/compare-libraries.ts";
 import { deleteEnvironmentFolder } from "./commands/delete-environment-folder.ts";
 import { deleteFromSettings } from "./commands/delete-customer.ts";
 import type { DeleteDeps } from "./commands/delete-customer.ts";
+import { UserReferenceSearches } from "./user-reference-searches.ts";
 import { keepUsersTidy, UsersStore } from "./users-store.ts";
 import { registerExplorerGuide } from "./explorer-guide.ts";
 import { registerInternalFiles } from "./internal-files.ts";
@@ -178,6 +181,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const users = new UsersStore<UserChanges>({ service: environments, state: steadyState(context.globalState), output, readSummary: readUserChanges });
   context.subscriptions.push(users);
   void keepUsersTidy(context, users, output);
+  const userReferences = new UserReferenceSearches({ service: environments, users, output });
+  const userPages = new UserPages({ service: environments, users, references: userReferences, lock: stepLock, output });
   const taskWatcher = registerTasks(context, { service: environments, output, tasks });
   registerCommerceOperations(context, { service: environments, output, tasks });
   registerMetadataEditor(context, output, linkDeps);
@@ -336,12 +341,17 @@ export function activate(context: vscode.ExtensionContext): void {
     registerCommand("argano.bml.copyName", copyRowName),
     registerCommand("argano.bml.revealScript", revealScript),
     // What the user sees after a fetch, in one place: the steps only save files.
+    userReferences,
+    userPages,
+    onDidFindUserChanges((place) => void userPages.show({ customerName: place.customer, environmentName: place.environment, target: { tab: "changes" } })),
+    registerCommand("argano.bml.showUsersAndGroups", async (row?: UserPagesRow) => userPages.show(row)),
     onDidFetch(({ step, root }) => {
       if (step === "downloadEnvironment" || step === "getAllCode") searches.forgetVersions();
       treeProvider.refresh();
       if (step === "fetchConfigAttributes") configPages.refresh();
       if (step === "fetchSystemAttributes" || step === "fetchAttributes" || step === "fetchAttributeDetails") void refreshAttributesPanel();
       if (step === "fetchDataTables" || step === "downloadEnvironment") refreshDataTablePages(root, step === "fetchDataTables");
+      if (step === "getUsersAndGroups" || step === "downloadEnvironment" || step === "getAllCode") void userReferences.startIn(root);
     }),
     registerCommand("argano.bml.downloadEnvironment", asStep("downloadEnvironment", async (preselected, options) => downloadEnvironmentCode(environments, output, conflictDeps, preselected, options))),
     registerCommand("argano.bml.getAllCode", asStep("getAllCode", async (source, options) => getAllCodeCommand(environments, output, source, options))),

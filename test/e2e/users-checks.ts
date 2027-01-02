@@ -9,6 +9,7 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import type { FakeUsersSite } from "../helpers/fake-users-site.ts";
 import type { answerDialogs } from "./cpq-server.ts";
+import { clickInPage, inWebview, isInPage } from "./webview-text.ts";
 
 interface UsersCheckDeps {
   /** The folder of the environment. */
@@ -39,6 +40,54 @@ function gitStatus(folder: string): string {
   } finally {
     rmSync(repository, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+}
+
+/** The Users and Groups page, which the fetch before opened with its changes. */
+async function usersPageChecks({ people, check, until, fetchUsers }: Pick<UsersCheckDeps, "people" | "check" | "until"> & { fetchUsers: () => Thenable<unknown> }): Promise<void> {
+  const text = (selector: string): string => `doc.querySelector(${JSON.stringify(selector)}).textContent.replace(/\\s+/g, " ")`;
+  const shows = (what: string, selector: string, words: string): Promise<true> => until(what, () => isInPage(selector, `${text(selector)}.includes(${JSON.stringify(words)})`));
+  const choose = (filter: string, value: string): Promise<true> =>
+    until(`the filter ${filter}`, () => inWebview("#users-" + filter, `const list = doc.getElementById("users-${filter}"); list.value = ${JSON.stringify(value)}; if (list.value !== ${JSON.stringify(value)}) return ""; list.dispatchEvent(new Event("change", { bubbles: true }))`));
+
+  await check("Users and Groups opens with exactly the changes of a fetch, with old and new values", async () => {
+    await shows("the Changes tab after the fetch with a change", "#changes-list", "1 group change");
+    const restore = answerLists((_title, items) => items);
+    try {
+      Object.assign(people.user("jjones") ?? {}, { jobTitle: "Engineer" });
+      Object.assign(people.user("pbrown") ?? {}, { status: { value: 0, displayValue: "Inactive" } });
+      assert.equal(await fetchUsers(), true);
+    } finally {
+      restore();
+    }
+    await shows("the totals of the newest fetch", "#changes-list", "1 disabled, 1 changed");
+    await until("two rows with their values", () => isInPage("#changes-list tbody", `JSON.stringify([...doc.querySelectorAll("#changes-list tbody tr")].map((row) => [...row.cells].map((cell) => cell.textContent.trim()).filter((words) => words !== ""))) === ${JSON.stringify(JSON.stringify([["Disabled", "Brown, Paula pbrown", "Active", "Inactive"], ["Job title", "Jones, John jjones", "Sales clerk", "Engineer"]]))}`));
+  });
+
+  await check("Users and Groups filters by type, email domain and time zone together, and a number sets its filter", async () => {
+    await clickInPage('[data-tab="users"]');
+    await shows("all users", "#users-table", "4 of 4");
+    await choose("type", "FullAccess");
+    await choose("domain", "acme.example.com");
+    await choose("timeZone", "Chicago");
+    await inWebview("#users-text", 'const field = doc.getElementById("users-text"); field.value = "jones"; field.dispatchEvent(new Event("input", { bubbles: true }))');
+    await shows("one user for all filters together", "#users-table", "1 of 4");
+    await until("the filters and the text to stay", () => isInPage("#users-type", 'doc.getElementById("users-type").value === "FullAccess" && doc.getElementById("users-timeZone").value === "Chicago" && doc.getElementById("users-text").value === "jones"'));
+    await clickInPage(`#users-summary [data-filters='{"status":"no"}']`);
+    await shows("the inactive users", "#users-table", "2 of 4");
+    await until("only the filter of the number", () => isInPage("#users-status", 'doc.getElementById("users-status").value === "no" && doc.getElementById("users-type").value === "" && doc.getElementById("users-text").value === ""'));
+  });
+
+  await check("Users and Groups links open the group of a user, and a user of the group", async () => {
+    await clickInPage('#users-table [data-act="openUser"][data-key*="msmith"]');
+    await shows("the details of the user", "#users-details", "Smith, Mary");
+    await clickInPage('#users-details [data-act="openGroup"][data-key*="salesEast"]');
+    await shows("the details of the group", "#groups-details", "Sales East");
+    await clickInPage('#groups-members [data-act="openUser"][data-key*="jjones"]');
+    await shows("the details of the other user", "#users-details", "Jones, John");
+    await clickInPage('#users-details [data-act="back"]');
+    await until("the list with the filter of before", () => isInPage("#users-status", 'doc.getElementById("users-status").value === "no" && !doc.getElementById("users-list").hidden'));
+    await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap(({ tabs }) => tabs).filter(({ label }) => label.startsWith("Users and Groups")));
+  });
 }
 
 export async function usersChecks({ site, people, said, setEnvironment, check, until }: UsersCheckDeps): Promise<void> {
@@ -79,6 +128,8 @@ export async function usersChecks({ site, people, said, setEnvironment, check, u
       restore();
     }
   });
+
+  await usersPageChecks({ people, check, until, fetchUsers });
 
   await check("Get Users and Groups keeps production users on this computer only with the tick", async () => {
     let isKept = false;

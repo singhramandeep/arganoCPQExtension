@@ -1,0 +1,280 @@
+// "BML: Show Users and Groups": one page for each environment with its CPQ users, its groups and what changed. The page reads
+// the stored data; only Show All Details asks CPQ, for one user. No name, login or email goes to a log line or a message.
+
+import { randomBytes } from "node:crypto";
+import * as vscode from "vscode";
+import { environmentTitle, placeFor } from "../../shared/environment-tags.ts";
+import { environmentKey } from "../../shared/environments.ts";
+import type { UserDetails, UsersAndGroups } from "../../shared/cpq-users.ts";
+import { COUNT_SERVER_SCRIPTS_SETTING } from "../../shared/server-scripts.ts";
+import type { UserChanges } from "../../shared/user-changes.ts";
+import { directoryOf } from "../../shared/user-directory.ts";
+import type { UserDirectory } from "../../shared/user-directory.ts";
+import { GROUP_COLUMNS, NEW_GROUP_VIEW, NEW_USER_VIEW, parseGroupFilters, parseUserFilters, USER_COLUMNS, withColumn } from "../../shared/user-search.ts";
+import type { GroupColumn, GroupFilters, UserColumn, UserFilters } from "../../shared/user-search.ts";
+import { onPage } from "../action-scope.ts";
+import { resolvePassword, resolveSelectedEnvironment } from "../choose-environment.ts";
+import type { SelectedEnvironment } from "../choose-environment.ts";
+import { CpqHttpError, fetchUserDetails } from "../cpq-api.ts";
+import { ownerKey } from "../cpq-tasks.ts";
+import { showErrorMessage } from "../dialogs.ts";
+import type { EnvironmentService } from "../environment-service.ts";
+import { log } from "../files.ts";
+import { openScriptAtLine } from "../open-script.ts";
+import { withElapsed } from "../progress.ts";
+import type { StepLock } from "../step-lock.ts";
+import type { UserReferenceSearches } from "../user-reference-searches.ts";
+import type { UsersPlace, UsersStore } from "../users-store.ts";
+import { CHANGES_STEP } from "../webviews/changes-tab-html.ts";
+import { PAGE_OPTIONS } from "../webviews/options.ts";
+import { usersAndGroupsHtml, usersPageDraw } from "../webviews/users-and-groups-html.ts";
+import { USERS_TABS } from "../webviews/users-pieces-html.ts";
+import type { ListName, UsersPageState, UsersTab } from "../webviews/users-pieces-html.ts";
+import { deleteUsersAndGroups } from "./delete-users-and-groups.ts";
+import { environmentArgument } from "./get-all-code.ts";
+
+export interface UserPagesDeps {
+  service: EnvironmentService;
+  users: UsersStore<UserChanges>;
+  references: UserReferenceSearches;
+  lock: StepLock;
+  output: vscode.OutputChannel;
+}
+
+/** What the page opens with: a tab, if wanted with filters, or the details of a user (`userKey`) or a group (`groupKey`). */
+export type UserPagesTarget = { tab: "users"; filters?: Partial<UserFilters> } | { tab: "groups"; filters?: Partial<GroupFilters> } | { tab: "changes" } | { user: string } | { group: string };
+
+/** The argument of `argano.bml.showUsersAndGroups`, as a row of the CPQ Explorer gives it. */
+export interface UserPagesRow {
+  customerName?: string;
+  environmentName?: string;
+  target?: UserPagesTarget;
+}
+
+export interface OpenedByLink extends UsersPlace {
+  kind: "user" | "group";
+  /** `userKey` or `groupKey`. */
+  key: string;
+}
+
+const openedByLink = new vscode.EventEmitter<OpenedByLink>();
+/** The user clicked a link to a user or a group on the page: the moment to select its row in the CPQ Explorer. */
+export const onDidOpenByLink = openedByLink.event;
+
+/** The page can send anything, so each value is checked where it is used. */
+type PageMessage = Readonly<Record<string, unknown>>;
+type OwnState = Omit<UsersPageState, "place" | "directory" | "references" | "now" | "changes">;
+
+const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
+const listOf = (value: unknown): ListName | null => (value === "users" || value === "groups" ? value : null);
+
+class UsersPage {
+  readonly panel: vscode.WebviewPanel;
+  private readonly deps: UserPagesDeps;
+  private readonly selected: SelectedEnvironment;
+  private readonly place: UsersPlace;
+  private readonly closed = new AbortController();
+  private readonly details = new Map<string, UserDetails>();
+  private state: OwnState = { tab: "users", users: NEW_USER_VIEW, groups: NEW_GROUP_VIEW, openUser: null, openGroup: null, memberText: "", details: this.details, changesAt: null, changesShown: CHANGES_STEP };
+  private prepared: { data: UsersAndGroups; directory: UserDirectory } | null = null;
+
+  constructor(deps: UserPagesDeps, selected: SelectedEnvironment, target: UserPagesTarget | undefined, onClosed: () => void) {
+    const { customer, environment } = selected;
+    this.deps = deps;
+    this.selected = selected;
+    this.place = { customer, environment: environment.name };
+    this.panel = vscode.window.createWebviewPanel("argano.bml.usersAndGroups", `Users and Groups: ${environmentTitle(environment)}`, vscode.ViewColumn.Active, { ...PAGE_OPTIONS, enableFindWidget: true, retainContextWhenHidden: true });
+    const listeners = this.listen();
+    this.panel.onDidDispose(() => {
+      this.closed.abort();
+      this.details.clear();
+      for (const listener of listeners) listener.dispose();
+      onClosed();
+    });
+    this.panel.webview.onDidReceiveMessage(onPage("users", (message: PageMessage) => this.receive(message)));
+    this.open(target);
+    this.panel.webview.html = usersAndGroupsHtml({ state: this.fullState(), nonce: randomBytes(16).toString("hex"), cspSource: this.panel.webview.cspSource });
+  }
+
+  /** For a page that is open already. */
+  async show(target: UserPagesTarget | undefined): Promise<void> {
+    this.panel.reveal();
+    this.open(target);
+    for (const list of ["users", "groups"] as const) await this.post({ type: "setText", list, text: this.state[list].filters.text });
+    await this.draw();
+  }
+
+  private listen(): vscode.Disposable[] {
+    const { users, references } = this.deps;
+    return [
+      users.onDidChange(() => void this.draw()),
+      references.onDidChange(({ customer, environment }) => {
+        if (customer === this.place.customer && environment === this.place.environment) void this.draw();
+      }),
+      vscode.workspace.onDidChangeConfiguration((event) => this.followSettings(event)),
+    ];
+  }
+
+  private followSettings(event: vscode.ConfigurationChangeEvent): void {
+    if (!event.affectsConfiguration("argano")) return;
+    const { customer, environment } = this.selected;
+    const now = this.deps.service.findEnvironment(customer, environment.name);
+    // Another address, login or type: this page is about a site that is not there any more. With another tag or mode its band is wrong.
+    const isSame = now !== null && ownerKey(now) === ownerKey(this.selected) && JSON.stringify(placeFor(customer, now.environment)) === JSON.stringify(placeFor(customer, environment));
+    if (!isSame) return this.panel.dispose();
+    if (event.affectsConfiguration(COUNT_SERVER_SCRIPTS_SETTING)) void this.deps.references.start(this.place);
+  }
+
+  private open(target: UserPagesTarget | undefined): void {
+    if (target === undefined) return;
+    if ("user" in target) return this.openUser(target.user);
+    if ("group" in target) return this.openGroup(target.group);
+    this.change({ tab: target.tab });
+    if (target.tab === "changes") this.change({ changesAt: null, changesShown: CHANGES_STEP });
+    else if (target.filters !== undefined) this.setFilters(target.tab, target.filters);
+    // The row of a list opens the list.
+    else this.change(target.tab === "users" ? { openUser: null } : { openGroup: null });
+  }
+
+  private change(more: Partial<OwnState>): void {
+    this.state = { ...this.state, ...more };
+  }
+
+  private openUser(key: string): void {
+    this.change({ tab: "users", openUser: key });
+  }
+
+  private openGroup(key: string): void {
+    this.change({ tab: "groups", openGroup: key, memberText: "" });
+  }
+
+  private setFilters(list: ListName, raw: unknown): void {
+    const { users, groups } = this.state;
+    if (list === "users") this.change({ users: { ...users, filters: parseUserFilters(raw) }, openUser: null });
+    else this.change({ groups: { ...groups, filters: parseGroupFilters(raw) }, openGroup: null });
+  }
+
+  private sort(list: ListName, column: string): void {
+    const { users, groups } = this.state;
+    if (list === "users" && Object.hasOwn(USER_COLUMNS, column)) this.change({ users: withColumn(users, column as UserColumn) });
+    if (list === "groups" && Object.hasOwn(GROUP_COLUMNS, column)) this.change({ groups: withColumn(groups, column as GroupColumn) });
+  }
+
+  /** The data of now, prepared once for each fetch. */
+  private directory(): UserDirectory | null {
+    const data = this.deps.users.dataOf(this.place);
+    if (data !== this.prepared?.data) {
+      if (data?.fetchedAt !== this.prepared?.data.fetchedAt) this.details.clear();
+      this.prepared = data === null ? null : { data, directory: directoryOf(data) };
+    }
+    return this.prepared?.directory ?? null;
+  }
+
+  private fullState(): UsersPageState {
+    const { users, references } = this.deps;
+    const directory = this.directory();
+    return { ...this.state, place: placeFor(this.selected.customer, this.selected.environment), directory, references: references.stateOf(this.place), now: Date.now(), changes: users.changesOf(this.place) };
+  }
+
+  private async draw(): Promise<void> {
+    await this.post(usersPageDraw(this.fullState()));
+  }
+
+  private async post(message: object): Promise<void> {
+    if (!this.closed.signal.aborted) await this.panel.webview.postMessage(message);
+  }
+
+  private async receive(message: PageMessage): Promise<void> {
+    const { type } = message;
+    const row = { customerName: this.place.customer, environmentName: this.place.environment };
+    if (type === "fetch") return void (await vscode.commands.executeCommand("argano.bml.getUsersAndGroups", row));
+    if (type === "deleteData") return void (await deleteUsersAndGroups(this.deps, row));
+    if (type === "searchScripts") return this.deps.references.start(this.place);
+    if (type === "openScript") return this.openScript(message);
+    if (type === "showAllDetails") return this.showAllDetails(textOf(message.key));
+    if (this.navigate(message)) await this.draw();
+  }
+
+  /** What only changes the page. False when there is nothing to draw. */
+  private navigate({ type, ...message }: PageMessage): boolean {
+    const [key, list] = [textOf(message.key), listOf(message.list)];
+    if (type === "ready") return true;
+    if (type === "tab") this.change({ tab: USERS_TABS.find((tab): tab is UsersTab => tab === message.tab) ?? this.state.tab });
+    else if (type === "filter" || type === "summary") list !== null && this.setFilters(list, message.filters);
+    else if (type === "sort") list !== null && this.sort(list, textOf(message.column));
+    else if (type === "openUser" || type === "openGroup") this.followLink(type === "openUser" ? "user" : "group", key);
+    else if (type === "back") this.change(this.state.tab === "users" ? { openUser: null } : { openGroup: null, memberText: "" });
+    else if (type === "members" && key === this.state.openGroup) this.change({ memberText: textOf(message.text) });
+    else if (type === "chooseChanges") this.change({ changesAt: textOf(message.date), changesShown: CHANGES_STEP });
+    else if (type === "moreChanges") this.change({ changesShown: this.state.changesShown + CHANGES_STEP });
+    else return false;
+    return true;
+  }
+
+  private followLink(kind: OpenedByLink["kind"], key: string): void {
+    const directory = this.directory();
+    if ((kind === "user" ? directory?.userByKey : directory?.groupByKey)?.has(key) !== true) return;
+    if (kind === "user") this.openUser(key);
+    else this.openGroup(key);
+    openedByLink.fire({ ...this.place, kind, key });
+  }
+
+  private async openScript({ path, line }: PageMessage): Promise<void> {
+    const root = this.deps.service.environmentFolder(this.place.customer, this.place.environment);
+    if (root !== null && typeof path === "string" && typeof line === "number") await openScriptAtLine(root, path, line, this.deps.output);
+  }
+
+  /** Reads one user. The answer stays on this page only. */
+  private async showAllDetails(key: string): Promise<void> {
+    const user = this.directory()?.userByKey.get(key)?.user;
+    const now = this.deps.service.findEnvironment(this.selected.customer, this.selected.environment.name);
+    if (user === undefined || now === null) return;
+    const password = await resolvePassword(this.deps.service, now);
+    if (password === null) return;
+    const fetchedAt = this.prepared?.data.fetchedAt;
+    const cancelled = new AbortController();
+    const signal = AbortSignal.any([cancelled.signal, this.closed.signal]);
+    try {
+      const details = await withElapsed({ location: vscode.ProgressLocation.Notification, title: "Reading all details of the user...", cancellable: true }, (_progress, token) => {
+        token.onCancellationRequested(() => cancelled.abort());
+        return fetchUserDetails(now.environment, password, user, signal);
+      });
+      // A newer fetch came in between: the details would stand beside other data.
+      if (signal.aborted || this.directory()?.data.fetchedAt !== fetchedAt) return;
+      this.details.set(key, details);
+      await this.draw();
+    } catch (error) {
+      if (signal.aborted) return;
+      // The text of the error can quote what CPQ says about the user.
+      const status = error instanceof CpqHttpError ? ` (HTTP ${error.status})` : "";
+      log(this.deps.output, `All details of a user of ${this.deps.service.labelOf(this.place.customer, this.place.environment)} could not be read${status}`);
+      void showErrorMessage(`The details could not be read from CPQ${status}. The user can be gone: select Fetch Again to see.`);
+    }
+  }
+}
+
+export class UserPages implements vscode.Disposable {
+  private readonly deps: UserPagesDeps;
+  private readonly pages = new Map<string, UsersPage>();
+
+  constructor(deps: UserPagesDeps) {
+    this.deps = deps;
+  }
+
+  /** Opens the page of an environment, or shows the one that is open. Without an environment the user picks one. */
+  async show(row?: UserPagesRow): Promise<boolean> {
+    const selected = await resolveSelectedEnvironment(this.deps.service, this.deps.output, row?.customerName === undefined ? undefined : environmentArgument(row));
+    if (selected === null) return false;
+    const key = environmentKey(selected.customer, selected.environment.name);
+    const open = this.pages.get(key);
+    // Scripts can have changed since the last search.
+    void this.deps.references.start({ customer: selected.customer, environment: selected.environment.name });
+    if (open === undefined) this.pages.set(key, new UsersPage(this.deps, selected, row?.target, () => this.pages.delete(key)));
+    else await open.show(row?.target);
+    return true;
+  }
+
+  dispose(): void {
+    for (const { panel } of [...this.pages.values()]) panel.dispose();
+  }
+}
