@@ -1,12 +1,12 @@
 // "BML: Show Users and Groups": one page for each environment with its CPQ users, its groups and what changed. The page reads
-// the stored data; only Show All Details asks CPQ, for one user, `GroupAccessReader`, for the access of groups, and a change of who is in a
+// the stored data; only Show All Details asks CPQ, for one user (`readAllDetails`), `GroupAccessReader`, for the access of groups, and a change of who is in a
 // group. No name, login or email goes to a log line or a notification.
 
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
-import { environmentTitle, placeFor } from "../../shared/environment-tags.ts";
+import { environmentTitle, placeFor, samePlace } from "../../shared/environment-tags.ts";
 import { environmentKey } from "../../shared/environments.ts";
-import { isSameSite, siteIdOf, userKey } from "../../shared/cpq-users.ts";
+import { userKey } from "../../shared/cpq-users.ts";
 import type { CpqGroup, CpqUser, UserDetails, UsersAndGroups } from "../../shared/cpq-users.ts";
 import type { UserChanges } from "../../shared/user-changes.ts";
 import { directoryOf } from "../../shared/user-directory.ts";
@@ -16,19 +16,16 @@ import type { ActivityButton, GroupColumn, GroupFilters, UserColumn, UserFilters
 import { onDidChangeAccess } from "../access-gate.ts";
 import { onPage } from "../action-scope.ts";
 import { onDidChangeUser } from "../change-user.ts";
-import { resolvePassword, resolveSelectedEnvironment } from "../choose-environment.ts";
+import { resolveSelectedEnvironment } from "../choose-environment.ts";
 import type { SelectedEnvironment } from "../choose-environment.ts";
-import { CpqHttpError, fetchUserDetails } from "../cpq-api.ts";
 import { ownerKey } from "../cpq-tasks.ts";
-import { showErrorMessage } from "../dialogs.ts";
 import type { EnvironmentService } from "../environment-service.ts";
-import { log } from "../files.ts";
-import { GroupAccessReader, OTHER_SITE } from "../group-access.ts";
+import { GroupAccessReader } from "../group-access.ts";
 import { changeMembership, pickGroup, pickUser } from "../group-membership.ts";
 import { openScriptAtLine } from "../open-script.ts";
-import { withElapsed } from "../progress.ts";
 import type { StepLock } from "../step-lock.ts";
 import { stopForUserChange, whyNotChangeUser } from "../user-change-gate.ts";
+import { readAllDetails } from "../user-details-reader.ts";
 import { changeUserStatus } from "../user-status.ts";
 import type { UserRowArgument } from "../user-page-opener.ts";
 import { exportFromPage } from "../users-export.ts";
@@ -147,7 +144,7 @@ class UsersPage {
     const { customer, environment } = this.selected;
     const now = this.deps.service.findEnvironment(customer, environment.name);
     // Another address, login or type: this page is about a site that is not there any more. With another tag or mode its band is wrong.
-    const isSame = now !== null && ownerKey(now) === ownerKey(this.selected) && JSON.stringify(placeFor(customer, now.environment)) === JSON.stringify(placeFor(customer, environment));
+    const isSame = now !== null && ownerKey(now) === ownerKey(this.selected) && samePlace(placeFor(customer, now.environment), placeFor(customer, environment));
     if (!isSame) return this.panel.dispose();
     // Whether production users can be changed is a setting too.
     void this.draw();
@@ -311,32 +308,12 @@ class UsersPage {
 
   /** Reads one user. The answer stays on this page only. */
   private async showAllDetails(key: string): Promise<void> {
-    const directory = this.directory();
-    const user = directory?.userByKey.get(key)?.user;
-    const now = this.deps.service.findEnvironment(this.selected.customer, this.selected.environment.name);
-    if (directory === null || user === undefined || now === null) return;
-    if (!isSameSite(directory.data, { site: siteIdOf(now.environment.url) })) return void showErrorMessage(OTHER_SITE);
-    const password = await resolvePassword(this.deps.service, now);
-    if (password === null) return;
-    const fetchedAt = this.prepared?.data.fetchedAt;
-    const cancelled = new AbortController();
-    const signal = AbortSignal.any([cancelled.signal, this.closed.signal]);
-    try {
-      const details = await withElapsed({ location: vscode.ProgressLocation.Notification, title: "Reading all details of the user...", cancellable: true }, (_progress, token) => {
-        token.onCancellationRequested(() => cancelled.abort());
-        return fetchUserDetails(now.environment, password, user, signal);
-      });
-      // A newer fetch came in between: the details would stand beside other data.
-      if (signal.aborted || this.directory()?.data.fetchedAt !== fetchedAt) return;
-      this.details.set(key, details);
-      await this.draw();
-    } catch (error) {
-      if (signal.aborted) return;
-      // The text of the error can quote what CPQ says about the user.
-      const status = error instanceof CpqHttpError ? ` (HTTP ${error.status})` : "";
-      log(this.deps.output, `All details of a user of ${this.deps.service.labelOf(this.place.customer, this.place.environment)} could not be read${status}`);
-      void showErrorMessage(`The details could not be read from CPQ${status}. The user can be gone: select Fetch Again to see.`);
-    }
+    const user = this.directory()?.userByKey.get(key)?.user;
+    if (user === undefined) return;
+    const details = await readAllDetails(this.deps, { place: this.place, user, shown: () => this.directory()?.data, closed: this.closed.signal });
+    if (details === null) return;
+    this.details.set(key, details);
+    await this.draw();
   }
 }
 

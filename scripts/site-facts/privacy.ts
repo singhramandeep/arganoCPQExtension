@@ -1,10 +1,11 @@
 // What the scripts that try the calls for users may show of an answer of CPQ: field names, JSON types, counts, the codes of
 // status and type with their words, and messages without the values that are known to be personal. Never a value or a body.
 
+import { isRecord } from "../../src/shared/environments.ts";
+
 export type Json = Record<string, unknown>;
-export const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 /** The list in an answer, or in a part of it such as `groups`. Null when there is none. */
-export const itemsOf = (value: unknown): Json[] | null => (isObject(value) && Array.isArray(value.items) ? value.items.filter(isObject) : null);
+export const itemsOf = (value: unknown): Json[] | null => (isRecord(value) && Array.isArray(value.items) ? value.items.filter(isRecord) : null);
 
 const REMOVED = "[removed]";
 /** Codes, and what links to other parts of the answer. Everything else that is a text counts as personal. */
@@ -25,7 +26,7 @@ export class PersonalValues {
   learn(value: unknown): void {
     if (typeof value === "string") this.learnText(value.trim());
     else if (Array.isArray(value)) value.forEach((item) => this.learn(item));
-    else if (isObject(value)) Object.entries(value).forEach(([key, item]) => (NOT_PERSONAL.has(key) && !isObject(item) ? undefined : this.learn(item)));
+    else if (isRecord(value)) Object.entries(value).forEach(([key, item]) => (NOT_PERSONAL.has(key) && !isRecord(item) ? undefined : this.learn(item)));
   }
 
   private learnText(text: string): void {
@@ -69,13 +70,13 @@ const LIST_FIELDS = ["o:errorDetails", "errorDetails", "errors"];
 
 function messagesIn(body: Json): string[] {
   const own = MESSAGE_FIELDS.map((field) => body[field]).filter((text): text is string => typeof text === "string" && text.trim() !== "");
-  const inLists = LIST_FIELDS.flatMap((field) => (Array.isArray(body[field]) ? body[field] : [])).filter(isObject);
+  const inLists = LIST_FIELDS.flatMap((field) => (Array.isArray(body[field]) ? body[field] : [])).filter(isRecord);
   return [...own, ...inLists.flatMap((item) => MESSAGE_FIELDS.map((field) => item[field]).filter((text): text is string => typeof text === "string"))];
 }
 
 /** What CPQ says about a refusal. Null when the answer has no message in a field that is known. */
 export function problemText(body: unknown, personal: PersonalValues): string | null {
-  const messages = isObject(body) ? [...new Set(messagesIn(body))] : [];
+  const messages = isRecord(body) ? [...new Set(messagesIn(body))] : [];
   if (messages.length === 0) return null;
   const clean = withoutQuotes(withoutAddresses(personal.remove(messages.join(": ")))).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
   return clean.replace(/\[removed\](?:[\s.-]*\[removed\])+/g, REMOVED).slice(0, 300).trim();
@@ -96,12 +97,12 @@ export function shapeLines(values: readonly unknown[], personal: PersonalValues)
     field.count++;
     fields.set(short, field);
     if (Array.isArray(value)) value.forEach((item) => add(`${path}[]`, item));
-    else if (isObject(value)) addFields(`${path}.`, value);
+    else if (isRecord(value)) addFields(`${path}.`, value);
   };
   const addFields = (before: string, value: Json): void => {
     for (const [key, item] of Object.entries(value)) if (key !== "links") add(before + fieldName(key, personal), item);
   };
-  values.filter(isObject).forEach((value) => addFields("", value));
+  values.filter(isRecord).forEach((value) => addFields("", value));
   return [...fields].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, { types, count }]) => `${path}: ${[...types].sort().join(" | ")} (${count})`);
 }
 
@@ -109,7 +110,7 @@ export function shapeLines(values: readonly unknown[], personal: PersonalValues)
 export function codeText(code: unknown): string {
   if (code === undefined) return "not sent";
   const show = (value: unknown): string => (typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? withoutAddresses(String(value)).slice(0, 60) : "");
-  if (!isObject(code)) return `${jsonType(code)} ${show(code)}`.trim();
+  if (!isRecord(code)) return `${jsonType(code)} ${show(code)}`.trim();
   return `${jsonType(code.value)} ${show(code.value)} = ${typeof code.displayValue === "string" ? show(code.displayValue) : "no word"}`;
 }
 

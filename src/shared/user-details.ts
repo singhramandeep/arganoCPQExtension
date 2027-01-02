@@ -2,6 +2,7 @@
 // It is about people: never log it. Pure.
 
 import type { CpqUser, UserDetails } from "./cpq-users.ts";
+import { isRecord } from "./environments.ts";
 import { formatTimestamp } from "./script-status.ts";
 import { userPropertyTitle, userPropertyWords } from "./user-changes.ts";
 import type { UserProperty } from "./user-changes.ts";
@@ -47,9 +48,6 @@ export function groupProperties({ group, type, status }: GroupRow, company: stri
 
 /** The number of users, with "at least" when CPQ did not say of every user which groups it has. */
 export const sizeWords = ({ members, isComplete }: Pick<GroupRow, "members" | "isComplete">): string => (isComplete ? "" : "at least ") + members.length.toLocaleString("en-US");
-
-type Raw = Readonly<Record<string, unknown>>;
-const isRecord = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
 
 function listRows(title: string, items: readonly unknown[], hasMore: boolean): DetailRow[] {
   const rows = items.flatMap((item, at) => valueRows(`${title} ${at + 1}`, item));

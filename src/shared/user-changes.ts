@@ -6,6 +6,7 @@
 import { counted } from "./counted.ts";
 import { addressesOf, groupKey, HOST_COMPANY, isActive, isSameSite, personName, userKey } from "./cpq-users.ts";
 import type { AccessPermission, AccessSegment, CodedValue, CpqGroup, CpqUser, GroupId, GroupRef, SegmentState, UsersAndGroups } from "./cpq-users.ts";
+import { isRecord } from "./environments.ts";
 import { formatTimestamp } from "./script-status.ts";
 
 /** In the order in which they are shown. `groupJoined` and `groupLeft` are memberships, and are told once, for the user. */
@@ -315,8 +316,6 @@ export function changesBetween(before: UsersAndGroups | null, after: UsersAndGro
 
 // ---- reading a stored summary ----
 
-type Raw = Record<string, unknown>;
-const isRecord = (raw: unknown): raw is Raw => typeof raw === "object" && raw !== null && !Array.isArray(raw);
 const isTextOrNull = (raw: unknown): boolean => raw === null || typeof raw === "string";
 const isTime = (raw: unknown): boolean => typeof raw === "string" && !Number.isNaN(Date.parse(raw));
 const isItem = (raw: unknown): boolean =>

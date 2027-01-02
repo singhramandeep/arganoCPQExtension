@@ -15,6 +15,7 @@ import type { EnvironmentPlace } from "../shared/environments.ts";
 import { USERS_FOLDER } from "../shared/pathing.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
+import { errorCodeWords } from "./safe-error-words.ts";
 import type { State } from "./steady-state.ts";
 import { forgetChoice } from "./users-choices.ts";
 import { writeWhole } from "./write-whole.ts";
@@ -45,7 +46,6 @@ interface Held<Summary> {
 }
 
 const keyOf = ({ customer, environment }: UsersPlace): string => environmentKey(customer, environment);
-const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException).code ?? "unknown error";
 
 /** The environments with the tick, as `environmentKey`. */
 function productionTicks(state: State): string[] {
@@ -171,7 +171,7 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
   /** At the start and after a change of the environments: no files of production without the tick, nothing in memory of an environment that is gone, no old changes, always a `.gitignore`. */
   tidy(): Promise<void> {
     return this.change(async () => {
-      await this.dropOldTicks().catch((error: unknown) => log(this.deps.output, `The choice to keep production users could not be reset (${codeOf(error)})`));
+      await this.dropOldTicks().catch((error: unknown) => log(this.deps.output, `The choice to keep production users could not be reset (${errorCodeWords(error)})`));
       this.dropGone();
       for (const { customer, environment } of this.deps.service.existingFolders()) {
         const place = { customer, environment: environment.name };
@@ -180,7 +180,7 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
           if (this.isOnDisk(place)) await this.repair(place);
           else await this.moveToMemory(place);
         } catch (error) {
-          log(this.deps.output, `The stored users and groups of ${this.labelOf(place)} could not be cleaned up (${codeOf(error)})`);
+          log(this.deps.output, `The stored users and groups of ${this.labelOf(place)} could not be cleaned up (${errorCodeWords(error)})`);
         }
       }
       this.emitter.fire();
@@ -332,7 +332,7 @@ export class UsersStore<Summary = unknown> implements vscode.Disposable {
       if (value === null) log(this.deps.output, `${path} is damaged, so it is not used`);
       return value;
     } catch (error) {
-      if (codeOf(error) !== "ENOENT") log(this.deps.output, `${path} could not be read (${codeOf(error)})`);
+      if (errorCodeWords(error) !== "ENOENT") log(this.deps.output, `${path} could not be read (${errorCodeWords(error)})`);
       return null;
     }
   }

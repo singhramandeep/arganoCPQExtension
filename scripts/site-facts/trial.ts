@@ -2,9 +2,9 @@
 import { fetchAllPages } from "../../src/client/cpq-api.ts";
 import type { PaginatedResponse } from "../../src/client/cpq-api.ts";
 import type { CpqWriteCall } from "../../src/shared/cpq-calls.ts";
-import { isReadOnly } from "../../src/shared/environments.ts";
+import { isReadOnly, isRecord } from "../../src/shared/environments.ts";
 import type { Environment } from "../../src/shared/environments.ts";
-import { fieldName, isObject, itemsOf } from "./privacy.ts";
+import { fieldName, itemsOf } from "./privacy.ts";
 import type { Json } from "./privacy.ts";
 import { groupUsersPath, isOk, outcome, Site, StopError, userPath } from "./site.ts";
 import type { Answer, SiteRequest } from "./site.ts";
@@ -57,7 +57,7 @@ export const isOwnLogin = (env: Environment, login: string): boolean => plainLog
 const entryOf = ({ links: _links, ...item }: Json): string => JSON.stringify(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)));
 const comparable = (value: unknown): string => {
   if (value === undefined || value === null || value === "") return "";
-  if (isObject(value) && "value" in value) return JSON.stringify(value.value);
+  if (isRecord(value) && "value" in value) return JSON.stringify(value.value);
   const items = itemsOf(value);
   return items === null ? JSON.stringify(value) : items.length === 0 ? "" : JSON.stringify(items.map(entryOf).sort());
 };
@@ -108,7 +108,7 @@ export class Trial {
   /** What will be sent, with words instead of every value that could be personal. */
   private shownBody(value: unknown, key = ""): unknown {
     if (Array.isArray(value)) return value.map((item) => this.shownBody(item, key));
-    if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, this.shownBody(item, name)]));
+    if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, this.shownBody(item, name)]));
     if (typeof value !== "string" || value === "" || value === "/" || value.startsWith(TEST_TITLE)) return value;
     const slash = key === "path" && value.startsWith("/") ? "/" : "";
     const known = this.names.get(value.slice(slash.length));
@@ -155,7 +155,7 @@ export class Trial {
   async readUser(path = this.path): Promise<Json | null> {
     const expanded = await this.site.get(`${path}?expand=groups,accessPermissions`);
     const answer = isOk(expanded) || expanded.status === 404 ? expanded : await this.site.get(path);
-    return isOk(answer) && isObject(answer.body) ? answer.body : null;
+    return isOk(answer) && isRecord(answer.body) ? answer.body : null;
   }
 
   /** Reads the test user again, and returns the fields that are not as they were. */

@@ -3,7 +3,7 @@
 //
 // `null` always means "not known": CPQ did not send it, or sent something that cannot be read. It is never "empty" or "no".
 
-import { cpqRestBase } from "./environments.ts";
+import { cpqRestBase, isRecord } from "./environments.ts";
 import type { RestSite } from "./environments.ts";
 
 /** How CPQ writes the company of the site itself, in addresses and in groups. */
@@ -114,6 +114,7 @@ export type GroupId = Pick<CpqGroup, "company" | "variableName">;
 
 export const userKey = ({ company, login }: UserId): string => JSON.stringify([company, login]);
 export const groupKey = ({ company, variableName }: GroupId): string => JSON.stringify([company, variableName]);
+export const permissionKey = ({ type, variableName }: Pick<AccessPermission, "type" | "variableName">): string => JSON.stringify([type, variableName]);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // What CPQ is asked and what it sends. EVERY ASSUMPTION ABOUT CPQ IS BETWEEN THIS LINE AND THE NEXT ONE.
@@ -168,7 +169,6 @@ export const groupUsersUrl = (site: RestSite, group: AddressedGroup, offset: num
 export const groupSegmentsUrl = (site: RestSite, group: AddressedGroup): string => `${groupUrl(site, group)}/segments?uiMetadata=true`;
 
 type Raw = Record<string, unknown>;
-const isRecord = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A name that something is known by, exactly as sent; null when there is none. */
 const idOf = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value : null);

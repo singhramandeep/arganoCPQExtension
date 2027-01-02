@@ -1,11 +1,11 @@
 // The form of the edit page: its choices, what was typed, what stays after a change on CPQ, and the question (S, T).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readGroup, readUser } from "../../src/shared/cpq-users.ts";
+import { permissionKey, readGroup, readUser } from "../../src/shared/cpq-users.ts";
 import type { CpqGroup, CpqUser, GroupRef } from "../../src/shared/cpq-users.ts";
 import { driftChoices, editOf, reapplied, userForChange } from "../../src/shared/user-edit.ts";
 import type { UserForChange, UserValues } from "../../src/shared/user-edit.ts";
-import { choiceKey, CHOICES_NOTE, groupMatches, permissionChoices, permissionKey, readForm, siteChoices } from "../../src/shared/user-form.ts";
+import { choiceKey, CHOICES_NOTE, groupMatches, permissionChoices, readForm, siteChoices } from "../../src/shared/user-form.ts";
 import { editQuestion } from "../../src/shared/user-question.ts";
 import { choiceFieldsHtml, personFieldsHtml, signInFieldsHtml } from "../../src/client/webviews/user-form-html.ts";
 

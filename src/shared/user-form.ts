@@ -1,7 +1,7 @@
 // The form for a CPQ user: which values it offers, and what the page sent becomes of them. The page can send anything, so only
 // known fields and offered values count. It is about people: never log it. Pure.
 
-import { groupKey } from "./cpq-users.ts";
+import { groupKey, permissionKey } from "./cpq-users.ts";
 import type { AccessPermission, CodedValue, CpqGroup, CpqUser, GroupRef } from "./cpq-users.ts";
 import { byText, codedWords } from "./user-directory.ts";
 import { ADMIN_RIGHTS, CODED_FIELDS, groupNote, hasKnownPermissions, isMember, TEXT_FIELDS, withPermission } from "./user-edit.ts";
@@ -25,8 +25,6 @@ export function siteChoices(users: readonly CpqUser[], own: UserValues): UserCho
   };
   return Object.fromEntries(CODED_FIELDS.map((field) => [field, valuesOf(field)])) as Record<CodedField, CodedValue[]>;
 }
-
-export const permissionKey = ({ type, variableName }: Pick<AccessPermission, "type" | "variableName">): string => JSON.stringify([type, variableName]);
 
 /** Each access permission that this user or another one has. Empty when those of this user are not known: then they cannot be changed. */
 export function permissionChoices(users: readonly CpqUser[], own: UserValues): AccessPermission[] {

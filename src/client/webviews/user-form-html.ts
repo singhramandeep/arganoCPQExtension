@@ -1,13 +1,13 @@
 // The fields of a CPQ user, for the page that edits one and for a page about a new one. A field has `data-field` and an access
 // permission `data-permission`; `readForm` in user-form.ts reads what the page sends of them. Every value of CPQ is escaped.
 
-import { groupKey } from "../../shared/cpq-users.ts";
+import { groupKey, permissionKey } from "../../shared/cpq-users.ts";
 import type { AccessPermission, CodedValue, CpqGroup, GroupRef } from "../../shared/cpq-users.ts";
 import { permissionTypeWords } from "../../shared/user-changes.ts";
 import { codedWords, NOT_KNOWN } from "../../shared/user-directory.ts";
 import { ADMIN_RIGHTS, CODED_FIELDS, fieldTitle, groupNote, hasKnownPermissions, isMember } from "../../shared/user-edit.ts";
 import type { CodedField, UserField, UserValues } from "../../shared/user-edit.ts";
-import { choiceKey, CHOICES_NOTE, groupMatches, permissionKey } from "../../shared/user-form.ts";
+import { choiceKey, CHOICES_NOTE, groupMatches } from "../../shared/user-form.ts";
 import type { UserChoices } from "../../shared/user-form.ts";
 import { escapeHtml, note } from "./html.ts";
 import { actButton, soft, tag } from "./users-pieces-html.ts";

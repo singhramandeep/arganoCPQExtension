@@ -6,9 +6,10 @@
 import { pathToFileURL } from "node:url";
 import { fetchAllPages } from "../src/client/cpq-api.ts";
 import type { PaginatedResponse } from "../src/client/cpq-api.ts";
+import { isRecord } from "../src/shared/environments.ts";
 import type { Environment } from "../src/shared/environments.ts";
 import { ask, askHidden } from "./cpq-facts.ts";
-import { codeLines, codeText, countLines, isObject, itemsOf, jsonType, shapeLines } from "./site-facts/privacy.ts";
+import { codeLines, codeText, countLines, itemsOf, jsonType, shapeLines } from "./site-facts/privacy.ts";
 import type { Json } from "./site-facts/privacy.ts";
 import { chooseNonProduction, groupUsersPath, isOk, outcome, reportPath, reportTo, Site, StopError, userPath } from "./site-facts/site.ts";
 import type { Answer } from "./site-facts/site.ts";
@@ -42,7 +43,7 @@ function sayFields(site: Site, values: readonly unknown[]): void {
 
 /** What the answer says about its own pages. */
 function sayPage(site: Site, what: string, answer: Answer): void {
-  const page = isObject(answer.body) ? answer.body : {};
+  const page = isRecord(answer.body) ? answer.body : {};
   const number = (field: string): string => (typeof page[field] === "number" || typeof page[field] === "boolean" ? String(page[field]) : page[field] === undefined ? "not sent" : jsonType(page[field]));
   const numbers = isOk(answer) ? `; items ${itemsOf(answer.body)?.length ?? "not a list"}, ${["count", "limit", "offset", "hasMore", "totalResults"].map((field) => `${field} ${number(field)}`).join(", ")}` : "";
   site.say(`- ${what}: ${outcome(answer)}${numbers}`);
@@ -53,7 +54,7 @@ async function readCompanies(site: Site): Promise<string[]> {
   const answer = await site.get("/companies?limit=1000&totalResults=true");
   sayPage(site, "companies", answer);
   const host = await site.get("/companies/_host");
-  const hostLogin = isObject(host.body) ? host.body.login : undefined;
+  const hostLogin = isRecord(host.body) ? host.body.login : undefined;
   site.say(`- the own company as \`_host\`: ${outcome(host)}`);
   const companies = itemsOf(answer.body);
   if (companies === null) {
@@ -114,7 +115,7 @@ async function allPages(site: Site, what: string, address: string): Promise<Json
     });
     sayPage(site, `${what}, limit=1000`, pages[0]);
     site.say(`  pages: ${pages.length}, items in all of them: ${items.length}`);
-    return items.filter(isObject);
+    return items.filter(isRecord);
   } catch (error) {
     if (error instanceof StopError) throw error;
     const last = pages.at(-1);
@@ -129,7 +130,7 @@ async function readPaging(site: Site, all: readonly Json[]): Promise<void> {
   sayPage(site, "limit=2, first page", first);
   sayPage(site, "limit=2, second page", second);
   const [one, two] = [first, second].map(({ body }) => (itemsOf(body) ?? []).map(({ login }) => login));
-  const page = isObject(first.body) ? first.body : {};
+  const page = isRecord(first.body) ? first.body : {};
   const isRight = one.length === 2 && page.hasMore === all.length > 2 && !two.some((login) => one.includes(login));
   site.say(`- paging with limit=2: ${all.length < 3 ? "cannot be told, the site has fewer than 3 users" : yes(isRight && two.length > 0)}`);
   site.say(`- totalResults: ${page.totalResults === undefined ? "not sent" : `${yes(page.totalResults === all.length)}, the ${page.totalResults === all.length ? "same as" : "number differs from"} the users that came in`}`);
@@ -180,12 +181,12 @@ async function readGroups(site: Site): Promise<Json[]> {
   if (groups === null) return [];
   sayCodes(site, groups);
   site.say(`- readOnly: ${countLines(groups.map(({ readOnly }) => (typeof readOnly === "boolean" ? String(readOnly) : jsonType(readOnly)))).join(", ") || "none"}`);
-  site.say(`- groups whose company has the loginName \`_host\`: ${groups.filter(({ company }) => isObject(company) && company.loginName === "_host").length} of ${groups.length}`);
+  site.say(`- groups whose company has the loginName \`_host\`: ${groups.filter(({ company }) => isRecord(company) && company.loginName === "_host").length} of ${groups.length}`);
   sayFields(site, groups);
   return groups;
 }
 
-const companyOf = ({ company }: Json): string => (isObject(company) && typeof company.loginName === "string" ? company.loginName : "_host");
+const companyOf = ({ company }: Json): string => (isRecord(company) && typeof company.loginName === "string" ? company.loginName : "_host");
 
 function segmentsIn(items: readonly Json[], depth = 1): { depth: number; segment: Json }[] {
   return items.flatMap((segment) => [{ depth, segment }, ...segmentsIn(itemsOf(segment.segments) ?? [], depth + 1)]);
@@ -238,7 +239,7 @@ async function readDetail(site: Site, users: Users | null): Promise<void> {
   sayFields(site, [answer.body]);
   const expanded = await site.get(`${userPath("_host", String(first.login))}?expand=${EXPANDED.join(",")}`);
   site.say(`- details with \`expand\`: ${outcome(expanded)}`);
-  sayExpanded(site, [expanded.body].filter(isObject));
+  sayExpanded(site, [expanded.body].filter(isRecord));
 }
 
 async function readWithoutRights(env: Environment, login: Login, say: (line: string) => void, known: Site): Promise<void> {

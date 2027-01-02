@@ -21,6 +21,7 @@ import { ownerKey } from "./cpq-tasks.ts";
 import { showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
+import { errorCodeWords, httpStatusWords } from "./safe-error-words.ts";
 import { stopForUserChange } from "./user-change-gate.ts";
 import type { UsersPlace, UsersStore } from "./users-store.ts";
 
@@ -86,8 +87,6 @@ interface Plan {
 
 const STOPPED: UserChangeResult = { state: "stopped" };
 const notSent = (text: string): UserChangeResult => ({ state: "notSent", text });
-/** Without the words of an error, which can hold an address with a login. */
-const statusOf = (error: unknown): string => (error instanceof CpqHttpError ? ` (HTTP ${error.status})` : "");
 
 const idOf = (request: UserChangeRequest): UserId => (request.kind === "edit" ? request.before.user : request.user);
 
@@ -118,8 +117,8 @@ export async function readUserForChange(deps: ChangeUserDeps, place: UsersPlace,
     return await readNow(site, id);
   } catch (error) {
     noteFailed();
-    log(deps.output, `A user on ${deps.service.labelOf(place.customer, place.environment)} could not be read${statusOf(error)}`);
-    return `The user could not be read from CPQ${statusOf(error)}.`;
+    log(deps.output, `A user on ${deps.service.labelOf(place.customer, place.environment)} could not be read${httpStatusWords(error)}`);
+    return `The user could not be read from CPQ${httpStatusWords(error)}.`;
   }
 }
 
@@ -155,7 +154,7 @@ async function createPlan(site: Site, { user, source, password }: Extract<UserCh
     await readNow(site, user);
     return notSent("A user with this login already exists.");
   } catch (error) {
-    if (!(error instanceof CpqHttpError) || error.status !== NO_SUCH_USER_STATUS) return notSent(`CPQ did not say whether this login is free${statusOf(error)}, so the user was not created.`);
+    if (!(error instanceof CpqHttpError) || error.status !== NO_SUCH_USER_STATUS) return notSent(`CPQ did not say whether this login is free${httpStatusWords(error)}, so the user was not created.`);
   }
   return { steps: [{ what: "new user", write: createWrite(site.env, user, password) }], own: "no", missingIn: (after) => notTaken(editOfNewUser(user), user, after.values) };
 }
@@ -166,7 +165,7 @@ async function planOf(site: Site, request: UserChangeRequest): Promise<Plan | Us
   try {
     now = await readNow(site, idOf(request));
   } catch (error) {
-    return notSent(`The user could not be read from CPQ${statusOf(error)}, so nothing was sent.`);
+    return notSent(`The user could not be read from CPQ${httpStatusWords(error)}, so nothing was sent.`);
   }
   if (request.kind === "edit") return editPlan(site, request, now);
   if (request.kind === "password") return { steps: [{ what: "password", write: passwordWrite(site.env, now.user, request.password) }], own: now.own, missingIn: () => [] };
@@ -217,7 +216,7 @@ async function store({ users, service, output }: ChangeUserDeps, place: UsersPla
   try {
     await users.update(place, (data) => (isSameSite({ site: siteIdOf(env.url) }, data) ? withUser(data, user) : null));
   } catch (error) {
-    log(output, `The stored users of ${service.labelOf(place.customer, place.environment)} could not be updated after a change (${(error as NodeJS.ErrnoException).code ?? "unknown error"})`);
+    log(output, `The stored users of ${service.labelOf(place.customer, place.environment)} could not be updated after a change (${errorCodeWords(error)})`);
   }
 }
 

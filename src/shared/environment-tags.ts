@@ -50,6 +50,10 @@ export function placeFor(customer: string, environment: Environment): Environmen
   return { customer, environment: environment.name, title: environmentTitle(environment), type: environment.type, ...(environment.mode === undefined ? {} : { mode: environment.mode }) };
 }
 
+/** Would the band of a page show the same? */
+export const samePlace = (a: EnvironmentPlace, b: EnvironmentPlace): boolean =>
+  a.customer === b.customer && a.environment === b.environment && a.title === b.title && a.type === b.type && a.mode === b.mode;
+
 /** The title of the environment of a place. */
 export const placeTitle = (place: Pick<EnvironmentPlace, "environment" | "title">): string => place.title ?? place.environment;
 

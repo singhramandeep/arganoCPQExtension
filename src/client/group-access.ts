@@ -19,6 +19,7 @@ import { showErrorMessage, showWarningMessage } from "./dialogs.ts";
 import type { EnvironmentService } from "./environment-service.ts";
 import { log } from "./files.ts";
 import { withElapsed } from "./progress.ts";
+import { errorCodeWords, httpStatusWords } from "./safe-error-words.ts";
 import type { UsersPlace, UsersStore } from "./users-store.ts";
 
 export interface GroupAccessDeps {
@@ -198,8 +199,7 @@ export class GroupAccessReader {
       access = { readAt: new Date().toISOString(), segments };
     } catch (error) {
       if (job.signal.aborted) return "stopped";
-      const status = error instanceof CpqHttpError ? ` (HTTP ${error.status})` : "";
-      log(this.deps.output, `The access of a user group of ${this.label()} could not be read${status}`);
+      log(this.deps.output, `The access of a user group of ${this.label()} could not be read${httpStatusWords(error)}`);
       this.fail(key, reasonOf(error));
       if (!isRefusal(error)) return "failed";
       this.isRefused = true;
@@ -236,7 +236,7 @@ export class GroupAccessReader {
       return stored === null ? "dropped" : "read";
     } catch (error) {
       previous.delete(key);
-      log(this.deps.output, `The access of a user group of ${this.label()} could not be saved (${(error as NodeJS.ErrnoException).code ?? "unknown error"})`);
+      log(this.deps.output, `The access of a user group of ${this.label()} could not be saved (${errorCodeWords(error)})`);
       return this.fail(key, "The access was read, but could not be saved on this computer.");
     }
   }
@@ -255,7 +255,7 @@ export class GroupAccessReader {
         },
       );
     } catch (error) {
-      log(this.deps.output, `The changed access of user groups of ${this.label()} could not be saved (${(error as NodeJS.ErrnoException).code ?? "unknown error"})`);
+      log(this.deps.output, `The changed access of user groups of ${this.label()} could not be saved (${errorCodeWords(error)})`);
       return null;
     }
     return found.changes;

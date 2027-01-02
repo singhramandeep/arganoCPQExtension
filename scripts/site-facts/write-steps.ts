@@ -1,5 +1,6 @@
 // The steps of scripts/users-write-facts.ts. Each one answers an open question of ticket 12 and can be skipped.
-import { codeText, isObject, itemsOf } from "./privacy.ts";
+import { isRecord } from "../../src/shared/environments.ts";
+import { codeText, itemsOf } from "./privacy.ts";
 import type { Json } from "./privacy.ts";
 import { groupUsersPath, isOk, userPath } from "./site.ts";
 import { changedFields, isSame, TEST_TITLE } from "./trial.ts";
@@ -19,7 +20,7 @@ const DIFFERENT = "DOES NOT WORK AS DESCRIBED. Stop and ask before this is built
 /** The codes that a new user gets from the test user. */
 const CODES = ["type", "language", "currency", "numberFormat", "timeZone", "dateFormat", "units", "enabledForSso"];
 
-const onlyCode = (value: unknown): unknown => (isObject(value) && "value" in value ? { value: value.value } : (value ?? ""));
+const onlyCode = (value: unknown): unknown => (isRecord(value) && "value" in value ? { value: value.value } : (value ?? ""));
 
 function patch(trial: Trial, title: string, body: Json, warning?: string): Change {
   return { title, method: "PATCH", path: trial.path, shownPath: trial.shownPath, body, warning };
@@ -63,14 +64,14 @@ async function inactiveCodes(trial: Trial): Promise<unknown[]> {
   const answer = await trial.site.get(`${trial.path.slice(0, trial.path.lastIndexOf("/"))}?limit=1000&fields=login,status`);
   const codes = new Map((itemsOf(answer.body) ?? []).map(({ status }) => [codeText(status), status]));
   trial.say(`- status codes of users on this site: ${[...codes.keys()].join(", ") || "none"}`);
-  const values = [...codes.values()].filter(isObject).map(({ value }) => value).filter((value) => value !== undefined && String(value) !== "1");
+  const values = [...codes.values()].filter(isRecord).map(({ value }) => value).filter((value) => value !== undefined && String(value) !== "1");
   return values.length > 0 ? values : [0];
 }
 
 export async function tryStatus(trial: Trial): Promise<void> {
   trial.say("\n## Inactivating and activating\n");
   trial.say(`- the test user has the status ${codeText(trial.user.status)}`);
-  const current = isObject(trial.user.status) ? String(trial.user.status.value) : null;
+  const current = isRecord(trial.user.status) ? String(trial.user.status.value) : null;
   if (current === null) return trial.say("- cannot be tried: CPQ did not send a status, so it could not be put back");
   for (const value of current === "1" ? await inactiveCodes(trial) : [1]) {
     const isOff = value !== 1;
@@ -165,7 +166,7 @@ export async function tryPermissions(trial: Trial): Promise<void> {
   trial.say("\n## Access permissions\n");
   const answer = await trial.site.get(`${trial.path}/accessPermissions?limit=1000`);
   const all = itemsOf(answer.body);
-  const isWhole = isOk(answer) && all !== null && isObject(answer.body) && answer.body.hasMore !== true;
+  const isWhole = isOk(answer) && all !== null && isRecord(answer.body) && answer.body.hasMore !== true;
   if (!isWhole) return trial.say("- not tried: the whole list could not be read, and what is not sent is removed");
   trial.say(`- the test user has ${all.length}`);
   if (all.length === 0) return trial.say("- not tried: give the test user an access permission in CPQ first");
@@ -201,7 +202,7 @@ export async function tryPasswords(trial: Trial, { value, sendsEmail }: { value:
 
 function newUserBody(trial: Trial, user: NewUser, group: string | null): Json {
   const { sendsEmail, ...typed } = user;
-  const codes = Object.fromEntries(CODES.filter((field) => isObject(trial.user[field])).map((field) => [field, onlyCode(trial.user[field])]));
+  const codes = Object.fromEntries(CODES.filter((field) => isRecord(trial.user[field])).map((field) => [field, onlyCode(trial.user[field])]));
   const permissions = itemsOf(trial.user.accessPermissions)?.map(({ links: _links, ...item }) => item);
   return {
     ...typed, emailPassword: sendsEmail, jobTitle: TEST_TITLE, status: { value: 1 }, ...codes,

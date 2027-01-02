@@ -3,7 +3,7 @@
 
 import { byText, codedWords, companyTitle, NOT_KNOWN } from "./user-directory.ts";
 import type { GroupRow, UserDirectory, UserRow } from "./user-directory.ts";
-import type { AccessPermission } from "./cpq-users.ts";
+import { permissionKey } from "./cpq-users.ts";
 import { permissionTypeWords } from "./user-changes.ts";
 import { SHOWN_LIMIT } from "./search-table.ts";
 import type { ReferenceLevel, ScriptReference, UserReferences } from "./user-references.ts";
@@ -93,8 +93,6 @@ function parsed<F extends object>(none: F, raw: unknown): F {
 
 export const parseUserFilters = (raw: unknown): UserFilters => parsed(NO_USER_FILTERS, raw);
 export const parseGroupFilters = (raw: unknown): GroupFilters => parsed(NO_GROUP_FILTERS, raw);
-
-const permissionKey = ({ type, variableName }: AccessPermission): string => JSON.stringify([type, variableName]);
 
 function hasStatus({ isActive, status }: { isActive?: boolean | null; status: string }, wanted: string): boolean {
   return wanted === ACTIVE ? isActive === true : wanted === INACTIVE ? isActive === false : status === wanted;
